@@ -331,10 +331,12 @@ class c_spoken_message:
             else:
                 self.m_sounds.append(CONFIRM)
                 self.m_nudge, self.m_state = True, self.PICKED
+                self.m_icon.show(False)
         elif 'cancel' in pressed:
             if not self.m_flags & (self.KEEP | self.BUTTON):
                 self.m_state, self.m_choice = self.LEAVING, self.m_default
                 self.m_sounds.append(CANCEL)
+                self.m_icon.show(False)
         elif self.m_choices and ('up' in pressed or 'down' in pressed):
             choice = self.m_choice + (-1 if 'up' in pressed else 1)
             if 0 <= choice < len(self.m_choices):
@@ -410,6 +412,21 @@ def load_hint(out, x, y, z):
                       (48, 58, 49, 59), (0.0, 0.0, 0.0, 0.5), (250.0, 32.0)))
 
 
+def skill_keys(card):
+    """Type and number of the learned skills in the same order."""
+    return [(kind, bit) for kind, value in (
+        (1, card.own_skills), (8, card.other_skill), (32, card.first_skills),
+        (2, card.second_skills), (4, card.third_skills),
+        (4, card.fourth_skills)) for bit in range(32) if value >> bit & 1]
+
+
+def skill_text(kind, number, fighter):
+    """Text and command of one skill (0x343870)."""
+    found = {1: OWN_SKILLS[fighter], 8: OTHER_SKILLS, 32: FIRST_SKILLS,
+             2: SECOND_SKILLS, 4: THIRD_SKILLS}[kind][number]
+    return found if isinstance(found, tuple) else (found, None)
+
+
 def skills_of(card):
     """The learned skills in the order of their pictures (0x34A2D0)."""
     found = [text for bit, text in enumerate(OWN_SKILLS.get(card.fighter, ()))
@@ -428,19 +445,23 @@ class c_skill_strip:
     """Name, command and description of one skill (0x3430B0)."""
 
     HIDDEN, ARRIVING, SHOWN, LEAVING = range(4)
-    REST, LOOK, _, _, STAY = range(5)
-    HEADING = 'Check Available Skills'
+    REST, LOOK, LEARN, PICK, STAY = range(5)
+    HEADINGS = ('', 'Check Available Skills', 'Check Learning Skills',
+                'Select Learned Skills ', 'Check Available Skills')
     PLAIN_LINES = (17.0, 45.8, 66.6, 83.4, 102.2, 111.0, 139.8)
     COMMAND_LINES = (17.0, 69.0, 89.0, 109.0, 129.0, 149.0, 169.0)
+    TITLED_PLAIN_LINES = (0.0, 28.8, 47.6, 66.4, 85.2, 104.0, 122.8)
+    TITLED_COMMAND_LINES = (0.0, 52.0, 72.0, 92.0, 108.0, 142.0, 162.0)
 
-    def __init__(self, player):
+    def __init__(self, player, z=21.0, titled=False):
         self.m_x, self.m_y = (6.0, 260.0)[player], 291.0
+        self.m_z, self.m_titled = z, titled
         self.m_nudge = False
         self.reset()
 
     def reset(self):
         self.m_state = self.m_count = self.m_mode = 0
-        self.m_skill = None
+        self.m_skill, self.m_nudge = None, False
 
     def shown(self):
         return self.m_state == self.SHOWN
@@ -460,15 +481,18 @@ class c_skill_strip:
         if self.m_state == self.ARRIVING:
             self.m_count += 1
             if self.m_count >= 5:
-                self.m_state = self.SHOWN
+                self.m_state, self.m_nudge = self.SHOWN, False
         elif self.m_state == self.SHOWN:
             if self.m_mode == self.LOOK and 'cancel' in pressed:
                 self.m_mode = self.REST
                 return [CANCEL]
+            if self.m_mode in (self.LEARN, self.PICK) and 'confirm' in pressed:
+                self.m_nudge = True     # until another skill arrives
         elif self.m_state == self.LEAVING:
             self.m_count -= 1
             if self.m_count <= 0:
-                self.reset()
+                self.m_state = self.m_count = self.m_mode = 0
+                self.m_skill = None
         return []
 
     def draw(self, out, fade=0.0):
@@ -477,18 +501,26 @@ class c_skill_strip:
         x = self.m_x + 10.0 * (5 - self.m_count) / 5.0
         alpha = self.m_count / 5.0 * (1.0 - fade)
         if self.m_mode != self.REST:
-            out.append(('text', x + 8.0, self.m_y, 0.75, self.HEADING,
-                        (0.0, 1.0, 0.0, alpha)))
+            out.append((
+                'text', x + 8.0, self.m_y - 47.0 * self.m_titled, 0.75,
+                self.HEADINGS[self.m_mode],
+                (*BROWN, 1.0 - fade) if self.m_titled else
+                (0.0, 1.0, 0.0, alpha)))
         if not self.m_skill:
             return
+        if self.m_titled and self.m_mode != self.REST:
+            alpha = 1.0 - fade          # the heading's colour is used again
         text, command = self.m_skill
-        places = self.PLAIN_LINES if command is None else self.COMMAND_LINES
+        places = ((self.TITLED_PLAIN_LINES if command is None
+                   else self.TITLED_COMMAND_LINES) if self.m_titled else
+                  self.PLAIN_LINES if command is None else self.COMMAND_LINES)
         for line, y in zip(SKILL_TEXTS[text], places):
             out.append(('text', x + 8.0, self.m_y + y, 0.75, line,
                         (1.0, 1.0, 1.0, alpha)))
         if command:
-            draw_command(out, command, x + 240.0, self.m_y + 52.0, 21.0,
-                         alpha)
+            alpha = self.m_count / 5.0 * (1.0 - fade)
+            draw_command(out, command, x + 240.0,
+                         self.m_y + 35.0 + places[0], self.m_z, alpha)
 
 
 def draw_command(out, command, x, y, z, alpha):
@@ -726,7 +758,8 @@ class c_card_frame:
         self.m_leaving = False
         self.m_x, self.m_y = (-256.0, 768.0)[player], 278.0
         self.m_message = c_spoken_message(player, z + 1.0, titled)
-        self.m_card, self.m_skills = c_frame_card(player), c_skill_strip(player)
+        self.m_card, self.m_skills = c_frame_card(player), c_skill_strip(
+            player, z + 1.0, titled)
         self.m_parts = {self.MESSAGE: self.m_message,
                         self.SKILLS: self.m_skills}
         self.m_pieces = [self.m_message, self.m_card, self.m_skills]
