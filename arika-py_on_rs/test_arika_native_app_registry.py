@@ -366,12 +366,12 @@ class NativeAppRegistryTests(unittest.TestCase):
             verify(data, corrupted)
         corrupted = copy.deepcopy(APP_NATIVE_REGISTRY)
         corrupted['native_root_factory_dispatch'][
-            'instruction_signatures']['0x003f1be0'] ^= 4
+            'instruction_signatures']['0x3f1be0'] ^= 4
         with self.assertRaisesRegex(ValueError, 'root factory'):
             verify(data, corrupted)
         corrupted = copy.deepcopy(APP_NATIVE_REGISTRY)
         corrupted['cancel_and_forward_dispatch']['instruction_signatures'][
-            '0x003e4c54'] ^= 4
+            '0x3e4c54'] ^= 4
         with self.assertRaisesRegex(ValueError, 'cancel/forward'):
             verify(data, corrupted)
         corrupted = copy.deepcopy(APP_NATIVE_REGISTRY)

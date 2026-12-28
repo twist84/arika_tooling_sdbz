@@ -180,7 +180,7 @@ Docs from the original research: `docs/`.
 cargo test -p arika_core --test validate_assets
 ```
 
-Uses real EU-beta `INFO.decoded.bin` (1934 entries) + `files.json`, plus synthetic TIM2/XPIX/HIT/STG/MOT2 fixtures.
+Rebuilds the real EU-beta INFO.DAT (1934 entries) from `files.json`, checked against its original SHA-256, plus synthetic TIM2/XPIX/HIT/STG/MOT2 fixtures.
 
 Verified:
 - Full INFO encode↔decode byte-identical roundtrip (98,304 bytes)

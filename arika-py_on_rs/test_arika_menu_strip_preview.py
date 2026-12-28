@@ -11,6 +11,7 @@ class MenuStripPreviewTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.root=Path(__file__).parent
+        cls.examples=cls.root.parent/'examples'
         cls.report=json.loads((cls.root/'research/main_menu_map.json').read_text())
         cls.kernel=cls.report['strip_rotation_kernels'];cls.anchors=cls.report['composite_layout']['anchors']
 
@@ -28,7 +29,7 @@ class MenuStripPreviewTests(unittest.TestCase):
     def test_all_9441_example_commands_match_native_matrix_transform(self):
         matrices={angle:native_matrix(self.kernel,angle) for angle in (0,HALF_PI)};count=0
         for item in (2,6):
-            trace=json.loads((self.root/('examples/menu_strip_item%d_trace.json'%item)).read_text())
+            trace=json.loads((self.examples/('menu_strip_item%d_trace.json'%item)).read_text())
             for frame in trace['frames']:
                 for command in frame['commands']:
                     actual=command_quad(command,self.anchors,self.kernel)
@@ -43,7 +44,7 @@ class MenuStripPreviewTests(unittest.TestCase):
         self.assertEqual(count,9441)
 
     def test_svg_discrete_timeline_and_missing_piece_visibility(self):
-        source=json.loads((self.root/'examples/menu_strip_item2_trace.json').read_text())
+        source=json.loads((self.examples/'menu_strip_item2_trace.json').read_text())
         source['frames']=source['frames'][:2];source['frames'][0]['commands']=[]
         trace=quad_trace(source,self.report);svg=animated_svg(trace,stride=1,ticks_per_second=2)
         root=ET.fromstring(svg);namespace={'s':'http://www.w3.org/2000/svg'}
@@ -56,7 +57,7 @@ class MenuStripPreviewTests(unittest.TestCase):
 
     def test_invalid_trace_rotation_and_rate(self):
         with self.assertRaises(ValueError):strip_basis(0.5,self.kernel['polynomial'])
-        source=json.loads((self.root/'examples/menu_strip_item2_trace.json').read_text())
+        source=json.loads((self.examples/'menu_strip_item2_trace.json').read_text())
         source['elf_sha256']='wrong'
         with self.assertRaises(ValueError):quad_trace(source,self.report)
         trace=dict(item=2,frames=[dict(tick=0,quads=[])])

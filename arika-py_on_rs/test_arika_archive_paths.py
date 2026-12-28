@@ -33,6 +33,7 @@ class ArchivePathsTests(unittest.TestCase):
             game = root / 'GAME.DAT'
             info.touch()
             self.assertEqual(resolve_archive_paths(info), (info, None))
+            info.unlink()
             with self.assertRaisesRegex(FileNotFoundError, 'INFO.DAT'):
                 resolve_archive_paths(game)
 

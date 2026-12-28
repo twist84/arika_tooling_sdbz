@@ -21,8 +21,10 @@ class MultiSelectionTests(unittest.TestCase):
                 def set_project(self,*a):pass
                 def render(self,*a,**kw):pass
             e.c_webgpu_renderer=Renderer
+            # Quitting must not prompt about unsaved changes or save editor settings.
+            e.c_scene_editor.closeEvent=lambda self,event:event.accept()
             app=W.QApplication([]);w=e.c_scene_editor()
-            w.m_project=c_scene_project.load('examples/stage_s00.arika-scene.json');w.populate(True);w.show()
+            w.m_project=c_scene_project.load('../examples/stage_s00.arika-scene.json');w.populate(True);w.show()
             failures=[]
             def check():
                 try:

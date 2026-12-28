@@ -20,6 +20,8 @@
 /elf_tooling/__pycache__
 /arika-py_on_rs/test_extract
 arika-py_on_rs/arika_backend.dll
+arika-py_on_rs/libarika_backend.so
+arika-py_on_rs/libarika_backend.dylib
 
 # Game-derived previews must stay local; menu artwork is loaded from
 # user-provided GAME.DAT, not checked into the repo.

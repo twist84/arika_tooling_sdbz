@@ -162,8 +162,8 @@ class NativeFactoryProviderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'runtime'):
             verify_provider_audit(data, corrupted, APP_NATIVE_REGISTRY)
         corrupted = copy.deepcopy(APP_NATIVE_PROVIDER_AUDIT)
-        corrupted['callsites'][0]['callsite'] = (
-            corrupted['callsites'][1]['callsite'])
+        corrupted['callsites'][1]['callsite'] = (
+            corrupted['callsites'][0]['callsite'])
         with self.assertRaisesRegex(ValueError, 'duplicate/invalid'):
             verify_provider_audit(data, corrupted, APP_NATIVE_REGISTRY)
         with self.assertRaisesRegex(ValueError, 'exact EU-beta'):

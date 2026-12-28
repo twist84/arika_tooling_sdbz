@@ -432,7 +432,8 @@ def runtime_motion_name(name):
     if not buf.ptr:
         raise BackendError(f"runtime_motion_name: {_last_error()}")
     try:
-        return json.loads(ctypes.string_at(buf.ptr, buf.len).decode("utf-8"))
+        # Unlike the parsers, this export returns the bare name, not JSON.
+        return ctypes.string_at(buf.ptr, buf.len).decode("utf-8")
     finally:
         _lib.arika_free_buffer(buf)
 

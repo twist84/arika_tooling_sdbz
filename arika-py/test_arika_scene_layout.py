@@ -15,15 +15,24 @@ class SceneLayoutTests(unittest.TestCase):
             from PySide6 import QtCore as C,QtWidgets as W,QtTest as T,QtGui as G
             from unittest.mock import patch
             import arika_scene_editor as e
+            from pathlib import Path
+            import tempfile
             from arika_scene_project import c_scene_project
+            from arika_scene_characters import load_character
+            from test_arika_scene_characters import CharacterPreviewTests
             class Renderer:
                 def __init__(self,*a):
                     self.m_instances=[];self.m_center=[0,0,0];self.m_distance=100
                 def set_project(self,*a):pass
                 def render(self,*a,**kw):pass
             e.c_webgpu_renderer=Renderer
+            # Quitting must not prompt about unsaved changes or save editor settings.
+            e.c_scene_editor.closeEvent=lambda self,event:event.accept()
+            # The Goku example is game-derived and not checked in; use a stand-in.
+            with tempfile.TemporaryDirectory() as directory:
+                example=load_character(CharacterPreviewTests().character(Path(directory)/'example.gltf'))
             app=W.QApplication([]);w=e.c_scene_editor()
-            w.m_project=c_scene_project.load('examples/stage_s00.arika-scene.json')
+            w.m_project=c_scene_project.load('../examples/stage_s00.arika-scene.json')
             w.populate(True);w.show();failures=[]
             def check():
                 try:
@@ -99,7 +108,8 @@ class SceneLayoutTests(unittest.TestCase):
                     T.QTest.keyClicks(field,'123.5');field.interpretText()
                     assert field.value()==123.5, 'Transform field cannot be edited'
                     count=len(w.m_project.m_document['nodes'])
-                    w.add_example_character()
+                    with patch('arika_scene_characters.load_character',return_value=example):
+                        w.add_example_character()
                     assert len(w.m_project.m_document['nodes'])>count
                     assert w.m_views.currentIndex()==3
                     actor=w.m_index
