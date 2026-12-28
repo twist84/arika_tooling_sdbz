@@ -1,4 +1,4 @@
-"""Window > Reset layout puts every dockable window back."""
+"""Reset layout puts every window back, and the centre gives way to them."""
 import importlib.util
 import os
 from pathlib import Path
@@ -58,11 +58,28 @@ CODE = '''
     reset()
     assert places() == fresh, 'moved and tabbed windows'
 
-    window.resizeDocks([window.m_properties_dock], [600],
-                       C.Qt.Orientation.Horizontal)
-    window.resizeDocks([window.m_audio_dock], [300], C.Qt.Orientation.Vertical)
-    reset()
-    assert places() == fresh, 'resized windows'
+    # The windows may take the room of the viewport, whatever page it shows.
+    way = C.Qt.Orientation
+    pages = window.m_view_mode.count()
+    for page in range(pages):
+        window.m_view_mode.setCurrentIndex(page)
+        window.resizeDocks([window.m_properties_dock], [1900], way.Horizontal)
+        window.resizeDocks([window.m_audio_dock], [900], way.Vertical)
+        places()
+        centre = window.centralWidget()
+        assert centre.width() <= 480 and centre.height() <= 320, (
+            'page %d keeps %s' % (page, centre.size().toTuple()))
+        assert window.size() == C.QSize(1920, 1000), 'the window grew'
+        reset()
+        window.m_view_mode.setCurrentIndex(0)
+        assert places() == fresh, 'resized windows, page %d' % page
+
+    # A page too large for the room it gets scrolls.
+    menu = window.m_menu_view
+    window.m_view_mode.setCurrentIndex(4)
+    window.resizeDocks([window.m_properties_dock], [1900], way.Horizontal)
+    places()
+    assert menu.width() >= menu.minimumSizeHint().width(), 'menu is cut off'
     print('checked')
     sys.stdout.flush()
     import os
@@ -71,7 +88,7 @@ CODE = '''
 
 
 @unittest.skipUnless(importlib.util.find_spec('PySide6'), 'PySide6 required')
-class c_reset_layout_tests(unittest.TestCase):
+class c_window_layout_tests(unittest.TestCase):
     def _check(self, editor):
         # An empty home keeps the user's saved layout out of the test.
         with tempfile.TemporaryDirectory() as home:
