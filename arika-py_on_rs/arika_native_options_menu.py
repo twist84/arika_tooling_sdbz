@@ -8,15 +8,16 @@ over five frames before the next page starts. One `step` is one game frame.
 what it would draw as `sprite` and `text` tuples in the menu's 512x448 space.
 `options_menu_oracle.py` runs the original code beside it.
 
-Not part of this model: the ranking app (47), the memory card dialogs behind
-Save, Load and leaving the menu, and the fighter gauges behind the Layout page.
-Those are reported as events.
+The Ranking row opens `arika_native_ranking.py`. Not part of this model: the
+memory card dialogs behind Save, Load and leaving the menu, and the fighter
+gauges behind the Layout page. The dialogs are reported as events.
 """
 import math
 
 from arika_native_options_data import (
     BAR_CHANGED, BAR_DEFAULT, CHANGED, DISABLED, KEY_ICONS, LAYOUT_TEXT,
     OPTIONS_LABELS, OPTIONS_MESSAGES, PAGES, POSITION_TEXT, TITLES, WHITE)
+from arika_native_ranking import c_native_ranking_screen
 
 FONT_CELL = 24.0          # the menu font's width and height
 ASCII_CELL = 12.0         # half a cell for one-byte characters (0x19A030)
@@ -903,18 +904,21 @@ class c_native_options_menu:
 class c_native_options_screen:
     """App 46 around the menu: fades, then run, then leave (0x4192C0).
 
-    `m_state` is 'fade_in', 'run', 'fade_out' or 'done'. The game opens the
-    ranking app (47) from here and comes back to the same row; without that
-    app the list simply opens again.
+    `m_state` is 'fade_in', 'run', 'fade_out', 'ranking' or 'done'. The
+    Ranking row fades out, runs the ranking app (47) as `m_ranking` and comes
+    back to the same row (0x4193E0 and 0x4194AC). Loading takes no time here.
     """
 
     def __init__(self, settings=None, **unlocked):
         self.m_menu = c_native_options_menu(settings, **unlocked)
+        self.m_ranking = None
         self.m_state, self.m_age = 'fade_in', 0
         self.m_events = []
 
     def fade(self):
         """How much of the picture is covered, from 0 to 1."""
+        if self.m_ranking is not None:
+            return self.m_ranking.fade()
         if self.m_state == 'fade_in':
             return 1.0 - self.m_age / FADE_FRAMES
         if self.m_state == 'fade_out':
@@ -927,21 +931,31 @@ class c_native_options_screen:
         if self.m_state in ('fade_in', 'fade_out'):
             self.m_age += 1
             if self.m_age >= FADE_FRAMES:
-                self.m_state = 'run' if self.m_state == 'fade_in' else 'done'
                 self.m_age = 0
+                if self.m_state == 'fade_in':
+                    self.m_state = 'run'
+                elif self.m_menu.m_result == 'ranking':
+                    self.m_state = 'ranking'
+                    self.m_ranking = c_native_ranking_screen()
+                else:
+                    self.m_state = 'done'
             return ()
         if self.m_state == 'done':
             return ()
+        if self.m_state == 'ranking':
+            sounds = self.m_ranking.step(pressed, second)
+            if self.m_ranking.m_state == 'done':
+                self.m_state, self.m_ranking = 'fade_in', None
+                self.m_menu.start()
+            return sounds
         sounds = self.m_menu.step(pressed, second)
         self.m_events = list(self.m_menu.m_events)
         if self.m_menu.finished():
-            if self.m_menu.m_result == 'ranking':
-                self.m_events.append(('ranking', None))
-                self.m_menu.start()
-            else:
-                self.m_state = 'fade_out'
+            self.m_state = 'fade_out'
         return sounds
 
     def draw(self):
-        """Menu commands, empty while the screen fades."""
+        """Commands of the menu or the ranking, empty while the menu fades."""
+        if self.m_ranking is not None:
+            return self.m_ranking.draw()
         return self.m_menu.draw() if self.m_state == 'run' else []

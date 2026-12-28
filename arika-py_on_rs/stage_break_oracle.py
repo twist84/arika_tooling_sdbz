@@ -71,7 +71,7 @@ class c_break_oracle(c_stage_damage_oracle):
             else:
                 self.write(address, struct.pack('<4f', *self.m_vectors[rt]))
             return
-        if op == 0 and fn in (0x18, 0x19, 0x1A, 0x10, 0x12):
+        if op == 0 and fn in (0x18, 0x19, 0x1A, 0x1B, 0x10, 0x12):
             if fn == 0x10:
                 r[rd] = self.m_high
             elif fn == 0x12:
@@ -80,6 +80,10 @@ class c_break_oracle(c_stage_damage_oracle):
                 a, b = signed(r[rs], 32), signed(r[rt], 32)
                 quotient = abs(a) // abs(b) * (1 if a * b >= 0 else -1)
                 self.m_low, self.m_high = quotient, a - quotient * b
+            elif fn == 0x1B:
+                self.m_low, self.m_high = (
+                    signed(part, 32) for part in divmod(
+                        r[rs] & 0xFFFFFFFF, r[rt] & 0xFFFFFFFF))
             else:
                 self._multiply(rs, rt, rd, fn)
         elif op == 8:  # addi

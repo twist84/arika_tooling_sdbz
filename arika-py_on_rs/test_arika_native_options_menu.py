@@ -11,6 +11,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from arika_native_options_data import FONT_FILE, PAGES, TEXTURES
 from arika_native_options_menu import (
     c_native_options_menu, c_native_options_screen, default_settings)
+from arika_native_ranking import TEXTURES as RANKING_TEXTURES
 import options_menu_oracle as oracle
 
 HAS_QT = importlib.util.find_spec('PySide6') is not None
@@ -89,19 +90,34 @@ class c_model_tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             c_native_options_menu().step(('start',))
 
-    def test_screen_fades_and_survives_ranking(self):
+    def test_screen_fades_around_the_ranking(self):
         screen = c_native_options_screen()
         self.assertEqual((screen.fade(), screen.draw()), (1.0, []))
         for _ in range(15):
             screen.step()
         self.assertEqual((screen.m_state, screen.fade()), ('run', 0.0))
-        events = []
-        for pressed in [()] * 9 + [('down',)] * 4 + [('confirm',)] + [()] * 20:
+        for pressed in [()] * 9 + [('down',)] * 4 + [('confirm',)]:
             screen.step(pressed)
-            events += screen.m_events
-        self.assertEqual(events, [('ranking', None)])
-        self.assertEqual(screen.m_menu.m_list.m_row, 4)
-        for pressed in [('cancel',)] + [()] * 30:
+        while screen.m_state == 'run':
+            screen.step()
+        self.assertEqual((screen.m_state, screen.draw()), ('fade_out', []))
+        for _ in range(15):
+            screen.step()
+        self.assertEqual((screen.m_state, screen.fade()), ('ranking', 1.0))
+        for _ in range(30):
+            screen.step()
+        self.assertEqual(screen.fade(), 0.0)
+        self.assertIn('KRILLIN', [
+            entry[4] for entry in screen.draw() if entry[0] == 'text'])
+        self.assertEqual(screen.step(('cancel',)), ((0, 3),))
+        for _ in range(15):
+            screen.step()
+        self.assertEqual((screen.m_state, screen.fade()), ('fade_in', 1.0))
+        for _ in range(16):
+            screen.step()
+        self.assertEqual((screen.m_state, screen.m_menu.m_list.m_row),
+                         ('run', 4))
+        for pressed in [()] * 9 + [('cancel',)] + [()] * 30:
             screen.step(pressed)
         self.assertEqual((screen.m_state, screen.fade()), ('done', 1.0))
 
@@ -148,7 +164,7 @@ def synthetic_font():
 
 def synthetic_archive():
     sizes = {}
-    for path, index in TEXTURES.values():
+    for path, index in (TEXTURES | RANKING_TEXTURES).values():
         sizes[path] = max(sizes.get(path, 0), index + 1)
     files = {path.upper().replace('/', '\\'): synthetic_pix(
         [512 if 'd03' in path else 256] * count)
@@ -257,6 +273,28 @@ class c_editor_tests(unittest.TestCase):
             self.m_editor.render(painter, C.QRect(0, 0, 512, 384))
             painter.end()
             self.assertNotEqual(image.pixelColor(256, 200).alpha(), 0, name)
+
+    def test_ranking_paints_and_returns(self):
+        from PySide6 import QtCore as C, QtGui as G
+        self._open()
+        for _ in range(3):
+            self._key('Up', 3)      # the last row, then up to Ranking
+        self._key('Return', 40)
+        screen = self.m_options.m_screen
+        self.assertEqual(screen.m_state, 'ranking')
+        self.assertIn('fresh save', self.m_options.m_status.text())
+        self.m_options.m_holds['lower'].setChecked(True)
+        self._frames(350)
+        self.assertTrue(screen.m_ranking.settled())
+        image = G.QImage(512, 384, G.QImage.Format.Format_ARGB32)
+        image.fill(0)
+        painter = G.QPainter(image)
+        self.m_editor.render(painter, C.QRect(0, 0, 512, 384))
+        painter.end()
+        self._key('Escape', 40)
+        self.assertEqual((screen.m_state, screen.m_menu.m_list.m_row),
+                         ('run', 4))
+        self.assertNotIn('fresh save', self.m_options.m_status.text())
 
     def test_changing_archive_closes_it(self):
         self._open()

@@ -1,4 +1,4 @@
-"""Shows the native options menu inside the Main menu tab.
+"""Shows the native options menu and ranking inside the Main menu tab.
 
 `c_options_menu_view` paints it with textures from an opened archive and
 `c_options_menu_bar` runs it from the keyboard and the tab's buttons.
@@ -15,6 +15,7 @@ import arika_ffon
 from arika_native_options_data import FONT_FILE, TEXTURES
 from arika_native_options_menu import (
     FONT_CELL, c_native_options_screen, default_settings)
+from arika_native_ranking import TEXTURES as RANKING_TEXTURES
 
 # Where each anchor sits in a sprite, as fractions of its size (0x49A7C0).
 ANCHORS = {0: (0.5, 0.5), 1: (0.0, 0.0), 2: (0.5, 0.0), 3: (1.0, 0.0),
@@ -45,7 +46,7 @@ def _glyph(font, character):
 
 
 class c_options_menu_view:
-    """Textures and font of the options menu, and how to paint its commands."""
+    """Textures and font of these screens, and how to paint their commands."""
 
     def __init__(self):
         self.load_archive_assets({})
@@ -58,7 +59,7 @@ class c_options_menu_view:
         self.m_textures, self.m_tints, self.m_words = {}, {}, {}
         self.m_font = self.m_font_data = None
         self.m_errors = []
-        for slot, (path, index) in TEXTURES.items():
+        for slot, (path, index) in (TEXTURES | RANKING_TEXTURES).items():
             try:
                 self.m_textures[slot] = _decode(files[path], index)
             except (KeyError, IndexError, ValueError, RuntimeError):
@@ -74,7 +75,10 @@ class c_options_menu_view:
         return not self.m_errors
 
     def paint(self, painter, commands, fade=0.0, smooth=True):
-        """Background, sprites from far to near, text, then the fade."""
+        """Background, sprites from far to near, the fade, then text.
+
+        Text is not covered: it fades by its own colour (0x41A2FC).
+        """
         painter.save()
         painter.setRenderHint(
             G.QPainter.RenderHint.SmoothPixmapTransform, smooth)
@@ -84,11 +88,11 @@ class c_options_menu_view:
         sprites = [entry for entry in commands if entry[0] == 'sprite']
         for entry in sorted(sprites, key=lambda entry: entry[4]):
             self._sprite(painter, *entry[1:])
+        if fade > 0.0:
+            painter.fillRect(SCREEN, G.QColor.fromRgbF(0, 0, 0, min(1.0, fade)))
         for entry in commands:
             if entry[0] == 'text':
                 self._text(painter, *entry[1:])
-        if fade > 0.0:
-            painter.fillRect(SCREEN, G.QColor.fromRgbF(0, 0, 0, min(1.0, fade)))
         painter.restore()
 
     def _tinted(self, key, pixmap, color):
@@ -173,8 +177,10 @@ KEYS = {
     C.Qt.Key.Key_Escape: 'cancel', C.Qt.Key.Key_S: 'select',
 }
 HOLD_KEYS = {C.Qt.Key.Key_U: 'upper', C.Qt.Key.Key_L: 'lower'}
+HELP = 'Arrows, Enter, Escape. Click the picture to use the keys.'
+RANKING_HELP = ('Scores of a fresh save. Escape goes back; hold L to run at '
+                'twice the speed.')
 NOT_REPRODUCED = {
-    'ranking': 'Ranking (app 47) is not reproduced yet, so the list reopens.',
     'save': 'Save closes the page; the memory card dialog is not reproduced.',
     'load': 'Load closes the page; the memory card dialog is not reproduced.',
 }
@@ -213,7 +219,8 @@ class c_options_menu_bar(W.QWidget):
                 ('upper', 'Hold \u25a1', 'Held with up/down on Layout: move '
                  'the upper gauges (or hold key U)'),
                 ('lower', 'Hold \u25cb', 'Held with up/down on Layout: move '
-                 'the lower gauges (or hold key L)')):
+                 'the lower gauges. On Ranking: twice the speed (or hold '
+                 'key L)')):
             button = W.QPushButton(title)
             button.setCheckable(True)
             button.setToolTip(tip)
@@ -251,7 +258,7 @@ class c_options_menu_bar(W.QWidget):
         self.m_screen = c_native_options_screen(self.m_settings)
         self.m_queue.clear()
         self._apply_unlocked()
-        self._say('Arrows, Enter, Escape. Click the picture to use the keys.')
+        self._say(HELP)
         self.setVisible(True)
         self.m_timer.start()
         self.changed.emit()
@@ -308,6 +315,7 @@ class c_options_menu_bar(W.QWidget):
                    if button.isChecked()}
         if self.m_queue:
             pressed.add(self.m_queue.pop(0))
+        state = self.m_screen.m_state
         if self.m_second.isChecked() and self.m_screen.m_menu.reads_second():
             self.m_screen.step((), pressed)
         else:
@@ -315,6 +323,9 @@ class c_options_menu_bar(W.QWidget):
         for name, _value in self.m_screen.m_events:
             if name in NOT_REPRODUCED:
                 self._say(NOT_REPRODUCED[name])
+        if self.m_screen.m_state != state and 'ranking' in (
+                state, self.m_screen.m_state):
+            self._say(HELP if state == 'ranking' else RANKING_HELP)
         if self.m_screen.m_state == 'done':
             self.stop()
             self.closed.emit()
