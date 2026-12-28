@@ -6,6 +6,7 @@ import io
 import json
 import math
 from pathlib import Path
+import random
 import sys
 from PIL import Image
 from PySide6 import QtCore as C,QtGui as G,QtWidgets as W
@@ -25,6 +26,8 @@ from arika_native_stage_state_switch import (
 )
 from arika_native_stage_damage import CASCADE_DAMAGE
 from arika_native_stage_state_runtime import INT32_MAX,c_native_stage_state_runtime
+from arika_native_stage_break_effects import native_break_handler,stage_number
+from arika_stage_break_preview import UPDATES_PER_SECOND,c_stage_break_preview,describe_break
 
 NAVIGATION_HELP='MMB orbit · Shift+MMB pan · Ctrl+MMB zoom · Wheel zoom · Home frame all · Numpad . frame selected · Numpad 1/3/7 views · Numpad 5 perspective/ortho'
 
@@ -142,6 +145,7 @@ class c_viewport(QRenderWidget):
         self.m_native_runtime_active=False
         self.m_native_runtime_model=None
         self.m_native_runtime_hidden=set()
+        self.m_break_preview=None
         self.m_authored_hidden=set()
         self.m_center=[0,0,0];self.m_distance=1000.;self.m_yaw=35.;self.m_pitch=30.;self.m_selected=-1
         self.m_selection=set()
@@ -178,6 +182,7 @@ class c_viewport(QRenderWidget):
             self.m_native_runtime_active=False
             self.m_native_runtime_model=None
             self.m_native_runtime_hidden=set()
+            self.m_break_preview=None
         # Apply native stage RGB on a new scene or a changed runtime preset,
         # without discarding a user's temporary viewport colour on every edit.
         key=(id(project),getattr(project,'m_background_preset',None))
@@ -236,6 +241,8 @@ class c_viewport(QRenderWidget):
                     self.window().statusBar().showMessage('WebGPU ready: %d mesh instances. MMB orbit | Shift+MMB pan | Wheel zoom'%count)
             if self.m_project is not None:
                 self.m_renderer.m_hidden=self.effective_hidden_nodes()
+                effects=self.m_break_preview
+                self.m_renderer.set_transients(effects.draws() if effects else (),effects.shifts() if effects else {})
             width,height=self.get_physical_size()
             self.m_renderer.render(width,height,self.m_yaw,self.m_pitch,self.m_center,self.m_distance,self.m_mode,self.m_selection or self.m_selected,self.m_collision,orthographic=self.m_orthographic,isolated=self.m_isolated,options=self.m_options,gizmo=self.gizmo_state())
             self.m_error=''
@@ -857,6 +864,9 @@ class c_scene_editor(W.QMainWindow):
         self.m_audio_buffer=None;self.m_audio_playing=False;self.m_audio_timer=None;self.m_audio_duration_ms=0
         self.m_native_stage_runtime=None
         self.m_native_runtime_project=None
+        self.m_break_preview=None;self.m_break_clock=C.QElapsedTimer()
+        self.m_break_updates=0;self.m_break_switch=False;self.m_break_text=''
+        self.m_break_timer=C.QTimer(self);self.m_break_timer.timeout.connect(self.break_effect_tick)
         self.m_animation_preview=None;self.m_animation_timer=C.QTimer(self);self.m_animation_timer.timeout.connect(self.animation_tick)
         self.m_animation_clock=C.QElapsedTimer();self.m_animation_start=0.0
         self.setWindowTitle('Arika WebGPU scene editor');self.resize(1400,900);self.m_view=c_viewport();self.m_view.selection_requested.connect(self.select_view);self.m_view.selection_all.connect(self.select_all);self.m_view.delete_requested.connect(self.delete_selected);self.m_view.transform_changed.connect(self.sync_selection);self.m_view.gizmo_mode_requested.connect(self.set_gizmo_mode)
@@ -959,7 +969,8 @@ class c_scene_editor(W.QMainWindow):
         self.m_native_runtime_action.setCheckable(True)
         self.m_native_runtime_action.setToolTip(
             'In-memory model of breakable stage objects: hit points, break, '
-            'switch and reset. Never changes saved project data.')
+            'switch, reset and recovered debris. Never changes saved '
+            'project data.')
         self.m_native_runtime_action.toggled.connect(
             self.toggle_native_stage_runtime)
         for label,event in (
@@ -1896,7 +1907,80 @@ class c_scene_editor(W.QMainWindow):
                 self.m_native_runtime_project is not project):
             self.m_native_stage_runtime=c_native_stage_state_runtime(scene)
             self.m_native_runtime_project=project
+            self.stop_break_effects()
         return self.m_native_stage_runtime
+
+    def _break_effects(self):
+        """Break-effect preview for the open document; None if unavailable."""
+        project=self.m_project
+        stage=stage_number(getattr(project.m_stage,'m_path',None))
+        if stage is None:
+            return None
+        preview=self.m_break_preview
+        if preview is None or preview.m_document is not project.m_document:
+            preview=c_stage_break_preview(
+                project.m_stage.m_scene,project.m_document,stage)
+            self.m_break_preview=preview
+        return preview
+
+    def start_break_effects(self,result):
+        """Play what a hit or break sets off; return status text."""
+        preview=self._break_effects()
+        if preview is None:
+            return 'Stage number unknown, so no break effects.'
+        worlds,_=self.m_view.world_transforms()
+        toward=self.m_view.camera_axes()[2]
+        reports=[preview.start_break(
+            controller,worlds,toward,seed=random.getrandbits(64))
+            for controller in result.get('broken_controllers',())]
+        # 0x2405CC: an unbreakable object still reacts to a hit.
+        state=self.m_native_stage_runtime.m_controllers.get(result['controller_node'],{})
+        if (result.get('outcome')=='survived' or
+                result.get('outcome')=='ignored' and state.get('max_hit_points')==0):
+            preview.start_hit(result['controller_node'],worlds)
+        if preview.running and not self.m_break_timer.isActive():
+            for view in (self.m_view,self.m_object_view):
+                view.m_break_preview=preview
+            self.m_break_updates=0
+            self.m_break_clock.start()
+            self.m_break_timer.start(1000//UPDATES_PER_SECOND)
+        text=' '.join(describe_break(report) for report in reports[:1])
+        if len(reports)>1:
+            text+=' %d nested effects.' % (len(reports)-1)
+        if any(report['playing'] for report in reports):
+            self.m_break_switch=True
+            self.m_break_text=text
+        return text
+
+    def break_effect_tick(self):
+        preview=self.m_break_preview
+        if (preview is None or self.m_project is None or
+                preview.m_document is not self.m_project.m_document):
+            self.stop_break_effects()
+            return
+        due=self.m_break_clock.elapsed()*UPDATES_PER_SECOND//1000
+        updates=min(5,due-self.m_break_updates)
+        if updates<=0:
+            return
+        if self.m_break_switch:
+            # The game swaps the halves on its next update pass, so do it here
+            # rather than play debris around an intact object.
+            self.m_break_switch=False
+            self.m_native_stage_runtime.advance(1)
+            self.refresh_native_stage_runtime()
+            self._report_native_stage_runtime(self.m_break_text)
+        self.m_break_updates=due
+        if not preview.update(updates):
+            self.stop_break_effects()
+        for view in (self.m_view,self.m_object_view):
+            view.request_draw()
+
+    def stop_break_effects(self):
+        self.m_break_timer.stop()
+        self.m_break_preview=None;self.m_break_switch=False
+        for view in (self.m_view,self.m_object_view):
+            view.m_break_preview=None
+            view.request_draw()
 
     def _report_native_stage_runtime(self,extra=''):
         runtime=self.m_native_stage_runtime
@@ -1934,6 +2018,7 @@ class c_scene_editor(W.QMainWindow):
                 self.m_native_stage_state_action.setChecked(True)
             self.refresh_native_stage_runtime()
         else:
+            self.stop_break_effects()
             for view in (self.m_view,self.m_object_view):
                 view.m_native_runtime_active=False
                 view.request_draw()
@@ -1963,6 +2048,15 @@ class c_scene_editor(W.QMainWindow):
         return '%d/%d HP' % (max(0,controller['hit_points']),
                              controller['max_hit_points'])
 
+    def _break_handler_text(self,controller):
+        stage=stage_number(getattr(self.m_project.m_stage,'m_path',None))
+        index=self.m_project.m_stage.m_scene['nodes'][controller][
+            'state_control']['handler_index']
+        if stage is None:
+            return 'break handler %d' % index
+        handler=native_break_handler(stage,index)
+        return handler['class'] if handler else 'no break effect'
+
     def native_stage_runtime_event(self,event,amount=None):
         """Dispatch an explicit diagnostic; never touch STG or glTF state."""
         runtime=self._native_stage_runtime_session()
@@ -1972,9 +2066,9 @@ class c_scene_editor(W.QMainWindow):
             info=runtime.snapshot()
             nodes=self.m_project.m_stage.m_scene['nodes']
             message='\n'.join(
-                '%d — %s: %s, phase %d' %
+                '%d — %s: %s, phase %d, %s' %
                 (key,nodes[key]['name'],self._native_hit_points_text(value),
-                 value['phase'])
+                 value['phase'],self._break_handler_text(key))
                 for key,value in info['controllers'].items())
             box=W.QMessageBox(self)
             box.setWindowTitle('Native stage runtime')
@@ -1985,6 +2079,9 @@ class c_scene_editor(W.QMainWindow):
             box.setDetailedText(message)
             box.exec()
             return info
+        effect=''
+        if event in ('reset','stage_reset','restore'):
+            self.stop_break_effects()
         if event=='reset':
             result=runtime.reset_to_initial()
         elif event=='stage_reset':
@@ -2013,10 +2110,12 @@ class c_scene_editor(W.QMainWindow):
         if not self.m_native_runtime_action.isChecked():
             self.m_native_runtime_action.setChecked(True)
         self.refresh_native_stage_runtime()
+        if event in ('damage','break'):
+            effect=self.start_break_effects(result)
         self._report_native_stage_runtime(
-            '%s: %s.' %
+            '%s: %s. %s' %
             (event.replace('_',' ').capitalize(),
-             result.get('reason') or 'done'))
+             result.get('reason') or 'done',effect))
         return result
 
     def stage_background(self):

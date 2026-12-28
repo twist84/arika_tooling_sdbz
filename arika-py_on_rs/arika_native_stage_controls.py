@@ -149,6 +149,29 @@ def inspect_native_initial_stage_state(scene):
     }
 
 
+def document_offsets(doc_nodes):
+    """glTF node indices by the STG offset they came from, without collision."""
+    by_offset = {}
+    for i, node in enumerate(doc_nodes):
+        extras = node.get('extras', {})
+        if not isinstance(extras, dict):
+            continue
+        offset = extras.get('stg_offset')
+        if (type(offset) is int and
+                not node.get('name', '').startswith('collision:')):
+            by_offset.setdefault(offset, []).append(i)
+    return by_offset
+
+
+def document_matches(source, doc_nodes, by_offset):
+    """glTF nodes whose source offset, name and kind all match an STG node."""
+    return [
+        i for i in by_offset.get(source['offset'], ())
+        if (doc_nodes[i].get('name') == source['name'] and
+            doc_nodes[i].get('extras', {}).get('kind') == source['kind'])
+    ]
+
+
 def native_stage_preview_hidden_nodes(scene, document, suppressed_roots,
                                       inspected):
     """Map proposed STG root suppression to exact, unique glTF source nodes.
@@ -164,15 +187,7 @@ def native_stage_preview_hidden_nodes(scene, document, suppressed_roots,
         raise ValueError('expected glTF nodes list')
     if not isinstance(suppressed_roots, (list, tuple)):
         raise ValueError('expected preview root sequence')
-    by_offset = {}
-    for i, node in enumerate(doc_nodes):
-        extras = node.get('extras', {})
-        if not isinstance(extras, dict):
-            continue
-        offset = extras.get('stg_offset')
-        if (type(offset) is int and
-                not node.get('name', '').startswith('collision:')):
-            by_offset.setdefault(offset, []).append(i)
+    by_offset = document_offsets(doc_nodes)
     hidden = set()
     skipped = []
     original_nodes = scene['nodes']
@@ -180,11 +195,7 @@ def native_stage_preview_hidden_nodes(scene, document, suppressed_roots,
         if type(original) is not int or not 0 <= original < len(original_nodes):
             raise ValueError('invalid original stage target')
         source = original_nodes[original]
-        matches = [
-            i for i in by_offset.get(source['offset'], ())
-            if (doc_nodes[i].get('name') == source['name'] and
-                doc_nodes[i].get('extras', {}).get('kind') == source['kind'])
-        ]
+        matches = document_matches(source, doc_nodes, by_offset)
         if len(matches) != 1:
             skipped.append(
                 'STG node %d has %d matching glTF source objects; skipped' %

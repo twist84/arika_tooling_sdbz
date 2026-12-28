@@ -27,6 +27,8 @@ class ViewportLoopTests(unittest.TestCase):
                     self.fail = False
                 def set_project(self, project, geometry, fit):
                     self.uploads += 1
+                def set_transients(self, draws, shifts):
+                    assert not draws and not shifts
                 def render(self, *args, **kwargs):
                     self.draws += 1
                     if self.fail:
