@@ -32,7 +32,7 @@ from arika_gizmo import (gizmo_geometry,rotate_euler_local_axis,
     quaternion_multiply,quaternion_to_euler)
 from arika_scene_project import c_scene_project,material_preview_document
 from arika_editor_settings import c_editor_settings
-from arika_window_layout import reset_docks
+from arika_window_layout import CENTRE_MINIMUM,fit_shown_tab,reset_docks,scrolling
 from arika_import import c_gltf_reader
 from arika_models import identity,local_matrix,multiply,parse_model,build_gltf
 from arika_scene_state import node_state,hidden_nodes,selection_nodes,transform_locks
@@ -1267,8 +1267,9 @@ class c_scene_editor(W.QMainWindow):
             flow_notice=W.QLabel('Game-screen flow unavailable: %s'%error)
             flow_notice.setWordWrap(True)
             menu_layout.insertWidget(1,flow_notice)
+        fit_shown_tab(self.m_menu_tabs)
         self.m_object_view=c_viewport();self.m_object_view.m_isolated=set();self.m_object_view.selection_requested.connect(self.select_view);self.m_object_view.selection_all.connect(self.select_all);self.m_object_view.delete_requested.connect(self.delete_selected);self.m_object_view.transform_changed.connect(self.sync_selection);self.m_object_view.gizmo_mode_requested.connect(self.set_gizmo_mode);self.m_views.addWidget(self.m_object_view)
-        self.m_views.addWidget(menu_panel)
+        self.m_views.addWidget(scrolling(menu_panel))
         audio_panel=W.QWidget();al=W.QVBoxLayout(audio_panel);al.setContentsMargins(8,8,8,8);al.setSpacing(6)
         self.m_audio_name=W.QLabel('No audio selected');self.m_audio_name.setObjectName('editor_heading');al.addWidget(self.m_audio_name)
         self.m_audio_info=W.QLabel('');al.addWidget(self.m_audio_info)
@@ -1281,8 +1282,11 @@ class c_scene_editor(W.QMainWindow):
         bar2=W.QWidget();bl=W.QHBoxLayout(bar2);bl.setContentsMargins(0,0,0,0);bl.setSpacing(4)
         self.m_audio_pos=W.QLabel('0:00');bl.addWidget(self.m_audio_pos);self.m_audio_slider=W.QSlider(C.Qt.Orientation.Horizontal);self.m_audio_slider.setRange(0,1000);self.m_audio_slider.setValue(0);self.m_audio_slider.setEnabled(False);self.m_audio_slider.sliderReleased.connect(self.seek_audio);bl.addWidget(self.m_audio_slider);self.m_audio_dur=W.QLabel('0:00');bl.addWidget(self.m_audio_dur);al.addWidget(bar2)
         note=W.QLabel('Audio plays from embedded project WAV; no temp files written.');note.setWordWrap(True);note.setStyleSheet('color:#888888;');al.addWidget(note);al.addStretch()
-        self.m_views.addWidget(audio_panel)
-        self.m_font_panel=c_font_panel(self);self.m_views.addWidget(self.m_font_panel)
+        self.m_views.addWidget(scrolling(audio_panel))
+        self.m_font_panel=c_font_panel(self);self.m_font_page=scrolling(self.m_font_panel);self.m_views.addWidget(self.m_font_page)
+        # A stack is as large as its largest page, even a hidden one, which
+        # would keep the docks from taking room from the viewport.
+        self.m_views.setMinimumSize(*CENTRE_MINIMUM)
         for view in (self.m_view,self.m_object_view):
             view.m_transform_orientation=self.m_transform_orientation;view.m_pivot_mode=self.m_pivot_mode;view.m_cursor_location=list(self.m_cursor_location);view.m_cursor_axes=[list(a) for a in self.m_cursor_axes];view.m_custom_orientation_axes=self.m_custom_orientation_axes;view.m_snap_steps=dict(self.m_snap_steps)
         self.setStyleSheet(EDITOR_STYLE)
@@ -1357,7 +1361,7 @@ class c_scene_editor(W.QMainWindow):
         tree_panel_layout.addWidget(self.m_tree,1)
         tree_scroll_row=W.QWidget();tree_scroll_layout=W.QHBoxLayout(tree_scroll_row)
         tree_scroll_layout.setContentsMargins(0,0,0,0);tree_scroll_layout.setSpacing(0)
-        tree_scroll_layout.addWidget(self.m_tree_hscroll,0);tree_scroll_layout.addStretch(1)
+        tree_scroll_layout.addWidget(self.m_tree_hscroll);self.m_tree_scroll_layout=tree_scroll_layout
         tree_panel_layout.addWidget(tree_scroll_row)
         native_hscroll=self.m_tree.horizontalScrollBar()
         native_hscroll.valueChanged.connect(self.m_tree_hscroll.setValue)
@@ -2357,7 +2361,7 @@ class c_scene_editor(W.QMainWindow):
             self.m_font_panel._render()
         except Exception:pass
         try:
-            idx=self.m_views.indexOf(self.m_font_panel)
+            idx=self.m_views.indexOf(self.m_font_page)
             if idx>=0:self.m_views.setCurrentIndex(idx)
             if hasattr(self,'m_view_mode'):self.m_view_mode.setCurrentIndex(idx)
         except Exception:pass
@@ -2749,8 +2753,11 @@ class c_scene_editor(W.QMainWindow):
         self.m_tree_hscroll.setPageStep(visible_width)
         self.m_tree_hscroll.setSingleStep(max(1,native.singleStep()))
         self.m_tree_hscroll.setValue(native.value())
-        if self.m_tree_hscroll.width()!=visible_width:
-            self.m_tree_hscroll.setFixedWidth(visible_width)
+        # End the bar below the scrolling column with a margin. A fixed width
+        # would keep the dock from being made narrower again.
+        margins=C.QMargins(0,0,max(0,self.m_tree.width()-visible_width),0)
+        if self.m_tree_scroll_layout.contentsMargins()!=margins:
+            self.m_tree_scroll_layout.setContentsMargins(margins)
 
     def populate(self,fit=False):
         previous=set(self.m_view.m_selection) if not fit else set();active=self.m_index

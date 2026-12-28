@@ -1,8 +1,9 @@
-"""Default places of the scene editors' dockable windows."""
+"""Sizes and default places of the scene editors' windows."""
 from PySide6 import QtCore as C, QtWidgets as W
 
 Area, Way = C.Qt.DockWidgetArea, C.Qt.Orientation
-SIDE_WIDTH, ARCHIVE_WIDTH, BOTTOM_HEIGHT = 330, 240, 145
+SIDE_WIDTH, BOTTOM_HEIGHT = 330, 145
+CENTRE_MINIMUM = 240, 160
 
 
 def reset_docks(window, right, bottom, left=()):
@@ -29,10 +30,36 @@ def reset_docks(window, right, bottom, left=()):
     for widget in (*docks, *window.findChildren(
             W.QToolBar, options=C.Qt.FindChildOption.FindDirectChildrenOnly)):
         widget.show()
-    window.resizeDocks(columns, [SIDE_WIDTH] * len(columns), Way.Horizontal)
     window.resizeDocks(columns, [height for _dock, height in right],
                        Way.Vertical)
     window.resizeDocks(bottom, [BOTTOM_HEIGHT] * len(bottom), Way.Vertical)
     window.resizeDocks(bottom, [100] * len(bottom), Way.Horizontal)
-    if left:
-        window.resizeDocks(left, [ARCHIVE_WIDTH] * len(left), Way.Horizontal)
+    sides = [*columns, *left]
+    window.resizeDocks(sides, [SIDE_WIDTH] * len(sides), Way.Horizontal)
+
+
+def scrolling(page):
+    """Wrap a page so that a small window scrolls it instead of cutting it."""
+    area = W.QScrollArea()
+    area.setWidgetResizable(True)
+    area.setFrameShape(W.QFrame.Shape.NoFrame)
+    area.setWidget(page)
+    return area
+
+
+def fit_shown_tab(tabs):
+    """Let only the shown tab decide how much room the tabs need.
+
+    Qt otherwise asks for the size of the largest tab, even a hidden one.
+    """
+    ignored = W.QSizePolicy(W.QSizePolicy.Policy.Ignored,
+                            W.QSizePolicy.Policy.Ignored)
+    policies = [tabs.widget(index).sizePolicy() for index in range(tabs.count())]
+
+    def update(shown):
+        for index, policy in enumerate(policies):
+            tabs.widget(index).setSizePolicy(
+                policy if index == shown else ignored)
+
+    tabs.currentChanged.connect(update)
+    update(tabs.currentIndex())
