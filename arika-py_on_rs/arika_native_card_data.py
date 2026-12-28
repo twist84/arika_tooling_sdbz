@@ -93,7 +93,22 @@ FREE_SLOT, SPENT_SLOT = (192, 216), (216, 216)
 
 # One message per block number of 0x3A3750.
 MESSAGES = {
+    1: ('Enter Name', 'Please use the directio-', 'nal buttons and \xd7 butt-',
+        'on to enter a Player', 'Name.'),
+    246: ('Select memory card (PS2)', 'Select a memory card (PS2)',
+          'to load a Character Card', 'from:', 'MEMORY CARD slot 1',
+          'MEMORY CARD Slot 2'),
+    247: ('Select Character', 'Please select', 'a character to create.'),
+    248: ('Number of creating cards is the maximum.',
+          'You have reached the maximum of', '30 character cards.'),
+    249: ('Are you finished creating cards?', 'Yes', 'No'),
+    250: ('Select a Character Card to customize.',),
     251: ('No Character Card.',),
+    256: ('Select a Character Card to inherit from.',),
+    258: ('Select a Character Card to erase.',),
+    259: ('Erase this Character Card?', ' ', 'Yes', 'No'),
+    260: ('Are you finished erasing cards?', 'Yes', 'No'),
+    261: ('Character Limit Reached', 'Please erase some cards and try again.'),
     297: ('Please select a character card where',
           'all 7 Dragon Balls have been collected.'),
     298: ('Is this character card OK?', 'Yes', 'No'),

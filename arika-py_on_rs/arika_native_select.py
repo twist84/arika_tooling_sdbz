@@ -255,6 +255,18 @@ class c_name_panel:
                     (1.0, 1.0, 1.0, 1.0 if rating > column else 0.5)))
 
 
+def draw_squares(out, cells, left, top, age):
+    """The fighters' squares, which fall in one after another (0x350440)."""
+    for index, fighter in enumerate(cells):
+        row, column = divmod(index, 4)
+        column += row == 4
+        delay = 2.0 * (column % 2) + 2.0 * (4 - row)
+        out.append(sprite(
+            SQUARES.get(fighter, EMPTY_SQUARE), left + 46.0 * column,
+            _follow((-50.0, top + 51.0 * row), (delay, 8.0 + delay),
+                    float(age)), 1.0, (0, 0, 64, 64)))
+
+
 class c_fighter_grid:
     """The squares, both corner cursors and both name panels (0x2C2D50)."""
 
@@ -368,14 +380,7 @@ class c_fighter_grid:
                 self.m_panels[player].draw(out, fade)
 
     def _draw_squares(self, out):
-        for index, fighter in enumerate(self.m_cells):
-            row, column = divmod(index, 4)
-            column += row == 4
-            delay = 2.0 * (column % 2) + 2.0 * (4 - row)
-            out.append(sprite(
-                SQUARES.get(fighter, EMPTY_SQUARE), self.LEFT + 46.0 * column,
-                _follow((-50.0, self.TOP + 51.0 * row), (delay, 8.0 + delay),
-                        float(self.m_age)), 1.0, (0, 0, 64, 64)))
+        draw_squares(out, self.m_cells, self.LEFT, self.TOP, self.m_age)
 
     def _draw_strip(self, out, player):
         """`Select your character` behind the squares (0x2C1770)."""
@@ -734,8 +739,9 @@ class c_native_select_screen:
             had_card = driver.m_card.valid
             if changed:
                 driver.m_list.m_remembered = next(
-                    (card for card in reversed(self.m_cards) if card.valid),
-                    None)
+                    ((index + 1, 0) for index in reversed(
+                        range(len(self.m_cards)))
+                     if self.m_cards[index].valid), None)
             driver.m_list.reset(self.m_cards)
             driver.m_list.m_partner = None
             driver.m_flags &= ~(driver.LOAD | driver.USED)

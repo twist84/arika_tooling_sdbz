@@ -7,7 +7,7 @@ import math
 
 from arika_native_cards import (
     CANCEL, CHOSEN, CONFIRM, CURSOR, DENIED, EMPTY_CARD, SLIDE, TURN,
-    c_card_panel, c_card_row, c_corner_cursor)
+    c_button_icon, c_card_panel, c_card_row, c_corner_cursor)
 from arika_native_options_menu import CENTRE, _follow, sprite
 from arika_native_select_data import (
     STAGE_NAMES, STAGE_PICTURES, STAGE_VARIANTS)
@@ -16,6 +16,7 @@ from arika_native_skill_data import (
     SKILL_TEXTS, THIRD_SKILLS)
 
 LINE = 18.8
+BROWN = 0.48828125, 0.37890625, 0.27734375
 SLIDE_IN = (7, 2)
 
 
@@ -131,16 +132,111 @@ class c_pointer:
                 self.m_angle, CENTRE))
 
 
-class c_spoken_message:
-    """A message that types itself, with lines to pick from (0x344730)."""
+class c_side_pointer:
+    """Two arrow heads around the chosen thing (0x373090)."""
 
-    FORCED, KEEP = 1, 8
+    OFF, ARRIVING, LEAVING, SWAYING, CHOOSING, STILL = range(6)
+    TEXTURE = 'custom25'
+
+    def __init__(self, reach, scale=(1.0, 1.0)):
+        self.m_reach, self.m_scale = reach, scale
+        self.m_state, self.m_age, self.m_offset = self.OFF, 0, 0.0
+        self.m_home = 0.0, 0.0
+        self.m_zoom, self.m_alpha, self.m_angle = 1.0, 1.0, 0.0
+        self.m_placed = ()
+        self.m_ring = c_ring()
+
+    def place(self, x, y):
+        self.m_home = x, y
+
+    def set(self, state):
+        """Ask for another state; returns the sounds (0x373790)."""
+        old = self.m_state
+        if state == old:
+            return []
+        if state == self.ARRIVING:
+            if old in (self.SWAYING, self.STILL):
+                return []
+            self.m_state, self.m_age = state, 0
+            return [TURN]
+        if state == self.LEAVING:
+            if old == self.OFF:
+                return []
+            self.m_state, self.m_age = state, 15
+            return [TURN]
+        if old in (self.OFF, self.ARRIVING, self.LEAVING):
+            return []
+        if state == self.CHOOSING:
+            self.m_ring.start(*self.m_home, 0.0)
+        self.m_state, self.m_age = state, 0
+        return []
+
+    def busy(self):
+        return self.m_state not in (self.OFF, self.STILL)
+
+    def update(self):
+        self.m_ring.update()
+        self.m_ring.m_position = *self.m_home, 0.0
+        if self.m_state == self.OFF:
+            return
+        age = float(self.m_age)
+        if self.m_state in (self.ARRIVING, self.LEAVING):
+            span = 0.0, 15.0
+            self.m_zoom = _follow((9.0, 1.0), span, age)
+            self.m_alpha = _follow((0.0, 1.0), span, age)
+            self.m_angle = _follow((4.0 * math.pi, 0.0), span, age)
+            self.m_offset = 0.0
+            if self.m_state == self.ARRIVING:
+                self.m_age += 1
+                if self.m_age > 15:
+                    self.m_state = self.STILL
+            else:
+                self.m_age -= 1
+                if self.m_age < 0:
+                    self.m_state = self.OFF
+        elif self.m_state == self.SWAYING:
+            self.m_offset = _follow((0.0, 5.0, 0.0), (0.0, 30.0, 60.0), age)
+            self.m_age += 1
+            if self.m_age > 60:
+                self.m_age = 0
+        elif self.m_state == self.CHOOSING and not self.m_ring.busy():
+            self.m_state = self.STILL
+        x, y = self.m_home
+        reach = self.m_zoom * (self.m_reach + self.m_offset)
+        self.m_placed = tuple(
+            (x + reach * math.cos(turn), y + reach * math.sin(turn))
+            for turn in (self.m_angle - math.pi, self.m_angle))
+
+    def draw(self, out, z):
+        if self.m_state == self.OFF:
+            return
+        scale = tuple(self.m_zoom * size for size in self.m_scale)
+        for (x, y), rect, anchor in zip(
+                self.m_placed, ((234, 64, 242, 82), (242, 64, 234, 82)),
+                (5, 4)):
+            out.append(sprite(self.TEXTURE, x, y, z, rect,
+                              (1.0, 1.0, 1.0, self.m_alpha), scale,
+                              -self.m_angle, anchor))
+        x, y, _z = self.m_ring.m_position
+        self.m_ring.m_position = x, y, z
+        self.m_ring.draw(out)
+
+
+class c_spoken_message:
+    """A message that types itself, with lines to pick from (0x344730).
+
+    With a title bar the first line stands in the bar above the others.
+    """
+
+    FORCED, BUTTON, KEEP = 1, 4, 8
     GREEN, DIM = 1, 0x80
     DONE, TYPING, WAITING, PICKED, LEAVING, RINGING = range(6)
 
-    def __init__(self, player):
-        self.m_x, self.m_y = (14.0, 268.0)[player], 290.0
+    def __init__(self, player, z=21.0, titled=False):
+        self.m_x, self.m_y, self.m_z = (14.0, 268.0)[player], 290.0, z
+        self.m_titled = titled
         self.m_pointer, self.m_ring = c_pointer(), c_ring()
+        self.m_icon = c_button_icon()
         self.m_sounds = []
         self.m_state = self.m_step = 0
         self.m_flags = 0
@@ -178,8 +274,13 @@ class c_spoken_message:
 
     def _point(self):
         self.m_pointer.place(
-            self.m_x + 10.8,
-            self.m_y + LINE * self.m_choices[self.m_choice])
+            self.m_x + 10.8, self._top(self.m_choices[self.m_choice]))
+
+    def _top(self, index):
+        """Where a line stands (0x345AE0)."""
+        if not self.m_titled:
+            return self.m_y + LINE * index
+        return self.m_y + LINE * (index - 1) if index else self.m_y - 46.0
 
     def update(self, pressed):
         """Advance one frame; returns the sounds."""
@@ -211,6 +312,7 @@ class c_spoken_message:
                 self.m_sounds += pointer.set(pointer.ARRIVING)
                 self.m_step = 3
             else:
+                self.m_icon.show(True)
                 self.m_step, self.m_state = 0, self.WAITING
         elif not pointer.busy():
             if length:
@@ -230,7 +332,7 @@ class c_spoken_message:
                 self.m_sounds.append(CONFIRM)
                 self.m_nudge, self.m_state = True, self.PICKED
         elif 'cancel' in pressed:
-            if not self.m_flags & self.KEEP:
+            if not self.m_flags & (self.KEEP | self.BUTTON):
                 self.m_state, self.m_choice = self.LEAVING, self.m_default
                 self.m_sounds.append(CANCEL)
         elif self.m_choices and ('up' in pressed or 'down' in pressed):
@@ -239,6 +341,8 @@ class c_spoken_message:
                 self.m_choice = choice
                 self.m_sounds.append(CURSOR)
                 self._point()
+        elif self.m_flags & self.BUTTON:
+            self.m_icon.update()
         if self.m_flags & self.FORCED:
             self.m_nudge, self.m_choice = True, self.m_default
             self.m_state = self.PICKED
@@ -261,7 +365,8 @@ class c_spoken_message:
 
     def _ring(self, _pressed):
         if self.m_step == 0:
-            self.m_ring.start(self.m_x + 217.0, self.m_y + 116.0, 30.0)
+            self.m_ring.start(self.m_x + 217.0, self.m_y + 116.0
+                              + 12.0 * self.m_titled, 30.0)
             self.m_step = 1
         if not self.m_ring.busy():
             self.m_state = self.m_step = 0
@@ -277,18 +382,22 @@ class c_spoken_message:
     def draw(self, out, fade=0.0):
         if self.m_state == self.DONE:
             return
-        self.m_pointer.draw(out, 21.0)
+        self.m_pointer.draw(out, self.m_z)
         self.m_ring.draw(out)
+        if self.m_flags & self.BUTTON:
+            self.m_icon.draw(out, self.m_x + 211.0, self.m_y + 122.0, self.m_z)
         count = 0
         for index, line in enumerate(self.m_lines):
             mark = self.m_marks.get(index, 0)
             color = ((0.0, 1.0, 0.0) if mark & self.GREEN else
                      (0.5, 0.5, 0.5) if mark & self.DIM else (1.0, 1.0, 1.0))
+            if self.m_titled and not index:
+                color = BROWN
             x = self.m_x + (LINE if index in self.m_choices else 0.0)
             for letter in line:
                 count += 1
                 if count <= self.m_typed:
-                    out.append(('text', x, self.m_y + LINE * index, 0.75,
+                    out.append(('text', x, self._top(index), 0.75,
                                 letter, (*color, 1.0 - fade)))
                 x += 9.0 if ord(letter) < 128 else 18.0
 
@@ -505,10 +614,8 @@ class c_card_column(c_card_row):
         super().reset(cards)
         self.m_picked = False
         if self.m_without:
-            self.m_cards.insert(0, (EMPTY_CARD, 0))
-            self.m_index = next(
-                (index for index, (card, _number) in enumerate(self.m_cards)
-                 if card.valid and card is self.m_remembered), 0)
+            self.m_cards.insert(0, (EMPTY_CARD, 0, 0))
+            self._find()
             self._refresh()
 
     def number(self):
@@ -562,13 +669,13 @@ class c_card_column(c_card_row):
                 self.m_state, self.m_step = self.SCROLLING, step
                 return
         if 'confirm' in pressed:
-            card, number = self.m_cards[self.m_index]
+            card, number, _save = self.m_cards[self.m_index]
             # An empty place is refused only until the partner has a card.
             if (number == self.m_partner if self.m_partner
                     else not card.valid and not self.m_without):
                 self.m_sounds.append(DENIED)
                 return
-            self.m_remembered = card if card.valid else None
+            self.m_remembered = self.place() if card.valid else None
             self.m_sounds += [CHOSEN, *self.m_cursor.set(
                 c_corner_cursor.CHOOSING)]
             self.m_state, self.m_result = self.CHOSEN, self.WITHOUT
@@ -610,26 +717,32 @@ class c_card_frame:
     HIDDEN, OPENING, OPEN, CHANGING, SHOWING, CLOSING = range(6)
     MESSAGE, SKILLS, _, NAME = range(1, 5)
 
-    def __init__(self, player):
-        self.m_player = player
+    def __init__(self, player, z=20.0, titled=False):
+        self.m_player, self.m_z, self.m_titled = player, z, titled
         self.m_state = self.m_step = 0
         self.m_age, self.m_bob = 0, 6
         self.m_part = self.m_next = 0
         self.m_sounded = False
         self.m_leaving = False
         self.m_x, self.m_y = (-256.0, 768.0)[player], 278.0
-        self.m_message = c_spoken_message(player)
+        self.m_message = c_spoken_message(player, z + 1.0, titled)
         self.m_card, self.m_skills = c_frame_card(player), c_skill_strip(player)
         self.m_parts = {self.MESSAGE: self.m_message,
                         self.SKILLS: self.m_skills}
+        self.m_pieces = [self.m_message, self.m_card, self.m_skills]
         self.m_sounds = []
+
+    def add(self, number, part):
+        """Give the frame another part to show."""
+        self.m_parts[number] = part
+        self.m_pieces.append(part)
 
     def reset(self):
         """Forget what was shown; the message has its own text (0x343C20)."""
         self.m_age = self.m_state = self.m_part = self.m_next = 0
         self.m_leaving = False
         self.m_sounded = False
-        for part in (self.m_message, self.m_card, self.m_skills):
+        for part in self.m_pieces:
             part.reset()
 
     def open(self):
@@ -711,7 +824,7 @@ class c_card_frame:
                     self.m_part = self.m_next = 0
                     self.m_leaving = self.m_sounded = False
                     return self.m_sounds
-        for part in (self.m_message, self.m_card, self.m_skills):
+        for part in self.m_pieces:
             self.m_sounds += part.update(pressed)
         if any(part.m_nudge for part in self.m_parts.values()):
             self.m_bob = 0
@@ -723,9 +836,12 @@ class c_card_frame:
     def draw(self, out, fade=0.0):
         if self.m_state != self.HIDDEN:
             left = (2, 259)[self.m_player]
-            out.append(sprite('custom47', self.m_x, self.m_y, 20.0,
+            if self.m_titled:
+                out.append(sprite('custom47', self.m_x, self.m_y - 50.0,
+                                  self.m_z, (3, 8, 258, 60)))
+            out.append(sprite('custom47', self.m_x, self.m_y, self.m_z,
                               (left, 274, left + 256, 450)))
-        for part in (self.m_message, self.m_card, self.m_skills):
+        for part in self.m_pieces:
             part.draw(out, fade)
 
 

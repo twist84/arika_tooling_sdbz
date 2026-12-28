@@ -303,9 +303,8 @@ class c_menu_editor(W.QWidget):
             navigation.addWidget(button)
         confirm = W.QPushButton('Confirm route')
         confirm.setToolTip(
-            'Show the original destination. OPTIONS and DRAGON SUMMONING open '
-            'here when an archive is loaded; the other modes are not '
-            'reproduced yet.')
+            'Show the original destination. Each mode opens its own screens '
+            'here when an archive is loaded.')
         confirm.clicked.connect(lambda _checked=False: self.inspect_route(False))
         navigation.addWidget(confirm)
         cancel = W.QPushButton('Cancel route')

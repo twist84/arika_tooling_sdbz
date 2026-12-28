@@ -8,20 +8,24 @@ from PySide6 import QtCore as C, QtWidgets as W
 
 from arika_native_card_data import ALL_BALLS, TEXTURES as CARD_TEXTURES
 from arika_native_cards import c_card
+from arika_native_customize import (
+    TEXTURES as CUSTOMIZE_TEXTURES, c_native_customize_screen)
 from arika_native_select_data import TEXTURES as SELECT_TEXTURES
 from arika_native_select_flow import c_native_select_flow
 from arika_native_stage_select import TEXTURES as STAGE_TEXTURES
 from arika_native_summoning import c_native_summoning_screen
 from arika_options_menu_preview import KEYS, c_options_menu_view
 
-SELECT_APP_ID, SUMMONING_APP_ID = 10, 44
+SELECT_APP_ID, SUMMONING_APP_ID, CUSTOMIZE_APP_ID = 10, 44, 45
 SCREENS = {
     SELECT_APP_ID: ('Character select', c_native_select_flow),
     SUMMONING_APP_ID: ('Dragon Summoning', c_native_summoning_screen),
+    CUSTOMIZE_APP_ID: ('Customize', c_native_customize_screen),
 }
 # The main menu's rows that share the character select, by mode number.
 MODES = {1: 'Original', 2: 'Z Survivor', 3: 'Versus', 4: 'Training'}
-TEXTURES = CARD_TEXTURES | SELECT_TEXTURES | STAGE_TEXTURES
+TEXTURES = (CARD_TEXTURES | SELECT_TEXTURES | STAGE_TEXTURES |
+            CUSTOMIZE_TEXTURES)
 CARD_KEYS = KEYS | {C.Qt.Key.Key_Space: 'start'}
 HELP = 'Arrows, Enter, Escape. Click the picture to use the keys.'
 ENDINGS = {
@@ -29,6 +33,7 @@ ENDINGS = {
     'wish': 'The card was accepted. The wish scene (app 43) is not reproduced.',
 }
 LOAD_MISSING = 'The memory card dialog is not reproduced.'
+CHANGE_MISSING = 'Customizing a card is not reproduced yet.'
 
 
 def example_cards():
@@ -57,7 +62,8 @@ class c_card_screens_bar(W.QWidget):
         self.m_screen = None
         self.m_app_id = self.m_mode = None
         self.m_ending = ''
-        self.m_cards = example_cards()
+        # The two saves, with and without example cards. Customize changes them.
+        self.m_saves = {True: [example_cards(), []], False: [[], []]}
         self.m_queue = []
         self.m_timer = C.QTimer(self)
         self.m_timer.setInterval(1000 // 60)
@@ -104,7 +110,11 @@ class c_card_screens_bar(W.QWidget):
         return self.m_screen is not None
 
     def cards(self):
-        return self.m_cards if self.m_examples.isChecked() else []
+        """The cards of the first save."""
+        return self.saves()[0]
+
+    def saves(self):
+        return self.m_saves[self.m_examples.isChecked()]
 
     def open(self, app_id, mode=None):
         """Start a screen; false when its files are not loaded.
@@ -118,6 +128,8 @@ class c_card_screens_bar(W.QWidget):
         if app_id == SELECT_APP_ID:
             title = MODES[mode]
             self.m_screen = screen(self.cards(), mode)
+        elif app_id == CUSTOMIZE_APP_ID:
+            self.m_screen = screen(*self.saves())
         else:
             self.m_screen = screen(self.cards())
         for control in (self.m_start, self.m_second):
@@ -175,7 +187,15 @@ class c_card_screens_bar(W.QWidget):
             if name == 'load':
                 self._say(LOAD_MISSING)
                 self.m_screen.loaded()
+            elif name == 'save':
+                self._say(LOAD_MISSING + ' The cards stay until the editor '
+                          'closes.')
+                self.m_screen.saved()
+            elif name == 'missing':
+                self._say(CHANGE_MISSING)
         if self.m_screen.m_state == 'done':
+            if self.m_app_id == CUSTOMIZE_APP_ID:
+                self.saves()[:] = self.m_screen.saves()
             self.m_ending = ENDINGS.get(self.m_screen.m_result, '')
             self.stop()
             self.closed.emit()

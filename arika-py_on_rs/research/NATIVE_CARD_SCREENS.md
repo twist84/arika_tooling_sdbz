@@ -88,6 +88,25 @@ this screen. The editor draws its own, so they only stand in for a real run.
 After these screens the match starts (app 14 or 15), which is where the editor
 returns to the main menu.
 
+## Customize (app 45, `0x409930`)
+
+A menu of three lines (`0x40E2D0`) with a screen behind each. The pictures are
+in `dis/custom.pix`.
+
+- **Create Character Card** (`0x40CF30`): choose one of the two saves, then a
+  fighter, then a name on the card's own keyboard (`0x352E70`). An empty name
+  becomes the fighter's, and the names in `msg/key.txt` are refused. The new
+  card gets sixteen digits drawn at random. A save holds 30 cards; a full one
+  says so.
+- **Erase Character Card** (`0x41C2B0`): choose a card from either save and
+  confirm. The save dialog follows for each save that lost a card.
+- **Character Customization** (`0x416040`) is **not reproduced yet**: the skill
+  tree, learning and inheriting skills, colours and renaming.
+
+The large sheet that slides in with a card is `0x3559D0`. The editor keeps the
+created and erased cards until it closes. The memory card dialogs and the 3D
+fighter beside the sheet are not reproduced.
+
 ## How it was checked
 
 `native_app_oracle.py` starts an app of the original ELF in the repository's
@@ -98,6 +117,8 @@ every frame must agree, and so must the screen that follows.
     python summoning_oracle.py path/to/SLES_541.61 --runs 8
     python select_oracle.py path/to/SLES_541.61 --runs 8
     python select_stage_oracle.py path/to/SLES_541.61 --runs 8
+    python customize_oracle.py path/to/SLES_541.61 --line 1 --runs 8
+    python customize_oracle.py path/to/SLES_541.61 --line 2 --runs 8
 
 The checks cover the drawing commands. How the console blends them is not
 part of them.

@@ -23,6 +23,8 @@ CURSOR, CONFIRM, CANCEL, DENIED = (0, 1), (0, 2), (0, 3), (0, 0)
 CHOSEN, SLIDE, TURN = (0, 5), (7, 14), (7, 19)
 CARD_BYTES, NAME_BYTES, POWER_DIGITS = 164, 16, 12
 CARDS_PER_SAVE, SKILL_PLACES = 30, 8
+BLANK_BYTES = {0: 3, 0x55: 4, 0x56: 4, 0x58: 4, 0x59: 4, 0x5D: 4, 0x5F: 4,
+               0x60: 4, 0x61: 4, 0x62: 4}          # 0x2C9E70
 
 
 @dataclass
@@ -46,10 +48,16 @@ class c_card:
     valid: bool = True              # +0x04, bit 2
     colors: int = 3                 # +0x9E, one bit per unlocked costume
     color: int = 0                  # +0xA0, the costume it was last used in
+    wins: int = 0                   # +0x20
+    losses: int = 0                 # +0x24
+    record: bool = False            # +0x4C, bit 1: show wins and losses
+    serial: bytes = bytes(16)       # +0x8B, random digits of a new card
 
     def pack(self):
         """The bytes the game keeps for this card."""
         data = bytearray(CARD_BYTES)
+        for place, value in BLANK_BYTES.items():
+            data[place] = value
         name = self.name.encode('cp932')[:NAME_BYTES]
         data[0x0A:0x0A + len(name)] = name
         struct.pack_into('<I', data, 0x04, 4 if self.valid else 0)
@@ -63,6 +71,9 @@ class c_card:
                          self.fourth_skills)
         data[0x49] = self.balls
         data[0x9B:0x9D] = self.rank, self.extra
+        struct.pack_into('<II', data, 0x20, self.wins, self.losses)
+        struct.pack_into('<I', data, 0x4C, 2 * self.record)
+        data[0x8B:0x9B] = self.serial
         struct.pack_into('<Hb', data, 0x9E, self.colors, self.color)
         return bytes(data)
 
@@ -486,8 +497,8 @@ class c_corner_cursor:
             z + 2.0, sign, color))
 
 
-def _icons(out, card, x, y, z, places, chosen=-1):
-    """The skill pictures in two rows of four (0x2C7A50)."""
+def skill_icons(card, places):
+    """Texture and corner of the picture in each skill place (0x2C7A50)."""
     used = []
     own = OWN_ICONS.get(card.fighter, ())
     for value, count, icons, texture in (
@@ -504,11 +515,16 @@ def _icons(out, card, x, y, z, places, chosen=-1):
                              icons[bit] if bit < len(icons) else EMPTY_ICON))
     used += [('custom35', FREE_SLOT if index < card.rank else SPENT_SLOT)
              for index in range(places - len(used))]
-    for index, (texture, (left, top)) in enumerate(used[:places]):
+    return used[:places]
+
+
+def _icons(out, card, x, y, z, places, chosen=-1, alpha=1.0):
+    """The skill pictures in two rows of four."""
+    for index, (texture, (left, top)) in enumerate(skill_icons(card, places)):
         out.append(sprite(texture, x + 60.0 + 25.0 * (index % 4),
                           y + 25.0 * (index // 4), z,
                           (left, top, left + 24, top + 24),
-                          (1.0, 1.0, 0.0, 1.0) if index == chosen else WHITE))
+                          (1.0, 1.0, float(index != chosen), alpha)))
 
 
 class c_card_panel:
@@ -523,6 +539,7 @@ class c_card_panel:
         self.m_skill = -1               # the skill that is marked, if any
         self.m_forgotten = False        # name and skills are gone already
         self.m_plain = False            # show an empty card in one piece
+        self.m_alpha = 1.0              # an erased card fades away
 
     def set(self, card, save, number):
         self.m_card, self.m_save, self.m_number = card, save, number
@@ -541,6 +558,8 @@ class c_card_panel:
 
     def _part(self, out, texture, x, y, z, left, top, width, height,
               color=WHITE, scale=(1.0, 1.0)):
+        if self.m_alpha != 1.0:
+            color = *color[:3], color[3] * self.m_alpha
         out.append(sprite(
             texture, self.m_x + x, self.m_y + y, self.m_z + z,
             (left, top, left + width, top + height), color, scale))
@@ -573,11 +592,13 @@ class c_card_panel:
         if self.m_forgotten:
             card, places = EMPTY_CARD, 6
         _icons(out, card, self.m_x - 14.0, self.m_y + 41.0, self.m_z + 1.0,
-               places, self.m_skill)
-        for index, letter in enumerate(card.name):
-            out.append(('text', self.m_x + 19.0 + 16.0 * index, self.m_y + 5.0,
-                        0.75, letter,
-                        (0.48828125, 0.37890625, 0.27734375, 1.0 - fade)))
+               places, self.m_skill, self.m_alpha)
+        name = card.name.encode('cp932')        # one wide letter or two others
+        for index in range(0, len(name), 2):
+            out.append(('text', self.m_x + 19.0 + 8.0 * index, self.m_y + 5.0,
+                        0.75, name[index:index + 2].decode('cp932'),
+                        (0.48828125, 0.37890625, 0.27734375,
+                         int(127 * self.m_alpha) / 127 * (1.0 - fade))))
 
     def _power(self, out, power):
         """Twelve digits with commas; leading places stay empty."""
@@ -596,12 +617,15 @@ class c_card_panel:
 
     def _rank(self, out, card):
         last = len(RANK_COLORS) - 1
+        color = RANK_COLORS[min(card.rank + 1, last)]
+        if self.m_alpha != 1.0:         # shows even a colour without alpha
+            color = *color[:3], 1.0
         if card.rank > 0 and not self.m_forgotten:
             self._part(out, 'custom38', 43.0, 32.0, 1.1, 99, 224, 1, 8,
                        RANK_COLORS[min(card.rank, last)], (100.0, 1.0))
         done = min(1.0, card.points / card.needed())
         self._part(out, 'custom38', 43.0, 32.0, 1.2, 99, 224, 1, 8,
-                   RANK_COLORS[min(card.rank + 1, last)], (100.0 * done, 1.0))
+                   color, (100.0 * done, 1.0))
 
     def _balls(self, out, balls):
         self.m_glow += 1
@@ -650,8 +674,8 @@ class c_card_panel:
 class c_card_row:
     """The sideways list: one card in the middle, its neighbours beside it."""
 
-    HIDDEN, OPENING, RUNNING, SCROLLING, CHOSEN, CLOSING, DONE = (
-        0, 1, 2, 3, 4, 5, 10)
+    (HIDDEN, OPENING, RUNNING, SCROLLING, CHOSEN, CLOSING, NARROWING, WIDENING,
+     ERASING, LEAVING, DONE) = range(11)
     LEFT, CARD_ALLOWED, CARD_REFUSED, LOADING = 'cancel', 'card', 'none', 'load'
     PLACES = (-144.0, 16.0, 176.0, 336.0, 496.0)
     Y = 173.0
@@ -664,30 +688,42 @@ class c_card_row:
             'custom22', 'custom24', 'custom43', (90.0, 60.0),
             (252.0, 228.0, 40.0), 3.0, 3.0, sign_offset=-10.0)
         self.m_bar, self.m_marker, self.m_arrow_age = 1.0, 0, 2
+        self.m_narrow = self.m_steps = 0
         self.m_sounds = []
         self.reset(cards)
 
-    def reset(self, cards):
-        """Rebuild the list from the saved cards (0x340CA0, 0x341C70)."""
-        self.m_cards = [(card, index + 1) for index, card in enumerate(
-            cards[:CARDS_PER_SAVE]) if card.valid]
+    def reset(self, cards, others=()):
+        """Rebuild the list from the saved cards (0x340CA0, 0x341C70).
+
+        `others` are the cards of the save in the second slot.
+        """
+        self.m_cards = [
+            (card, index + 1, save) for save, held in enumerate((cards, others))
+            for index, card in enumerate(held[:CARDS_PER_SAVE]) if card.valid]
         self.m_count = len(self.m_cards)
-        self.m_cards += [(EMPTY_CARD, 0)] * (3 - self.m_count)
-        self.m_index = next(
-            (index for index, (card, _number) in enumerate(self.m_cards)
-             if card.valid and card is self.m_remembered), 0)
+        self.m_cards += [(EMPTY_CARD, 0, 0)] * (3 - self.m_count)
+        self._find()
         self.m_state, self.m_age, self.m_moved = self.HIDDEN, 0, 0
         self.m_result, self.m_step = self.CARD_REFUSED, 1
         self._refresh()
 
+    def _find(self):
+        self.m_index = next(
+            (index for index, entry in enumerate(self.m_cards)
+             if entry[0].valid and entry[1:] == self.m_remembered), 0)
+
     def _refresh(self):
         for offset, panel in enumerate(self.m_panels):
-            card, number = self.m_cards[
+            card, number, save = self.m_cards[
                 (self.m_index + offset - 2) % len(self.m_cards)]
-            panel.set(card, 0, number)
+            panel.set(card, save, number)
 
     def card(self):
         return self.m_cards[self.m_index][0]
+
+    def place(self):
+        """The number and the save of the card in the middle."""
+        return self.m_cards[self.m_index][1:]
 
     def open(self):
         if self.m_state in (self.HIDDEN, self.OPENING, self.CLOSING):
@@ -702,6 +738,24 @@ class c_card_row:
             self.m_sounds += [SLIDE, *self.m_cursor.set(
                 c_corner_cursor.LEAVING)]
             self.m_state = self.CLOSING
+
+    def narrow(self, back=False):
+        """Send the neighbours away, or bring them `back` (0x341150)."""
+        state = self.WIDENING if back else self.NARROWING
+        if self.m_state not in (self.HIDDEN, state):
+            self.m_sounds += [SLIDE, *self.m_cursor.set(
+                c_corner_cursor.LEAVING)]
+            self.m_state = state
+
+    def erase(self):
+        """Let the last card fade (0x3411C0)."""
+        if self.m_state != self.HIDDEN:
+            self.m_state, self.m_steps = self.ERASING, 0
+
+    def leave(self):
+        """Let the last card go to the right (0x3411E0)."""
+        if self.m_state != self.HIDDEN:
+            self.m_state, self.m_steps = self.LEAVING, 0
 
     def is_open(self):
         return self.m_state not in (self.HIDDEN, self.OPENING, self.DONE)
@@ -733,7 +787,41 @@ class c_card_row:
             self.m_age -= 1
             if self._slide(0):
                 self.m_state, self.m_age = self.HIDDEN, 0
+        elif self.m_state in (self.NARROWING, self.WIDENING):
+            self._part_with_neighbours()
+        elif self.m_state == self.ERASING:
+            self._erase()
+        elif self.m_state == self.LEAVING:
+            self.m_steps += 1
+            self.m_panels[2].m_x += 32.0
+            if self.m_steps >= 10:
+                self.m_state = self.HIDDEN
         return self.m_sounds
+
+    def _part_with_neighbours(self):
+        """Only the chosen card stays, without the strip (0x366770)."""
+        sign = 1 if self.m_state == self.NARROWING else -1
+        self.m_narrow += sign
+        if 0 < self.m_narrow < 11:
+            self.m_bar = min(120.0, max(0.0, self.m_bar - 12.0 * sign))
+            self.m_panels[1].m_x -= 21.0 * sign
+            self.m_panels[3].m_x += 21.0 * sign
+        if self.m_cursor.busy():
+            return
+        if sign > 0 and self.m_narrow > 15:
+            self.m_cursor.set(c_corner_cursor.IDLE)
+            self.m_state = self.DONE
+        elif sign < 0 and self.m_narrow < 0:
+            self.m_narrow, self.m_state = 0, self.DONE
+
+    def _erase(self):
+        """0x366910."""
+        self.m_steps += 1
+        panel = self.m_panels[2]
+        panel.m_y -= 2.0
+        panel.m_alpha = _single((60 - self.m_steps) / 60)
+        if self.m_steps >= 60:
+            panel.m_alpha, self.m_state = 1.0, self.HIDDEN
 
     def _slide(self, opening):
         """The strip opens first, then the cards arrive (0x366530)."""
@@ -769,12 +857,11 @@ class c_card_row:
             self.m_moved, self.m_state = 0, self.RUNNING
 
     def _run(self, pressed):
-        self.m_marker += 1
-        if self.m_marker > 60:
-            self.m_marker = 0
         if self.m_count > 0:
             self.m_arrow_age = (self.m_arrow_age + 1
                                 if self.m_arrow_age <= 60 else 0)
+        else:
+            self.m_marker = self.m_marker + 1 if self.m_marker < 60 else 0
         for name, step in (('right', 1), ('left', -1)):
             if name in pressed:
                 if self.m_count > 0:
@@ -783,7 +870,7 @@ class c_card_row:
                 return
         if 'confirm' in pressed:
             if self._allowed():
-                self.m_remembered = self.card()
+                self.m_remembered = self.place()
                 self.m_sounds += [CHOSEN, *self.m_cursor.set(
                     c_corner_cursor.CHOOSING)]
                 self.m_state, self.m_result = self.CHOSEN, self.CARD_ALLOWED
