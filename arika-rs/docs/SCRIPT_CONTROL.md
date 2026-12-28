@@ -30,6 +30,6 @@ Generate the catalog from extracted assets:
 python arika_faces.py catalog ../dat_research/assets/ply face_catalog.json
 ```
 
-It records program indices, event timestamps, expressions, behaviors, and counts for every character ANI group. Groups 0 through 2 are labeled by their verified native slots. Further groups remain indexed without an inferred role. `face_catalog.json` is the reference output for the supplied extracted assets.
+It records program indices, event timestamps, expressions, behaviors, and counts for every character ANI group. Groups 0 through 2 are labeled by their verified native slots. Further groups remain indexed without an inferred role. The catalog is decoded game data, so it is not included in the repository.
 
 For a coordinated body and face export when the ANI group/program is known, use `arika_faces.py animate` with `--motion`, `--motion-index`, and the corresponding `--group` and `--program`. `--face-start` places the program start after export time zero. `timeline-animate` schedules several program starts while preserving the controller's random and phase state; see FACIAL_EVENT_TIMELINES.md. Form switching is supported as a static export option (`--super-form`), while an exact gameplay form-switch timeline remains to be recovered from the native gameplay handlers.

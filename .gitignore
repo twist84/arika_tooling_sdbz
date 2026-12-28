@@ -23,8 +23,15 @@ arika-py_on_rs/arika_backend.dll
 arika-py_on_rs/libarika_backend.so
 arika-py_on_rs/libarika_backend.dylib
 
-# Exported from game data for "Add example Goku"; must stay local.
+# Exported or decoded from game data; must stay local.
 /examples/goku_action_232_native_poses.gltf
+/examples/goku_action_232_native_poses.json
+/examples/goku_native_pose_trace.json
+/examples/goku_win_script.json
+/examples/goku_face.json
+/examples/stage_*_scene.json
+/examples/*.arika-scene.json
+face_catalog.json
 
 # Game-derived previews must stay local; menu artwork is loaded from
 # user-provided GAME.DAT, not checked into the repo.

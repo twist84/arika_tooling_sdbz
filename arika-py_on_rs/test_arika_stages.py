@@ -1,4 +1,8 @@
+import base64
+import io
+import json
 import math
+from pathlib import Path
 import struct
 import unittest
 from arika_stages import parse_stg,parse_hit,hit_obj,assemble_document
@@ -19,6 +23,32 @@ def hit_fixture():
         struct.pack('<3If12f',2,1,0,1.,*([0.,0.,0.,1.]*3))+
         struct.pack('<4I4f',4,0,0,0,0.,1.,0.,1.)+
         b''.join(struct.pack('<4f',*v,1.) for v in ((0,0,0),(1,0,0),(1,0,1),(0,0,1))))
+
+
+def scene_project_file(path):
+    """Save a made-up two-object textured stage as an editor project, with no game data."""
+    from PIL import Image
+    names=['EFFECT','STAGE','cube','face']
+    data=struct.pack('<4I',256,0x20475453,len(names),0)+b''.join(n.encode().ljust(16,b'\0') for n in names)
+    def node(kind,name,links=0,refs=(),x=0):
+        body=bytes((kind,len(refs),links,0))+struct.pack('<I9f',name,x,0,0,0,0,0,1,1,1)
+        return body+b''.join(struct.pack('<2I',i,0) for i in refs)
+    # Links: 1 = child follows, 2 = sibling follows.
+    data+=node(1,0)+node(1,1,1)+node(2,2,2)+node(2,2,2,x=10)+node(3,3,refs=(3,))
+    image=io.BytesIO();Image.new('RGB',(2,2),(70,140,200)).save(image,'PNG')
+    g=c_gltf();doc=g.m_document
+    positions=g.array([[0,0,0],[1,0,0],[0,1,0]],'VEC3',bounds=True)
+    uvs=g.array([[0,0],[1,0],[0,1]],'VEC2');indices=g.array([0,1,2],'SCALAR',5125)
+    doc['images']=[dict(uri='data:image/png;base64,'+base64.b64encode(image.getvalue()).decode())]
+    doc['samplers']=[{}];doc['textures']=[dict(source=0,sampler=0)]
+    doc['materials']=[dict(name='cube',pbrMetallicRoughness=dict(baseColorTexture=dict(index=0)))]
+    doc['meshes']=[dict(name='cube',primitives=[dict(attributes=dict(POSITION=positions,TEXCOORD_0=uvs),indices=indices,material=0)])]
+    model=dict(nodes=[],meshes=[dict(skinned=False)],source_sha256='fixture')
+    assemble_document(parse_stg(data),model,g,parse_hit(hit_fixture()))
+    stage=base64.b64encode(data).decode()
+    Path(path).write_text(json.dumps(dict(format='ARIKA_SCENE_PROJECT',version=1,source_stage='test.stg',
+        original_stage=stage,edited_stage=stage,gltf=g.to_document())))
+    return path
 
 
 class StageTests(unittest.TestCase):
