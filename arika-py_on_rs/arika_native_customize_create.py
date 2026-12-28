@@ -7,12 +7,11 @@ from arika_native_card_sheet import c_card_sheet, c_name_entry
 from arika_native_cards import (
     CARDS_PER_SAVE, EMPTY_CARD, c_card, c_card_panel, c_corner_cursor,
     c_heading, c_message_window)
+from arika_native_customize_data import HEADINGS
 from arika_native_options_menu import _follow
 from arika_native_select import (
     c_fighter_cursor, c_name_panel, draw_squares)
 from arika_native_select_data import FIGHTERS, LOCKED
-
-HEADINGS = 'custom41'
 
 
 class c_single_grid:

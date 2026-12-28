@@ -1,5 +1,6 @@
 """Texts and tables of the Customize screens (EU beta, app 45)."""
 
+HEADINGS = 'custom41'
 MENU_LINES = ('Character Customization', 'Create Character Card',
               'Erase Character Card')               # block 242 of 0x3A3750
 MENU_HELP = (                                       # blocks 243 to 245

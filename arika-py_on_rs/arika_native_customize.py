@@ -1,16 +1,16 @@
 """The Customize screens reached from the main menu (EU beta, app 45).
 
 `c_native_customize_screen` holds the first menu and starts the screen behind
-each of its lines. The first line, changing a card, is not reproduced: it
-gives a 'missing' event and the menu comes back. One `step` is one game frame, and `draw` returns the
+each of its lines. One `step` is one game frame, and `draw` returns the
 frame's sprites and texts in the 512x448 screen space.
 """
 from arika_native_card_frame import c_pointer
 from arika_native_cards import (
     CANCEL, CONFIRM, CURSOR, c_card_background, c_card_row, c_fade, c_heading,
     c_message_window)
-from arika_native_customize_create import HEADINGS, c_create_screen
-from arika_native_customize_data import MENU_HELP, MENU_LINES
+from arika_native_customize_change import c_change_screen
+from arika_native_customize_create import c_create_screen
+from arika_native_customize_data import HEADINGS, MENU_HELP, MENU_LINES
 from arika_native_options_data import WHITE
 from arika_native_options_menu import _follow, sprite
 from arika_native_select_data import FIGHTERS, LOCKED
@@ -311,7 +311,7 @@ class c_erase_screen:
 class c_native_customize_screen:
     """App 45: the menu and one of its screens at a time (0x409C90)."""
 
-    SCREENS = {1: c_create_screen, 2: c_erase_screen}
+    SCREENS = c_change_screen, c_create_screen, c_erase_screen
 
     def __init__(self, cards=(), others=(), player=0,
                  fighters=FIGHTERS - LOCKED):
@@ -345,18 +345,17 @@ class c_native_customize_screen:
         if self.m_menu.done():
             if self.m_menu.cancelled():
                 self.m_state, self.m_result = 'done', 'menu'
-            elif self.m_menu.choice() in self.SCREENS:
+            else:
                 self.m_screen = self.SCREENS[self.m_menu.choice()](
                     self.m_saves, self.m_player, self.m_remembered,
                     self.m_fighters)
-            else:
-                self.m_events = [('missing', self.m_menu.choice())]
-                sounds = sounds + self.m_menu.open()
         return tuple(sounds)
 
     def saved(self):
         """End the memory card dialog."""
         self.m_screen.saved()
+
+    loaded = saved
 
     def saves(self):
         """The cards of both saves as they are now."""
