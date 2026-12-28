@@ -1,5 +1,10 @@
 # EU-beta kind-6 stage state switch / restore audit
 
+> **Update:** the break trigger, the consumers of bits `0x100`/`0x200` and the
+> collision effect are now recovered. Object `+0x60` is hit points, not a
+> countdown. Where this page calls them unresolved, see
+> [breakable stage objects](NATIVE_STAGE_RUNTIME_STATE_MACHINE.md).
+
 **Original game:** *Super Dragon Ball Z*, `SLES_541.61` **EU beta**, not EU retail.  
 **Exact ELF SHA-256:** `80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0`  
 **Prerequisite:** [initial kind-6 mask audit](NATIVE_STAGE_CONTROL_INITIAL_STATE.md)  
@@ -36,8 +41,8 @@ function discovered merely by nearby addresses.
 
 The constructor initializes its controller `+0x54` word to zero
 at `0x240C78`. A native reset path at `0x2408DC` also stores
-zero there and reloads a countdown `+0x60` from `+0x5C`.
-The timer/update routine `0x2403D0` can store value **1**
+zero there and refills hit points `+0x60` from `+0x5C`.
+The damage routine `0x2403D0` can store value **1**
 at `0x2404B0`; the virtual callback `0x240710` only
 switches the masks if that word is 1 and increments it afterward.
 No frame frequency, damage threshold, scheduler dispatch or

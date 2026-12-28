@@ -23,7 +23,8 @@ from arika_scene_state import node_state,hidden_nodes,selection_nodes,transform_
 from arika_native_stage_state_switch import (
     SCENARIO_NAMES, native_stage_scenario_preview_hidden_nodes,
 )
-from arika_native_stage_state_runtime import c_native_stage_state_runtime
+from arika_native_stage_damage import CASCADE_DAMAGE
+from arika_native_stage_state_runtime import INT32_MAX,c_native_stage_state_runtime
 
 NAVIGATION_HELP='MMB orbit · Shift+MMB pan · Ctrl+MMB zoom · Wheel zoom · Home frame all · Numpad . frame selected · Numpad 1/3/7 views · Numpad 5 perspective/ortho'
 
@@ -954,18 +955,19 @@ class c_scene_editor(W.QMainWindow):
             'Use controller runtime preview')
         self.m_native_runtime_action.setCheckable(True)
         self.m_native_runtime_action.setToolTip(
-            'RAM-only model. Native clock, GS/collision effects and callback '
-            'dispatch remain unresolved; never changes saved project data.')
+            'In-memory model of breakable stage objects: hit points, break, '
+            'switch and reset. Never changes saved project data.')
         self.m_native_runtime_action.toggled.connect(
             self.toggle_native_stage_runtime)
         for label,event in (
                 ('Reset controller state (editor)','reset'),
-                ('Advance one frame (unresolved native timer)','advance'),
-                ('Inject phase-ready branch (diagnostic)','timer_ready'),
+                ('Run native stage reset','stage_reset'),
+                ('Hit object…','damage'),
+                ('Break object','break'),
+                ('Advance one update pass','advance'),
                 ('Invoke gated switch callback','switch'),
                 ('Invoke direct restore helper','restore'),
-                ('Invoke event reset-mask branch','event_reset'),
-                ('Inspect controller phases and flags','inspect')):
+                ('Inspect hit points and phases','inspect')):
             action=runtime_menu.addAction(label)
             action.triggered.connect(
                 lambda checked=False,event=event:
@@ -1895,14 +1897,13 @@ class c_scene_editor(W.QMainWindow):
         if runtime is None:
             return
         state=runtime.snapshot()
-        phases=', '.join(
-            '%d:phase=%d,count=%s' %
-            (key,value['phase'],str(value['countdown']))
-            for key,value in state['controllers'].items())
+        controls=list(state['controllers'].values())
+        broken=sum(value['phase']==1 for value in controls)
+        switched=sum(value['phase']>1 for value in controls)
         self.statusBar().showMessage(
-            'Diagnostic kind-6 runtime [%s]; %s '
-            'Native timer and GS/collision flags unresolved; not saved.' %
-            (phases or 'no controls',extra))
+            'Kind-6 stage model: %d controls, %d broken and waiting, '
+            '%d switched. %s Not saved.' %
+            (len(controls),broken,switched,extra))
 
     def refresh_native_stage_runtime(self):
         runtime=self._native_stage_runtime_session()
@@ -1939,56 +1940,77 @@ class c_scene_editor(W.QMainWindow):
             return None
         if len(keys)==1:
             return keys[0]
-        names=['%d — %s' %
-               (key,self.m_project.m_stage.m_scene['nodes'][key]['name'])
+        names=['%d — %s (%s)' %
+               (key,self.m_project.m_stage.m_scene['nodes'][key]['name'],
+                self._native_hit_points_text(runtime.m_controllers[key]))
                for key in keys]
         selected,ok=W.QInputDialog.getItem(
             self,'Native kind-6 controller','Control:',names,0,False)
         return keys[names.index(selected)] if ok else None
 
-    def native_stage_runtime_event(self,event):
+    @staticmethod
+    def _native_hit_points_text(controller):
+        if controller['max_hit_points'] is None:
+            return 'hit points unknown'
+        if controller['max_hit_points']==0:
+            return 'unbreakable'
+        return '%d/%d HP' % (max(0,controller['hit_points']),
+                             controller['max_hit_points'])
+
+    def native_stage_runtime_event(self,event,amount=None):
         """Dispatch an explicit diagnostic; never touch STG or glTF state."""
         runtime=self._native_stage_runtime_session()
         if runtime is None:
             return None
         if event=='inspect':
             info=runtime.snapshot()
-            message='\\n'.join(
-                '%d: phase=%d, countdown=%s, source=%s' %
-                (key,value['phase'],str(value['countdown']),
-                 str(value['countdown_source']))
+            nodes=self.m_project.m_stage.m_scene['nodes']
+            message='\n'.join(
+                '%d — %s: %s, phase %d' %
+                (key,nodes[key]['name'],self._native_hit_points_text(value),
+                 value['phase'])
                 for key,value in info['controllers'].items())
-            W.QMessageBox.information(
-                self,'Native stage runtime (diagnostic)',
-                (message or 'No live controllers')+
-                '\\n\\nNative timer, rendering and collision are unresolved.')
+            box=W.QMessageBox(self)
+            box.setWindowTitle('Native stage runtime')
+            box.setText('%d kind-6 controls' % len(info['controllers']))
+            box.setInformativeText(
+                'Phase 0: intact. 1: broken, switches on the next update '
+                'pass. 2: switched.')
+            box.setDetailedText(message)
+            box.exec()
             return info
         if event=='reset':
             result=runtime.reset_to_initial()
+        elif event=='stage_reset':
+            result=runtime.stage_reset()
         elif event=='advance':
             result=runtime.advance(1)
         else:
             controller=self._native_stage_runtime_controller(runtime)
             if controller is None:
                 return None
-            if event=='timer_ready':
-                result=runtime.observe_timer_ready(
-                    controller,diagnostic=True)
+            if event=='damage':
+                if amount is None:
+                    amount,ok=W.QInputDialog.getInt(
+                        self,'Hit stage object','Damage:',20,0,INT32_MAX)
+                    if not ok:
+                        return None
+                result=runtime.apply_damage(controller,amount)
+            elif event=='break':
+                result=runtime.apply_damage(controller,CASCADE_DAMAGE)
             elif event=='switch':
                 result=runtime.switch(controller)
             elif event=='restore':
                 result=runtime.restore(controller)
-            elif event=='event_reset':
-                result=runtime.callback(controller,0x08000000)
             else:
                 raise ValueError('unknown diagnostic kind-6 event')
         if not self.m_native_runtime_action.isChecked():
             self.m_native_runtime_action.setChecked(True)
         self.refresh_native_stage_runtime()
         self._report_native_stage_runtime(
-            ('event %s: %s' %
-             (event,result.get('reason') or
-              ('applied' if result.get('applied') else 'reset'))))
+            '%s: %s.' %
+            (event.replace('_',' ').capitalize(),
+             result.get('reason') or 'done'))
         return result
 
     def stage_background(self):
