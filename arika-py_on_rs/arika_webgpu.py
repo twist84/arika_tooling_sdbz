@@ -161,6 +161,7 @@ class c_webgpu_renderer:
         self.m_sampler=d.create_sampler(address_mode_u='repeat',address_mode_v='repeat',mag_filter='linear',min_filter='linear',mipmap_filter='linear')
         self.m_pipelines={};self.m_size=None;self.m_project=None;self.m_meshes={};self.m_textures=[];self.m_instances=[];self.m_depth=None;self.m_pick=None
         self.m_hidden=set();self.m_selection_cache={}
+        self.m_transients=[];self.m_shifts={}
         self.m_white=self.texture(Image.new('RGBA',(1,1),'white'));self.m_center=[0,0,0];self.m_distance=1000
 
     def texture(self,image):
@@ -222,6 +223,16 @@ class c_webgpu_renderer:
             cache[key]=selection_nodes(document,selected)
         return cache[key]
 
+    def set_transients(self,draws,shifts):
+        """Extra unselectable meshes and per-node world offsets for this frame."""
+        previous={(item['key'],item['mesh']):item for item in self.m_transients}
+        self.m_transients=[];self.m_shifts=shifts
+        for draw in draws:
+            # Index -1 gives pick ID zero and never matches a scene node.
+            instance=previous.pop((draw['key'],draw['mesh']),None) or dict(index=-1,collision=False,bindings={},skinned=False)
+            instance.update(draw);self.m_transients.append(instance)
+        if previous:self._destroy_instance_resources(previous.values())
+
     def set_project(self,project,geometry=True,fit=False):
         previous_doc=self.m_project.m_document if self.m_project else None
         next_doc=project.m_document
@@ -232,6 +243,7 @@ class c_webgpu_renderer:
         previous_instances={}
         if rebuild_geometry:
             self._destroy_instance_resources(self.m_instances)
+            self._destroy_instance_resources(self.m_transients);self.m_transients=[]
             self._destroy_geometry_resources()
             self.m_instances=[];self.m_meshes={};self.m_textures=[];self.m_bounds={}
         else:
@@ -405,18 +417,22 @@ class c_webgpu_renderer:
         render.set_bind_group(0,self.m_camera_group)
         if self.m_project:
             doc=self.m_project.m_document
-            for instance in self.m_instances:
+            for instance in self.m_instances+self.m_transients:
                 if instance['mesh'] not in self.m_bounds:continue
                 if instance['index'] in hidden:continue
                 if scope is not None and instance['index'] not in scope:continue
                 if instance['collision'] and not collision:continue
+                alpha=instance.get('alpha',1.0);matrix=np.asarray(instance['matrix'],dtype='f4')
+                if not instance['collision'] and instance['index'] in self.m_shifts:
+                    matrix=matrix.copy();matrix[:3,3]+=self.m_shifts[instance['index']]
                 for pi,part in enumerate(self.m_meshes[instance['mesh']]):
                     mi=part['material'];material=doc['materials'][mi] if mi>=0 else {};pbr=material.get('pbrMetallicRoughness',{});textured=mode=='Textured' and not instance['collision'];ti=pbr.get('baseColorTexture',{}).get('index',-1)
                     texture=self.m_textures[ti] if textured and 0<=ti<len(self.m_textures) else self.m_white
                     color=pbr.get('baseColorFactor',[1,1,1,1]) if mode=='Textured' else [.55,.65,.75,1]
                     if instance['collision']:color=[.1,.9,.25,1]
-                    params=[float(textured and ti>=0),material.get('alphaCutoff',.5) if material.get('alphaMode')=='MASK' else -1,float(instance['index'] in selection),float(instance['index']+1) if not instance['collision'] else 0]
-                    body=np.concatenate((np.asarray(instance['matrix'],dtype='f4').T.reshape(-1),color,params)).astype('f4').tobytes()
+                    if alpha<1:color=[*color[:3],color[3]*alpha]
+                    params=[float(textured and ti>=0),material.get('alphaCutoff',.5)*alpha if material.get('alphaMode')=='MASK' else -1,float(instance['index'] in selection),float(instance['index']+1) if not instance['collision'] else 0]
+                    body=np.concatenate((matrix.T.reshape(-1),color,params)).astype('f4').tobytes()
                     # One uniform per material part: queue writes execute before the pass.
                     key=(mi,ti,textured,mode)
                     if key not in instance['bindings']:
@@ -431,7 +447,7 @@ class c_webgpu_renderer:
                     uniform,group,old=instance['bindings'][key]
                     if body!=old:d.queue.write_buffer(uniform,0,body);instance['bindings'][key]=(uniform,group,body)
                     wire=mode=='Wireframe' or part['mode']==1;topology='line-list' if wire else 'triangle-list'
-                    render.set_pipeline(self.pipeline(topology,material.get('alphaMode')=='BLEND',options.get('cull',False) or not material.get('doubleSided',True)))
+                    render.set_pipeline(self.pipeline(topology,material.get('alphaMode')=='BLEND' or alpha<1,options.get('cull',False) or not material.get('doubleSided',True)))
                     vertex_buffer=instance.get('skinned_vbos',{}).get(pi,part['vbo']) if instance.get('skinned') else part['vbo']
                     render.set_bind_group(1,group);render.set_vertex_buffer(0,vertex_buffer);render.set_index_buffer(part['edge'] if wire else part['ibo'],'uint32');render.draw_indexed(part['edge_count'] if wire else part['count'])
         self.draw_guides(render,center,distance,options)

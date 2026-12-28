@@ -21,7 +21,7 @@ damage passed in its second argument, and no time or frame counter is involved.
 | `+0x54` | phase: 0 intact, 1 broken, 2 switched | `0x240C78`, `0x2404B0`, `0x240840` |
 | `+0x58` | hit-point index, STG record word `+0x08` (`parameter_index`) | `0x23CCFC`, `0x240320` |
 | `+0x5C`, `+0x60` | maximum and current hit points | `0x240340`, `0x240338` |
-| `+0x64`, `+0x68` | break handler object and its index, STG record word `+0x0C` | `0x23CD08` |
+| `+0x64`, `+0x68` | [break handler](NATIVE_STAGE_BREAK_EFFECTS.md) object and its index, STG record word `+0x0C` | `0x23CD08` |
 | `+0x6C`, `+0x70` | primary and secondary target | `0x240290` |
 
 Hit points come from the table at `0x4858A0`:
@@ -36,7 +36,8 @@ only when hit points were above zero on entry (`0x2403E0`).
 ## What happens
 
 1. **Hit.** Attack code at `0x2AE35C` and `0x2AF2C0` calls `0x2403D0` with a
-   damage amount. While hit points stay above zero, nothing else changes.
+   damage amount. While hit points stay above zero, only a sound and sometimes
+   a shake follow.
 2. **Break.** At zero or below, the phase becomes 1. Every control nested in
    the primary half is then hit for 165000 (`0x2405BC`, `0x240860`), so it
    breaks too. Controls nested in the secondary half are not touched.
@@ -71,12 +72,16 @@ shipped stages were affected.
 |---|---|
 | Reset controller state | Reload the initial state (editor only) |
 | Run native stage reset | `0x240220` |
-| Hit object… | `0x2403D0` with the damage you enter |
-| Break object | `0x2403D0` with 165000 damage |
+| Hit object… | `0x2403D0` with the damage you enter; plays the shake |
+| Break object | `0x2403D0` with 165000 damage; plays recovered debris |
 | Advance one update pass | `0x1C4180`: broken objects switch |
 | Invoke gated switch callback | `0x240710` on one control |
 | Invoke direct restore helper | `0x240910` on one control |
-| Inspect | Hit points and phase of every control |
+| Inspect | Hit points, phase and break-effect class of every control |
+
+When recovered debris plays, the first update pass runs by itself, so the
+object swaps to its broken half as it does in the game. Otherwise use *Advance
+one update pass*.
 
 The model is in memory only. It never changes STG bytes, the glTF document,
 Show/Hide, collision wireframes, saved projects or undo history.
@@ -104,7 +109,8 @@ LOD nodes are treated as active, and three engine helpers are stubbed.
 ## Still unresolved
 
 - How often the game runs the update pass. The editor says "pass", not "frame".
-- Break handlers (`+0x64`): debris, sounds and other effects.
+- Most debris motion, and all particle effects. See
+  [break effects](NATIVE_STAGE_BREAK_EFFECTS.md) for what is recovered.
 - Camera culling. The game does not update controls below a clip node that is
   out of view, so a broken object there waits. The editor treats all as in view.
 - The condition at `0x23B3E4` that decides whether a stage reset runs.
