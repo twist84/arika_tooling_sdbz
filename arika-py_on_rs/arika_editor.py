@@ -1809,6 +1809,8 @@ class c_scene_editor(W.QMainWindow):
             self.m_menu_view.load_textures(None)
         if hasattr(self.m_menu_view, 'load_help_font'):
             self.m_menu_view.load_help_font(None)
+        if hasattr(self.m_menu_view, 'load_submenu_assets'):
+            self.m_menu_view.load_submenu_assets({})
         if hasattr(self.m_logo_view, 'load_archive_assets'):
             # Immediately clear any images from an older game archive.
             self.m_logo_view.load_archive_assets({})
@@ -1856,6 +1858,9 @@ class c_scene_editor(W.QMainWindow):
                     self.m_menu_view.load_help_font(font_data)
                 except (ValueError, RuntimeError) as error:
                     self.statusBar().showMessage('Native menu font: %s' % error)
+
+        if hasattr(self.m_menu_view, 'load_submenu_assets'):
+            self.m_menu_view.load_submenu_assets(self.m_virtual_files)
 
         # The logo and main-menu tabs share the SAME opened archive in memory.
         # Never launch a separate preview or extract copyrighted files to disk.

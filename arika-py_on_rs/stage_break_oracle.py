@@ -34,6 +34,7 @@ from stage_damage_oracle import (
 RANDOM_STATE_POINTER = 0x462C50
 WIDE_MULTIPLY = 0x195E08
 FRAME_POINTER = GP - 0xE70
+FLOAT_MAX = real(0x7F7FFFFF)  # the EE clamps instead of overflowing
 BRANCHES = {4, 5, 6, 7, 0x14, 0x15, 0x16, 0x17}
 
 
@@ -119,7 +120,7 @@ class c_break_oracle(c_stage_damage_oracle):
         f, fn = self.m_floats, word & 63
         a, b = real(f[word >> 11 & 31]), real(f[word >> 16 & 31])
         target, accumulator = word >> 6 & 31, real(self.m_accumulator)
-        product = real(bits(a * b))
+        product = real(bits(max(-FLOAT_MAX, min(FLOAT_MAX, a * b))))
         if fn in (0x18, 0x19, 0x1A, 0x1E, 0x1F):
             self.m_accumulator = bits({
                 0x18: a + b, 0x19: a - b, 0x1A: a * b,
