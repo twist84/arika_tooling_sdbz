@@ -3,9 +3,10 @@
 Turns the stage model's hits and breaks into extra mesh draws and temporary
 offsets. Nothing is written to the STG scene, the glTF document or a project.
 
-Not original: the default hit position, which the editor takes from the camera
-because no attack exists here, and the 60 updates a second. The game adds
-velocity once per update, so its own frame rate sets the real speed.
+Not original: the default hit position and direction, which the editor takes
+from the camera because no attack exists here, and the 60 updates a second.
+Several families add velocity once per update, so the game's own frame rate sets
+their real speed.
 """
 import math
 
@@ -15,8 +16,10 @@ from arika_gizmo import quaternion_from_matrix
 from arika_models import local_matrix
 from arika_native_stage_break_effects import native_break_handler
 from arika_native_stage_break_runtime import (
-    c_native_random, c_native_stage_debris, c_native_stage_shake)
+    c_native_random, c_native_stage_shake)
 from arika_native_stage_controls import document_matches, document_offsets
+from arika_native_stage_debris_motion import (
+    create_native_stage_debris, group_is_level, group_shrink)
 
 UPDATES_PER_SECOND = 60
 HIT_MARGIN = 10.0
@@ -127,7 +130,10 @@ class c_stage_break_preview:
             report['reason'] = 'the broken object is not in this document'
             return report
         nodes = self.m_document['nodes']
-        matrix = np.asarray(worlds[source], dtype=float)
+        matrix = np.array(worlds[source], dtype=float)
+        if group_is_level(info['family']):
+            height = nodes[source].get('translation', [0, 0, 0])[1]
+            matrix[:3, 3] -= self._parent_up(source, worlds) * height
         poses = {name: {
             'translation': nodes[index].get('translation', [0, 0, 0]),
             'rotation': nodes[index].get('rotation', [0, 0, 0, 1])}
@@ -139,8 +145,9 @@ class c_stage_break_preview:
             return report
         if hit is None:
             hit = self._default_hit(matrix, poses, toward)
-        debris = c_native_stage_debris(
+        debris = create_native_stage_debris(
             info['class'], poses, placement, hit, c_native_random(seed))
+        matrix[:3, :3] *= group_shrink(info['family'])
         self.m_count += 1
         self.m_debris.append((self.m_count, debris, matrix, pieces))
         report.update(playing=True, hit=list(hit), particles=debris.m_particles)
@@ -165,16 +172,20 @@ class c_stage_break_preview:
         return bool(info and info['shakes_when_hit'] and
                     self._shake(control.get('primary_node'), worlds))
 
+    def _parent_up(self, index, worlds):
+        """World offset of one unit of height in a document node's parent."""
+        parent = next((worlds[i] for i, item in enumerate(self.m_document['nodes'])
+                       if index in item.get('children', [])), np.eye(4))
+        return np.asarray(parent, dtype=float)[:3, 1]
+
     def _shake(self, target, worlds):
         node = None if target is None else self._first_transform(target)
         index = None if node is None else self._document_node(node)
         if index is None:
             return False
         nodes = self.m_document['nodes']
-        parent = next((worlds[i] for i, item in enumerate(nodes)
-                       if index in item.get('children', [])), np.eye(4))
         self.m_shakes.append((c_native_stage_shake(), _descendants(nodes, index),
-                              np.asarray(parent, dtype=float)[:3, 1]))
+                              self._parent_up(index, worlds)))
         return True
 
     def update(self, updates=1):
@@ -201,7 +212,8 @@ class c_stage_break_preview:
                     'scale': node.get('scale', [1, 1, 1])})
                 yield {'key': (number, piece['slot']), 'mesh': node['mesh'],
                        'matrix': matrix @ np.asarray(local, dtype=float),
-                       'alpha': debris.m_alpha}
+                       # A tree's trunk fades before its leaves.
+                       'alpha': piece.get('alpha', debris.m_alpha)}
 
     def shifts(self):
         """Temporary world offsets by glTF node index."""

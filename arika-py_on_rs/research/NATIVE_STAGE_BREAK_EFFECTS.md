@@ -12,12 +12,29 @@ This covers what plays when a
 | Which effect each object uses, all stages | Recovered: 145 classes |
 | Debris model group, sounds, shake flags, particle IDs | Recovered for every class |
 | Shake motion | Recovered |
-| Debris motion | Recovered for 19 stage 06 classes: outer walls, inner walls, statue faces, monuments and the block |
+| Debris motion | Recovered for 89 classes: walls, statues, boxes, most rocks, boards, barrels, road sections, houses, bushes and most trees |
 | Debris motion of the other classes | **Not recovered** |
 | Particle effects | **ID and position only** |
 
-The recovered motion covers 67 of the 101 stage 06 objects that make debris.
-Trees, bushes, rocks, houses, cars and boxes in every stage use other routines.
+Objects that make debris, and how many of them have recovered motion:
+
+| Stage file | Objects | Recovered |
+|---|---|---|
+| s01a | 87 | 79 |
+| s02a | 86 | 40 |
+| s03a | 38 | 26 |
+| s03b | 65 | 62 |
+| s04a | 8 | 0 |
+| s05a | 60 | 60 |
+| s06a | 101 | 86 |
+| s07a | 34 | 0 |
+| s10a | 54 | 54 |
+| s12a | 18 | 17 |
+| **All** | **551** | **424** |
+
+The largest groups left are street lights (29), the stage 07 tanks (22), coconut
+palms (12), the stage 01 large rocks (8), the stage 03 palms (8), cars and
+rockets.
 
 ## Choosing the effect
 
@@ -37,7 +54,7 @@ Handler vtable slots:
 | `+0x1C`, `+0x20` | shake when hit, shake the broken half |
 | `+0x28`, `+0x2C` | create the debris, update it |
 | `+0x34` | debris group, looked up by name under the STG `EFFECT` root |
-| `+0x38` onward | for the wall classes: piece names, piece count, crumbling count, particle ID |
+| `+0x38` onward | piece names, then counts, a variant or a particle ID, depending on the family |
 
 The group variable of three car classes (`Wagon1`, `Fiat2`, `Fiat4`) is never
 set. No shipped stage uses them.
@@ -84,6 +101,43 @@ copies. The first *crumbling count* slots crumble and the rest fly.
   therefore lasts two seconds at any frame rate, while pieces move faster at
   higher ones.
 
+## Thrown debris
+
+Boxes, rocks, boards, barrels, road sections, houses and the `itif` rocks. Each
+family has its own create and update routine; the addresses are in
+`arika_native_stage_break_effects.FAMILIES`. They share one pattern:
+
+- A piece is thrown **away from the hit**, turned up to 45 degrees (22.5 for
+  houses and roads), or **outward** from the middle of the group. Boards, roads
+  and `itif` rocks pick a variant at random. Barrels and large rocks always
+  throw outward, and so do a house's main pieces.
+- In most families the extra copies start up to 2 units out of place.
+- **Ground** is height 1 of the group. A piece bounces at a quarter of its speed
+  (half for boards and barrels) and rests once slower than 0.3. `itif` pieces
+  stick at height 0 instead, and only in one of their two variants.
+- **Fading** starts 20 steps after the first piece lands and takes 50 steps.
+  Life ends at 120 steps whatever happens. `CStg05Rock06Func`
+  has no ground check, so its pieces keep falling and are cut off half faded.
+- Boxes, rocks and `itif` pieces move at the same speed at any frame rate.
+  Boards, barrels, roads and houses move faster at higher ones, like walls.
+- `itif_1` shrinks its whole group to 0.7. One `itif` break in four also starts
+  the lizard effect, which is not modelled.
+
+## Leaves and tree trunks
+
+- **Bushes** (`bush`, `bush_02`, `bush_06`, `agessa_bush`): 8 or 16 pieces burst
+  away from the hit with a limited falling speed. When drag has stopped a leaf,
+  a random sideways gust of up to 0.05 takes over. There is no ground. Life is
+  240 steps, fading at the very end.
+- **Trees** (`tree`, `tree_02`, `tree_03`, `tree_06`, `tree_12`, `agessa`): slot
+  0 is the trunk. It slides away from the hit, topples faster and faster up to
+  0.01 radians a step, and fades from step 50 to 150. The other slots are leaves
+  that start higher up, fall at 0.25 at most and drift on gusts of up to 0.1.
+  They burst back toward the hit, except in `tree_06`. In `tree_03`, and in
+  slots 4 and 5 of `tree`, some leaves skip the limit and the gusts. Life is 300 steps, with leaves fading over the last 20.
+- `tree_02`, `tree_03` and `tree_06` put their debris at height zero. Their
+  leaves use the direction handed over with the hit, not the hit position.
+
 Random numbers come from `0x190450`, a 64-bit generator
 (`state * 0x5851F42D4C957F2D + 1`) that returns bits 32 to 62.
 
@@ -98,21 +152,24 @@ falls to zero at the radius. The audio data itself is not linked here.
 *Hit object…* plays the shake. For other classes the status bar names the class
 and says that the motion is not recovered. Nothing is saved.
 
-Two things are the editor's own choices: it places the hit just outside the
-object on the camera's side, and it runs 60 updates a second.
+Three things are the editor's own choices: it places the hit just outside the
+object on the camera's side, assumes the attack travels from there to the
+object, and runs 60 updates a second.
 
 ## Validation
 
 `arika_native_stage_break_effects.py` holds the catalogue. With the exact ELF it
 checks every table, class name, routine address, group name, sound, shake flag,
-piece list and motion constant. Particle IDs are checked for outer walls only;
+piece list and motion table. Particle IDs are checked for outer walls only;
 the others were read from the create and update routines. Every group and piece
 used by a shipped stage was also found in that stage's STG file.
 
 `stage_break_oracle.py` runs the **original machine code** beside the model.
-All 19 classes were compared after every update until the effect ended, with
-random placements, hits and seeds (133 runs), and shaking at three frame rates.
-Every run matched.
+All 89 classes were compared after every update until the effect ended, with
+random placements, hits and seeds (553 runs), and shaking at three frame rates.
+Every run matched. For the thrown and leaf families the starting values are
+compared first, then copied to the model: a leaf stops when drag has used up its
+speed exactly, which hangs on the last bit.
 
 ```sh
 cd arika-py_on_rs
@@ -127,7 +184,7 @@ piece may settle one bounce sooner or later.
 
 ## Still unresolved
 
-- Debris motion of the classes outside stage 06's walls and statues.
+- Debris motion of the other 51 classes, in 27 families.
 - What the particle IDs look like (`0x28FC10`).
 - Which sound files the cues play.
 - The game's own frame time, which sets how fast pieces move.

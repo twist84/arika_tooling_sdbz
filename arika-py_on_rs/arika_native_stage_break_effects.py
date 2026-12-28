@@ -8,7 +8,9 @@ named group under the STG "EFFECT" root.
 
 Only the names, numbers and addresses needed to describe that are kept here.
 The debris motion of the 'wall' and 'inner_wall' families is reproduced in
-arika_native_stage_break_runtime; other families are identified, not modelled.
+arika_native_stage_break_runtime and that of the families in
+arika_native_stage_debris_tables in arika_native_stage_debris_motion. The rest
+are identified, not modelled.
 Particle effects are known by ID only. Nothing here executes game code.
 """
 import hashlib
@@ -16,6 +18,8 @@ import struct
 
 from arika_native_stage_controls import ELF_BIAS, ELF_SHA256
 from arika_native_stage_damage import verify_native_stage_damage_elf
+from arika_native_stage_debris_tables import (
+    GUSTS, NUMBERS, PIECES, first_copy)
 
 GP = 0x4FF370
 STAGE_TABLE_SLOT = 0x80
@@ -94,8 +98,8 @@ FAMILIES = {
 
 HANDLER_CLASSES = {
     # class: (vtable, family, debris group, particle effect IDs)
-    'CStgItif01Func': (0x4EA2C0, 'itif_1', 'itif00k', ()),
-    'CStgItif02Func': (0x4EA300, 'itif_2', 'itif00k', ()),
+    'CStgItif01Func': (0x4EA2C0, 'itif_1', 'itif00k', (0,)),
+    'CStgItif02Func': (0x4EA300, 'itif_2', 'itif00k', (2,)),
     'CStgBush01Func': (0x4EA1C0, 'bush', 'tree1k', ()),
     'CStgBush02Func': (0x4EA200, 'bush', 'tree2k', ()),
     'CStgTree01Func': (0x4EA500, 'tree', 'tree00k', (3,)),
@@ -438,10 +442,19 @@ def native_break_handler(stage, index):
     return native_break_class(names[index - 1])
 
 
+# Particle effects that the create routine names itself, not the class.
+FAMILY_PARTICLES = {'large_box': (14,), 'small_box': (14,)}
+
+
 def native_break_class(name):
     vtable, family, group, particles = HANDLER_CLASSES[name]
+    particles = particles or FAMILY_PARTICLES.get(family, ())
     create, update, hit, broken, hit_shake, break_shake = FAMILIES[family]
     pieces = DEBRIS_CLASSES.get(name)
+    values = ()
+    if name in PIECES:
+        names, values = PIECES[name]
+        pieces = names.split(), first_copy(family, name), None
     return {
         'class': name, 'vtable': vtable, 'family': family, 'group': group,
         'create': create, 'update': update, 'particles': particles,
@@ -451,6 +464,7 @@ def native_break_class(name):
         'pieces': tuple(pieces[0]) if pieces else (),
         'piece_count': pieces[1] if pieces else None,
         'crumble_count': pieces[2] if pieces else None,
+        'values': values,
     }
 
 
@@ -606,8 +620,13 @@ def verify_native_stage_break_effects_elf(data):
         if not info['motion_recovered']:
             continue
         table = elf.constant(slot(PIECES_SLOT))
-        check(tuple(elf.text(elf.word(table + 4 * index)) for index in range(8))
+        check(tuple(elf.text(elf.word(table + 4 * index))
+                    for index in range(len(info['pieces'])))
               == info['pieces'], name + ' pieces')
+        if name in PIECES:
+            for offset, value in zip((0x3C, 0x40), info['values']):
+                check(elf.constant(slot(offset)) == value, name + ' values')
+            continue
         check((elf.constant(slot(PIECE_COUNT_SLOT)),
                elf.constant(slot(CRUMBLE_COUNT_SLOT))) ==
               (info['piece_count'], info['crumble_count']), name + ' counts')
@@ -621,10 +640,17 @@ def verify_native_stage_break_effects_elf(data):
               family + ' speeds')
         check(elf.floats(SPINS[family], 16) ==
               single(SPIN_VALUES[0] + SPIN_VALUES[1]), family + ' spins')
+    for family, (speeds, speed_rows, spins, spin_rows) in NUMBERS.items():
+        for table, rows in ((speeds, speed_rows), (spins, spin_rows)):
+            flat = sum(rows, ())
+            check(elf.floats(table, len(flat)) == single(flat),
+                  family + ' speeds or spins')
+    for family, (table, gusts) in GUSTS.items():
+        check(elf.floats(table, 4) == single(gusts), family + ' gusts')
     return {
         'verified_break_words': len(ELF_BREAK_WORDS),
         'verified_stage_tables': len(STAGE_HANDLERS),
         'verified_handler_classes': len(HANDLER_CLASSES),
-        'verified_debris_classes': len(DEBRIS_CLASSES),
+        'verified_debris_classes': len(DEBRIS_CLASSES) + len(PIECES),
         'original_runtime_executed': False,
     }

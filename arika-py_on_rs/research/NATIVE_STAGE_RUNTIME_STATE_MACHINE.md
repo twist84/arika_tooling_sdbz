@@ -109,7 +109,7 @@ LOD nodes are treated as active, and three engine helpers are stubbed.
 ## Still unresolved
 
 - How often the game runs the update pass. The editor says "pass", not "frame".
-- Most debris motion, and all particle effects. See
+- Some debris motion, and all particle effects. See
   [break effects](NATIVE_STAGE_BREAK_EFFECTS.md) for what is recovered.
 - Camera culling. The game does not update controls below a clip node that is
   out of view, so a broken object there waits. The editor treats all as in view.

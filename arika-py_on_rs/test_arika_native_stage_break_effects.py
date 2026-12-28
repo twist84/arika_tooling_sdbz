@@ -14,18 +14,22 @@ from arika_native_stage_break_effects import (
 from arika_native_stage_break_runtime import (
     LIFE, c_native_random, c_native_stage_debris, c_native_stage_shake,
 )
+from arika_native_stage_debris_motion import (
+    LEAVES, SOLID, create_native_stage_debris, group_is_level, group_shrink)
+from arika_native_stage_debris_tables import (
+    GUSTS, NUMBERS, PIECES, number_family)
 
 STILL = {'translation': [0, 0, 0], 'rotation': [0, 0, 0, 1], 'scale': [1, 1, 1]}
 
 
 def poses(class_name, height=20.0):
-    names = dict.fromkeys(DEBRIS_CLASSES[class_name][0])
+    names = dict.fromkeys(native_break_class(class_name)['pieces'])
     return {name: {'translation': [5.0 * index, height, 0.0],
                    'rotation': [0, 0, 0, 1]} for index, name in enumerate(names)}
 
 
 def debris(class_name, seed=1, **options):
-    return c_native_stage_debris(
+    return create_native_stage_debris(
         class_name, poses(class_name), options.pop('placement', STILL),
         options.pop('hit', [0.0, 10.0, 100.0]), c_native_random(seed), **options)
 
@@ -54,10 +58,22 @@ class BreakCatalogueTests(unittest.TestCase):
         for name in HANDLER_CLASSES:
             info = native_break_class(name)
             self.assertEqual(info['motion_recovered'],
-                             info['family'] in ('wall', 'inner_wall'))
+                             info['family'] in (
+                                 'wall', 'inner_wall', *SOLID, *LEAVES))
         for names, count, crumbling in DEBRIS_CLASSES.values():
             self.assertEqual(len(names), 8)
             self.assertLessEqual(max(count, crumbling), 8)
+        for name in PIECES:
+            info = native_break_class(name)
+            numbers = NUMBERS[number_family(info['family'])]
+            speeds, spins = numbers[1], numbers[3]
+            for row in speeds + spins:
+                self.assertEqual(len(row), len(info['pieces']), name)
+            originals = info['pieces'][:info['piece_count']]
+            self.assertEqual(len(set(originals)), len(originals), name)
+            self.assertLessEqual(set(info['pieces']), set(originals), name)
+            self.assertTrue(info['particles'] or 'bush' in info['family'], name)
+        self.assertEqual(set(GUSTS), set(LEAVES))
 
     def test_stage_number_comes_from_the_file_name(self):
         self.assertEqual(stage_number('stg/s06/s06a.stg'), '06')
@@ -122,7 +138,8 @@ class BreakMotionTests(unittest.TestCase):
 
     def test_unrecovered_motion_is_refused(self):
         with self.assertRaisesRegex(ValueError, 'not recovered'):
-            c_native_stage_debris('CStgTree01Func', {}, STILL, [0, 0, 0])
+            create_native_stage_debris(
+                'CStg06YashinoMIFunc', {}, STILL, [0, 0, 0])
 
     def test_shake_fades_and_returns_to_the_start(self):
         shake = c_native_stage_shake(4.0)
@@ -134,8 +151,93 @@ class BreakMotionTests(unittest.TestCase):
         self.assertTrue(any(abs(height - 4) > 0.1 for height in heights))
 
 
+def run(effect):
+    """Step an effect to its end; yield it after every update."""
+    while effect.update():
+        yield effect
+
+
+class SolidDebrisTests(unittest.TestCase):
+    def test_every_class_runs_its_full_life(self):
+        for name in PIECES:
+            effect = debris(name, hit=[30.0, 10.0, 100.0])
+            solid = native_break_class(name)['family'] in SOLID
+            if solid:
+                life = 120
+            else:
+                life = 240 if 'bush' in effect.m_info['family'] else 300
+            self.assertEqual(sum(1 for _ in run(effect)), life - 1, name)
+            # Pieces that never land only fade over the last ten steps.
+            self.assertLess(effect.m_alpha, 0.51, name)
+
+    def test_boxes_fly_away_from_the_hit_and_come_to_rest(self):
+        effect = debris('CStg10BoxL00Func', hit=[0.0, 10.0, 1000.0])
+        self.assertTrue(all(p['velocity'][2] < 0 for p in effect.m_pieces))
+        self.assertEqual([row['effect'] for row in effect.m_particles], [14])
+        for _ in run(effect):
+            for piece in effect.m_pieces:
+                self.assertGreaterEqual(piece['translation'][1], 1.0)
+        self.assertTrue(all(p['velocity'] == [0, 0, 0] and p['spin'] == 0
+                            for p in effect.m_pieces))
+
+    def test_fade_starts_after_landing(self):
+        effect = debris('CStg10BoxL00Func')
+        while effect.update() and effect.m_alpha == 1.0:
+            pass
+        self.assertTrue(effect.m_landed)
+        self.assertGreater(effect.m_landing_life - effect.m_life, 20)
+        self.assertEqual({p['alpha'] for p in effect.m_pieces}, {effect.m_alpha})
+
+    def test_jars_burst_outward_whatever_the_hit(self):
+        first, second = (debris('CStg12JarFunc', hit=hit)
+                         for hit in ([0.0, 0.0, 90.0], [90.0, 0.0, 0.0]))
+        steady = native_break_class('CStg12JarFunc')['values'][1]
+        for a, b in list(zip(first.m_pieces, second.m_pieces))[:steady]:
+            self.assertEqual(a['velocity'], b['velocity'])
+
+    def test_smaller_copy_of_the_itif_group(self):
+        self.assertEqual(
+            [group_shrink(name) for name in ('itif_1', 'itif_2')], [0.7, 1.0])
+
+
+class LeafDebrisTests(unittest.TestCase):
+    def test_leaves_never_fall_faster_than_their_limit(self):
+        effect = debris('CStgBush01Func')
+        for _ in run(effect):
+            for piece in effect.m_pieces:
+                self.assertGreaterEqual(piece['velocity'][1], piece['fall_limit'])
+        self.assertTrue(all(-0.25 <= p['fall_limit'] <= -0.2
+                            for p in effect.m_pieces))
+
+    def test_gusts_carry_leaves_sideways_once_they_slow_down(self):
+        effect = debris('CStgBush01Func')
+        gusts = {round(value, 5) for value in GUSTS['bush'][1]}
+        seen = {round(piece['velocity'][0], 5) for _ in run(effect)
+                for piece in effect.m_pieces}
+        self.assertLessEqual(gusts, seen)
+
+    def test_trunk_topples_away_from_the_hit_and_fades_first(self):
+        effect = debris('CStg06T01TreeFunc', hit=[0.0, 0.0, 100.0])
+        trunk, leaf = effect.m_pieces[:2]
+        self.assertLess(trunk['velocity'][2], 0)
+        self.assertEqual([abs(round(v, 6)) for v in trunk['axis']], [1, 0, 0])
+        self.assertGreater(leaf['translation'][1], trunk['translation'][1] + 9)
+        for _ in range(100):
+            effect.update()
+        self.assertLess(trunk['alpha'], 0.6)
+        self.assertEqual(leaf['alpha'], 1.0)
+        # The top leans the way the trunk slides.
+        x, y, z, w = trunk['rotation']
+        top_z = 2 * (y * z + w * x)
+        self.assertLess(top_z, 0)
+
+    def test_only_some_trees_put_their_group_at_height_zero(self):
+        level = {name for name in FAMILIES if group_is_level(name)}
+        self.assertEqual(level, {'tree_02', 'tree_03', 'tree_06'})
+
+
 def preview_stage():
-    """A stage 06 scene with a wall, a shaking tree and one debris group."""
+    """A stage 06 scene with a wall, a tree and their debris groups."""
     nodes = []
 
     def add(name, kind, children=(), translation=None, control=None):
@@ -151,7 +253,11 @@ def preview_stage():
     names = list(dict.fromkeys(DEBRIS_CLASSES['CStg06Inner5Func'][0]))
     pieces = [add(name, 2, translation=[index, 5.0, 0.0])
               for index, name in enumerate(names)]
-    effect_root = add('EFFECT', 1, [add('efk05', 1, pieces, [0, 0, 0])], [0, 0, 0])
+    names = dict.fromkeys(native_break_class('CStg06T01TreeFunc')['pieces'])
+    leaves = [add(name, 2, translation=[0.0, 4.0, 0.0]) for name in names]
+    effect_root = add('EFFECT', 1, [
+        add('efk05', 1, pieces, [0, 0, 0]),
+        add('eft01', 1, leaves, [0, 0, 0])], [0, 0, 0])
     intact = add('intact', 2, translation=[100.0, 0.0, 50.0])
     broken = add('broken', 2, translation=[100.0, 0.0, 50.0])
     # The original looks through a LOD node for the first transform.
@@ -160,7 +266,7 @@ def preview_stage():
         'primary_name': 'intact', 'primary_node': intact,
         'secondary_name': 'broken', 'secondary_node': broken})
     leaf = add('leaf', 2, translation=[0, 1, 0])
-    trunk = add('trunk', 2, [leaf], [7.0, 0.0, 0.0])
+    trunk = add('trunk', 2, [leaf], [7.0, 3.0, 0.0])
     tree = add('tree', 6, [trunk], control={
         'handler_index': 3, 'parameter_index': 1,
         'primary_name': 'trunk', 'primary_node': trunk,
@@ -180,7 +286,8 @@ def preview_stage():
     scene = {'format': 'ARIKA_STG', 'nodes': nodes, 'effect_root': effect_root,
              'stage_root': stage_root}
     return scene, document, {'wall': wall, 'tree': tree, 'trunk': trunk,
-                             'leaf': leaf, 'intact': intact, 'pieces': pieces}
+                             'leaf': leaf, 'intact': intact, 'pieces': pieces,
+                             'leaves': leaves}
 
 
 @unittest.skipUnless(importlib.util.find_spec('numpy'), 'numpy required')
@@ -220,6 +327,18 @@ class BreakPreviewTests(unittest.TestCase):
         self.assertEqual(list(self.preview.draws()), [])
         self.assertEqual((self.scene, self.document), before)
 
+    def test_tree_debris_stands_at_height_zero_and_fades_by_piece(self):
+        report = self.preview.start_break(self.node['tree'], self.worlds)
+        self.assertTrue(report['playing'], report)
+        draws = list(self.preview.draws())
+        self.assertEqual({draw['mesh'] for draw in draws}, set(self.node['leaves']))
+        # The object stands 3 up; its debris does not.
+        self.assertEqual(draws[0]['matrix'][:3, 3].tolist(), [7, 4, 0])
+        self.preview.update(120)
+        alphas = [draw['alpha'] for draw in self.preview.draws()]
+        self.assertLess(alphas[0], 1)
+        self.assertEqual(set(alphas[1:]), {1.0})
+
     def test_missing_debris_is_reported_not_guessed(self):
         self.document['nodes'][self.node['pieces'][0]]['name'] = 'renamed'
         report = self.preview.start_break(self.node['wall'], self.worlds)
@@ -231,10 +350,12 @@ class BreakPreviewTests(unittest.TestCase):
 
     def test_unrecovered_and_absent_effects_say_so(self):
         from arika_stage_break_preview import describe_break
-        report = self.preview.start_break(self.node['tree'], self.worlds)
-        self.assertIn('CStg06T01TreeFunc: debris motion not recovered',
-                      describe_break(report))
         control = self.scene['nodes'][self.node['tree']]['state_control']
+        control['handler_index'] = STAGE_HANDLERS['06'][1].index(
+            'CStg06YashinoMIFunc') + 1
+        report = self.preview.start_break(self.node['tree'], self.worlds)
+        self.assertIn('CStg06YashinoMIFunc: debris motion not recovered',
+                      describe_break(report))
         control['handler_index'] = 0
         report = self.preview.start_break(self.node['tree'], self.worlds)
         self.assertEqual(describe_break(report), 'No break effect.')
@@ -312,7 +433,8 @@ class BreakOriginalCodeTests(unittest.TestCase):
         elf = Path(os.environ['SDBZ_EU_BETA_ELF']).read_bytes()
         result = verify_native_stage_break_effects_elf(elf)
         self.assertEqual(result['verified_handler_classes'], len(HANDLER_CLASSES))
-        self.assertEqual(result['verified_debris_classes'], len(DEBRIS_CLASSES))
+        self.assertEqual(result['verified_debris_classes'],
+                         len(DEBRIS_CLASSES) + len(PIECES))
 
     @unittest.skipUnless(os.environ.get('SDBZ_EU_BETA_ELF'),
                          'set SDBZ_EU_BETA_ELF to test exact original')
@@ -325,6 +447,18 @@ class BreakOriginalCodeTests(unittest.TestCase):
             with self.subTest(class_name):
                 result = compare_debris(elf, class_name)
                 self.assertGreaterEqual(result['updates'], 60)
+
+    @unittest.skipUnless(os.environ.get('SDBZ_EU_BETA_ELF'),
+                         'set SDBZ_EU_BETA_ELF to test exact original')
+    def test_optional_original_code_matches_thrown_and_leaf_models(self):
+        from stage_break_oracle import compare_debris
+        elf = Path(os.environ['SDBZ_EU_BETA_ELF']).read_bytes()
+        chosen = {native_break_class(name)['family']: name for name in PIECES}
+        self.assertEqual(set(chosen), {*SOLID, *LEAVES})
+        for seed, class_name in enumerate(chosen.values(), 100):
+            with self.subTest(class_name):
+                self.assertGreaterEqual(
+                    compare_debris(elf, class_name, seed)['updates'], 60)
 
 
 if __name__ == '__main__':

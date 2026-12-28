@@ -87,6 +87,15 @@ def _nonzero(vector):
     return any(abs(value) > NEAR_ZERO for value in vector)
 
 
+def turn_piece(piece, step):
+    """0x2443E0 and 0x244350: spin about the piece's own axis, unnormalised."""
+    half = piece['spin'] * step / 2
+    turned = quaternion_product(piece['rotation'], [
+        value * math.sin(half) for value in piece['axis']] + [math.cos(half)])
+    length = math.sqrt(sum(value * value for value in turned))
+    piece['rotation'] = [value / length if length else 0.0 for value in turned]
+
+
 class c_native_stage_debris:
     """One broken object's debris.
 
@@ -236,11 +245,7 @@ class c_native_stage_debris:
                 piece['drag'] = [0.0] * 3
                 piece['crumbles'] = False
         piece['translation'] = position
-        half = piece['spin'] * step / 2
-        turned = quaternion_product(piece['rotation'], [
-            value * math.sin(half) for value in piece['axis']] + [math.cos(half)])
-        length = math.sqrt(sum(value * value for value in turned))
-        piece['rotation'] = [value / length if length else 0.0 for value in turned]
+        turn_piece(piece, step)
 
 
 class c_native_stage_shake:
