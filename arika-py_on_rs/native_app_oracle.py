@@ -23,8 +23,12 @@ HANDLE_VTABLE, HANDLE_WIDTH, HANDLE_HEIGHT = 0xF08000, 0xF08100, 0xF08110
 HELD, PADS = 0xF09000, 0xF09800
 FADE_STATE, FADE_UPDATE, FADE_VALUE = 0x4FD0B8, 0x2C0730, 0x5C9B1C
 PLAYERS, PLAYER_SIZE = 0x621680, 47         # one record a player (0x3EB240)
+DIRECTIONS = {'up': 1, 'down': 2, 'left': 4, 'right': 8}
+PRESS_MASKS = {'start': 0x10, 'select': 0x20, 'cancel': 0x40, 'confirm': 0x80}
+FONT, FONT_VTABLE, FONT_SIZE = 0xF0C000, 0xF0C100, 0xF0C200
+FONT_POINTER = 0x4FE4E0
 CARDS, CARD_SIZE = 0x5E3CE0, 164           # the first save's cards
-CUSTOM_TABLE = 0x5C9BA0                     # pictures of dis/custom.pix
+CUSTOM_TABLE = 0x5C9BA0                     # pictures of dis/custom.pix or dis/d02.pix
 BACKGROUND_SPRITE = 0x4DE180                # its static constructor
 START, LOAD, CREATE, UPDATE, UNLOAD, LEAVE, DRAW = (
     0x34, 0x38, 0x3C, 0x40, 0x44, 0x4C, 0x50)
@@ -48,7 +52,7 @@ class c_native_app:
         ee = self.m_ee = c_break_oracle(elf)
         self.m_pressed, self.m_out, self.m_sounds = ((), ()), [], []
         self.m_names, self.m_sizes, self.m_running = {}, {}, False
-        self.m_images, self.m_app = {}, 0
+        self.m_images, self.m_app, self.m_ended = {}, 0, False
         nothing = lambda *_: 0
         for address in (0x111020, 0x110820, 0x171CF0, 0x1BF1F0, 0x1BF1B0):
             ee.m_stubs[address] = nothing
@@ -57,10 +61,11 @@ class c_native_app:
             0x110950: lambda _pool, size, *_: self.allocate(size),
             0x18E168: self._memset, 0x18DFB0: self._memcpy,
             0x197C20: self._widen, 0x185DF0: self._double_fmod,
-            0x171880: self._double_equal,
+            0x198600: self._double_compare,
             0x1915F8: lambda text, *_: len(self.string(text)),
             0x1918E0: self._strncmp, 0x190D50: self._sprintf,
-            0x185E50: self._fmod,
+            0x185E50: self._fmod, 0x185C78: self._sine,
+            FONT_SIZE: self._measure,
             0x2FD8A0: self._sprite, 0x2CDCA0: self._text,
             0x2FC680: lambda bank, number, *_:
                 self.m_sounds.append((bank, number)),
@@ -78,11 +83,16 @@ class c_native_app:
                 0 <= signed(pad, 32) < 2 and name in self.m_pressed[pad])
         ee.write_int(HANDLE_VTABLE + 0x40, HANDLE_WIDTH, 4)
         ee.write_int(HANDLE_VTABLE + 0x44, HANDLE_HEIGHT, 4)
+        ee.write_int(FONT_POINTER, FONT, 4)
+        ee.write_int(FONT, FONT_VTABLE, 4)
+        ee.write_int(FONT_VTABLE + 16, FONT_SIZE, 4)
         for pad in range(2):
             ee.write_int(HELD_POINTERS + 4 * pad, HELD + 0x100 * pad, 4)
             ee.write_int(PAD_POINTERS + 4 * pad, PADS + 0x100 * pad, 4)
+            for stick in (0x2A, 0x2C):          # both sticks rest
+                ee.write_int(HELD + 0x100 * pad + stick, 0x8080, 2)
         ee.call(BACKGROUND_SPRITE)
-        for index in range(49):
+        for index in range(85):
             ee.write_int(CUSTOM_TABLE + 4 * index, self._custom(index), 4)
         # Apps start after a complete fade-out.
         ee.write_int(FADE_STATE, 5, 1)
@@ -143,6 +153,18 @@ class c_native_app:
         floats = self.m_ee.m_floats
         floats[0] = bits(math.fmod(real(floats[12]), real(floats[13])))
 
+    def _sine(self, *_):
+        floats = self.m_ee.m_floats
+        floats[0] = bits(math.sin(real(floats[12])))
+
+    def _measure(self, _font, size, text, *_):
+        """The font's answer: 12 for a letter, 24 for a full-width one."""
+        scale = real(self.m_ee.m_floats[12])
+        width = sum(12 if ord(letter) < 128 else 24
+                    for letter in self.string(text).decode('cp932'))
+        self.m_ee.write(size, struct.pack('<2f', width * scale, 24 * scale))
+        return size
+
     # Double-precision numbers travel in the integer registers.
     def _widen(self, *_):
         return self._double(real(self.m_ee.m_floats[12]))
@@ -159,9 +181,9 @@ class c_native_app:
     def _double_fmod(self, *_):
         return self._double(math.fmod(*self._doubles()))
 
-    def _double_equal(self, *_):
+    def _double_compare(self, *_):
         left, right = self._doubles()
-        return int(left == right)
+        return (left > right) - (left < right)
 
     def floats(self, address, count):
         return struct.unpack('<%df' % count, self.m_ee.read(address, 4 * count))
@@ -195,10 +217,12 @@ class c_native_app:
         ee, this = self.m_ee, self.m_app if this is None else this
         return ee.call(ee.word(ee.word(this) + slot), this) & 0xFF
 
-    def begin(self, constructor, size, player=0):
+    def begin(self, constructor, size, player=0, before=None):
         """Construct, load and create an app."""
         self.m_app = self.m_ee.allocate(size)   # apps are static, so cleared
         self.m_ee.call(constructor, self.m_app)
+        if before:                              # what the menu has set up
+            before()
         self.method(START)
         # The menu before this one has set who is choosing.
         self.m_ee.write_int(PLAYERS + PLAYER_SIZE * player, 1, 1)
@@ -214,11 +238,14 @@ class c_native_app:
         self.m_pressed, self.m_sounds = (tuple(pressed), tuple(second)), []
         for pad, names in enumerate(self.m_pressed):
             ee.write_int(HELD + 0x100 * pad + 0x1E,
-                         sum(HELD_MASKS.get(name, 0) for name in names), 2)
+                         sum(HELD_MASKS.get(name, 0) | DIRECTIONS.get(name, 0)
+                             for name in names), 2)
+            ee.write_int(HELD + 0x100 * pad + 0x22,
+                         sum(PRESS_MASKS.get(name, 0) for name in names), 2)
         if self.m_running:              # the main loop fades first (0x326F88)
             ee.call(FADE_UPDATE)
         self.m_running = True
-        self.method(UPDATE)
+        self.m_ended = bool(self.method(UPDATE))
         return tuple(self.m_sounds)
 
     def draw(self):

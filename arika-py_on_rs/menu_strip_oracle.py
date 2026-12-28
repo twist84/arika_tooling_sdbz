@@ -51,6 +51,7 @@ class c_strip_oracle:
         elif op==0 and fn==0x23:r[rd]=signed(r[rs]-r[rt],32)
         elif op==0 and fn==0x2a:r[rd]=int(r[rs]<r[rt])
         elif op==0 and fn==0x3c:r[rd]=signed(r[rt]<<(shift+32))
+        elif op==0 and fn==0x3a:r[rd]=signed((r[rt]&0xffffffffffffffff)>>shift)
         elif op==0 and fn==0x3f:r[rd]=signed(r[rt])>>(shift+32)
         elif op in (0x20,0x21,0x23,0x24,0x25,0x37,0x1e):
             size={0x20:1,0x21:2,0x23:4,0x24:1,0x25:2,0x37:8,0x1e:16}[op]

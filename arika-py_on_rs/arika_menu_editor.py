@@ -651,14 +651,14 @@ class c_menu_editor(W.QWidget):
             return self.m_options
         return self.m_card_screens if app_id in SCREENS else None
 
-    def open_submenu(self, app_id):
+    def open_submenu(self, app_id, mode=None):
         """Show the options menu or a card screen in the main menu's place."""
         if self.m_playing:
             self.toggle_play()
         self.m_timer.stop()
         self.m_selection_age = None
         bar = self._submenu_bar(app_id)
-        if not (bar.open() if bar is self.m_options else bar.open(app_id)):
+        if not (bar.open() if bar is self.m_options else bar.open(app_id, mode)):
             missing = bar.m_view.m_errors
             self.update_navigation_status(
                 '%s needs an opened archive' % SUBMENU_NAMES[app_id])
@@ -745,7 +745,7 @@ class c_menu_editor(W.QWidget):
         self.m_canvas.setFocus()
         if (self._submenu_bar(route['next_app_id']) is not None and
                 self.m_textures):
-            self.open_submenu(route['next_app_id'])
+            self.open_submenu(route['next_app_id'], route['mode_selector'])
         return route
 
     def set_time(self, value):
@@ -865,12 +865,12 @@ class c_menu_editor(W.QWidget):
         # All that is left in exit phase 30 is the game-wide fade, which this
         # runtime cannot observe. The submenus bring their own fade.
         runtime = self.m_native_runtime
-        next_app = self.m_navigation.route()['next_app_id']
-        submenu = self._submenu_bar(next_app)
+        route = self.m_navigation.route()
+        submenu = self._submenu_bar(route['next_app_id'])
         if (state['exit_phase'] == 30 and runtime.m_confirm and
                 submenu is not None and submenu.m_view.ready() and
                 self.submenu() is None):
-            self.open_submenu(next_app)
+            self.open_submenu(route['next_app_id'], route['mode_selector'])
         return state
 
     def toggle_play(self):

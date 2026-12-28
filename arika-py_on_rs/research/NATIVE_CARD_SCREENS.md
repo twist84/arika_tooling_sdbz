@@ -10,6 +10,8 @@ inside the editor's **Main menu** tab. Addresses are from the EU beta
 1. Open INFO.DAT + GAME.DAT and go to **Menu > Main menu**.
 2. Pick an item and press Enter on the picture, or **Confirm route**.
 3. Arrows move, Enter confirms, Escape goes back, S is the Select button.
+4. On the character select Space is Start, and **Player 2** sends the keys and
+   buttons to the second controller.
 
 A fresh save has no character cards, so the row above the layer toggles offers
 **Example cards**. They are made up for the preview. Switch them off to see
@@ -45,6 +47,47 @@ what a fresh save shows. Nothing is written to a save.
 - Select closes the window and opens the memory card dialog, which is not
   reproduced here either.
 
+## Character select (app 10, `0x3F5620`, and app 11, `0x3FAEF0`)
+
+Original, Z Survivor, Versus and Training all open app 10. It draws the
+background and runs app 11 on top, the grid of fighters:
+
+- With cards in the save, each player first picks a card or goes on without
+  one. A card brings its fighter, its costume and its skills. The question
+  that follows can also show those skills and their commands.
+- Six fighters are locked in a new save and stay question marks.
+- Start changes the costume, or lets the other player join in Original.
+  Versus always has two players. In Training one player picks both fighters.
+- Versus adds a panel for the handicap and the stage.
+- Z Survivor needs a card and says so when the save has none (`0x3FCC30`). With
+  two players both of them move that one window, so it moves twice as fast.
+- Select puts everything away and opens the memory card dialog.
+
+The pictures are in `dis/d02.pix`. Its first 49 are the same as those of
+`dis/custom.pix`. The save's skill names and commands are in
+`arika_native_skill_data.py`.
+
+**Not reproduced:** the chosen fighters, which the game shows as 3D models
+behind the grid, and the rows of wins and losses on a card's panel.
+
+## Stage select and opponents (apps 13, `0x3F66C0`, and 12, `0x3F5EC0`)
+
+- When a second player joined in Original, the stage select follows. The second player picks. Up and down
+  switch two of the stages to their night version, and the question mark draws
+  one: whichever is lit, in one case of four at night. The code still has
+  parts of a 32 second clock (`0x2C4F8C`), but nothing advances it.
+- One player in Original gets the map with seven opponents. The next one turns over.
+  Start skips ahead.
+- Z Survivor, Versus and Training skip both: their apps end at once, and
+  Versus has the stage on its panel.
+- A stage and an opponent (`LAST_STAGE`, and those in `LOCKED`) have to be
+  unlocked first.
+
+The opponents and stages of the game for one player are drawn by lot before
+this screen. The editor draws its own, so they only stand in for a real run.
+After these screens the match starts (app 14 or 15), which is where the editor
+returns to the main menu.
+
 ## How it was checked
 
 `native_app_oracle.py` starts an app of the original ELF in the repository's
@@ -53,6 +96,8 @@ to it and to the Python model. Every sprite, text line, sound and fade value of
 every frame must agree, and so must the screen that follows.
 
     python summoning_oracle.py path/to/SLES_541.61 --runs 8
+    python select_oracle.py path/to/SLES_541.61 --runs 8
+    python select_stage_oracle.py path/to/SLES_541.61 --runs 8
 
 The checks cover the drawing commands. How the console blends them is not
 part of them.

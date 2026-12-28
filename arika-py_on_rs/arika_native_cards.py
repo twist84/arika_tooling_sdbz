@@ -17,7 +17,7 @@ from arika_native_card_data import (
     SPENT_SLOT, THIRD_ICONS, YOUNG_LEVEL, YOUNG_PLACES, YOUNG_POINTS)
 from arika_native_options_data import WHITE
 from arika_native_options_menu import (
-    CENTRE, TOP_LEFT, _follow, sprite)
+    CENTRE, _follow, sprite)
 
 CURSOR, CONFIRM, CANCEL, DENIED = (0, 1), (0, 2), (0, 3), (0, 0)
 CHOSEN, SLIDE, TURN = (0, 5), (7, 14), (7, 19)
@@ -44,6 +44,8 @@ class c_card:
     third_skills: int = 0           # +0x40
     fourth_skills: int = 0          # +0x44
     valid: bool = True              # +0x04, bit 2
+    colors: int = 3                 # +0x9E, one bit per unlocked costume
+    color: int = 0                  # +0xA0, the costume it was last used in
 
     def pack(self):
         """The bytes the game keeps for this card."""
@@ -61,6 +63,7 @@ class c_card:
                          self.fourth_skills)
         data[0x49] = self.balls
         data[0x9B:0x9D] = self.rank, self.extra
+        struct.pack_into('<Hb', data, 0x9E, self.colors, self.color)
         return bytes(data)
 
     def needed(self):
@@ -150,7 +153,7 @@ class c_message_window:
         self.m_mode, self.m_lines = 0, ()
         self.m_choices, self.m_disabled = (), frozenset()
         self.m_choice = self.m_default = 0
-        self.m_cancelled = False
+        self.m_cancelled = self.m_loading = False
         self.m_picked = False
         self.m_sway_age = self.m_time = 0
         self.m_sway = 0.0
@@ -166,7 +169,7 @@ class c_message_window:
         self.m_choices = tuple(choices)
         self.m_choice, self.m_default = choice, default
         self.m_disabled, self.m_colors = frozenset(), {}
-        self.m_cancelled = self.m_picked = False
+        self.m_cancelled = self.m_picked = self.m_loading = False
         self.m_sway_age = self.m_time = 0
         if mode in (self.TIMED, self.CONFIRMED):
             self.m_icon.show(True)
@@ -222,6 +225,9 @@ class c_message_window:
             if 'cancel' in pressed:
                 self.m_mode = 0
                 self.m_sounds.append(CANCEL)
+            elif 'select' in pressed and self.m_hint:
+                self.m_mode, self.m_loading = 0, True
+                self.m_sounds.append(CONFIRM)
 
     def _choose(self, pressed):
         if self.m_picked:
@@ -356,11 +362,14 @@ class c_corner_cursor:
         self.m_reach, self.m_position = reach, position
         self.m_zoom, self.m_turns = zoom, turns
         self.m_kind, self.m_sign_offset = kind, sign_offset
+        self.m_player = kind            # stays when the look changes
         self.m_state, self.m_age = self.OFF, 0
         self.m_burst_age, self.m_glow = self.BURST_FRAMES, 1.0
         self.m_scale = self.m_alpha = 0.0
         self.m_angle = self.m_spread = 0.0
-        self.m_placed = None
+        self.m_placed, self.m_burst_at = None, position[:2]
+        self.m_flash_scale = ((40.0 + 2.0 * reach[0]) / 64.0,
+                              (38.0 + 2.0 * reach[1]) / 64.0)
 
     def set(self, state):
         """Ask for another state; returns the sounds (0x352930)."""
@@ -381,6 +390,8 @@ class c_corner_cursor:
             return []
         if state == self.CHOOSING:
             self.m_burst_age = 0
+            if self.m_placed:
+                self.m_burst_at = self.m_placed[0][:2]
         self.m_state, self.m_age = state, 0
         return []
 
@@ -389,6 +400,8 @@ class c_corner_cursor:
 
     def update(self):
         self.m_burst_age = min(self.m_burst_age + 1, self.BURST_FRAMES)
+        if self.m_placed:
+            self.m_burst_at = self.m_placed[0][:2]
         if self.m_state == self.OFF:
             return
         if self.m_state in (self.ARRIVING, self.LEAVING):
@@ -407,7 +420,8 @@ class c_corner_cursor:
             self.m_age += 1
             if self.m_age > 60:
                 self.m_age = 0
-        self.m_placed = self.m_scale, self.m_alpha, self.m_angle, self.m_spread
+        self.m_placed = (self.m_position, self.m_scale, self.m_alpha,
+                         self.m_angle, self.m_spread)
 
     def _turn(self):
         span, age = (0.0, float(self.TURN_FRAMES)), float(self.m_age)
@@ -427,19 +441,20 @@ class c_corner_cursor:
     def draw(self, out):
         if self.m_state == self.OFF:
             return
-        x, y, z = self.m_position
+        x, y, z = self.m_placed[0] if self.m_placed else self.m_position
         across, down = self.m_reach
         if self.m_state == self.CHOOSING:
             out.append(sprite(
                 self.m_flash, x + 1.0, y, z + 3.0, (0, 0, 64, 64),
-                (1.0, 1.0, 1.0, self.m_glow),
-                ((40.0 + 2.0 * across) / 64.0, (38.0 + 2.0 * down) / 64.0),
+                (1.0, 1.0, 1.0, self.m_glow), self.m_flash_scale,
                 anchor=CENTRE))
             if self.m_burst_age < self.BURST_FRAMES:
                 times, age = (0.0, 7.5, 15.0), float(self.m_burst_age)
                 scale = _follow((0.0, 1.0, 3.0), times, age)
+                left, top = self.m_burst_at
                 out.append(sprite(
-                    self.m_burst, x - 64.0 * scale, y - 64.0 * scale, z + 4.0,
+                    self.m_burst, left - 64.0 * scale, top - 64.0 * scale,
+                    z + 4.0,
                     (0, 0, 128, 128),
                     (1.0, 1.0, 1.0, _follow((1.0, 0.7, 0.0), times, age)),
                     (scale, scale)))
@@ -455,26 +470,26 @@ class c_corner_cursor:
                                   (left, upper, right, lower), anchor=anchor))
             out.append(sprite(self.m_texture, -100.0, -100.0, 0.0, sign))
             return
-        scale, alpha, angle, spread = self.m_placed
+        scale, alpha, angle, spread = self.m_placed[1:]
         color = (1.0, 1.0, 1.0, alpha)
         for corner, left, right, upper, lower, anchor in corners:
             turn = angle + math.pi * corner
             out.append(sprite(
                 self.m_texture, x + scale * (across + spread) * math.cos(turn),
                 y + scale * (down + spread) * math.sin(turn),
-                z + (self.m_kind == 0),
+                z + (self.m_player == 0),
                 (left, upper, right, lower), color, (scale, scale), -angle,
                 anchor))
-        side = down if self.m_kind == 1 else -down
+        side = down if self.m_player == 1 else -down
         out.append(sprite(
             self.m_texture, x - 17.0, y + scale * side + self.m_sign_offset,
             z + 2.0, sign, color))
 
 
-def _icons(out, card, x, y, z):
+def _icons(out, card, x, y, z, places, chosen=-1):
     """The skill pictures in two rows of four (0x2C7A50)."""
     used = []
-    own = OWN_ICONS[card.fighter]
+    own = OWN_ICONS.get(card.fighter, ())
     for value, count, icons, texture in (
             (card.own_skills, 8, own, 'custom35'),
             (card.other_skill, 8, (), 'custom35'),
@@ -487,13 +502,13 @@ def _icons(out, card, x, y, z):
                 late = icons is THIRD_ICONS and bit >= 12
                 used.append(('custom35' if late else texture,
                              icons[bit] if bit < len(icons) else EMPTY_ICON))
-    places = card.slots()
     used += [('custom35', FREE_SLOT if index < card.rank else SPENT_SLOT)
              for index in range(places - len(used))]
     for index, (texture, (left, top)) in enumerate(used[:places]):
         out.append(sprite(texture, x + 60.0 + 25.0 * (index % 4),
                           y + 25.0 * (index // 4), z,
-                          (left, top, left + 24, top + 24)))
+                          (left, top, left + 24, top + 24),
+                          (1.0, 1.0, 0.0, 1.0) if index == chosen else WHITE))
 
 
 class c_card_panel:
@@ -505,9 +520,13 @@ class c_card_panel:
         self.m_x, self.m_y, self.m_z = x, y, z
         self.m_card, self.m_save, self.m_number = EMPTY_CARD, 0, 0
         self.m_glow = 0
+        self.m_skill = -1               # the skill that is marked, if any
+        self.m_forgotten = False        # name and skills are gone already
+        self.m_plain = False            # show an empty card in one piece
 
     def set(self, card, save, number):
         self.m_card, self.m_save, self.m_number = card, save, number
+        self.m_forgotten = False
 
     def visible(self):
         return (-152.0 <= self.m_x <= 512.0 and -112.0 <= self.m_y <= 448.0)
@@ -550,7 +569,11 @@ class c_card_panel:
         self._power(out, card.power)
         self._rank(out, card)
         self._balls(out, card.balls)
-        _icons(out, card, self.m_x - 14.0, self.m_y + 41.0, self.m_z + 1.0)
+        places = card.slots()
+        if self.m_forgotten:
+            card, places = EMPTY_CARD, 6
+        _icons(out, card, self.m_x - 14.0, self.m_y + 41.0, self.m_z + 1.0,
+               places, self.m_skill)
         for index, letter in enumerate(card.name):
             out.append(('text', self.m_x + 19.0 + 16.0 * index, self.m_y + 5.0,
                         0.75, letter,
@@ -573,7 +596,7 @@ class c_card_panel:
 
     def _rank(self, out, card):
         last = len(RANK_COLORS) - 1
-        if card.rank > 0:
+        if card.rank > 0 and not self.m_forgotten:
             self._part(out, 'custom38', 43.0, 32.0, 1.1, 99, 224, 1, 8,
                        RANK_COLORS[min(card.rank, last)], (100.0, 1.0))
         done = min(1.0, card.points / card.needed())
@@ -594,6 +617,9 @@ class c_card_panel:
                            173, 234, 22, 22, (1.0, 1.0, 1.0, shine))
 
     def _blank(self, out):
+        if self.m_plain:
+            self._part(out, 'custom40', 0.0, 0.0, 3.1, 0, 143, 152, 113)
+            return
         for x, y, left, top, width, height, scale in (
                 (0.0, 0.0, 0, 143, 152, 32, (1.0, 1.0)),
                 (0.0, 32.0, 0, 175, 4, 79, (1.0, 1.0)),
@@ -636,8 +662,7 @@ class c_card_row:
         self.m_panels = [c_card_panel(512.0, self.Y) for _ in self.PLACES]
         self.m_cursor = c_corner_cursor(
             'custom22', 'custom24', 'custom43', (90.0, 60.0),
-            (252.0, 228.0, 40.0), 3.0, 3.0,
-            sign_offset=-10.0)
+            (252.0, 228.0, 40.0), 3.0, 3.0, sign_offset=-10.0)
         self.m_bar, self.m_marker, self.m_arrow_age = 1.0, 0, 2
         self.m_sounds = []
         self.reset(cards)

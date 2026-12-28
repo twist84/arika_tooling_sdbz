@@ -6,15 +6,26 @@ artwork. A fresh save has no character cards, so the bar offers example ones.
 """
 from PySide6 import QtCore as C, QtWidgets as W
 
-from arika_native_card_data import ALL_BALLS, TEXTURES
+from arika_native_card_data import ALL_BALLS, TEXTURES as CARD_TEXTURES
 from arika_native_cards import c_card
+from arika_native_select_data import TEXTURES as SELECT_TEXTURES
+from arika_native_select_flow import c_native_select_flow
+from arika_native_stage_select import TEXTURES as STAGE_TEXTURES
 from arika_native_summoning import c_native_summoning_screen
 from arika_options_menu_preview import KEYS, c_options_menu_view
 
-SUMMONING_APP_ID = 44
-SCREENS = {SUMMONING_APP_ID: ('Dragon Summoning', c_native_summoning_screen)}
+SELECT_APP_ID, SUMMONING_APP_ID = 10, 44
+SCREENS = {
+    SELECT_APP_ID: ('Character select', c_native_select_flow),
+    SUMMONING_APP_ID: ('Dragon Summoning', c_native_summoning_screen),
+}
+# The main menu's rows that share the character select, by mode number.
+MODES = {1: 'Original', 2: 'Z Survivor', 3: 'Versus', 4: 'Training'}
+TEXTURES = CARD_TEXTURES | SELECT_TEXTURES | STAGE_TEXTURES
+CARD_KEYS = KEYS | {C.Qt.Key.Key_Space: 'start'}
 HELP = 'Arrows, Enter, Escape. Click the picture to use the keys.'
 ENDINGS = {
+    'match': 'Everything is chosen. The match itself is not reproduced.',
     'wish': 'The card was accepted. The wish scene (app 43) is not reproduced.',
 }
 LOAD_MISSING = 'The memory card dialog is not reproduced.'
@@ -44,7 +55,7 @@ class c_card_screens_bar(W.QWidget):
         super().__init__(parent)
         self.m_view = c_options_menu_view(TEXTURES)
         self.m_screen = None
-        self.m_app_id = None
+        self.m_app_id = self.m_mode = None
         self.m_ending = ''
         self.m_cards = example_cards()
         self.m_queue = []
@@ -60,6 +71,17 @@ class c_card_screens_bar(W.QWidget):
         select.setToolTip('The Select button (key S)')
         select.clicked.connect(lambda _checked=False: self.press('select'))
         layout.addWidget(select)
+        self.m_start = W.QPushButton('Start')
+        self.m_start.setToolTip(
+            'The Start button (key Space): another costume, or the other '
+            'player joins')
+        self.m_start.clicked.connect(
+            lambda _checked=False: self.press('start'))
+        layout.addWidget(self.m_start)
+        self.m_second = W.QCheckBox('Player 2')
+        self.m_second.setToolTip(
+            'Send the keys and buttons to the second player\'s controller')
+        layout.addWidget(self.m_second)
         self.m_examples = W.QCheckBox('Example cards')
         self.m_examples.setChecked(True)
         self.m_examples.setToolTip(
@@ -84,13 +106,23 @@ class c_card_screens_bar(W.QWidget):
     def cards(self):
         return self.m_cards if self.m_examples.isChecked() else []
 
-    def open(self, app_id):
-        """Start a screen; false when its files are not loaded."""
+    def open(self, app_id, mode=None):
+        """Start a screen; false when its files are not loaded.
+
+        `mode` is the main menu's choice among the four that share app 10.
+        """
         if app_id not in SCREENS or not self.m_view.ready():
             return False
         title, screen = SCREENS[app_id]
-        self.m_app_id, self.m_ending = app_id, ''
-        self.m_screen = screen(self.cards())
+        self.m_app_id, self.m_mode, self.m_ending = app_id, mode, ''
+        if app_id == SELECT_APP_ID:
+            title = MODES[mode]
+            self.m_screen = screen(self.cards(), mode)
+        else:
+            self.m_screen = screen(self.cards())
+        for control in (self.m_start, self.m_second):
+            control.setVisible(app_id == SELECT_APP_ID)
+        self.m_second.setChecked(False)
         self.m_queue.clear()
         self.m_title.setText(title)
         self._say(HELP)
@@ -108,7 +140,7 @@ class c_card_screens_bar(W.QWidget):
 
     def _restart(self, _value=None):
         if self.active():
-            self.open(self.m_app_id)
+            self.open(self.m_app_id, self.m_mode)
 
     def _say(self, text):
         self.m_status.setText(text)
@@ -121,7 +153,7 @@ class c_card_screens_bar(W.QWidget):
 
     def key(self, event, down):
         """Handle a key; false when it means nothing here."""
-        name = KEYS.get(event.key())
+        name = CARD_KEYS.get(event.key())
         if name is None:
             return False
         if down and (not event.isAutoRepeat() or
@@ -133,7 +165,12 @@ class c_card_screens_bar(W.QWidget):
         """One game frame."""
         if self.m_screen is None:
             return
-        self.m_screen.step((self.m_queue.pop(0),) if self.m_queue else ())
+        pads = (self.m_queue.pop(0),) if self.m_queue else (), ()
+        if self.m_app_id != SELECT_APP_ID:
+            self.m_screen.step(pads[0])
+        else:
+            self.m_screen.step(
+                *(pads[::-1] if self.m_second.isChecked() else pads))
         for name, _value in self.m_screen.m_events:
             if name == 'load':
                 self._say(LOAD_MISSING)

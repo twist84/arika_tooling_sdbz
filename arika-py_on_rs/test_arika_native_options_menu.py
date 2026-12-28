@@ -8,7 +8,6 @@ import unittest
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from arika_native_card_data import TEXTURES as CARD_TEXTURES
 from arika_native_options_data import FONT_FILE, PAGES, TEXTURES
 from arika_native_options_menu import (
     c_native_options_menu, c_native_options_screen, default_settings)
@@ -164,6 +163,7 @@ def synthetic_font():
 
 
 def synthetic_archive():
+    from arika_card_screens_preview import TEXTURES as CARD_TEXTURES
     sizes = {}
     for path, index in (*TEXTURES.values(), *RANKING_TEXTURES.values(),
                         *CARD_TEXTURES.values()):

@@ -12,12 +12,12 @@ TEXTURES = {'custom%d' % index: ('dis/custom.pix', index)
 TEXTURES['window'] = ('dis/d01/d01t1001.pix', 0)
 TEXTURES['buttons'] = ('dis/d00/d00t0401.pix', 0)
 
-# Told from the faces below; the game keeps only the numbers with the cards.
+# Spelled as on the name plates of the character select.
 FIGHTERS = {
     1: 'GOKU', 2: 'VEGETA', 3: 'PICCOLO', 4: 'KRILLIN', 5: 'GOHAN',
-    9: 'FRIEZA', 10: 'CHICHI', 11: 'MECHA FRIEZA', 12: 'TRUNKS', 22: 'CELL',
-    23: 'ANDROID 16', 24: 'ANDROID 17', 25: 'ANDROID 18', 26: 'MAJIN BUU',
-    27: 'SUPER 17', 28: 'VIDEL', 29: 'MAJIN VEGETA', 30: 'KING PICCOLO'}
+    9: 'FRIEZA', 10: 'CHI-CHI', 11: 'CYBORG FRIEZA', 12: 'TRUNKS', 22: 'CELL',
+    23: 'ANDROID16', 24: 'ANDROID17', 25: 'ANDROID18', 26: 'MAJIN BUU',
+    27: 'ULTIMATE GOHAN', 28: 'VIDEL', 29: 'MAJIN VEGETA', 30: 'KING PICCOLO'}
 
 # Left and top of the 34x51 face on a card, by fighter (0x3482A8).
 FACES = {
