@@ -91,8 +91,11 @@ class PressStartPreviewTests(unittest.TestCase):
         without = press_start_diagnostic_canvas(False)
         self.assertEqual((with_prompt.width(), with_prompt.height()),
                          (640, 480))
-        self.assertNotEqual(with_prompt.pixelColor(320, 387),
-                            without.pixelColor(320, 387))
+        # Compare the whole prompt area: any single pixel may fall between
+        # glyphs, depending on which font the host substitutes.
+        prompt_area = (30, 360, 580, 54)
+        self.assertNotEqual(with_prompt.copy(*prompt_area),
+                            without.copy(*prompt_area))
         viewer = self.make_view(c_press_start_preview)
         self.assertIn('NOT recreated native GS', viewer.m_notice.text())
 

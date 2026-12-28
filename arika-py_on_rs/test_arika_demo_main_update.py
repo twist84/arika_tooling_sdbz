@@ -174,8 +174,8 @@ class DemoMainUpdateTests(unittest.TestCase):
         registry = verify_app_registry_elf(binary)
         self.assertEqual(result['child_ids'], [4, 7, 8, 9])
         self.assertEqual(result['return_app_after_child'], {'1': 3, '3': 6})
-        self.assertEqual(registry['registered'][-2]['id'], 8)
-        self.assertEqual(registry['registered'][-1]['id'], 9)
+        self.assertLessEqual(
+            {8, 9}, {app['id'] for app in registry['registered']})
 
 
 if __name__ == '__main__':

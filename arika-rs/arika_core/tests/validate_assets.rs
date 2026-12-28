@@ -1,23 +1,60 @@
-//! Validation against real INFO.decoded.bin / files.json and synthetic format fixtures.
+//! Validation against the real EU-beta INFO.DAT table and synthetic format fixtures.
 
 use arika_core::info::{decode_info, encode_info, HEADER, RECORD};
 use arika_core::motion::parse_mot2;
 use arika_core::stages::{parse_hit, parse_stg, stage_instances};
 use arika_core::tim2::{decode_tim2, decode_xpix, encode_png};
+use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
+/// SHA-256 of the original EU-beta INFO.DAT, as recorded in validation.json.
+const EU_BETA_INFO_SHA256: &str =
+    "dc9d943c26347b03a7944ef01a2cfd14b9635a3be8f392b48cfbc0ac1eb34f0c";
+
+/// Rebuild the original encoded INFO.DAT from files.json, so that the game file
+/// itself does not have to be checked in. The hash proves it is byte-identical.
+fn eu_beta_info() -> Vec<u8> {
+    let files: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(fixtures().join("files.json")).unwrap()).unwrap();
+    let list = files.as_array().unwrap();
+
+    let mut table = b"\x7fwww.arika.co.jp".to_vec();
+    table.resize(0x2C, 0);
+    table.extend((list.len() as u32).to_le_bytes());
+    for entry in list {
+        let (name, _, _) = encoding_rs::SHIFT_JIS.encode(entry["name"].as_str().unwrap());
+        let mut raw = name.into_owned();
+        assert!(raw.len() < 32);
+        raw.resize(32, 0);
+        table.extend(raw);
+        for field in ["unknown", "sector", "sectors", "size"] {
+            table.extend((entry[field].as_u64().unwrap() as u32).to_le_bytes());
+        }
+    }
+
+    let mut encoded = encode_info(&table).expect("encode");
+    encoded.resize(98304, 0x40); // the original pads after encoding
+    let hash: String = Sha256::digest(&encoded)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    assert_eq!(hash, EU_BETA_INFO_SHA256, "rebuilt INFO.DAT is not the original");
+    encoded
+}
+
 #[test]
 fn info_roundtrip_real_decoded() {
-    let decoded = std::fs::read(fixtures().join("INFO.decoded.bin")).expect("fixture");
+    let original = eu_beta_info();
+    let decoded = decode_info(&original).expect("decode");
     assert_eq!(decoded.len(), 98304);
     assert_eq!(&decoded[1..16], b"www.arika.co.jp");
 
     let encoded = encode_info(&decoded).expect("encode");
-    assert_eq!(encoded.len(), decoded.len());
+    assert_eq!(encoded, original, "encoded INFO matches the original");
     assert_eq!(&encoded[..16], &decoded[..16]); // key unchanged
 
     let again = decode_info(&encoded).expect("decode");
@@ -26,7 +63,7 @@ fn info_roundtrip_real_decoded() {
 
 #[test]
 fn info_entries_match_files_json() {
-    let decoded = std::fs::read(fixtures().join("INFO.decoded.bin")).unwrap();
+    let decoded = decode_info(&eu_beta_info()).expect("decode");
     let count = u32::from_le_bytes(decoded[0x2C..0x30].try_into().unwrap()) as usize;
     assert_eq!(count, 1934);
 

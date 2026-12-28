@@ -283,8 +283,8 @@ class c_viewport(QRenderWidget):
                 if 0<=index<len(nodes):collect(index)
             if not allowed:return
         points=[]
-        hidden=getattr(self.m_renderer,'m_hidden',None)
-        if hidden is None:hidden=hidden_nodes(self.m_project.m_document)
+        # The renderer's copy is only refreshed by the next draw.
+        hidden=self.effective_hidden_nodes()
         scope=None
         if self.m_isolated is not None:
             if self.m_renderer is not None and hasattr(self.m_renderer,'selection_nodes_cached'):
@@ -736,8 +736,7 @@ class c_viewport(QRenderWidget):
             self.m_gizmo_drag=None;self.unsetCursor();self.m_last=None;self.m_press=None;self.m_navigation_start=None;self.request_draw();return
         if e.button()==C.Qt.MouseButton.LeftButton and self.m_press is not None and not self.m_dragged and not self.m_navigation_start and self.m_renderer:
             width,height=self.get_physical_size();index=self.m_renderer.pick(int(e.position().x()*width/max(1,self.width())),int(e.position().y()*height/max(1,self.height())))
-            hidden=getattr(self.m_renderer,'m_hidden',None) if self.m_renderer is not None else None
-            if hidden is None:hidden=hidden_nodes(self.m_project.m_document) if self.m_project else set()
+            hidden=self.effective_hidden_nodes()
             if self.m_isolated is not None and self.m_project:
                 scope=(self.m_renderer.selection_nodes_cached(self.m_isolated)
                     if self.m_renderer is not None and hasattr(self.m_renderer,'selection_nodes_cached')
