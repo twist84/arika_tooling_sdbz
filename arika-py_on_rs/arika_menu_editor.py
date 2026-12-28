@@ -297,19 +297,22 @@ class c_menu_editor(W.QWidget):
         navigation.addWidget(self.m_navigation_status, 1)
         layout.addLayout(navigation)
 
-        layers = W.QHBoxLayout()
-        for name, attr in (('Background', 'm_background'), ('Motion', 'm_motion'), ('Tint', 'm_tint'),
+        # Two rows, so that every toggle fits beside the docks at the default width.
+        layer_rows = (W.QHBoxLayout(), W.QHBoxLayout())
+        for i, (name, attr) in enumerate((('Background', 'm_background'), ('Motion', 'm_motion'), ('Tint', 'm_tint'),
                            ('Scenery', 'm_first'), ('Characters', 'm_middle'), ('Label', 'm_overlay'),
                            ('Idle', 'm_idle'), ('Char motion', 'm_character_motion'),
                            ('Label motion', 'm_label_motion'), ('Arrows', 'm_arrows'), ('Bounds', 'm_bounds'),
                            ('Smooth', 'm_smooth'), ('Selection pulse (preview)', 'm_selection_effect'),
-                           ('Arrow motion (native curve)', 'm_arrow_bob'), ('Help panel', 'm_help_panel')):
+                           ('Arrow motion (native curve)', 'm_arrow_bob'), ('Help panel', 'm_help_panel'))):
             box = W.QCheckBox(name)
             box.setChecked(getattr(self, attr))
             box.toggled.connect(lambda value, a=attr: setattr(self, a, value))
             box.toggled.connect(lambda _value: self.m_canvas.update())
-            layers.addWidget(box)
-        layout.addLayout(layers)
+            layer_rows[i // 8].addWidget(box)
+        for row in layer_rows:
+            row.addStretch()
+            layout.addLayout(row)
 
         self.m_canvas = c_menu_canvas(self)
         layout.addWidget(self.m_canvas, 1)
