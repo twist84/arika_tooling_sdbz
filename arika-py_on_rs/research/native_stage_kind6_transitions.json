@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "target": {
     "region": "EU beta",
     "elf": "SLES_541.61",
@@ -7,28 +7,46 @@
     "bias": "0xFFF80"
   },
   "provenance": {
-    "source": "Existing SHA-256-guarded opcode tables in arika_native_stage_controls.py and arika_native_stage_state_switch.py",
+    "source": "SHA-256-guarded opcode tables in arika_native_stage_controls.py, arika_native_stage_state_switch.py and arika_native_stage_damage.py",
     "live_ee_trace": false,
     "exhaustive_cfg_verified": false,
-    "exact_elf_rechecked_in_this_batch": false
+    "exact_elf_rechecked_in_this_batch": true
   },
   "fields": {
+    "type_word": {
+      "offset": "0x24",
+      "confidence": "opcode-verified: 0x08000000 marks a kind-6 control, 0x20 a hit node"
+    },
+    "object_flags": {
+      "offset": "0x28",
+      "mask": "0x300",
+      "confidence": "opcode-verified: 0x100 stops the update pass and 0x200 the draw pass for the whole subtree"
+    },
     "controller_phase": {
       "offset": "0x54",
       "initial": 0,
-      "ready": 1,
+      "broken": 1,
       "post_switch": 2,
-      "confidence": "verified opcode signatures"
+      "confidence": "opcode-verified"
     },
-    "countdown_source": {
+    "hit_point_index": {
+      "offset": "0x58",
+      "initial": 16,
+      "confidence": "opcode-verified: STG control record +0x08"
+    },
+    "max_hit_points": {
       "offset": "0x5C",
-      "initial": "unknown",
-      "confidence": "read by reset path; construction/assignment unresolved"
+      "initial": "table 0x4858A0[index]",
+      "confidence": "opcode-verified"
     },
-    "countdown": {
+    "hit_points": {
       "offset": "0x60",
-      "initial": "unknown",
-      "confidence": "store at 0x2403F4; decrement predicate unresolved"
+      "initial": "table 0x4858A0[index]",
+      "confidence": "opcode-verified"
+    },
+    "handler_index": {
+      "offset": "0x68",
+      "confidence": "opcode-verified: STG control record +0x0C; handler behaviour not modelled"
     },
     "primary": {
       "offset": "0x6C",
@@ -37,16 +55,6 @@
     "secondary": {
       "offset": "0x70",
       "confidence": "verified loader/controller target field"
-    },
-    "object_flags": {
-      "offset": "0x28",
-      "mask": "0x300",
-      "confidence": "verified 0x100/0x200 writes, consumer unknown"
-    },
-    "event_flags": {
-      "offset": "0x24",
-      "mask": "0x08000020",
-      "confidence": "verified gates; origin unknown"
     }
   },
   "transitions": [
@@ -73,12 +81,44 @@
         "0x240C20",
         "0x240C38",
         "0x240C40",
-        "0x240C78"
+        "0x240C78",
+        "0x240C2C",
+        "0x240C44",
+        "0x240C84",
+        "0x240C88"
       ],
       "confidence": "opcode-verified",
-      "unknowns": [
-        "constructor setup of countdown source"
-      ]
+      "unknowns": []
+    },
+    {
+      "id": "set_hit_points",
+      "entry": "0x240320",
+      "via": "loader JAL at 0x23CD00",
+      "predicate": "always",
+      "effects": [
+        {
+          "field": "controller+0x60",
+          "operation": "assign",
+          "value": "table[index]",
+          "pc": "0x240338"
+        },
+        {
+          "field": "controller+0x5C",
+          "operation": "assign",
+          "value": "table[index]",
+          "pc": "0x240340"
+        }
+      ],
+      "evidence": [
+        "0x23CCFC",
+        "0x23CD00",
+        "0x240320",
+        "0x24032C",
+        "0x240334",
+        "0x240338",
+        "0x240340"
+      ],
+      "confidence": "opcode-verified"
     },
     {
       "id": "initial",
@@ -105,58 +145,116 @@
         "0x2402C0",
         "0x2402C4",
         "0x2402F4",
-        "0x2402F8"
+        "0x2402F8",
+        "0x23CC6C",
+        "0x2402D0",
+        "0x2402D4",
+        "0x2402EC",
+        "0x240300"
       ],
       "confidence": "opcode-verified",
-      "unknowns": [
-        "exact point in stage creation relative to other controls"
-      ]
+      "unknowns": [],
+      "notes": "Children are loaded first. Hit nodes below the secondary are disabled."
     },
     {
-      "id": "timer_write",
+      "id": "damage_survived",
       "entry": "0x2403D0",
-      "predicate": "unknown branch conditions",
+      "predicate": "controller+0x60 - damage > 0",
       "effects": [
         {
           "field": "controller+0x60",
-          "operation": "write",
-          "value": "unknown derived value",
+          "operation": "subtract",
+          "value": "damage (a1)",
           "pc": "0x2403F4"
         }
       ],
       "evidence": [
-        "0x2403F4"
+        "0x2403DC",
+        "0x2403E0",
+        "0x2403EC",
+        "0x2403F0",
+        "0x2403F4",
+        "0x2AE35C",
+        "0x2AF2C0"
       ],
-      "confidence": "partial",
+      "confidence": "opcode-verified",
       "unknowns": [
-        "timebase",
-        "countdown decrement",
-        "source value",
-        "precondition"
+        "hit effects started through the handler object"
       ]
     },
     {
-      "id": "timer_ready",
+      "id": "break",
       "entry": "0x2403D0",
-      "predicate": "unrecovered predecessor branch",
+      "predicate": "controller+0x60 > 0 and controller+0x60 - damage <= 0",
       "effects": [
+        {
+          "field": "controller+0x60",
+          "operation": "subtract",
+          "value": "damage (a1)",
+          "pc": "0x2403F4"
+        },
         {
           "field": "controller+0x54",
           "operation": "assign",
           "value": 1,
           "pc": "0x2404B0"
+        },
+        {
+          "field": "nested controls under primary",
+          "operation": "invoke",
+          "value": "0x240860 with damage 165000",
+          "pc": "0x2405BC"
         }
       ],
       "evidence": [
+        "0x2403F0",
+        "0x2403F4",
         "0x2404AC",
-        "0x2404B0"
+        "0x2404B0",
+        "0x2404DC",
+        "0x2404E0",
+        "0x240590",
+        "0x2405A4",
+        "0x2405A8",
+        "0x2405BC"
       ],
-      "confidence": "effect-only",
+      "confidence": "opcode-verified",
       "unknowns": [
-        "countdown expiry predicate",
-        "original callback dispatch",
-        "frame delta"
+        "break effects started through the handler object"
       ]
+    },
+    {
+      "id": "damage_ignored",
+      "entry": "0x2403D0",
+      "predicate": "controller+0x60 <= 0 on entry",
+      "effects": [],
+      "evidence": [
+        "0x2403DC",
+        "0x2403E0"
+      ],
+      "confidence": "opcode-verified"
+    },
+    {
+      "id": "cascade",
+      "entry": "0x240860",
+      "predicate": "(controller+0x28 & 0x300) != 0x300",
+      "effects": [
+        {
+          "field": "controller",
+          "operation": "invoke",
+          "value": "0x2403D0 with the packet damage",
+          "pc": "0x240898"
+        }
+      ],
+      "evidence": [
+        "0x240864",
+        "0x240874",
+        "0x240878",
+        "0x24087C",
+        "0x24088C",
+        "0x240898"
+      ],
+      "confidence": "opcode-verified"
     },
     {
       "id": "phase_gated_switch",
@@ -192,13 +290,18 @@
         "0x240788",
         "0x24078C",
         "0x240838",
-        "0x240840"
+        "0x240840",
+        "0x1BDE18",
+        "0x1BDE3C",
+        "0x1C41C8",
+        "0x240748",
+        "0x240784"
       ],
       "confidence": "opcode-verified",
       "unknowns": [
-        "virtual dispatch source",
-        "event cause"
-      ]
+        "how often the game runs the update pass"
+      ],
+      "notes": "Dispatched by the scene update pass 0x1C4180; not reached while an ancestor has 0x100 set."
     },
     {
       "id": "switch_gate_reject",
@@ -234,19 +337,19 @@
         "0x240940",
         "0x240944",
         "0x240970",
-        "0x240974"
+        "0x240974",
+        "0x24024C",
+        "0x240988"
       ],
-      "confidence": "effect-only",
-      "unknowns": [
-        "direct callers",
-        "phase mutations elsewhere",
-        "activation event"
-      ]
+      "confidence": "opcode-verified",
+      "unknowns": [],
+      "notes": "Called by the stage reset 0x240220 on outermost controls."
     },
     {
-      "id": "reset_countdown",
-      "entry": "0x240860",
-      "predicate": "callback path after 0x300 gate; full CFG unresolved",
+      "id": "refill_hit_points",
+      "entry": "0x2408D0",
+      "via": "stage reset 0x240220",
+      "predicate": "called for every kind-6 control",
       "effects": [
         {
           "field": "controller+0x54",
@@ -262,23 +365,22 @@
         }
       ],
       "evidence": [
-        "0x240864",
-        "0x240874",
-        "0x240878",
-        "0x24087C",
+        "0x24022C",
+        "0x24023C",
+        "0x2408D0",
+        "0x2408D8",
         "0x2408DC",
         "0x2408E0"
       ],
-      "confidence": "partial",
+      "confidence": "opcode-verified",
       "unknowns": [
-        "object argument identity",
-        "branch ordering and return paths"
+        "meaning of the condition at 0x23B3E4"
       ]
     },
     {
-      "id": "event_restore",
+      "id": "reveal_nested_control",
       "entry": "0x2409F0",
-      "predicate": "event object+0x24 & 0x08000000 != 0",
+      "predicate": "node+0x24 & 0x08000000 != 0",
       "effects": [
         {
           "field": "primary+0x28",
@@ -301,55 +403,94 @@
         "0x240A6C",
         "0x240A70",
         "0x240A9C",
-        "0x240AA0"
+        "0x240AA0",
+        "0x240A78",
+        "0x240AA8",
+        "0x240AB0"
       ],
       "confidence": "opcode-verified",
-      "unknowns": [
-        "caller and gameplay event source"
-      ]
+      "notes": "Runs while an outer target is being revealed."
     },
     {
-      "id": "event_secondary",
+      "id": "reveal_hit_node",
       "entry": "0x2409F0",
-      "predicate": "(event object+0x24 & 0x08000000) == 0 and (event object+0x24 & 0x20) != 0",
+      "predicate": "(node+0x24 & 0x08000000) == 0 and (node+0x24 & 0x20) != 0",
       "effects": [
         {
-          "field": "external helper",
-          "operation": "invoke",
-          "value": "0x1ABD30 or 0x1ABD70 with mask 0x10; branch depends on argument a1"
+          "field": "hit block+0xC8",
+          "operation": "and_not",
+          "mask": "0x10",
+          "pc": "0x1ABD44"
         }
       ],
       "evidence": [
         "0x240A10",
-        "0x240A14"
+        "0x240A14",
+        "0x240A24",
+        "0x240A28",
+        "0x1ABD44"
       ],
-      "confidence": "partial",
-      "unknowns": [
-        "helper callsites not reverified",
-        "render/collision/destruction semantics"
-      ]
+      "confidence": "opcode-verified"
+    },
+    {
+      "id": "suppress_hit_node",
+      "entry": "0x2409A0",
+      "predicate": "node+0x24 & 0x20 != 0",
+      "effects": [
+        {
+          "field": "hit block+0xC8",
+          "operation": "or",
+          "mask": "0x10",
+          "pc": "0x1ABD80"
+        }
+      ],
+      "evidence": [
+        "0x2409AC",
+        "0x2409D0",
+        "0x2409D4",
+        "0x1ABD80"
+      ],
+      "confidence": "opcode-verified"
     }
   ],
   "consumers": {
     "bit_0x100": {
-      "rendering": "unverified",
-      "collision": "unverified",
-      "update": "unverified"
+      "update": "blocks vtable +0x18 for the subtree at 0x1BDE18 and 0x1C41A0"
     },
     "bit_0x200": {
-      "rendering": "unverified",
-      "collision": "unverified",
-      "update": "unverified"
+      "rendering": "blocks vtable +0x1C for the subtree at 0x1BDDB8 and 0x1C4144; CMeshNode queues its draw entry in that slot (0x19D9B0)"
     },
-    "bit_0x300": {
-      "known_read": "0x240878",
-      "meaning": "0x240860 callback completion gate; not proof of GS/collision suppression"
+    "hit_block_0xC8_bit_0x10": {
+      "collision": "hit query 0x1AC110 rejects the block at 0x1AC26C"
     }
   },
   "unresolved": [
-    "Full 0x2403D0 timer CFG and countdown source",
-    "Caller graph for 0x240710, 0x240910, 0x2409F0",
-    "Original flag consumers around 0x1BE040, GS submission and collision",
-    "Actual gameplay damage/destruction trigger and timebase"
-  ]
+    "How often the game runs the update pass",
+    "Break handler objects (vtable slots +0x14 to +0x28) and debris effects",
+    "Meaning of the stage-reset condition at 0x23B3E4",
+    "Camera clip nodes and LOD nodes can keep a broken control from updating; the editor model assumes all are active",
+    "No live EE trace"
+  ],
+  "hit_point_table": {
+    "address": "0x4858A0",
+    "values": [
+      1,
+      20,
+      30,
+      50,
+      60,
+      70,
+      90,
+      100,
+      130,
+      200,
+      8000,
+      12000,
+      500,
+      500,
+      165000,
+      0,
+      1
+    ]
+  }
 }

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import textwrap
 import unittest
 
@@ -133,9 +134,20 @@ class SceneLayoutTests(unittest.TestCase):
                     w.history(False);assert len(w.m_project.m_document['nodes'])==count
                     w.history(True);assert len(w.m_project.m_document['nodes'])<count
                     w.m_assets_dock.hide();assert w.m_assets_dock.isHidden()
-                    # The toolbar's minimum width squeezes the docks in narrow windows.
-                    w.resize(1920,1000);w.reset_layout();assert not w.m_assets_dock.isHidden()
-                    app.processEvents();assert w.m_properties_dock.width()>=300
+                    # Hidden pages, such as the Menu Editor, must not squeeze the docks.
+                    for width,height in ((1400,900),(1920,1000)):
+                        w.m_assets_dock.hide()
+                        w.resize(width,height);app.processEvents()
+                        w.reset_layout();app.processEvents()
+                        assert not w.m_assets_dock.isHidden()
+                        assert w.width()==width, 'Window was forced to %d'%w.width()
+                        for dock in (w.m_outliner_dock,w.m_properties_dock):
+                            assert dock.width()>=300, 'Dock is %d wide at %d'%(dock.width(),width)
+                    # The menu controls must fit beside the docks at the default width.
+                    w.resize(1400,900);w.reset_layout();w.m_workspaces.setCurrentIndex(4);app.processEvents()
+                    assert w.m_menu_view.isVisible()
+                    assert w.m_menu_view.width()>=w.m_menu_view.minimumSizeHint().width(), 'Menu controls are cut off'
+                    w.m_workspaces.setCurrentIndex(0)
                     labels=[a.text() for a in w.menuBar().actions()]
                     assert labels==['File','Edit','Window','Help']
                     w.resize(1000,700)
@@ -155,7 +167,9 @@ class SceneLayoutTests(unittest.TestCase):
             C.QTimer.singleShot(200,check);C.QTimer.singleShot(3000,app.quit)
             app.exec();assert not failures,failures
         '''
-        result=subprocess.run([sys.executable,'-c',textwrap.dedent(code)],cwd=Path(__file__).parent,
-            env=dict(os.environ,QT_QPA_PLATFORM='offscreen',ARIKA_PRESENT_METHOD='bitmap'),
-            capture_output=True,text=True,timeout=15)
+        # An empty home keeps the user's saved window size out of the test.
+        with tempfile.TemporaryDirectory() as home:
+            result=subprocess.run([sys.executable,'-c',textwrap.dedent(code)],cwd=Path(__file__).parent,
+                env=dict(os.environ,HOME=home,USERPROFILE=home,QT_QPA_PLATFORM='offscreen',ARIKA_PRESENT_METHOD='bitmap'),
+                capture_output=True,text=True,timeout=15)
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)

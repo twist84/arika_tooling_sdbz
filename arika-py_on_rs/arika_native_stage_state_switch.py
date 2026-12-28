@@ -2,8 +2,8 @@
 
 All instructions are from exact EU-beta SLES_541.61. The actual game
 may never reach the 0x240710 phase-1 gate for a particular object.
-Input phase/event flags are explicitly hypothetical editor scenarios,
-not recorded EE execution or complete destruction/collision handling.
+Input phase words are explicitly hypothetical editor scenarios. The break
+that sets the phase is modelled in arika_native_stage_state_runtime.py.
 """
 import hashlib
 import struct
@@ -35,12 +35,12 @@ ELF_SWITCH_WORDS = {
     0x240944: 0xAD020028,  # sw updated +0x28
     0x240970: 0x34420300,  # secondary: set 0x300
     0x240974: 0xAC620028,  # sw updated +0x28
-    0x2409F0: 0x27BDFFE0,  # distinct event callback
-    0x240A00: 0x8C860024,  # object event flags
-    0x240A04: 0x00C31024,  # bit 0x08000000 tested
-    0x240A08: 0x1440000F,  # dispatch reset subpath if nonzero
-    0x240A10: 0x30C20020,  # unrelated flag 0x20 subpath
-    0x240A14: 0x1040000A,  # gate flag 0x20 subpath
+    0x2409F0: 0x27BDFFE0,  # nested-subtree reveal callback
+    0x240A00: 0x8C860024,  # object type word
+    0x240A04: 0x00C31024,  # kind-6 control type bit tested
+    0x240A08: 0x1440000F,  # nested control: re-seat its targets
+    0x240A10: 0x30C20020,  # hit-node type bit
+    0x240A14: 0x1040000A,  # not a hit node: nothing to do
     0x240A64: 0x2402FCFF,  # event reset clears primary
     0x240A6C: 0x00621024,
     0x240A70: 0xAC820028,
@@ -57,11 +57,11 @@ ELF_LIFECYCLE_WORDS = {
     0x240C38: 0x24427110,  # vtable address 0x4E7110
     0x240C40: 0xAC820000,  # write vtable ptr to object+0
     0x240C78: 0xAC800054,  # constructor initializes phase/status=0
-    0x2403F4: 0xAE020060,  # timer countdown remaining
-    0x2404AC: 0x24020001,  # timer completion value 1
+    0x2403F4: 0xAE020060,  # hit points remaining after damage
+    0x2404AC: 0x24020001,  # broken phase value 1
     0x2404B0: 0xAE020054,  # writes phase/status=1
     0x2408DC: 0xAC800054,  # reset status=0
-    0x2408E0: 0xAC820060,  # reset countdown from +0x5c
+    0x2408E0: 0xAC820060,  # refill hit points from +0x5c
 }
 ELF_VTABLE_WORDS = {
     0x4E7128: 0x00240710,  # kind-6 vtable +0x18 -> gated switch
@@ -103,9 +103,9 @@ def verify_native_stage_switch_elf(data):
 def inspect_native_stage_event_callback(object_flags, supplied_a1=None):
     """Classify 0x2409F0's entry gate, not the caller/GS/collision effects.
 
-    Bit 0x08000000 selects a reset subpath. Otherwise bit 0x20 may invoke
-    helpers 0x1ABD30 / 0x1ABD70 with a mask of 0x10 depending on a1.
-    Those helpers are NOT interpreted as a collision or render toggle here.
+    The word at +0x24 is an object *type* word, not an event. 0x08000000 marks
+    a kind-6 control, whose two targets are re-seated. 0x20 marks a hit node:
+    0x1ABD30 enables and 0x1ABD70 disables its hit blocks (mask 0x10).
     """
     if type(object_flags) is not int or not 0 <= object_flags <= 0xFFFFFFFF:
         raise ValueError('object flags must be unsigned 32-bit')
@@ -184,7 +184,7 @@ def inspect_native_stage_scenario(scene, scenario, assumed_phase_word=None):
             'switch outcome without that condition')
     suppressed = []
     for controller, target in suppressed_candidates:
-        if _descendants(scene['nodes'], target) & enabled_roots:
+        if target in enabled_roots:
             warnings.append(
                 'control %d: suppressed target %d overlaps enabled target; '
                 'preview not hidden' % (controller, target))
