@@ -32,6 +32,7 @@ from arika_gizmo import (gizmo_geometry,rotate_euler_local_axis,
     quaternion_multiply,quaternion_to_euler)
 from arika_scene_project import c_scene_project,material_preview_document
 from arika_editor_settings import c_editor_settings
+from arika_window_layout import reset_docks
 from arika_import import c_gltf_reader
 from arika_models import identity,local_matrix,multiply,parse_model,build_gltf
 from arika_scene_state import node_state,hidden_nodes,selection_nodes,transform_locks
@@ -1610,14 +1611,11 @@ class c_scene_editor(W.QMainWindow):
                     except Exception:pass
             return False
     def reset_layout(self):
-        for dock in (self.m_outliner_dock,self.m_properties_dock,self.m_assets_dock):dock.setFloating(False);dock.show()
-        self.addDockWidget(C.Qt.DockWidgetArea.RightDockWidgetArea,self.m_outliner_dock)
-        self.addDockWidget(C.Qt.DockWidgetArea.RightDockWidgetArea,self.m_properties_dock)
-        self.splitDockWidget(self.m_outliner_dock,self.m_properties_dock,C.Qt.Orientation.Vertical)
-        self.addDockWidget(C.Qt.DockWidgetArea.BottomDockWidgetArea,self.m_assets_dock)
-        self.resizeDocks([self.m_outliner_dock,self.m_properties_dock],[330,330],C.Qt.Orientation.Horizontal)
-        self.resizeDocks([self.m_outliner_dock,self.m_properties_dock],[230,570],C.Qt.Orientation.Vertical)
-        self.resizeDocks([self.m_assets_dock],[145],C.Qt.Orientation.Vertical)
+        reset_docks(
+            self,
+            right=((self.m_outliner_dock,230),(self.m_properties_dock,370),(self.m_script_dock,300)),
+            bottom=(self.m_assets_dock,self.m_audio_dock,self.m_preview_dock),
+            left=(self.m_archive_dock,))
 
     def workspace(self,index):
         self.m_view_mode.setCurrentIndex(index)
@@ -1809,6 +1807,8 @@ class c_scene_editor(W.QMainWindow):
             self.m_menu_view.load_textures(None)
         if hasattr(self.m_menu_view, 'load_help_font'):
             self.m_menu_view.load_help_font(None)
+        if hasattr(self.m_menu_view, 'load_submenu_assets'):
+            self.m_menu_view.load_submenu_assets({})
         if hasattr(self.m_logo_view, 'load_archive_assets'):
             # Immediately clear any images from an older game archive.
             self.m_logo_view.load_archive_assets({})
@@ -1856,6 +1856,9 @@ class c_scene_editor(W.QMainWindow):
                     self.m_menu_view.load_help_font(font_data)
                 except (ValueError, RuntimeError) as error:
                     self.statusBar().showMessage('Native menu font: %s' % error)
+
+        if hasattr(self.m_menu_view, 'load_submenu_assets'):
+            self.m_menu_view.load_submenu_assets(self.m_virtual_files)
 
         # The logo and main-menu tabs share the SAME opened archive in memory.
         # Never launch a separate preview or extract copyrighted files to disk.

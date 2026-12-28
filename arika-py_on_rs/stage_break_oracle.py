@@ -34,6 +34,7 @@ from stage_damage_oracle import (
 RANDOM_STATE_POINTER = 0x462C50
 WIDE_MULTIPLY = 0x195E08
 FRAME_POINTER = GP - 0xE70
+FLOAT_MAX = real(0x7F7FFFFF)  # the EE clamps instead of overflowing
 BRANCHES = {4, 5, 6, 7, 0x14, 0x15, 0x16, 0x17}
 
 
@@ -70,7 +71,7 @@ class c_break_oracle(c_stage_damage_oracle):
             else:
                 self.write(address, struct.pack('<4f', *self.m_vectors[rt]))
             return
-        if op == 0 and fn in (0x18, 0x19, 0x1A, 0x10, 0x12):
+        if op == 0 and fn in (0x18, 0x19, 0x1A, 0x1B, 0x10, 0x12):
             if fn == 0x10:
                 r[rd] = self.m_high
             elif fn == 0x12:
@@ -79,6 +80,10 @@ class c_break_oracle(c_stage_damage_oracle):
                 a, b = signed(r[rs], 32), signed(r[rt], 32)
                 quotient = abs(a) // abs(b) * (1 if a * b >= 0 else -1)
                 self.m_low, self.m_high = quotient, a - quotient * b
+            elif fn == 0x1B:
+                self.m_low, self.m_high = (
+                    signed(part, 32) for part in divmod(
+                        r[rs] & 0xFFFFFFFF, r[rt] & 0xFFFFFFFF))
             else:
                 self._multiply(rs, rt, rd, fn)
         elif op == 8:  # addi
@@ -119,7 +124,7 @@ class c_break_oracle(c_stage_damage_oracle):
         f, fn = self.m_floats, word & 63
         a, b = real(f[word >> 11 & 31]), real(f[word >> 16 & 31])
         target, accumulator = word >> 6 & 31, real(self.m_accumulator)
-        product = real(bits(a * b))
+        product = real(bits(max(-FLOAT_MAX, min(FLOAT_MAX, a * b))))
         if fn in (0x18, 0x19, 0x1A, 0x1E, 0x1F):
             self.m_accumulator = bits({
                 0x18: a + b, 0x19: a - b, 0x1A: a * b,

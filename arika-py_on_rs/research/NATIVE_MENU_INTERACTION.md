@@ -42,8 +42,10 @@ ELF direction IDs in their tooltips. The original help text corresponding to
 the selected index is shown below the canvas; item names are practical labels
 inferred from the help text/art, not independently extracted text strings.
 
-Confirm/cancel **inspect the route only**. They do not switch apps, write the
-save game, or pretend to animate a native exit transition. The pre-generated frame slider and existing animation playback remain
+Confirming **OPTIONS** opens the recovered options menu in the same canvas once
+an archive is loaded; see `NATIVE_OPTIONS_MENU.md`. For every other item, and
+for cancel, the buttons **inspect the route only**. They do not switch apps,
+write the save game, or pretend to animate a native exit transition. The pre-generated frame slider and existing animation playback remain
 independent of the **preview-only** selection emphasis event clock. Selecting
 an item now triggers the recovered character/label emphasis displacement
 samples (baked for relative ages 0–14 from ticks 80–94). The effect adds

@@ -24,8 +24,12 @@ from arika_menu_ffon_native import render_native_help_line
 from arika_menu_pcsx2_comparison import s_pcsx2_comparison_settings
 from arika_menu_pcsx2_dialog import c_pcsx2_comparison_dialog
 import arika_ffon
+from arika_options_menu_preview import c_options_menu_bar
 from arika_menu_frame_match import normalize_reference, rank_samples
 from PIL import Image
+
+
+OPTIONS_APP_ID = 46
 
 
 def lerp_values(a, b, t):
@@ -76,7 +80,17 @@ class c_menu_canvas(W.QWidget):
         self.setFocus(C.Qt.FocusReason.MouseFocusReason)
         super().mousePressEvent(event)
 
+    def keyReleaseEvent(self, event):
+        options = self.m_editor.m_options
+        if not (options.active() and options.key(event, False)):
+            super().keyReleaseEvent(event)
+
     def keyPressEvent(self, event):
+        options = self.m_editor.m_options
+        if options.active():
+            if not options.key(event, True):
+                super().keyPressEvent(event)
+            return
         # Key mapping is a preview convenience, not a controller trace.
         directions = {
             C.Qt.Key.Key_Right: 0, C.Qt.Key.Key_Left: 1,
@@ -285,7 +299,9 @@ class c_menu_editor(W.QWidget):
             button.clicked.connect(lambda _checked=False, d=direction: self.navigate(d))
             navigation.addWidget(button)
         confirm = W.QPushButton('Confirm route')
-        confirm.setToolTip('Inspect the original destination; does not launch an app')
+        confirm.setToolTip(
+            'Show the original destination. OPTIONS opens its menu here when '
+            'an archive is loaded; the other modes are not reproduced yet.')
         confirm.clicked.connect(lambda _checked=False: self.inspect_route(False))
         navigation.addWidget(confirm)
         cancel = W.QPushButton('Cancel route')
@@ -296,6 +312,10 @@ class c_menu_editor(W.QWidget):
         self.m_navigation_status.setMinimumWidth(160)
         navigation.addWidget(self.m_navigation_status, 1)
         layout.addLayout(navigation)
+
+        self.m_options = c_options_menu_bar()
+        self.m_options.closed.connect(self.close_options)
+        layout.addWidget(self.m_options)
 
         # Two rows, so that every toggle fits beside the docks at the default width.
         layer_rows = (W.QHBoxLayout(), W.QHBoxLayout())
@@ -315,6 +335,7 @@ class c_menu_editor(W.QWidget):
             layout.addLayout(row)
 
         self.m_canvas = c_menu_canvas(self)
+        self.m_options.changed.connect(self.m_canvas.update)
         layout.addWidget(self.m_canvas, 1)
         self.m_texture_status = W.QLabel('Menu textures: open INFO.DAT + GAME.DAT')
         self.m_texture_status.setToolTip('Textures are decoded from your own dis/main_menu.pix; no game artwork is bundled')
@@ -604,7 +625,40 @@ class c_menu_editor(W.QWidget):
         self.update_navigation_status()
         self.m_canvas.update()
 
+    def load_submenu_assets(self, virtual_files):
+        """Decode the submenus' pictures and font from an opened archive."""
+        missing = self.m_options.load_archive_assets(virtual_files)
+        self.m_canvas.update()
+        return missing
+
+    def open_options(self):
+        """Show the options menu in place of the main menu."""
+        if self.m_playing:
+            self.toggle_play()
+        self.m_timer.stop()
+        self.m_selection_age = None
+        if not self.m_options.open():
+            missing = self.m_options.m_view.m_errors
+            self.update_navigation_status('Options needs an opened archive')
+            self.m_navigation_status.setToolTip(
+                'Not found: ' + ', '.join(dict.fromkeys(missing)))
+            return False
+        self.m_canvas.setFocus()
+        return True
+
+    def close_options(self):
+        """Back from app 46 to the main menu, app 42."""
+        if self.m_native_mode:
+            self.reset_native()
+        self.update_navigation_status('Options → app 42')
+        self.m_canvas.update()
+
     def navigate(self, direction):
+        if self.m_options.active():
+            self.m_options.press({0: 'right', 1: 'left', 2: 'up', 3: 'down'}[
+                direction])
+            self.m_canvas.setFocus()
+            return True
         if self.m_native_mode:
             if direction not in range(4):
                 return False
@@ -633,6 +687,10 @@ class c_menu_editor(W.QWidget):
         return True
 
     def inspect_route(self, cancelled=False):
+        if self.m_options.active():
+            self.m_options.press('cancel' if cancelled else 'confirm')
+            self.m_canvas.setFocus()
+            return None
         if self.m_native_mode:
             # 0x379C80 calls cancel when no controller passes its native
             # +0x80 gate. This is a diagnostic injection, not an asserted
@@ -652,6 +710,8 @@ class c_menu_editor(W.QWidget):
                 route['next_app_id'], route['mode_selector'])
         self.update_navigation_status(action)
         self.m_canvas.setFocus()
+        if route['next_app_id'] == OPTIONS_APP_ID and self.m_textures:
+            self.open_options()
         return route
 
     def set_time(self, value):
@@ -663,6 +723,7 @@ class c_menu_editor(W.QWidget):
 
     def set_lifecycle_mode(self, index):
         native = bool(self.m_lifecycle_combo.itemData(index))
+        self.m_options.stop()
         if self.m_playing:
             self.m_playing = False
             self.m_play_button.setText('Play')
@@ -766,6 +827,14 @@ class c_menu_editor(W.QWidget):
                 self.update_navigation_status()
         self.update_native_status()
         self.m_canvas.update()
+        # All that is left in exit phase 30 is the game-wide fade, which this
+        # runtime cannot observe. The options screen brings its own fade.
+        runtime = self.m_native_runtime
+        if (state['exit_phase'] == 30 and runtime.m_confirm and
+                self.m_navigation.route()['next_app_id'] == OPTIONS_APP_ID and
+                self.m_options.m_view.ready() and
+                not self.m_options.active()):
+            self.open_options()
         return state
 
     def toggle_play(self):
@@ -920,6 +989,14 @@ class c_menu_editor(W.QWidget):
 
     def render(self, painter, rect):
         painter.fillRect(rect, G.QColor('#10151c'))
+        if self.m_options.active():
+            painter.save()
+            self.place_screen(painter, rect)
+            self.m_options.paint(
+                painter, self.m_pcsx2_settings.approximate_linear_filter()
+                if self.m_pcsx2_enabled else self.m_smooth)
+            painter.restore()
+            return
         if not self.m_data or not self.m_textures:
             painter.setPen(G.QColor('#e8edf3'))
             text = 'Recovered menu layout not found' if not self.m_data else (
@@ -1085,6 +1162,26 @@ class c_menu_editor(W.QWidget):
         # submission order intact. Equal depths retain native order.
         painter_queue = software_painter_order(draw_queue)
 
+        painter.save()
+        smooth = (self.m_pcsx2_settings.approximate_linear_filter()
+                  if self.m_pcsx2_enabled else self.m_smooth)
+        painter.setRenderHint(G.QPainter.RenderHint.SmoothPixmapTransform, smooth)
+        self.place_screen(painter, rect)
+
+        for q in painter_queue:
+            self.draw_sprite(painter, q['entry'], q['geometry'], q['alpha'])
+
+        # 0x37BF60 renders the help component in phases 1, 2, 3.
+        # It is not tied to whether the selected item is already active.
+        # Diagnostic mode intentionally retains its older help overlay.
+        if self.m_help_panel and (not self.m_native_mode or
+                self.m_native_runtime.m_help_state['phase'] != 0):
+            self.draw_help_panel(painter)
+
+        painter.restore()
+
+    def place_screen(self, painter, rect):
+        """Map the 512x448 screen onto the widget and clip to it."""
         # 512x448 recovered coordinates never change. Fit deliberately fills
         # the complete widget; the remaining choices preserve their aspect ratio.
         display_height = self.presentation_height()
@@ -1098,26 +1195,9 @@ class c_menu_editor(W.QWidget):
             scale_y = scale * display_height / 448.0
             offset_x = rect.x() + (rect.width() - 512.0 * scale) / 2.0
             offset_y = rect.y() + (rect.height() - display_height * scale) / 2.0
-
-        painter.save()
-        smooth = (self.m_pcsx2_settings.approximate_linear_filter()
-                  if self.m_pcsx2_enabled else self.m_smooth)
-        painter.setRenderHint(G.QPainter.RenderHint.SmoothPixmapTransform, smooth)
         painter.translate(offset_x, offset_y)
         painter.scale(scale_x, scale_y)
         painter.setClipRect(C.QRectF(0, 0, 512, 448))
-
-        for q in painter_queue:
-            self.draw_sprite(painter, q['entry'], q['geometry'], q['alpha'])
-
-        # 0x37BF60 renders the help component in phases 1, 2, 3.
-        # It is not tied to whether the selected item is already active.
-        # Diagnostic mode intentionally retains its older help overlay.
-        if self.m_help_panel and (not self.m_native_mode or
-                self.m_native_runtime.m_help_state['phase'] != 0):
-            self.draw_help_panel(painter)
-
-        painter.restore()
 
     def draw_help_panel(self, painter):
         """Draw the game's archive-backed help artwork and FFON glyphs.

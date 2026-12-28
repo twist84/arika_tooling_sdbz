@@ -354,6 +354,11 @@ class c_native_screen_flow(W.QWidget):
         if self.active_screen() != 'main_menu':
             return None
         menu = self.m_views['main_menu']
+        if menu.m_options.active():
+            menu.inspect_route(True)
+            self.m_reason = 'Cancel went to the open Options menu.'
+            self.refresh()
+            return None
         if getattr(menu, 'm_native_mode', False):
             # The native menu queues an input and consumes it on its own
             # update; a queued cancellation is not a completed app request.
