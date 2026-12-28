@@ -1,21 +1,29 @@
-"""Conservative, deterministic EU-beta kind-6 *diagnostic* runtime model.
+"""Deterministic EU-beta kind-6 model: hit points, break, switch and reset.
 
-This is not an EE interpreter. Only existing SHA-256-guarded instruction
-effects are reproduced. The clock, external callback dispatch, GS and
-collision flag consumers are NOT established; no invented timebase is used.
-All target flag words are in-memory copies, never authored STG properties.
+Each operation reproduces instruction effects listed in
+arika_native_stage_damage.py, arika_native_stage_controls.py and
+arika_native_stage_state_switch.py. This is not an EE interpreter: break
+handler objects, debris effects and camera culling are not modelled, and
+nothing here was observed in a running game. All state is in memory; authored
+STG and glTF data are never changed.
 """
 
 from arika_native_stage_controls import (
     INITIAL_MASK, _descendants, inspect_native_initial_stage_state,
     native_stage_preview_hidden_nodes,
 )
+from arika_native_stage_damage import (
+    CASCADE_DAMAGE, DAMAGE_FUNCTION, DRAW_BLOCK_MASK, STAGE_RESET_FUNCTION,
+    UPDATE_BLOCK_MASK, native_stage_hit_points,
+)
 from arika_native_stage_state_switch import (
-    ALTERNATE_FUNCTION, EVENT_FUNCTION, EVENT_RESET_FLAG,
-    RESTORE_FUNCTION, inspect_native_stage_event_callback,
+    ALTERNATE_FUNCTION, RESTORE_FUNCTION,
 )
 
+INT32_MAX = 0x7FFFFFFF
 UINT32_MAX = 0xFFFFFFFF
+UPDATE_PASS_FUNCTION = 0x1C4180
+HIT_NODE_KIND = 3  # the loader builds CHitNode objects (type bit 0x20)
 
 
 def _word(value, description):
@@ -25,37 +33,46 @@ def _word(value, description):
 
 
 class c_native_stage_state_runtime:
-    """A separate, opt-in record of verified mask and phase operations.
+    """Kind-6 controls of one parsed stage, keyed by STG node index."""
 
-    A timer reaching the 0x2404B0 assignment cannot yet be derived from
-    frame counts. observe_timer_ready() is therefore an explicitly labelled
-    *diagnostic injection*, not a simulated native timer update.
-    """
-
-    def __init__(self, scene, initial_target_flags=None, countdown_sources=None):
+    def __init__(self, scene, initial_target_flags=None):
         self.m_scene = scene
-        self.m_initial = inspect_native_initial_stage_state(scene)
-        self.m_actions = {}
+        self.m_nodes = scene['nodes']
+        initial = inspect_native_initial_stage_state(scene)
+        self.m_unknowns = [
+            text for text in initial['conflicts_or_unresolved']
+            if 'overlaps' not in text]
+        self.m_roots = (scene['effect_root'], scene['stage_root'])
         self.m_controllers = {}
-        self.m_intents = {}
+        self.m_targets = {}
         self.m_target_flags = {}
+        self.m_hit_disabled = set()
         self.m_events = []
-        self.m_unknowns = list(self.m_initial['conflicts_or_unresolved'])
-        self.m_baseline = {}
-        active = set()
-        for root in (scene['effect_root'], scene['stage_root']):
-            active.update(_descendants(scene['nodes'], root))
-        for node in scene['nodes']:
-            if node['index'] in active and 'state_control' in node:
-                key = node['index']
-                self.m_controllers[key] = {
-                    'phase': 0, 'countdown_source': None, 'countdown': None,
+        for root in self.m_roots:
+            for index in self._preorder(root):
+                control = self.m_nodes[index].get('state_control')
+                if control is None or index in self.m_controllers:
+                    continue
+                maximum = native_stage_hit_points(control['parameter_index'])
+                if maximum is None:
+                    self.m_unknowns.append(
+                        'control %d: hit-point index %d outside the native table'
+                        % (index, control['parameter_index']))
+                self.m_controllers[index] = {
+                    'phase': 0, 'hit_points': maximum,
+                    'max_hit_points': maximum,
+                    'hit_point_index': control['parameter_index'],
+                    'handler_index': control['handler_index'],
                 }
-                self.m_actions[key] = []
-                self.m_intents[key] = {}
-        for action in self.m_initial['native_mask_actions']:
-            self.m_actions[action['controller_node']].append(dict(action))
-            self.m_target_flags.setdefault(action['target_node'], 0)
+                self.m_targets[index] = {}
+        claims = {}
+        for action in initial['native_mask_actions']:
+            target = action['target_node']
+            self.m_targets[action['controller_node']][action['role']] = target
+            self.m_target_flags.setdefault(target, 0)
+            claims[target] = claims.get(target, 0) + 1
+        self.m_shared_targets = {
+            target for target, count in claims.items() if count > 1}
         supplied = initial_target_flags or {}
         if not isinstance(supplied, dict):
             raise ValueError('initial target flags must be a mapping')
@@ -64,121 +81,205 @@ class c_native_stage_state_runtime:
                 raise ValueError('initial flag target is not resolved')
             self.m_target_flags[key] = _word(value, 'target flags')
         self.m_baseline = dict(self.m_target_flags)
-        sources = countdown_sources or {}
-        if not isinstance(sources, dict):
-            raise ValueError('countdown sources must be a mapping')
-        for key, value in sources.items():
-            self._controller(key)['countdown_source'] = _word(
-                value, 'countdown source')
         self.reset_to_initial()
 
+    # -- tree helpers -------------------------------------------------------
+
+    def _preorder(self, root):
+        stack = [root]
+        while stack:
+            index = stack.pop()
+            yield index
+            stack.extend(reversed(self.m_nodes[index]['children']))
+
+    def _postorder(self, root):
+        for child in self.m_nodes[root]['children']:
+            yield from self._postorder(child)
+        yield root
+
     def _controller(self, controller_node):
-        if type(controller_node) is not int or controller_node not in self.m_controllers:
+        if (type(controller_node) is not int or
+                controller_node not in self.m_controllers):
             raise ValueError('unknown kind-6 controller node')
         return self.m_controllers[controller_node]
 
-    def _record(self, controller_node, event, pc, applied, reason=''):
-        report = {
-            'controller_node': controller_node, 'event': event,
-            'pc': pc, 'applied': applied, 'reason': reason,
-            'emulated_ee_execution': False,
-        }
+    def _record(self, controller_node, event, pc, applied, reason='', **extra):
+        report = dict(
+            controller_node=controller_node, event=event, pc=pc,
+            applied=applied, reason=reason, emulated_ee_execution=False,
+            **extra)
         self.m_events.append(report)
         return dict(report)
 
-    def _assign_masks(self, controller_node, primary, secondary):
-        # Preserve the original source-tree order and all other flag bits.
-        for action in self.m_actions[controller_node]:
-            target = action['target_node']
-            operation = primary if action['role'] == 'primary' else secondary
-            value = self.m_target_flags[target]
-            self.m_target_flags[target] = (
-                (value | INITIAL_MASK) if operation == 'set'
-                else (value & (~INITIAL_MASK & UINT32_MAX)))
-            self.m_intents[controller_node][target] = operation
+    # -- target visibility and collision ------------------------------------
+
+    def _suppress(self, target):
+        """Set 0x300; disable every hit node below (callback 0x2409A0)."""
+        self.m_target_flags[target] |= INITIAL_MASK
+        for index in self._preorder(target):
+            if self.m_nodes[index]['kind'] == HIT_NODE_KIND:
+                self.m_hit_disabled.add(index)
+
+    def _reveal(self, target):
+        """Clear 0x300; enable hit nodes and re-seat nested controls."""
+        self.m_target_flags[target] &= ~INITIAL_MASK & UINT32_MAX
+        self._reveal_subtree(target)
+
+    def _reveal_subtree(self, index):
+        # Callback 0x2409F0: a nested control re-seats its own two targets
+        # and returns 0, so its remaining children are not visited.
+        if index in self.m_controllers:
+            self._seat_targets(index)
+            return
+        if self.m_nodes[index]['kind'] == HIT_NODE_KIND:
+            self.m_hit_disabled.discard(index)
+        for child in self.m_nodes[index]['children']:
+            self._reveal_subtree(child)
+
+    def _seat_targets(self, controller_node):
+        """Reveal the primary, then suppress the secondary."""
+        targets = self.m_targets[controller_node]
+        if 'primary' in targets:
+            self._reveal(targets['primary'])
+        if 'secondary' in targets:
+            self._suppress(targets['secondary'])
+
+    # -- operations ---------------------------------------------------------
 
     def reset_to_initial(self):
-        """Editor reset: replay constructor phase and 0x240290 mask effects.
+        """Editor reset: replay constructor and loader effects from scratch.
 
-        This is a reset of diagnostic state, NOT a claim that the original
-        0x240860 callback ran or that the native countdown had a zero value.
+        The native stage reset is stage_reset(); it does not always restore
+        this exact state.
         """
         self.m_target_flags = dict(self.m_baseline)
-        for key in self.m_controllers:
-            self.m_controllers[key]['phase'] = 0
-            self.m_controllers[key]['countdown'] = None
-            self.m_intents[key] = {}
-            self._assign_masks(key, 'clear', 'set')
+        self.m_hit_disabled = set()
+        for controller in self.m_controllers.values():
+            controller['phase'] = 0
+            controller['hit_points'] = controller['max_hit_points']
+        # The loader finishes children before binding a control's targets.
+        for root in self.m_roots:
+            for index in self._postorder(root):
+                if index in self.m_controllers:
+                    self._seat_targets(index)
         self.m_events = []
         return self.snapshot()
 
-    def advance(self, frames=1):
-        """Do not decrement a clock whose source or timebase is unverified."""
-        if type(frames) is not int or frames < 1:
-            raise ValueError('frames must be a positive integer')
-        return {
-            'applied': False, 'frames_requested': frames,
-            'reason': '0x2403D0 countdown update predicate/timebase unresolved',
-            'original_clock_emulated': False,
-        }
+    def stage_reset(self):
+        """Apply 0x240220: refill hit points, then re-seat outermost controls."""
+        for controller in self.m_controllers.values():
+            controller['phase'] = 0
+            controller['hit_points'] = controller['max_hit_points']
+        for root in self.m_roots:
+            stack = [root]
+            while stack:
+                index = stack.pop()
+                if index in self.m_controllers:
+                    self._seat_targets(index)  # 0x240910 returns 0
+                else:
+                    stack.extend(reversed(self.m_nodes[index]['children']))
+        return self._record(None, 'stage_reset', STAGE_RESET_FUNCTION, True)
 
-    def observe_timer_ready(self, controller_node, diagnostic=False):
-        """Inject only the proven +0x54=1 *effect*, not its unknown gate."""
-        controller = self._controller(controller_node)
-        if diagnostic is not True:
-            return self._record(controller_node, 'timer_ready', 0x2404B0,
-                                False, 'native timer predicate unresolved')
+    def apply_damage(self, controller_node, amount):
+        """Call 0x2403D0 with an explicit amount of damage."""
+        self._controller(controller_node)
+        if type(amount) is not int or not 0 <= amount <= INT32_MAX:
+            raise ValueError('damage must be a non-negative 32-bit integer')
+        broken = []
+        outcome = self._damage(controller_node, amount, broken)
+        controller = self.m_controllers[controller_node]
+        reasons = {
+            'survived': '%s hit points left' % controller['hit_points'],
+            'broken': 'switches on the next update pass',
+            'ignored': ('unbreakable: starts with 0 hit points'
+                        if controller['max_hit_points'] == 0
+                        else 'already broken'),
+            'unknown': 'hit-point index outside the native table',
+        }
+        return self._record(
+            controller_node, 'damage', DAMAGE_FUNCTION,
+            outcome in ('survived', 'broken'), reasons[outcome],
+            outcome=outcome, amount=amount, broken_controllers=broken)
+
+    def _damage(self, controller_node, amount, broken):
+        controller = self.m_controllers[controller_node]
+        if controller['hit_points'] is None:
+            return 'unknown'
+        if controller['hit_points'] <= 0:
+            return 'ignored'
+        controller['hit_points'] -= amount
+        if controller['hit_points'] > 0:
+            return 'survived'
         controller['phase'] = 1
-        return self._record(controller_node, 'timer_ready_diagnostic',
-                            0x2404B0, True,
-                            'forced branch outcome; native event unobserved')
+        broken.append(controller_node)
+        primary = self.m_targets[controller_node].get('primary')
+        if primary is not None:
+            for index in self._preorder(primary):
+                # 0x240860 skips a control whose own object has both bits set.
+                if (index in self.m_controllers and
+                        self.m_target_flags.get(index, 0) & INITIAL_MASK
+                        != INITIAL_MASK):
+                    self._damage(index, CASCADE_DAMAGE, broken)
+        return 'broken'
+
+    def advance(self, passes=1):
+        """Run update passes (0x1C4180): broken controls switch their targets.
+
+        Assumes every clip node is in view and every LOD level is active; the
+        game skips controls below ones that are not. How often the game runs
+        this pass is not established, so a pass is not called a frame.
+        """
+        if type(passes) is not int or passes < 1:
+            raise ValueError('passes must be a positive integer')
+        switched = []
+        for _ in range(passes):
+            for root in self.m_roots:
+                self._update(root, switched)
+        waiting = [key for key, controller in self.m_controllers.items()
+                   if controller['phase'] == 1]
+        reason = '%d switched' % len(switched)
+        if waiting:
+            reason += ', %d broken but inside a hidden object' % len(waiting)
+        return self._record(
+            None, 'update_pass', UPDATE_PASS_FUNCTION, True, reason,
+            passes=passes, switched_controllers=switched,
+            waiting_controllers=waiting, original_clock_emulated=False)
+
+    def _update(self, index, switched):
+        if self.m_target_flags.get(index, 0) & UPDATE_BLOCK_MASK:
+            return
+        if (index in self.m_controllers and
+                self.m_controllers[index]['phase'] == 1):
+            self._switch(index)
+            switched.append(index)
+        for child in self.m_nodes[index]['children']:
+            self._update(child, switched)
+
+    def _switch(self, controller_node):
+        targets = self.m_targets[controller_node]
+        if 'primary' in targets:
+            self._suppress(targets['primary'])
+        if 'secondary' in targets:
+            self._reveal(targets['secondary'])
+        self.m_controllers[controller_node]['phase'] += 1
 
     def switch(self, controller_node):
-        """Invoke the vtable +0x18 callback's proven phase-1 path."""
-        controller = self._controller(controller_node)
-        if controller['phase'] != 1:
+        """Invoke only the vtable +0x18 callback 0x240710 on one control."""
+        if self._controller(controller_node)['phase'] != 1:
             return self._record(controller_node, 'switch', ALTERNATE_FUNCTION,
                                 False, 'controller +0x54 != 1')
-        self._assign_masks(controller_node, 'set', 'clear')
-        controller['phase'] = (controller['phase'] + 1) & UINT32_MAX
+        self._switch(controller_node)
         return self._record(controller_node, 'switch', ALTERNATE_FUNCTION, True)
 
     def restore(self, controller_node):
-        """Apply verified 0x240910 mask effects (caller remains unresolved)."""
+        """Invoke only 0x240910 on one control; phase and hit points stay."""
         self._controller(controller_node)
-        self._assign_masks(controller_node, 'clear', 'set')
+        self._seat_targets(controller_node)
         return self._record(controller_node, 'direct_restore',
                             RESTORE_FUNCTION, True,
-                            'diagnostic invocation; original caller unresolved')
+                            'phase and hit points unchanged')
 
-    def callback(self, controller_node, event_flags, supplied_a1=None):
-        """Dispatch only verified 0x2409F0 effects using supplied event flags."""
-        self._controller(controller_node)
-        branch = inspect_native_stage_event_callback(
-            _word(event_flags, 'event flags'), supplied_a1)
-        if branch['reset_mask_path']:
-            self._assign_masks(controller_node, 'clear', 'set')
-            return self._record(controller_node, 'event_reset',
-                                EVENT_FUNCTION, True,
-                                'supplied object +0x24 flag; caller unknown')
-        if branch['secondary_mask_helper_eligible']:
-            return self._record(controller_node, 'event_helper_unresolved',
-                                EVENT_FUNCTION, False,
-                                '0x1ABD30/0x1ABD70 effects not modelled')
-        return self._record(controller_node, 'event_no_mask_effect',
-                            EVENT_FUNCTION, False, 'no verified mask branch')
-
-    def reset_countdown_callback(self, controller_node, diagnostic=False):
-        """Model 0x2408DC/+0x2408E0 writes only under diagnostic invocation."""
-        controller = self._controller(controller_node)
-        if diagnostic is not True:
-            return self._record(controller_node, 'reset_countdown', 0x2408DC,
-                                False, '0x240860 caller/gate unresolved')
-        controller['phase'] = 0
-        controller['countdown'] = controller['countdown_source']
-        return self._record(controller_node, 'reset_countdown_diagnostic',
-                            0x2408DC, True,
-                            'diagnostic path; +0x5C origin and caller unknown')
+    # -- reporting ----------------------------------------------------------
 
     def snapshot(self):
         return {
@@ -186,57 +287,29 @@ class c_native_stage_state_runtime:
                 key: dict(value) for key, value in self.m_controllers.items()
             },
             'target_flags': dict(self.m_target_flags),
+            'hit_disabled_nodes': sorted(self.m_hit_disabled),
             'mask': INITIAL_MASK,
             'unresolved': list(self.m_unknowns),
             'event_count': len(self.m_events),
             'original_runtime_executed': False,
-            'native_render_visibility_proven': False,
-            'native_collision_suppression_proven': False,
             'preview_only': True,
         }
 
     def preview(self, document):
-        """Render-only suppression hypothesis, safely source-mapped to glTF.
+        """Map draw-blocked subtrees to exact glTF source nodes.
 
-        Shared-target disagreements and overlapping enabled/suppressed
-        subtrees are left visible rather than arbitrarily resolved.
-        Collision clones are handled by the existing mapping helper.
+        Bit 0x200 stops the native draw pass at that node, so everything below
+        is hidden too. Targets claimed more than once are left visible: their
+        final flags depend on native write order. No shipped stage has one.
         """
-        desired = {}
-        for intents in self.m_intents.values():
-            for target, operation in intents.items():
-                desired.setdefault(target, set()).add(operation)
-        conflicts = {
-            target for target, operations in desired.items()
-            if len(operations) > 1
-        }
-        # Multiple roles within a single controller also make preview
-        # intent ambiguous, regardless of which native write happened last.
-        for actions in self.m_actions.values():
-            roles = {}
-            for action in actions:
-                roles.setdefault(action['target_node'], set()).add(
-                    action['role'])
-            conflicts.update(target for target, named in roles.items()
-                             if len(named) > 1)
-        enabled = set()
-        suppressed = []
         warnings = list(self.m_unknowns)
-        for target, flags in self.m_target_flags.items():
-            masked = flags & INITIAL_MASK
-            if masked == 0:
-                enabled.add(target)
-            elif masked == INITIAL_MASK:
-                suppressed.append(target)
-            else:
-                warnings.append('target %d: partially set 0x300 mask' % target)
         hidden_roots = []
-        for target in sorted(suppressed):
-            subtree = _descendants(self.m_scene['nodes'], target)
-            if target in conflicts or subtree & enabled:
+        for target, flags in sorted(self.m_target_flags.items()):
+            if not flags & DRAW_BLOCK_MASK:
+                continue
+            if target in self.m_shared_targets:
                 warnings.append(
-                    'target %d: overlapping or conflicting mask claims; not hidden'
-                    % target)
+                    'target %d: claimed by several controls; not hidden' % target)
             else:
                 hidden_roots.append(target)
         state = self.snapshot()

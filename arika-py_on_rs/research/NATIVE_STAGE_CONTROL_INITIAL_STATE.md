@@ -1,5 +1,10 @@
 # EU-beta stage kind-6 control — original state masks and diagnostic preview
 
+> **Update:** the break trigger, the consumers of bits `0x100`/`0x200` and the
+> collision effect are now recovered. Object `+0x60` is hit points, not a
+> countdown. Where this page calls them unresolved, see
+> [breakable stage objects](NATIVE_STAGE_RUNTIME_STATE_MACHINE.md).
+
 **Target executable:** Super Dragon Ball Z **EU beta** `SLES_541.61`, SHA-256
 `80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0`
 (**not** European retail).
@@ -56,7 +61,7 @@ an explicit opt-in *editor diagnostic*.
   is an approximation of the native initial-state appearance,
   not a demonstrated PS2 visibility or destruction simulation.
 - On ambiguous mappings (deleted/duplicated native glTF source
-  objects, missing targets, or secondary roots overlapping a
+  objects, missing targets, or one object used as both a secondary and a
   primary target) the affected subtree is **not hidden**.
 - Maps source STG node indices into glTF by **original source
   byte offset, kind and name**. No match by unqualified

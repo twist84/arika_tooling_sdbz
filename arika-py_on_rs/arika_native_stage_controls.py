@@ -2,9 +2,9 @@
 
 Original object+0x28 bits 0x300 are cleared on the primary target and
 set on the secondary target by 0x240290; 0x240860 gates its callback
-when both bits are set. This is NOT a complete rendering/collision
-visibility solver. The opt-in preview suppresses secondary subtrees
-as an editor interpretation, without mutating STG or glTF authored state.
+when both bits are set. Bit 0x200 stops the native draw pass for the whole
+subtree (see arika_native_stage_damage.py), so the opt-in preview hides
+secondary subtrees, without mutating STG or glTF authored state.
 """
 import hashlib
 import struct
@@ -121,10 +121,11 @@ def inspect_native_initial_stage_state(scene):
                 secondary.append((node['index'], target))
     suppressed = []
     for controller, target in secondary:
-        descendants = _descendants(nodes, target)
-        if descendants & primary:
+        # A nested control's visible primary stays hidden with its ancestor;
+        # only one object holding both roles is ambiguous.
+        if target in primary:
             warnings.append(
-                'control %d: secondary %d overlaps a primary target; '
+                'control %d: secondary %d overlaps (is also) a primary target; '
                 'no automatic preview hiding' % (controller, target))
             continue
         if target not in suppressed:
@@ -202,8 +203,7 @@ def native_stage_preview_hidden_nodes(scene, document, suppressed_roots,
 def native_initial_preview_hidden_nodes(scene, document):
     """Resolve original initial secondary target flags into a visual preview.
 
-    The native collision and GS consumers are not completely established.
-    A hidden object in this diagnostic is NOT an observed game visibility.
+    Based on static instruction evidence, not on an observed game session.
     """
     inspected = inspect_native_initial_stage_state(scene)
     return native_stage_preview_hidden_nodes(
