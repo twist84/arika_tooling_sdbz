@@ -15,7 +15,7 @@ python arika_action_player.py sample SLES_541.61 extracted/ply/p01/p01act.cht po
 
 The initial pose is model rest. Initial blend remains a caller input, defaults to zero, and is not inferred from the action ID. Supported rates are 25, 30, 50, 60, 100, and 120 Hz; duration must be in `(0,60]` seconds. Output ends at the first sample on or after the requested duration.
 
-The included `examples/goku_action_232_native_poses.gltf` and `.json` run five seconds at 120 Hz with initial blend 0.17. The opening advances into variant 1 and replays automatically. Their clock states and startup events match the previously exported scalar trace `examples/goku_action_232_native_clock.json`. They are simulation outputs, not in-game captures.
+The examples `goku_action_232_native_poses.gltf` and `.json` run five seconds at 120 Hz with initial blend 0.17. They contain game animation, so they are not in the repository; export your own with `animate` and `sample`. The opening advances into variant 1 and replays automatically. Their clock states and startup events match the previously exported scalar trace `examples/goku_action_232_native_clock.json`. They are simulation outputs, not in-game captures.
 
 ## Evaluation order
 

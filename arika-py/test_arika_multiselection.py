@@ -12,9 +12,12 @@ class MultiSelectionTests(unittest.TestCase):
     def test_viewport_tree_toggle_clear_and_group_frame(self):
         code=r'''
             from PySide6 import QtCore as C,QtGui as G,QtWidgets as W,QtTest as T
+            from pathlib import Path
+            import tempfile
             import numpy as np
             import arika_scene_editor as e
             from arika_scene_project import c_scene_project
+            from test_arika_stages import scene_project_file
             class Renderer:
                 def __init__(self,*a):
                     self.m_instances=[];self.m_center=[0,0,0];self.m_distance=100;self.m_bounds={0:([-1,-1,-1],[1,1,1])}
@@ -23,8 +26,9 @@ class MultiSelectionTests(unittest.TestCase):
             e.c_webgpu_renderer=Renderer
             # Quitting must not prompt about unsaved changes or save editor settings.
             e.c_scene_editor.closeEvent=lambda self,event:event.accept()
+            directory=tempfile.TemporaryDirectory()
             app=W.QApplication([]);w=e.c_scene_editor()
-            w.m_project=c_scene_project.load('../examples/stage_s00.arika-scene.json');w.populate(True);w.show()
+            w.m_project=c_scene_project.load(scene_project_file(Path(directory.name)/'test.arika-scene.json'));w.populate(True);w.show()
             failures=[]
             def check():
                 try:

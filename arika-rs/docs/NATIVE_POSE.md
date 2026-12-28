@@ -15,7 +15,7 @@ python arika_pose.py sample extracted/ply/p01/p01act.cht goku_pose.json --model 
 
 For looping previews, add `--loop` and choose a duration long enough to cross the last frame. Add `--reverse` to run backward. The included `examples/goku_native_pose_loop.gltf` and `examples/goku_native_pose_reverse_loop.gltf` demonstrate both directions.
 
-The example `examples/goku_native_pose_blend.gltf` contains a two-second ID 232 variant 0 preview at 60 Hz. It demonstrates an isolated segment starting from model rest, not the complete in-game action transition. Binding identity and precision limits are embedded in the export's `native_pose` extras. `examples/goku_native_pose_trace.json` contains a short reverse-playback trace of that motion.
+The example `examples/goku_native_pose_blend.gltf` contains a two-second ID 232 variant 0 preview at 60 Hz. It demonstrates an isolated segment starting from model rest, not the complete in-game action transition. Binding identity and precision limits are embedded in the export's `native_pose` extras. Raw pose traces are decoded game animation, so none is included in the repository; use `sample` to write your own.
 
 ## Reconstructed behavior
 

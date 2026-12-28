@@ -20,6 +20,7 @@ class SceneLayoutTests(unittest.TestCase):
             import tempfile
             from arika_scene_project import c_scene_project
             from test_arika_scene_characters import CharacterPreviewTests
+            from test_arika_stages import scene_project_file
             class Renderer:
                 def __init__(self,*a):
                     self.m_instances=[];self.m_center=[0,0,0];self.m_distance=100
@@ -32,7 +33,7 @@ class SceneLayoutTests(unittest.TestCase):
             directory=tempfile.TemporaryDirectory()
             example=CharacterPreviewTests().character(Path(directory.name)/'example.gltf')
             app=W.QApplication([]);w=e.c_scene_editor()
-            w.m_project=c_scene_project.load('../examples/stage_s00.arika-scene.json')
+            w.m_project=c_scene_project.load(scene_project_file(Path(directory.name)/'test.arika-scene.json'))
             w.populate(True);w.show();failures=[]
             def check():
                 try:

@@ -17,7 +17,7 @@ EDITORS=('arika_scene_editor',)
 class ExamplePathTests(unittest.TestCase):
     def test_example_is_looked_up_in_repository_examples(self):
         self.assertEqual(characters.EXAMPLE_CHARACTER.parent,ROOT/'examples')
-        self.assertTrue(characters.EXAMPLE_CHARACTER.with_suffix('.json').is_file())
+        self.assertTrue((characters.EXAMPLE_CHARACTER.parent/'goku_action_232_native_clock.json').is_file())
 
     def test_message_names_the_expected_file(self):
         self.assertIn(str(characters.EXAMPLE_CHARACTER),characters.missing_example_message(characters.EXAMPLE_CHARACTER))

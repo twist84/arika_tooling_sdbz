@@ -25,7 +25,7 @@ Save project writes a self-contained `.arika-scene.json`: embedded geometry, tex
 
 Export glTF includes material/image and transform edits. Save STG copy writes only the native transform edits and preserves original STG bytes outside the known fields. Material/image edits are project/glTF data: this editor does not write them back to native MDL/PIX. Save the project to retain them. Saving an STG copy alone does not save the material work. Source STG/MDL/HIT/PIX paths are protected from project/export overwrite.
 
-The included `examples/stage_s00.arika-scene.json` can be opened directly to try a small textured scene.
+Saved projects embed game data from the stage they were made from, so none is included in the repository. Do not commit or share them.
 
 
 ## 3D transform gizmo
