@@ -13,8 +13,9 @@ import struct
 
 from arika_native_card_data import (
     ALL_BALLS, BALLS, EMPTY_ICON, FACES, FIRST_ICONS, FREE_SLOT, LOAD_HINT,
-    MESSAGES, NO_DATA, OWN_ICONS, RANK_COLORS, RANK_POINTS, SECOND_ICONS,
-    SPENT_SLOT, THIRD_ICONS, YOUNG_LEVEL, YOUNG_PLACES, YOUNG_POINTS)
+    MESSAGES, NO_DATA, OTHER_ICONS, OWN_ICONS, RANK_COLORS, RANK_POINTS,
+    SECOND_ICONS, SPENT_SLOT, THIRD_ICONS, YOUNG_LEVEL, YOUNG_PLACES,
+    YOUNG_POINTS)
 from arika_native_options_data import WHITE
 from arika_native_options_menu import (
     CENTRE, _follow, sprite)
@@ -52,6 +53,8 @@ class c_card:
     losses: int = 0                 # +0x24
     record: bool = False            # +0x4C, bit 1: show wins and losses
     serial: bytes = bytes(16)       # +0x8B, random digits of a new card
+    path: bytes = bytes(40)         # +0x63, the way through the skill tree
+    taken: int = 0                  # +0x09, how often it has inherited
 
     def pack(self):
         """The bytes the game keeps for this card."""
@@ -74,6 +77,7 @@ class c_card:
         struct.pack_into('<II', data, 0x20, self.wins, self.losses)
         struct.pack_into('<I', data, 0x4C, 2 * self.record)
         data[0x8B:0x9B] = self.serial
+        data[0x63:0x8B], data[0x09] = self.path, self.taken
         struct.pack_into('<Hb', data, 0x9E, self.colors, self.color)
         return bytes(data)
 
@@ -503,7 +507,7 @@ def skill_icons(card, places):
     own = OWN_ICONS.get(card.fighter, ())
     for value, count, icons, texture in (
             (card.own_skills, 8, own, 'custom35'),
-            (card.other_skill, 8, (), 'custom35'),
+            (card.other_skill, 8, OTHER_ICONS, 'custom35'),
             (card.first_skills, 32, FIRST_ICONS, 'custom35'),
             (card.second_skills, 16, SECOND_ICONS, 'custom34'),
             (card.third_skills, 32, THIRD_ICONS, 'custom34'),
@@ -519,10 +523,16 @@ def skill_icons(card, places):
 
 
 def _icons(out, card, x, y, z, places, chosen=-1, alpha=1.0):
-    """The skill pictures in two rows of four."""
+    """The skill pictures in two rows of four.
+
+    The longest trees and two inherited skills make nine. The original has no
+    place for that one and draws it at the corner.
+    """
     for index, (texture, (left, top)) in enumerate(skill_icons(card, places)):
-        out.append(sprite(texture, x + 60.0 + 25.0 * (index % 4),
-                          y + 25.0 * (index // 4), z,
+        row, column = divmod(index, 4)
+        across, down = ((60.0 + 25.0 * column, 25.0 * row)
+                        if index < SKILL_PLACES else (0.0, 0.0))
+        out.append(sprite(texture, x + across, y + down, z,
                           (left, top, left + 24, top + 24),
                           (1.0, 1.0, float(index != chosen), alpha)))
 
@@ -593,8 +603,9 @@ class c_card_panel:
             card, places = EMPTY_CARD, 6
         _icons(out, card, self.m_x - 14.0, self.m_y + 41.0, self.m_z + 1.0,
                places, self.m_skill, self.m_alpha)
-        name = card.name.encode('cp932')        # one wide letter or two others
-        for index in range(0, len(name), 2):
+        # One wide letter or two others at a time; an odd one is left out.
+        name = card.name.encode('cp932')
+        for index in range(0, len(name) - 1, 2):
             out.append(('text', self.m_x + 19.0 + 8.0 * index, self.m_y + 5.0,
                         0.75, name[index:index + 2].decode('cp932'),
                         (0.48828125, 0.37890625, 0.27734375,
@@ -682,6 +693,7 @@ class c_card_row:
 
     def __init__(self, cards, need_balls=False):
         self.m_need_balls, self.m_allow_load = need_balls, True
+        self.m_not_like = None          # neither this fighter nor young cards
         self.m_remembered = None
         self.m_panels = [c_card_panel(512.0, self.Y) for _ in self.PLACES]
         self.m_cursor = c_corner_cursor(
@@ -870,7 +882,8 @@ class c_card_row:
                 return
         if 'confirm' in pressed:
             if self._allowed():
-                self.m_remembered = self.place()
+                if self.m_not_like is None:
+                    self.m_remembered = self.place()
                 self.m_sounds += [CHOSEN, *self.m_cursor.set(
                     c_corner_cursor.CHOOSING)]
                 self.m_state, self.m_result = self.CHOSEN, self.CARD_ALLOWED
@@ -885,9 +898,13 @@ class c_card_row:
 
     def _allowed(self):
         """0x341940: the card exists and has what this screen asks for."""
-        card = self.card()
-        return card.valid and (
-            not self.m_need_balls or card.balls == ALL_BALLS)
+        return self.card().valid and not self._unfit(self.card())
+
+    def _unfit(self, card):
+        return (self.m_need_balls and card.balls != ALL_BALLS or
+                self.m_not_like is not None and (
+                    card.fighter == self.m_not_like or
+                    card.level < YOUNG_LEVEL))
 
     def draw(self, out, fade=0.0):
         if self.m_state == self.HIDDEN:
@@ -910,7 +927,7 @@ class c_card_row:
             if self.m_state != self.SCROLLING and index in (0, 4):
                 continue
             panel.draw(out, fade)
-            if self.m_need_balls and panel.m_card.balls != ALL_BALLS:
+            if self._unfit(panel.m_card):
                 panel.shade(out)
         if self.m_state != self.RUNNING:
             return

@@ -88,6 +88,7 @@ SECOND_ICONS = ((24, 0), (48, 0), (72, 0), (96, 0), (0, 24), (24, 24), (48,
 THIRD_ICONS = ((48, 48), (72, 48), (96, 48), (0, 72), (24, 72), (48, 72), (72,
     72), (96, 72), (0, 96), (24, 96), (72, 96), (48, 96), (72, 216), (144,
     216), (168, 216), (96, 216), (120, 216))
+OTHER_ICONS = ((24, 96), (48, 96), (72, 96))          # the weapons of Trunks
 EMPTY_ICON = (0, 0)
 FREE_SLOT, SPENT_SLOT = (192, 216), (216, 216)
 
@@ -95,6 +96,11 @@ FREE_SLOT, SPENT_SLOT = (192, 216), (216, 216)
 MESSAGES = {
     1: ('Enter Name', 'Please use the directio-', 'nal buttons and \xd7 butt-',
         'on to enter a Player', 'Name.'),
+    2: ('Enter Name', 'Now rewriting name.'),
+    5: ('Skill acquired!', 'Acquiring new skill.', 'Use directional buttons',
+        'to highlight desired skill,', 'button to confirm.'),
+    6: ('Skill Up!!', 'Learned a new skill.'),
+    13: ('Inherit Complete', 'New Skill', '%s', 'learned.'),
     246: ('Select memory card (PS2)', 'Select a memory card (PS2)',
           'to load a Character Card', 'from:', 'MEMORY CARD slot 1',
           'MEMORY CARD Slot 2'),
@@ -104,7 +110,20 @@ MESSAGES = {
     249: ('Are you finished creating cards?', 'Yes', 'No'),
     250: ('Select a Character Card to customize.',),
     251: ('No Character Card.',),
+    252: ('Customization Contents', 'Check Skill Tree', 'Train New Skill',
+          'Skill Inheritance', 'Check Special Skills', 'Change Color',
+          'Enter Player Name'),
+    253: ('Select Color', 'Press directional button',
+          'left/right and press the', '\xd7 button to select a',
+          'color to use.'),
+    254: ('Select Inherited Skill', 'From %s', 'to %s,',
+          'which will you inherit?', '\u3000', 'Inherit Technique Skill',
+          'Inherit System Skill'),
+    255: ('Confirm Inheritance', '%s will', 'forget the', '%s skill,', '"%s."',
+          'OK?', 'Inherit anyway.', 'Never mind.'),
     256: ('Select a Character Card to inherit from.',),
+    257: ('Check Skill Tree', 'Press the directional',
+          'buttons up and down to', 'check the skill tree.'),
     258: ('Select a Character Card to erase.',),
     259: ('Erase this Character Card?', ' ', 'Yes', 'No'),
     260: ('Are you finished erasing cards?', 'Yes', 'No'),
