@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from arika_models import c_gltf
 from arika_import import c_gltf_reader
-from arika_scene_characters import bake_character,load_character,merge_character
+from arika_scene_characters import EXAMPLE_CHARACTER,bake_character,load_character,merge_character
 from arika_scene_project import c_scene_project
 from arika_scene_state import node_state
 
@@ -82,7 +82,7 @@ class CharacterPreviewTests(unittest.TestCase):
             project.redo();self.assertEqual(project.m_document['nodes'][index]['name'],'Actor')
 
     def test_real_example_character_has_body_face_and_embedded_textures(self):
-        path=Path(__file__).parent.parent/'examples/goku_action_232_native_poses.gltf'
+        path=EXAMPLE_CHARACTER
         if not path.is_file():
             self.skipTest('optional Goku glTF fixture is not present in this checkout')
         character=load_character(path)

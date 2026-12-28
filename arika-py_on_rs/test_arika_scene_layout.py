@@ -19,7 +19,6 @@ class SceneLayoutTests(unittest.TestCase):
             from pathlib import Path
             import tempfile
             from arika_scene_project import c_scene_project
-            from arika_scene_characters import load_character
             from test_arika_scene_characters import CharacterPreviewTests
             class Renderer:
                 def __init__(self,*a):
@@ -30,8 +29,8 @@ class SceneLayoutTests(unittest.TestCase):
             # Quitting must not prompt about unsaved changes or save editor settings.
             e.c_scene_editor.closeEvent=lambda self,event:event.accept()
             # The Goku example is game-derived and not checked in; use a stand-in.
-            with tempfile.TemporaryDirectory() as directory:
-                example=load_character(CharacterPreviewTests().character(Path(directory)/'example.gltf'))
+            directory=tempfile.TemporaryDirectory()
+            example=CharacterPreviewTests().character(Path(directory.name)/'example.gltf')
             app=W.QApplication([]);w=e.c_scene_editor()
             w.m_project=c_scene_project.load('../examples/stage_s00.arika-scene.json')
             w.populate(True);w.show();failures=[]
@@ -109,7 +108,7 @@ class SceneLayoutTests(unittest.TestCase):
                     T.QTest.keyClicks(field,'123.5');field.interpretText()
                     assert field.value()==123.5, 'Transform field cannot be edited'
                     count=len(w.m_project.m_document['nodes'])
-                    with patch('arika_scene_characters.load_character',return_value=example):
+                    with patch('arika_scene_characters.EXAMPLE_CHARACTER',example):
                         w.add_example_character()
                     assert len(w.m_project.m_document['nodes'])>count
                     assert w.m_views.currentIndex()==3

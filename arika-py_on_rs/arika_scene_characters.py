@@ -11,6 +11,17 @@ from arika_import import c_gltf_reader
 from arika_models import c_gltf,parse_model,parse_motions,export_gltf,build_gltf,require
 
 
+# Game-derived, so it is never checked in. ACTION_POSES.md has the export command.
+EXAMPLE_CHARACTER=Path(__file__).resolve().parent.parent/'examples/goku_action_232_native_poses.gltf'
+
+
+def missing_example_message(path):
+    return ('The example Goku model is not included because it is made from game data.\n\n'
+        'To use this action, export the model from your own copy of the game '
+        '(see ACTION_POSES.md) and save it as:\n%s\n\n'
+        'To add a different model, use File → Add character….'%path)
+
+
 def embedded_image(reader,image):
     uri=image.get('uri')
     if uri and uri.startswith('data:'):

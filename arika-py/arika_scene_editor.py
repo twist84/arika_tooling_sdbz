@@ -950,7 +950,10 @@ class c_scene_editor(W.QMainWindow):
     def add_example_character(self):
         if not self.m_project:
             self.statusBar().showMessage('Open a stage or editor project first.');return
-        path=Path(__file__).parent/'examples/goku_action_232_native_poses.gltf'
+        import arika_scene_characters as characters
+        path=characters.EXAMPLE_CHARACTER
+        if not path.is_file():
+            W.QMessageBox.information(self,'Example character not found',characters.missing_example_message(path));return
         self.import_character(path,name='Goku',choose=False)
 
     def import_character(self,path,texture=None,name=None,choose=True):
