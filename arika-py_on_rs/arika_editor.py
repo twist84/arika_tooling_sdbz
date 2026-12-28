@@ -1510,6 +1510,10 @@ class c_scene_editor(W.QMainWindow):
         self.import_character(path,texture)
 
     def add_example_character(self):
+        import arika_scene_characters as characters
+        path=characters.EXAMPLE_CHARACTER
+        if not path.is_file():
+            W.QMessageBox.information(self,'Example character not found',characters.missing_example_message(path));return
         if not self.m_project:
             self.m_project=c_scene_project.__new__(c_scene_project)
             self.m_project.m_document={
@@ -1521,7 +1525,6 @@ class c_scene_editor(W.QMainWindow):
             }
             self.m_project.m_history=[];self.m_project.m_future=[];self.m_project.m_changed=False
             self.m_project.m_stage=None
-        path=Path(__file__).parent/'examples/goku_action_232_native_poses.gltf'
         self.import_character(path,name='Goku',choose=False)
 
     def import_character(self,path,texture=None,name=None,choose=True):

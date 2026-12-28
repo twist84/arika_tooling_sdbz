@@ -110,7 +110,7 @@ Background color accuracy: picker values are stored as display sRGB. The rendere
 
 Open a stage or editor project, then choose **File → Add character…**. Supported inputs are native FMDL `.mdl` with matching FPIX `.pix`, or glTF/GLB. A sibling `.pix` is used automatically; if missing, an optional file picker lets you choose it or continue untextured. The mesh-variant dialog lets you omit alternate hands, costumes and hair that would otherwise overlap. Importing all variants does not reproduce the game's variant selection logic.
 
-**File → Add example Goku** imports the included researched Goku body, hair, prepared face and default hand variants. It is a quick way to try character placement. Native body models do not automatically assemble separate facial assets; use a prepared character glTF for combined facial geometry, as the included example does.
+**File → Add example Goku** imports a prepared Goku glTF with body, hair, face and default hand variants. It is a quick way to try character placement. The model is made from game data, so it is not in the repository: export it from your own copy with the `animate` command in [ACTION_POSES.md](ACTION_POSES.md) and save it as `examples/goku_action_232_native_poses.gltf` at the repository root. Without it, the editor says where the file belongs and leaves the project unchanged. Native body models do not automatically assemble separate facial assets; use a prepared character glTF for combined facial geometry, as the example does.
 
 The new character root appears in the Outliner and opens in Object View. It starts locked like other objects. Uncheck its Lock box, then edit Location/Rotation/Scale and Apply active transform. Initial placement uses the world camera's X/Z center with Y=0, without rescaling native units. Root transforms affect all its mesh children. Show/Lock, multi-selection, Local View and framing work as usual. Switch to Layout to see it in the stage. Imported source model/texture paths are protected from project/export overwrite.
 
@@ -118,7 +118,7 @@ Characters are **static authored-pose previews**. Skinning is baked on the CPU u
 
 Save project keeps character instances and placement. Export glTF includes the static character meshes. **Save STG copy does not spawn characters in the native game**; native stage bytes are preserved except for existing supported stage transform edits. Adding and moving characters supports Undo/Redo.
 
-Tests cover native FMDL decoding, rigid transforms, skin/inverse-bind baking, buffer/accessor remapping, example Goku and face textures, actor locking/placement, save/load, Undo/Redo and original stage-byte preservation. The Qt test adds example Goku through the actual menu handler and edits its unlocked root. Rendering on this host is still limited by the lack of a native GPU adapter.
+Tests cover native FMDL decoding, rigid transforms, skin/inverse-bind baking, buffer/accessor remapping, example Goku and face textures, actor locking/placement, save/load, Undo/Redo and original stage-byte preservation. The Qt test adds a synthetic stand-in for example Goku through the actual menu handler and edits its unlocked root. Rendering on this host is still limited by the lack of a native GPU adapter.
 
 
 ## Deleting objects
