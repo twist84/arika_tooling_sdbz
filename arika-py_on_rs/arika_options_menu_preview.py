@@ -48,18 +48,19 @@ def _glyph(font, character):
 class c_options_menu_view:
     """Textures and font of these screens, and how to paint their commands."""
 
-    def __init__(self):
+    def __init__(self, textures=None):
+        self.m_wanted = textures or TEXTURES | RANKING_TEXTURES
         self.load_archive_assets({})
 
     def load_archive_assets(self, virtual_files):
-        """Take this menu's files from an archive; return what is missing."""
+        """Take these screens' files from an archive; return what is missing."""
         files = {name.replace('\\', '/').lower().lstrip('/'): data
                  for name, data in virtual_files.items()
                  if name.lower().endswith(('.pix', '.fon'))}
         self.m_textures, self.m_tints, self.m_words = {}, {}, {}
         self.m_font = self.m_font_data = None
         self.m_errors = []
-        for slot, (path, index) in (TEXTURES | RANKING_TEXTURES).items():
+        for slot, (path, index) in self.m_wanted.items():
             try:
                 self.m_textures[slot] = _decode(files[path], index)
             except (KeyError, IndexError, ValueError, RuntimeError):

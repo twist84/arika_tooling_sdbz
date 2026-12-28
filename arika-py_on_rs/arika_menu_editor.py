@@ -24,12 +24,15 @@ from arika_menu_ffon_native import render_native_help_line
 from arika_menu_pcsx2_comparison import s_pcsx2_comparison_settings
 from arika_menu_pcsx2_dialog import c_pcsx2_comparison_dialog
 import arika_ffon
+from arika_card_screens_preview import SCREENS, c_card_screens_bar
 from arika_options_menu_preview import c_options_menu_bar
 from arika_menu_frame_match import normalize_reference, rank_samples
 from PIL import Image
 
 
 OPTIONS_APP_ID = 46
+SUBMENU_NAMES = {OPTIONS_APP_ID: 'Options'} | {
+    app_id: title for app_id, (title, _screen) in SCREENS.items()}
 
 
 def lerp_values(a, b, t):
@@ -81,14 +84,14 @@ class c_menu_canvas(W.QWidget):
         super().mousePressEvent(event)
 
     def keyReleaseEvent(self, event):
-        options = self.m_editor.m_options
-        if not (options.active() and options.key(event, False)):
+        submenu = self.m_editor.submenu()
+        if submenu is None or not submenu.key(event, False):
             super().keyReleaseEvent(event)
 
     def keyPressEvent(self, event):
-        options = self.m_editor.m_options
-        if options.active():
-            if not options.key(event, True):
+        submenu = self.m_editor.submenu()
+        if submenu is not None:
+            if not submenu.key(event, True):
                 super().keyPressEvent(event)
             return
         # Key mapping is a preview convenience, not a controller trace.
@@ -300,8 +303,9 @@ class c_menu_editor(W.QWidget):
             navigation.addWidget(button)
         confirm = W.QPushButton('Confirm route')
         confirm.setToolTip(
-            'Show the original destination. OPTIONS opens its menu here when '
-            'an archive is loaded; the other modes are not reproduced yet.')
+            'Show the original destination. OPTIONS and DRAGON SUMMONING open '
+            'here when an archive is loaded; the other modes are not '
+            'reproduced yet.')
         confirm.clicked.connect(lambda _checked=False: self.inspect_route(False))
         navigation.addWidget(confirm)
         cancel = W.QPushButton('Cancel route')
@@ -316,6 +320,9 @@ class c_menu_editor(W.QWidget):
         self.m_options = c_options_menu_bar()
         self.m_options.closed.connect(self.close_options)
         layout.addWidget(self.m_options)
+        self.m_card_screens = c_card_screens_bar()
+        self.m_card_screens.closed.connect(self.close_card_screen)
+        layout.addWidget(self.m_card_screens)
 
         # Two rows, so that every toggle fits beside the docks at the default width.
         layer_rows = (W.QHBoxLayout(), W.QHBoxLayout())
@@ -336,6 +343,7 @@ class c_menu_editor(W.QWidget):
 
         self.m_canvas = c_menu_canvas(self)
         self.m_options.changed.connect(self.m_canvas.update)
+        self.m_card_screens.changed.connect(self.m_canvas.update)
         layout.addWidget(self.m_canvas, 1)
         self.m_texture_status = W.QLabel('Menu textures: open INFO.DAT + GAME.DAT')
         self.m_texture_status.setToolTip('Textures are decoded from your own dis/main_menu.pix; no game artwork is bundled')
@@ -627,19 +635,33 @@ class c_menu_editor(W.QWidget):
 
     def load_submenu_assets(self, virtual_files):
         """Decode the submenus' pictures and font from an opened archive."""
-        missing = self.m_options.load_archive_assets(virtual_files)
+        missing = (self.m_options.load_archive_assets(virtual_files) +
+                   self.m_card_screens.load_archive_assets(virtual_files))
         self.m_canvas.update()
-        return missing
+        return tuple(dict.fromkeys(missing))
 
-    def open_options(self):
-        """Show the options menu in place of the main menu."""
+    def submenu(self):
+        """The submenu that runs in place of the main menu, if any."""
+        return next((bar for bar in (self.m_options, self.m_card_screens)
+                     if bar.active()), None)
+
+    def _submenu_bar(self, app_id):
+        """The bar that can show an app, or None."""
+        if app_id == OPTIONS_APP_ID:
+            return self.m_options
+        return self.m_card_screens if app_id in SCREENS else None
+
+    def open_submenu(self, app_id):
+        """Show the options menu or a card screen in the main menu's place."""
         if self.m_playing:
             self.toggle_play()
         self.m_timer.stop()
         self.m_selection_age = None
-        if not self.m_options.open():
-            missing = self.m_options.m_view.m_errors
-            self.update_navigation_status('Options needs an opened archive')
+        bar = self._submenu_bar(app_id)
+        if not (bar.open() if bar is self.m_options else bar.open(app_id)):
+            missing = bar.m_view.m_errors
+            self.update_navigation_status(
+                '%s needs an opened archive' % SUBMENU_NAMES[app_id])
             self.m_navigation_status.setToolTip(
                 'Not found: ' + ', '.join(dict.fromkeys(missing)))
             return False
@@ -653,9 +675,19 @@ class c_menu_editor(W.QWidget):
         self.update_navigation_status('Options → app 42')
         self.m_canvas.update()
 
+    def close_card_screen(self):
+        """Back from a card screen to the main menu, app 42."""
+        bar = self.m_card_screens
+        if self.m_native_mode:
+            self.reset_native()
+        self.update_navigation_status(
+            bar.m_ending or '%s → app 42' % bar.m_title.text())
+        self.m_canvas.update()
+
     def navigate(self, direction):
-        if self.m_options.active():
-            self.m_options.press({0: 'right', 1: 'left', 2: 'up', 3: 'down'}[
+        submenu = self.submenu()
+        if submenu is not None:
+            submenu.press({0: 'right', 1: 'left', 2: 'up', 3: 'down'}[
                 direction])
             self.m_canvas.setFocus()
             return True
@@ -687,8 +719,9 @@ class c_menu_editor(W.QWidget):
         return True
 
     def inspect_route(self, cancelled=False):
-        if self.m_options.active():
-            self.m_options.press('cancel' if cancelled else 'confirm')
+        submenu = self.submenu()
+        if submenu is not None:
+            submenu.press('cancel' if cancelled else 'confirm')
             self.m_canvas.setFocus()
             return None
         if self.m_native_mode:
@@ -710,8 +743,9 @@ class c_menu_editor(W.QWidget):
                 route['next_app_id'], route['mode_selector'])
         self.update_navigation_status(action)
         self.m_canvas.setFocus()
-        if route['next_app_id'] == OPTIONS_APP_ID and self.m_textures:
-            self.open_options()
+        if (self._submenu_bar(route['next_app_id']) is not None and
+                self.m_textures):
+            self.open_submenu(route['next_app_id'])
         return route
 
     def set_time(self, value):
@@ -724,6 +758,7 @@ class c_menu_editor(W.QWidget):
     def set_lifecycle_mode(self, index):
         native = bool(self.m_lifecycle_combo.itemData(index))
         self.m_options.stop()
+        self.m_card_screens.stop()
         if self.m_playing:
             self.m_playing = False
             self.m_play_button.setText('Play')
@@ -828,13 +863,14 @@ class c_menu_editor(W.QWidget):
         self.update_native_status()
         self.m_canvas.update()
         # All that is left in exit phase 30 is the game-wide fade, which this
-        # runtime cannot observe. The options screen brings its own fade.
+        # runtime cannot observe. The submenus bring their own fade.
         runtime = self.m_native_runtime
+        next_app = self.m_navigation.route()['next_app_id']
+        submenu = self._submenu_bar(next_app)
         if (state['exit_phase'] == 30 and runtime.m_confirm and
-                self.m_navigation.route()['next_app_id'] == OPTIONS_APP_ID and
-                self.m_options.m_view.ready() and
-                not self.m_options.active()):
-            self.open_options()
+                submenu is not None and submenu.m_view.ready() and
+                self.submenu() is None):
+            self.open_submenu(next_app)
         return state
 
     def toggle_play(self):
@@ -989,10 +1025,11 @@ class c_menu_editor(W.QWidget):
 
     def render(self, painter, rect):
         painter.fillRect(rect, G.QColor('#10151c'))
-        if self.m_options.active():
+        submenu = self.submenu()
+        if submenu is not None:
             painter.save()
             self.place_screen(painter, rect)
-            self.m_options.paint(
+            submenu.paint(
                 painter, self.m_pcsx2_settings.approximate_linear_filter()
                 if self.m_pcsx2_enabled else self.m_smooth)
             painter.restore()

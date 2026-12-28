@@ -1,0 +1,159 @@
+"""Shows the native card screens inside the Main menu tab.
+
+`c_card_screens_bar` runs them from the keyboard and the tab's buttons. The
+pictures and the font come from the opened archive; nothing here ships game
+artwork. A fresh save has no character cards, so the bar offers example ones.
+"""
+from PySide6 import QtCore as C, QtWidgets as W
+
+from arika_native_card_data import ALL_BALLS, TEXTURES
+from arika_native_cards import c_card
+from arika_native_summoning import c_native_summoning_screen
+from arika_options_menu_preview import KEYS, c_options_menu_view
+
+SUMMONING_APP_ID = 44
+SCREENS = {SUMMONING_APP_ID: ('Dragon Summoning', c_native_summoning_screen)}
+HELP = 'Arrows, Enter, Escape. Click the picture to use the keys.'
+ENDINGS = {
+    'wish': 'The card was accepted. The wish scene (app 43) is not reproduced.',
+}
+LOAD_MISSING = 'The memory card dialog is not reproduced.'
+
+
+def example_cards():
+    """Cards to look at; made up for the preview, not from a save."""
+    return [
+        c_card('\uff27\uff2f\uff2b\uff35', 1, 6, 640, 3, power=530000,
+               balls=ALL_BALLS, own_skills=0x05, first_skills=1 << 2,
+               second_skills=1 << 1),
+        c_card('\uff36\uff25\uff27\uff25\uff34\uff21', 2, 4, 900, 2,
+               power=18000, balls=0x15, own_skills=0x02),
+        c_card('\uff30\uff29\uff23\uff23\uff2f\uff2c\uff2f', 3, 2, 300, 1,
+               power=3500, balls=ALL_BALLS, third_skills=1 << 4),
+        c_card('\uff36\uff29\uff24\uff25\uff2c', 28, 0, 0, 0, power=600),
+    ]
+
+
+class c_card_screens_bar(W.QWidget):
+    """Runs one card screen at 60 frames a second while it is open."""
+
+    changed = C.Signal()
+    closed = C.Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.m_view = c_options_menu_view(TEXTURES)
+        self.m_screen = None
+        self.m_app_id = None
+        self.m_ending = ''
+        self.m_cards = example_cards()
+        self.m_queue = []
+        self.m_timer = C.QTimer(self)
+        self.m_timer.setInterval(1000 // 60)
+        self.m_timer.timeout.connect(self.step)
+
+        layout = W.QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.m_title = W.QLabel('')
+        layout.addWidget(self.m_title)
+        select = W.QPushButton('Select')
+        select.setToolTip('The Select button (key S)')
+        select.clicked.connect(lambda _checked=False: self.press('select'))
+        layout.addWidget(select)
+        self.m_examples = W.QCheckBox('Example cards')
+        self.m_examples.setChecked(True)
+        self.m_examples.setToolTip(
+            'Made-up character cards. Without them the save is a fresh one, '
+            'which has none.')
+        self.m_examples.toggled.connect(self._restart)
+        layout.addWidget(self.m_examples)
+        self.m_status = W.QLabel('')
+        self.m_status.setSizePolicy(
+            W.QSizePolicy.Policy.Ignored, W.QSizePolicy.Policy.Preferred)
+        layout.addWidget(self.m_status, 1)
+        self.setVisible(False)
+
+    def load_archive_assets(self, virtual_files):
+        """Use another archive; an open screen closes."""
+        self.stop()
+        return self.m_view.load_archive_assets(virtual_files)
+
+    def active(self):
+        return self.m_screen is not None
+
+    def cards(self):
+        return self.m_cards if self.m_examples.isChecked() else []
+
+    def open(self, app_id):
+        """Start a screen; false when its files are not loaded."""
+        if app_id not in SCREENS or not self.m_view.ready():
+            return False
+        title, screen = SCREENS[app_id]
+        self.m_app_id, self.m_ending = app_id, ''
+        self.m_screen = screen(self.cards())
+        self.m_queue.clear()
+        self.m_title.setText(title)
+        self._say(HELP)
+        self.setVisible(True)
+        self.m_timer.start()
+        self.changed.emit()
+        return True
+
+    def stop(self):
+        """Close at once, without the fade and without a `closed` signal."""
+        self.m_timer.stop()
+        self.m_screen = None
+        self.m_queue.clear()
+        self.setVisible(False)
+
+    def _restart(self, _value=None):
+        if self.active():
+            self.open(self.m_app_id)
+
+    def _say(self, text):
+        self.m_status.setText(text)
+        self.m_status.setToolTip(text)
+
+    def press(self, name):
+        """Queue one button press; each frame takes one."""
+        if self.active() and len(self.m_queue) < 8:
+            self.m_queue.append(name)
+
+    def key(self, event, down):
+        """Handle a key; false when it means nothing here."""
+        name = KEYS.get(event.key())
+        if name is None:
+            return False
+        if down and (not event.isAutoRepeat() or
+                     name in ('up', 'down', 'left', 'right')):
+            self.press(name)
+        return True
+
+    def step(self):
+        """One game frame."""
+        if self.m_screen is None:
+            return
+        self.m_screen.step((self.m_queue.pop(0),) if self.m_queue else ())
+        for name, _value in self.m_screen.m_events:
+            if name == 'load':
+                self._say(LOAD_MISSING)
+                self.m_screen.loaded()
+        if self.m_screen.m_state == 'done':
+            self.m_ending = ENDINGS.get(self.m_screen.m_result, '')
+            self.stop()
+            self.closed.emit()
+        self.changed.emit()
+
+    def paint(self, painter, smooth=True):
+        if self.m_screen is not None:
+            self.m_view.paint(painter, self.m_screen.draw(),
+                              self.m_screen.fade(), smooth)
+
+    def hideEvent(self, event):
+        self.m_timer.stop()
+        super().hideEvent(event)
+
+    def showEvent(self, event):
+        if self.active():
+            self.m_timer.start()
+        super().showEvent(event)

@@ -354,9 +354,9 @@ class c_native_screen_flow(W.QWidget):
         if self.active_screen() != 'main_menu':
             return None
         menu = self.m_views['main_menu']
-        if menu.m_options.active():
+        if menu.submenu() is not None:
             menu.inspect_route(True)
-            self.m_reason = 'Cancel went to the open Options menu.'
+            self.m_reason = 'Cancel went to the open submenu.'
             self.refresh()
             return None
         if getattr(menu, 'm_native_mode', False):
