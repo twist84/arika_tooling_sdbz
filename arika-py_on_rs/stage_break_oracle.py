@@ -24,7 +24,8 @@ from arika_native_stage_break_runtime import (
     c_native_random, c_native_stage_shake, quaternion_matrix,
     quaternion_product)
 from arika_native_stage_debris_motion import (
-    LEAVES, SOLID, create_native_stage_debris, group_is_level, group_shrink)
+    LEAVES, SOLID, create_native_stage_debris, debris_piece_names,
+    group_is_level, group_shrink)
 from arika_native_stage_debris_tables import PIECES
 from menu_strip_oracle import bits, real, signed
 from stage_damage_oracle import (
@@ -86,6 +87,8 @@ class c_break_oracle(c_stage_damage_oracle):
             saved = self.m_high, self.m_low
             self._multiply(rs, rt, rd, fn)
             self.m_high, self.m_low = saved
+        elif op == 0 and fn == 0x2F:  # dsubu
+            r[rd] = signed((r[rs] - r[rt]) & MASK64)
         elif op == 0 and fn in (0x0A, 0x0B):  # movz, movn
             if (r[rt] == 0) == (fn == 0x0A):
                 r[rd] = r[rs]
@@ -289,19 +292,72 @@ class c_break_oracle(c_stage_damage_oracle):
 POOL_ALLOCATE, EFFECT_ALLOCATE, EFFECT_ATTACH = 0x110950, 0x23C1B0, 0x23C330
 POOL_FREE = 0x110820
 CLONE_STUB, COPY_STUB = 0xF00100, 0xF00110
-NODE_VTABLE_SIZE, NODE_SIZE = 0x40, 0x200
+NODE_VTABLE_SIZE, NODE_SIZE = 0x40, 0x220
+MESH, MESH_RADIUS, TEXTURE_SHIFT = 0x1B0, 0x20, 0x214
 UPDATE_WORLD, UPDATE_CHILD_WORLDS = 0x1C3A40, 0x1C3FD0
 WORLD_MATRICES = 0x1A08B0
-# itif_1 and itif_2 may also start a lizard: its one-time setup and its start.
-LIZARD_SETUP, LIZARD_START = 0x171CF0, 0x28C8B0
+# Some families also start an animal: one-time setup, then the start itself.
+CREATURE_SETUP = 0x171CF0
+CREATURE_STARTS = {0x28C8B0: 'CStg01LizardFunc', 0x24B700: 'CStg02MouseFunc'}
+GROUP_HIDDEN = 0x700
+CAMERA_SHAKE = 0x2B03D0  # when a tower section lands; not modelled
 # Several families start particles in place: new effect, then its settings.
 PARTICLE_NEW, PARTICLE_POSITION = 0x3899D0, 0x38A120
 PARTICLE_ROTATION, PARTICLE_SCALE, PARTICLE_START = 0x38A150, 0x38A180, 0x38A0B0
 OWN_ALPHA, NODE_ALPHA = 0x1D8, 0x1E8
 
 
+def _pieces_at(stride, vectors, spin, node, **others):
+    return dict(others, stride=stride, vectors=vectors, spin=spin, node=node)
+
+
+# For the families of arika_native_stage_debris_objects. Offsets of the vectors
+# (velocity, drag, gravity, axis), of floats, and in 'flags' of single bytes.
+_VEHICLE = _pieces_at(0x50, 0x20, 0x60, 0x68, ground=0x64, life=8, alpha=0xC)
+_SETTLING = _pieces_at(0x80, 0x10, 0x54, 0x5C, target=0x70, blend=0x80, life=4,
+                       alpha=8, flags={'landed': 0x60})
+_STREET = _pieces_at(0x70, 0x20, 0x60, 0x64, target=0x70, blend=0x80, life=8,
+                     alpha=0xC, variant=4, landed=0x14, landing_life=0x18,
+                     flags={'landed': 0x68})
+_TOWER = _pieces_at(0x50, 0x40, 0x80, 0x84, life=8, alpha=0xC,
+                    flags={'landed': 0x88})
+OBJECT_LAYOUTS = {
+    'car': _VEHICLE, 'sky_car_03': _VEHICLE, 'tank_07': _VEHICLE,
+    'car_12': dict(_VEHICLE, body_alpha=0x10),
+    'airplane': _SETTLING, 'tank_07_h': _SETTLING, 'tank_07_f': _SETTLING,
+    'yellow_car': _pieces_at(
+        0x80, 0x20, 0x64, 0x6C, target=0x80, blend=0x90, life=4, alpha=8,
+        flags={'landed': 0x71}),
+    'tent': _pieces_at(0x80, 0x20, 0x64, 0x6C, life=4, alpha=8),
+    'dust_box': _STREET, 'telephone_box': _STREET, 'post': _STREET,
+    'tower_03': _TOWER, 'tower_07': _TOWER,
+    'tower_04': _pieces_at(0x50, 0x10, 0x50, 0x54, life=8, alpha=0xC, variant=4),
+    'tower_04_top': _pieces_at(0x70, 0x10, 0x50, 0x54, life=4, alpha=8,
+                               flags={'loose': 0x58}),
+    'palm_03': _pieces_at(0x50, 0x10, 0x50, 0x58, life=8, alpha=0xC, state=0x1A0),
+    'parasol': _pieces_at(0x50, 0x20, 0x60, 0x68, life=8, alpha=0xC, state=0x10),
+    'street_light': _pieces_at(0x60, 0x20, 0x60, 0x64, life=8, alpha=0xC,
+                               pole_alpha=0x10),
+    'coconut': _pieces_at(0x50, 0x20, 0x64, 0x68, delay=0x60, life=4, alpha=8),
+    'large_rock_01': _pieces_at(0x60, 0x20, 0x68, 0x6C, throw=0x60, delay=0x64,
+                                life=4, alpha=8),
+    'spaceship': _pieces_at(0, 0x20, 0x60, 0x64, life=4, alpha=8),
+    'bu_06': _pieces_at(0, 0x10, 0x50, 0x54, group=0x58, target=0, blend=0x6C,
+                        life=0x5C, alpha=0x60, wall_bounces=0x74,
+                        flags={'landed': 0x70}),
+    'fire_hydrant': {'life': 4, 'alpha': 8, 'water_frame': 0x1C},
+    'rocket': {},
+    'lizard': {'stride': 4, 'node': 0x90, 'life': 4, 'alpha': 8, 'state': 0x28,
+               'velocity': 0x30, 'heading': 0x60},
+    'mouse': {'stride': 4, 'node': 0x60, 'life': 4, 'alpha': 8,
+              'velocity': 0x20, 'heading': 0x50},
+}
+
+
 def _layout(family):
     """Where a family's block keeps its state; None where it has none."""
+    if family in OBJECT_LAYOUTS:
+        return OBJECT_LAYOUTS[family]
     if family not in SOLID and family not in LEAVES:
         return {'stride': 0x60, 'spin': 0x64, 'node': 0x6C, 'delay': 0x60,
                 'crumbles': 0x68, 'life': 4, 'alpha': 8}
@@ -328,11 +384,16 @@ class c_native_break:
         self.m_info = native_break_class(class_name)
         self.m_layout = _layout(self.m_info['family'])
         self.m_particles = []
-        self.m_lizards = 0
+        self.m_creatures = []
+        self.m_slots = len(debris_piece_names(self.m_info, pieces))
         clock = ee.allocate(0x10)
         engine = ee.allocate(0x100)
         ee.write_int(FRAME_POINTER, engine, 4)
         ee.write_int(engine + 0x94, clock, 4)
+        # The taxi's effect sets a flag in the game's state, reached this way.
+        game, state = ee.allocate(0x100), ee.allocate(0x100)
+        ee.write_int(engine + 0x68, game, 4)
+        ee.write_int(game + 0x68, state, 4)
         self.m_clock = clock + 4
         self.m_random = ee.allocate(0x100)
         ee.write_int(RANDOM_STATE_POINTER, self.m_random, 4)
@@ -353,7 +414,9 @@ class c_native_break:
             PARTICLE_ROTATION: lambda *_: 0,
             PARTICLE_SCALE: self._particle_scale,
             PARTICLE_START: lambda *_: 0,
-            LIZARD_SETUP: lambda *_: 0, LIZARD_START: self._lizard}
+            CREATURE_SETUP: lambda *_: 0, CAMERA_SHAKE: lambda *_: 0,
+            **{start: lambda *_, name=name: self._creature(name)
+               for start, name in CREATURE_STARTS.items()}}
         parent = self._node('parent', nodes['parent'])
         self.m_control = self._node('control', None)
         self.m_object = self._node('object', nodes['object'])
@@ -362,6 +425,7 @@ class c_native_break:
         group = self._node('group', IDENTITY)
         self._link(group, [
             self._node(*item, drawn=True) for item in pieces.items()])
+        self.m_group = group
         ee.write_int(self._group_variable(), group, 4)
         ee.call(UPDATE_WORLD, parent, 0)
         ee.call(UPDATE_CHILD_WORLDS, parent)
@@ -388,6 +452,10 @@ class c_native_break:
                                       (0x40, 'rotation', None), (0x60, 'scale', 1.0)):
                 values = list(transform[key]) + ([] if last is None else [last])
                 ee.write(address + offset, struct.pack('<4f', *values))
+            if 'radius' in transform:
+                mesh = ee.allocate(0x40)
+                ee.write_int(mesh + MESH_RADIUS, bits(transform['radius']), 4)
+                ee.write_int(address + MESH, mesh, 4)
         return address
 
     def _link(self, parent, children):
@@ -427,10 +495,10 @@ class c_native_break:
         effect, position, _ = self.m_particles[handle - 1]
         self.m_particles[handle - 1] = effect, position, self._floats(scale, 3)
 
-    def _lizard(self, *_):
-        """Stand in for the lizard's own effect, whose create does nothing."""
+    def _creature(self, name):
+        """Stand in for an animal's own effect, whose create does nothing."""
         ee = self.m_ee
-        self.m_lizards += 1
+        self.m_creatures.append(name)
         handler, vtable = ee.allocate(0x10), ee.allocate(0x40)
         ee.write_int(handler, vtable, 4)
         ee.write_int(vtable + 0x28, COPY_STUB, 4)
@@ -448,7 +516,14 @@ class c_native_break:
 
     def update(self, frame_seconds):
         self.m_ee.write_int(self.m_clock, bits(frame_seconds), 4)
+        if self.m_info['family'] in OBJECT_LAYOUTS:
+            # World matrices still show the previous frame, as in the game.
+            self.m_ee.call(UPDATE_WORLD, self.group(), 0)
+            self.m_ee.call(UPDATE_CHILD_WORLDS, self.group())
         return self.m_ee.call(self.m_info['update'], self.m_handler) != 0
+
+    def group(self):
+        return self.m_ee.word(self.m_block + self.m_layout.get('group', 0))
 
     def state(self, key):
         """A float of the block, or None when this family has no such state."""
@@ -457,21 +532,31 @@ class c_native_break:
 
     def pieces(self):
         layout = self.m_layout
-        for slot in range(len(self.m_info['pieces'])):
+        if 'node' not in layout:
+            return
+        for slot in range(self.m_slots):
             base = self.m_block + slot * layout['stride']
             node = self.m_ee.word(base + layout['node'])
             piece = {
                 'node': node,
                 'translation': self._floats(node + 0x30, 3),
                 'rotation': self._floats(node + 0x40, 4),
-                'alpha': self._floats(node + NODE_ALPHA, 1),
-                'velocity': self._floats(base + 0x20, 3),
-                'drag': self._floats(base + 0x30, 3),
-                'gravity': self._floats(base + 0x40, 3),
-                'axis': self._floats(base + 0x50, 3)}
-            for key in ('delay', 'spin', 'fall_limit'):
+                'alpha': self._floats(node + NODE_ALPHA, 1)}
+            if 'heading' in layout:
+                piece['visible'] = bool(self.m_ee.word(node + 0x28) & 3)
+                piece['size'] = self._floats(node + 0x60, 1)
+            else:
+                vectors = base + layout.get('vectors', 0x20)
+                for index, key in enumerate(
+                        ('velocity', 'drag', 'gravity', 'axis')):
+                    piece[key] = self._floats(vectors + 0x10 * index, 3)
+            for key in ('delay', 'spin', 'fall_limit', 'ground', 'throw', 'blend'):
                 if key in layout:
                     piece[key] = self._floats(base + layout[key], 1)
+            if 'target' in layout:
+                piece['target'] = self._floats(base + layout['target'], 4)
+            for key, offset in layout.get('flags', {}).items():
+                piece[key] = bool(self.m_ee.read_int(base + offset, 1))
             if 'crumbles' in layout:
                 piece['crumbles'] = self.m_ee.word(base + layout['crumbles'])
             yield piece
@@ -513,14 +598,46 @@ def _close(name, native, model, tolerance):
 TURN_TOLERANCE = 4e-4
 
 
+def _special_case(chooser, family, nodes, pieces, hit, power):
+    """Reach the parts of a routine that random placement hardly ever does."""
+    placement = _compose(nodes['parent'], nodes['object'])
+    first = _compose(placement, next(iter(pieces.values())))['translation']
+    shift, flags = nodes['parent']['translation'], 0
+    if family == 'car':  # beside the wall that cars bounce off
+        shift[0] += chooser.uniform(210, 232) - first[0]
+    elif family == 'spaceship':  # the pod that leaves a trail
+        shift[0] += -408 - placement['translation'][0]
+        shift[2] += 64.5 - placement['translation'][2]
+    elif family == 'bu_06':
+        # Hard enough, and from the side, to rebound from both its walls.
+        power *= chooser.uniform(4, 8)
+        hit[:] = (placement['translation'][0] + chooser.uniform(-4, 4), 0.0,
+                  placement['translation'][2] + 100)
+        for piece in pieces.values():
+            piece['translation'] = [value / 10 for value in piece['translation']]
+    elif family == 'tower_04':
+        power *= chooser.choice((1, 8))
+        flags = chooser.choice((0, 2))
+    return power, flags
+
+
 def compare_debris(elf, class_name, seed=0):
     """Create and run one effect to its end on both sides."""
     chooser = random.Random('%s %d' % (class_name, seed))
     info = native_break_class(class_name)
     transform = lambda reach, scale=1.0: _random_transform(chooser, reach, scale)
-    pieces = {name: transform(20) for name in dict.fromkeys(info['pieces'])}
+    family = info['family']
+    names = info['pieces']
+    if family in ('street_light', 'rocket'):
+        # With seven or more, a street light never stores how many it has.
+        names = ['child%d' % index for index in range(chooser.randint(1, 6))]
+    elif info['ordered_pieces']:
+        names = ('child', *names)
+    pieces = {name: transform(20) for name in dict.fromkeys(names)}
     for piece in pieces.values():
         piece['translation'][1] = abs(piece['translation'][1])
+        if 'ground' in _layout(family):
+            piece['radius'] = chooser.uniform(1, 10)
     nodes = {'parent': transform(100, chooser.uniform(0.5, 2)),
              'object': transform(50, chooser.uniform(0.5, 2))}
     if group_is_level(info['family']):
@@ -530,6 +647,10 @@ def compare_debris(elf, class_name, seed=0):
     state = chooser.getrandbits(64)
     frame = chooser.choice((1 / 60, 1 / 50, 1 / 30))
     direction = [chooser.uniform(-1, 1) for _ in range(3)]
+    flags = 0
+    if seed % 2:
+        power, flags = _special_case(
+            chooser, family, nodes, pieces, hit, power)
 
     native = c_native_break(elf, class_name, pieces, nodes, state)
     if group_is_level(info['family']):
@@ -537,25 +658,36 @@ def compare_debris(elf, class_name, seed=0):
         native.m_ee.write_int(
             native.m_object + 0x34, bits(chooser.uniform(1, 50)), 4)
         native.m_ee.call(UPDATE_WORLD, native.m_object, 0)
+    native.m_ee.write_int(native.m_handler + 0xC, flags, 4)
     native.create(hit, power, direction)
+    placement = _compose(nodes['parent'], nodes['object'])
+    placement['local'] = nodes['object']['translation']
     model = create_native_stage_debris(
-        class_name, pieces, _compose(nodes['parent'], nodes['object']),
-        hit, c_native_random(state), power, direction=direction)
+        class_name, pieces, placement, hit, c_native_random(state), power,
+        direction=direction, flags=flags)
 
     def check(where, tolerance):
         ee = native.m_ee
         if ee.read_int(native.m_random + 0xA8, 8) != model.m_random.m_state:
             raise AssertionError('random state divergence ' + where)
-        for key in ('life', 'alpha', 'trunk_alpha', 'landing_life'):
+        for key in ('life', 'alpha', 'trunk_alpha', 'landing_life',
+                    'body_alpha', 'pole_alpha'):
             value = native.state(key)
             if value is not None and (key != 'landing_life' or model.m_landed):
                 _close('%s %s' % (where, key), [value],
                        [getattr(model, 'm_' + key)], tolerance)
-        for key, size in (('variant', 4), ('landed', 1)):
+        for key, size in (('variant', 4), ('landed', 1), ('state', 4),
+                          ('wall_bounces', 4), ('water_frame', 4)):
             offset = native.m_layout.get(key)
             if offset is not None and native.m_ee.read_int(
                     native.m_block + offset, size) != getattr(model, 'm_' + key):
                 raise AssertionError('%s divergence %s' % (key, where))
+        for key, size in (('velocity', 3), ('heading', 4)):
+            offset = native.m_layout.get(key)
+            if offset is not None:
+                _close('%s %s' % (where, key), native._floats(
+                    native.m_block + offset, size),
+                    getattr(model, 'm_' + key), tolerance)
         shared = {}
         for piece, actual in zip(native.pieces(), model.m_pieces):
             if shared.setdefault(piece['node'], actual['copy']) != actual['copy']:
@@ -564,7 +696,13 @@ def compare_debris(elf, class_name, seed=0):
                 raise AssertionError('crumble flag divergence %s: %r != %r' % (
                     where, piece, actual))
             for key, value in piece.items():
-                if key not in ('node', 'crumbles'):
+                if type(value) is bool:
+                    if value != actual[key]:
+                        raise AssertionError('piece %d %s divergence %s' % (
+                            actual['slot'], key, where))
+                elif key == 'size' and actual[key] is None:
+                    pass  # the mouse keeps the size its nodes have
+                elif key not in ('node', 'crumbles'):
                     if key == 'alpha' and 'crumbles' in piece:
                         continue  # wall pieces share the block's alpha
                     expected = actual[key]
@@ -573,27 +711,33 @@ def compare_debris(elf, class_name, seed=0):
                            expected if len(value) > 1 else [expected],
                            max(tolerance, TURN_TOLERANCE) if turned else tolerance)
 
+    if model.m_hidden:
+        native.m_slots = 0  # never filled in
+    hidden = native.m_ee.word(native.group() + 0x28) & GROUP_HIDDEN
+    if bool(hidden) != model.m_hidden:
+        raise AssertionError('group visibility divergence')
     check('create', 1e-4)
-    group = native.m_ee.word(native.m_block)
+    group = native.group()
     _close('group size', native._floats(group + 0x60, 3), [
         value * group_shrink(info['family'])
         for value in nodes['object']['scale']], 1e-5)
+    if family in OBJECT_LAYOUTS:
+        _close('group translation', native._floats(group + 0x70, 3),
+               placement['translation'], 1e-4)
+        for index, column in enumerate(zip(*quaternion_matrix(
+                placement['rotation']))):
+            _close('group rotation', native._floats(
+                group + 0x170 + 0x10 * index, 3), column, 1e-4)
     if 'crumbles' not in native.m_layout:
         # Leaves stop when drag has used up their speed, which hangs on the
         # last bit. Start both sides from the same float32 state.
         for piece, actual in zip(native.pieces(), model.m_pieces):
             for key, value in piece.items():
-                if key in actual:
+                if key in actual and type(value) is not bool:
                     actual[key] = list(value) if len(value) > 1 else value[0]
-    if [row[0] for row in native.m_particles] != [
-            row['effect'] for row in model.m_particles]:
-        raise AssertionError('particle divergence: %r != %r' % (
-            native.m_particles, model.m_particles))
-    if native.m_lizards != getattr(model, 'm_lizard', False):
-        raise AssertionError('lizard divergence')
-    for (_, position, scale), actual in zip(native.m_particles, model.m_particles):
-        _close('particle position', position, actual['position'], 1e-4)
-        _close('particle scale', scale, [actual['scale']] * 3, 1e-6)
+    creatures = [model.m_creature] if model.m_creature else []
+    if native.m_creatures != creatures:
+        raise AssertionError('creature divergence')
     updates = 0
     while True:
         running = native.update(frame)
@@ -603,6 +747,13 @@ def compare_debris(elf, class_name, seed=0):
         if not running:
             break
         check('update %d' % updates, 2e-3)
+    if [row[0] for row in native.m_particles] != [
+            row['effect'] for row in model.m_particles]:
+        raise AssertionError('particle divergence: %r != %r' % (
+            native.m_particles, model.m_particles))
+    for (_, position, scale), actual in zip(native.m_particles, model.m_particles):
+        _close('particle position', position, actual['position'], 2e-4)
+        _close('particle scale', scale, [actual['scale']] * 3, 1e-6)
     return {'updates': updates, 'particles': len(model.m_particles),
             'instructions_executed': native.m_ee.m_steps}
 

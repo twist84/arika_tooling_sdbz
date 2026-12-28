@@ -8,9 +8,9 @@ named group under the STG "EFFECT" root.
 
 Only the names, numbers and addresses needed to describe that are kept here.
 The debris motion of the 'wall' and 'inner_wall' families is reproduced in
-arika_native_stage_break_runtime and that of the families in
-arika_native_stage_debris_tables in arika_native_stage_debris_motion. The rest
-are identified, not modelled.
+arika_native_stage_break_runtime, and that of the families in
+arika_native_stage_debris_tables in arika_native_stage_debris_motion and
+arika_native_stage_debris_objects. The two others make no debris.
 Particle effects are known by ID only. Nothing here executes game code.
 """
 import hashlib
@@ -19,7 +19,7 @@ import struct
 from arika_native_stage_controls import ELF_BIAS, ELF_SHA256
 from arika_native_stage_damage import verify_native_stage_damage_elf
 from arika_native_stage_debris_tables import (
-    GUSTS, NUMBERS, PIECES, first_copy)
+    GUSTS, NUMBERS, OBJECT_NUMBERS, ORDERED_PIECES, PIECES, first_copy)
 
 GP = 0x4FF370
 STAGE_TABLE_SLOT = 0x80
@@ -28,6 +28,7 @@ PARTICLE_FUNCTION = 0x28FC10
 RANDOM_FUNCTION = 0x190450
 SHAKE_START, SHAKE_UPDATE = 0x241310, 0x2413A0
 FIND_NODE_FUNCTION = 0x19E2F0
+WATER_NAME = 0x4C23C0  # the hydrant's second node, looked up by name
 STATIC_INITIALISERS = (0x4D0000, 0x4E0000)
 STAGE_LOADERS = (0x240000, 0x2B0000)
 
@@ -443,7 +444,8 @@ def native_break_handler(stage, index):
 
 
 # Particle effects that the create routine names itself, not the class.
-FAMILY_PARTICLES = {'large_box': (14,), 'small_box': (14,)}
+FAMILY_PARTICLES = {
+    'large_box': (14,), 'small_box': (14,), 'tower_03': (2,), 'tower_07': (6,)}
 
 
 def native_break_class(name):
@@ -462,6 +464,7 @@ def native_break_class(name):
         'shakes_when_hit': hit_shake, 'shakes_when_broken': break_shake,
         'motion_recovered': pieces is not None,
         'pieces': tuple(pieces[0]) if pieces else (),
+        'ordered_pieces': ORDERED_PIECES.get(family, 0),
         'piece_count': pieces[1] if pieces else None,
         'crumble_count': pieces[2] if pieces else None,
         'values': values,
@@ -619,12 +622,14 @@ def verify_native_stage_break_effects_elf(data):
               name + ' shake')
         if not info['motion_recovered']:
             continue
+        if info['family'] in ORDERED_PIECES or not info['pieces']:
+            continue
         table = elf.constant(slot(PIECES_SLOT))
         check(tuple(elf.text(elf.word(table + 4 * index))
                     for index in range(len(info['pieces'])))
               == info['pieces'], name + ' pieces')
         if name in PIECES:
-            for offset, value in zip((0x3C, 0x40), info['values']):
+            for offset, value in zip((0x3C, 0x40, 0x44), info['values']):
                 check(elf.constant(slot(offset)) == value, name + ' values')
             continue
         check((elf.constant(slot(PIECE_COUNT_SLOT)),
@@ -645,6 +650,13 @@ def verify_native_stage_break_effects_elf(data):
             flat = sum(rows, ())
             check(elf.floats(table, len(flat)) == single(flat),
                   family + ' speeds or spins')
+    for family, kinds in OBJECT_NUMBERS.items():
+        for kind, rows in kinds.items():
+            for table, row in rows:
+                check(elf.floats(table, len(row)) == single(row),
+                      '%s %s' % (family, kind))
+    check(elf.text(WATER_NAME) in PIECES['CStg02FireplugFunc'][0],
+          'water node name')
     for family, (table, gusts) in GUSTS.items():
         check(elf.floats(table, 4) == single(gusts), family + ' gusts')
     return {

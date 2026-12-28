@@ -73,13 +73,13 @@ shipped stages were affected.
 | Reset controller state | Reload the initial state (editor only) |
 | Run native stage reset | `0x240220` |
 | Hit object… | `0x2403D0` with the damage you enter; plays the shake |
-| Break object | `0x2403D0` with 165000 damage; plays recovered debris |
+| Break object | `0x2403D0` with 165000 damage; plays its debris |
 | Advance one update pass | `0x1C4180`: broken objects switch |
 | Invoke gated switch callback | `0x240710` on one control |
 | Invoke direct restore helper | `0x240910` on one control |
 | Inspect | Hit points, phase and break-effect class of every control |
 
-When recovered debris plays, the first update pass runs by itself, so the
+When debris plays, the first update pass runs by itself, so the
 object swaps to its broken half as it does in the game. Otherwise use *Advance
 one update pass*.
 
@@ -109,7 +109,7 @@ LOD nodes are treated as active, and three engine helpers are stubbed.
 ## Still unresolved
 
 - How often the game runs the update pass. The editor says "pass", not "frame".
-- Some debris motion, and all particle effects. See
+- All particle effects. See
   [break effects](NATIVE_STAGE_BREAK_EFFECTS.md) for what is recovered.
 - Camera culling. The game does not update controls below a clip node that is
   out of view, so a broken object there waits. The editor treats all as in view.

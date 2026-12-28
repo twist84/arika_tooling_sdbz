@@ -118,6 +118,8 @@ class c_native_stage_debris:
         self.m_running = True
         self.m_particles = []
         self.m_pieces = []
+        # As in the other models: a hidden group, an animal let loose.
+        self.m_hidden, self.m_creature = False, None
         inner = info['family'] == 'inner_wall'
         originals = {}
         delay = 0.0

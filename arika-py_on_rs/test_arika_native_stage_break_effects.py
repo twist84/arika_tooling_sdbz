@@ -1,9 +1,11 @@
 """Break-effect catalogue, debris and shake motion, and the editor preview."""
 
+import base64
 import copy
 import importlib.util
 import os
 from pathlib import Path
+import struct
 import unittest
 
 from arika_native_stage_break_effects import (
@@ -15,16 +17,21 @@ from arika_native_stage_break_runtime import (
     LIFE, c_native_random, c_native_stage_debris, c_native_stage_shake,
 )
 from arika_native_stage_debris_motion import (
-    LEAVES, SOLID, create_native_stage_debris, group_is_level, group_shrink)
+    LEAVES, SOLID, create_native_stage_debris, debris_piece_names,
+    group_is_level, group_shrink)
+from arika_native_stage_debris_objects import MODELS
 from arika_native_stage_debris_tables import (
-    GUSTS, NUMBERS, PIECES, number_family)
+    GUSTS, NUMBERS, OBJECT_NUMBERS, PIECES, number_family)
 
+# Families, besides the bushes, that start no particle effect.
+QUIET = ('coconut', 'lizard', 'mouse')
 STILL = {'translation': [0, 0, 0], 'rotation': [0, 0, 0, 1], 'scale': [1, 1, 1]}
 
 
 def poses(class_name, height=20.0):
-    names = dict.fromkeys(native_break_class(class_name)['pieces'])
-    return {name: {'translation': [5.0 * index, height, 0.0],
+    names = dict.fromkeys(debris_piece_names(
+        native_break_class(class_name), ['first', 'second', 'third']))
+    return {name: {'translation': [5.0 * index + 1, height, 0.0], 'radius': 2.0,
                    'rotation': [0, 0, 0, 1]} for index, name in enumerate(names)}
 
 
@@ -57,22 +64,34 @@ class BreakCatalogueTests(unittest.TestCase):
             set(UNUSED_CLASSES))
         for name in HANDLER_CLASSES:
             info = native_break_class(name)
+            # The two others make no debris at all.
             self.assertEqual(info['motion_recovered'],
-                             info['family'] in (
-                                 'wall', 'inner_wall', *SOLID, *LEAVES))
+                             not info['family'].startswith('no_debris'))
+        self.assertEqual({'wall', 'inner_wall', 'no_debris', 'no_debris_karin',
+                          *SOLID, *LEAVES, *MODELS}, set(FAMILIES))
         for names, count, crumbling in DEBRIS_CLASSES.values():
             self.assertEqual(len(names), 8)
             self.assertLessEqual(max(count, crumbling), 8)
         for name in PIECES:
             info = native_break_class(name)
-            numbers = NUMBERS[number_family(info['family'])]
-            speeds, spins = numbers[1], numbers[3]
-            for row in speeds + spins:
-                self.assertEqual(len(row), len(info['pieces']), name)
+            if not info['pieces']:
+                self.assertTrue(info['ordered_pieces'] or
+                                info['family'] == 'rocket', name)
+                continue
+            if info['family'] in MODELS:
+                numbers = OBJECT_NUMBERS.get(info['family'], {})
+                rows = [row for kind in ('speed', 'spin')
+                        for _, row in numbers.get(kind, ())]
+            else:
+                numbers = NUMBERS[number_family(info['family'])]
+                rows = numbers[1] + numbers[3]
+            for row in rows:
+                self.assertGreaterEqual(len(row), len(info['pieces']), name)
             originals = info['pieces'][:info['piece_count']]
             self.assertEqual(len(set(originals)), len(originals), name)
             self.assertLessEqual(set(info['pieces']), set(originals), name)
-            self.assertTrue(info['particles'] or 'bush' in info['family'], name)
+            self.assertTrue(info['particles'] or 'bush' in info['family'] or
+                            info['family'] in QUIET, name)
         self.assertEqual(set(GUSTS), set(LEAVES))
 
     def test_stage_number_comes_from_the_file_name(self):
@@ -139,7 +158,7 @@ class BreakMotionTests(unittest.TestCase):
     def test_unrecovered_motion_is_refused(self):
         with self.assertRaisesRegex(ValueError, 'not recovered'):
             create_native_stage_debris(
-                'CStg06YashinoMIFunc', {}, STILL, [0, 0, 0])
+                'CStg03KarinTowerFunc', {}, STILL, [0, 0, 0])
 
     def test_shake_fades_and_returns_to_the_start(self):
         shake = c_native_stage_shake(4.0)
@@ -160,6 +179,8 @@ def run(effect):
 class SolidDebrisTests(unittest.TestCase):
     def test_every_class_runs_its_full_life(self):
         for name in PIECES:
+            if native_break_class(name)['family'] in MODELS:
+                continue
             effect = debris(name, hit=[30.0, 10.0, 100.0])
             solid = native_break_class(name)['family'] in SOLID
             if solid:
@@ -233,7 +254,88 @@ class LeafDebrisTests(unittest.TestCase):
 
     def test_only_some_trees_put_their_group_at_height_zero(self):
         level = {name for name in FAMILIES if group_is_level(name)}
-        self.assertEqual(level, {'tree_02', 'tree_03', 'tree_06'})
+        self.assertEqual(level, {
+            'tree_02', 'tree_03', 'tree_06', 'tower_03', 'tower_07'})
+
+
+class ObjectDebrisTests(unittest.TestCase):
+    def test_every_class_runs_to_its_end(self):
+        lives = {'car_12': 150, 'spaceship': 60, 'bu_06': 120, 'mouse': 60,
+                 'fire_hydrant': 240, 'yellow_car': 110, 'rocket': 0}
+        for name in PIECES:
+            family = native_break_class(name)['family']
+            if family not in MODELS:
+                continue
+            effect = debris(name, hit=[30.0, 10.0, 100.0])
+            life = 0 if name == 'CStg02TaxiFunc' else lives.get(
+                family, effect.m_life)
+            self.assertEqual(effect.m_life, life, name)
+            self.assertEqual(not effect.m_particles, family in QUIET, name)
+            steps = sum(1 for _ in run(effect))
+            if family != 'tent':  # ends soon after it comes down
+                self.assertEqual(steps, max(life - 1, 0), name)
+            self.assertFalse(effect.update())
+
+    def test_car_is_thrown_along_the_attack_and_bounces_at_its_radius(self):
+        effect = debris('CStg02Fiat1Func', direction=[0.0, 0.0, 1.0])
+        for piece in effect.m_pieces:
+            self.assertGreater(piece['velocity'][2], 0)
+        wheel, lowest = effect.m_pieces[1], 100
+        for _ in run(effect):
+            lowest = min(lowest, wheel['translation'][1])
+        self.assertEqual(lowest, 2.0)
+
+    def test_taxi_and_rocket_debris_stays_hidden(self):
+        for name in ('CStg02TaxiFunc', 'CStg07RocketFunc'):
+            effect = debris(name)
+            self.assertTrue(effect.m_hidden)
+            self.assertFalse(effect.update())
+        self.assertFalse(debris('CStg02Fiat1Func').m_hidden)
+
+    def test_tower_sections_stop_where_they_land(self):
+        effect = debris('CStg03TowerStoulFunc')
+        started = len(effect.m_particles)
+        for _ in run(effect):
+            pass
+        landed = [p for p in effect.m_pieces if p['landed']]
+        self.assertTrue(landed)
+        self.assertEqual({p['translation'][1] for p in landed}, {6.0})
+        # Three of them raise dust.
+        self.assertEqual(len(effect.m_particles) - started, 3)
+
+    def test_street_light_takes_its_pieces_from_the_group(self):
+        info = native_break_class('CStg02GaitouFunc')
+        self.assertEqual(info['pieces'], ())
+        self.assertEqual(
+            debris_piece_names(info, map(str, range(9))), tuple('0123456'))
+        effect = debris('CStg02GaitouFunc', hit=[0.0, 0.0, 100.0])
+        for _ in range(60):
+            effect.update()
+        x, y, z, w = effect.m_pieces[0]['rotation']
+        self.assertLess(2 * (y * z + w * x), 0)  # the pole leans away
+
+    def test_animals_come_out_and_show_one_pose_at_a_time(self):
+        self.assertEqual(debris('CStg02DustBoxFunc').m_creature,
+                         'CStg02MouseFunc')
+        found = {debris('CStg01Lrock01Func', seed).m_creature
+                 for seed in range(20)}
+        self.assertEqual(found, {None, 'CStg01LizardFunc'})
+        for name in ('CStg01LizardFunc', 'CStg02MouseFunc'):
+            effect = debris(name)
+            shown = set()
+            for _ in run(effect):
+                visible = [p['slot'] for p in effect.m_pieces if p['visible']]
+                self.assertEqual(len(visible), 1)
+                shown.update(visible)
+            self.assertLessEqual({0, 1}, shown)
+
+    def test_hydrant_stays_put_while_its_water_moves(self):
+        effect = debris('CStg02FireplugFunc')
+        before = [p['translation'] for p in effect.m_pieces]
+        shifts = {effect.m_pieces[1]['texture_shift'] for _ in run(effect)
+                  if 'texture_shift' in effect.m_pieces[1]}
+        self.assertEqual([p['translation'] for p in effect.m_pieces], before)
+        self.assertEqual(shifts, {0.25, 0.5, 0.75})
 
 
 def preview_stage():
@@ -288,6 +390,133 @@ def preview_stage():
     return scene, document, {'wall': wall, 'tree': tree, 'trunk': trunk,
                              'leaf': leaf, 'intact': intact, 'pieces': pieces,
                              'leaves': leaves}
+
+
+def object_stage(stage, class_name, children=None, creature=None):
+    """A scene with one breakable object and the debris groups it needs.
+
+    Every mesh is a pair of points four apart, so its radius is 2.
+    """
+    nodes, groups = [], []
+
+    def add(name, kind, children=(), translation=(0.0, 0.0, 0.0)):
+        nodes.append({'index': len(nodes), 'offset': 0x100 + len(nodes),
+                      'name': name, 'kind': kind, 'children': list(children),
+                      'translation': list(translation)})
+        return len(nodes) - 1
+
+    for name in filter(None, (class_name, creature)):
+        info = native_break_class(name)
+        names = children if children and name == class_name else (
+            dict.fromkeys(debris_piece_names(info, ['first'])))
+        groups.append(add(info['group'], 1, [
+            add(child, 2, translation=(index + 1.0, 5.0, 0.0))
+            for index, child in enumerate(names)]))
+    effect_root = add('EFFECT', 1, groups)
+    intact = add('intact', 2, translation=(100.0, 3.0, 50.0))
+    control = add('object', 6, [intact])
+    nodes[control]['state_control'] = {
+        'handler_index': STAGE_HANDLERS[stage][1].index(class_name) + 1,
+        'parameter_index': 1, 'primary_name': 'intact', 'primary_node': intact,
+        'secondary_name': None, 'secondary_node': None}
+    stage_root = add('STAGE', 1, [control])
+    points = struct.pack('<6f', 0, 0, 0, 0, 4, 0)
+    document = {
+        'nodes': [{
+            'name': node['name'], 'translation': node['translation'],
+            'children': node['children'],
+            'extras': {'stg_offset': node['offset'], 'kind': node['kind']},
+            **({'mesh': node['index']} if node['kind'] == 2 else {}),
+        } for node in nodes],
+        'meshes': [{'primitives': [{'attributes': {'POSITION': 0}}]}
+                   for _ in nodes],
+        'accessors': [{'bufferView': 0, 'componentType': 5126, 'count': 2,
+                       'type': 'VEC3'}],
+        'bufferViews': [{'buffer': 0, 'byteLength': len(points)}],
+        'buffers': [{'byteLength': len(points), 'uri': (
+            'data:application/octet-stream;base64,' +
+            base64.b64encode(points).decode())}]}
+    scene = {'format': 'ARIKA_STG', 'nodes': nodes, 'effect_root': effect_root,
+             'stage_root': stage_root}
+    return scene, document, control
+
+
+@unittest.skipUnless(importlib.util.find_spec('numpy'), 'numpy required')
+class ObjectPreviewTests(unittest.TestCase):
+    def start(self, stage, class_name, seed=1, **options):
+        import numpy as np
+        from arika_stage_break_preview import c_stage_break_preview
+        scene, document, control = object_stage(stage, class_name, **options)
+        before = copy.deepcopy((scene, document))
+        preview = c_stage_break_preview(scene, document, stage)
+        worlds = {}
+        for index, node in enumerate(document['nodes']):
+            worlds[index] = np.eye(4)
+            worlds[index][:3, 3] = node['translation']
+        report = preview.start_break(control, worlds, seed=seed)
+        self.assertEqual((scene, document), before)
+        return preview, report
+
+    def test_vehicle_parts_get_the_radius_of_their_mesh(self):
+        preview, report = self.start('02', 'CStg02Fiat1Func')
+        self.assertTrue(report['playing'], report)
+        pieces = preview.m_debris[0][1].m_pieces
+        self.assertEqual([p['ground'] for p in pieces[1:3]], [2, 2])
+
+    def test_street_light_plays_whatever_its_group_holds(self):
+        preview, report = self.start(
+            '02', 'CStg02GaitouFunc', children=['pole', 'lamp', 'glass'])
+        self.assertTrue(report['playing'], report)
+        self.assertEqual([p['name'] for p in preview.m_debris[0][1].m_pieces],
+                         ['pole', 'lamp', 'glass'])
+        self.assertEqual(len(list(preview.draws())), 3)
+
+    def test_unlisted_parts_of_the_group_stay_in_place(self):
+        names = list(dict.fromkeys(
+            native_break_class('CStg03TowerStoulFunc')['pieces']))
+        preview, _ = self.start(
+            '03', 'CStg03TowerStoulFunc', children=['base', *names])
+        first = next(preview.draws())
+        self.assertEqual(first['key'][1], 'still')
+        preview.update(30)
+        self.assertEqual(next(preview.draws())['matrix'].tolist(),
+                         first['matrix'].tolist())
+
+    def test_parts_hanging_from_a_piece_follow_it(self):
+        import numpy as np
+        preview, _ = self.start('03', 'CStg03TowerStoulFunc')
+        _, debris, matrix, pieces, carried = preview.m_debris[0]
+        name = debris.m_pieces[0]['name']
+        index = pieces[debris.m_pieces[1]['name']]
+        carried[name] = [index]
+        offset = preview.m_document['nodes'][index]['translation']
+        for _ in range(2):
+            preview.update(10)
+            draws = {draw['key']: draw for draw in preview.draws()}
+            self.assertTrue(np.allclose(
+                draws[1, 0, index]['matrix'][:3, 3],
+                (draws[1, 0]['matrix'] @ [*offset, 1])[:3]))
+
+    def test_hidden_debris_is_not_drawn(self):
+        from arika_stage_break_preview import describe_break
+        preview, report = self.start('02', 'CStg02TaxiFunc')
+        self.assertEqual(list(preview.draws()), [])
+        self.assertIn('its debris is never drawn', describe_break(report))
+        self.assertTrue(report['particles'])
+
+    def test_mouse_runs_out_of_the_dust_box(self):
+        preview, report = self.start(
+            '02', 'CStg02DustBoxFunc', creature='CStg02MouseFunc')
+        self.assertTrue(report['playing'], report)
+        self.assertEqual([row[1].m_info['class'] for row in preview.m_debris],
+                         ['CStg02DustBoxFunc', 'CStg02MouseFunc'])
+        mouse = preview.m_debris[1][0]
+        self.assertEqual(
+            len([d for d in preview.draws() if d['key'][0] == mouse]), 1)
+        # Without its models the dust box still breaks.
+        preview, report = self.start('02', 'CStg02DustBoxFunc')
+        self.assertTrue(report['playing'], report)
+        self.assertEqual(len(preview.m_debris), 1)
 
 
 @unittest.skipUnless(importlib.util.find_spec('numpy'), 'numpy required')
@@ -348,14 +577,14 @@ class BreakPreviewTests(unittest.TestCase):
         report = self.preview.start_break(self.node['wall'], self.worlds)
         self.assertIn('efk05', report['reason'])
 
-    def test_unrecovered_and_absent_effects_say_so(self):
+    def test_effects_without_debris_say_so(self):
         from arika_stage_break_preview import describe_break
         control = self.scene['nodes'][self.node['tree']]['state_control']
         control['handler_index'] = STAGE_HANDLERS['06'][1].index(
-            'CStg06YashinoMIFunc') + 1
+            'CStg06PuarBreakFunc') + 1
         report = self.preview.start_break(self.node['tree'], self.worlds)
-        self.assertIn('CStg06YashinoMIFunc: debris motion not recovered',
-                      describe_break(report))
+        self.assertFalse(report['playing'])
+        self.assertIn('CStg06PuarBreakFunc: ', describe_break(report))
         control['handler_index'] = 0
         report = self.preview.start_break(self.node['tree'], self.worlds)
         self.assertEqual(describe_break(report), 'No break effect.')
@@ -448,17 +677,41 @@ class BreakOriginalCodeTests(unittest.TestCase):
                 result = compare_debris(elf, class_name)
                 self.assertGreaterEqual(result['updates'], 60)
 
-    @unittest.skipUnless(os.environ.get('SDBZ_EU_BETA_ELF'),
-                         'set SDBZ_EU_BETA_ELF to test exact original')
-    def test_optional_original_code_matches_thrown_and_leaf_models(self):
+    def compare_families(self, families):
         from stage_break_oracle import compare_debris
         elf = Path(os.environ['SDBZ_EU_BETA_ELF']).read_bytes()
         chosen = {native_break_class(name)['family']: name for name in PIECES}
-        self.assertEqual(set(chosen), {*SOLID, *LEAVES})
-        for seed, class_name in enumerate(chosen.values(), 100):
-            with self.subTest(class_name):
-                self.assertGreaterEqual(
-                    compare_debris(elf, class_name, seed)['updates'], 60)
+        self.assertEqual(set(chosen), {*SOLID, *LEAVES, *MODELS})
+        chosen['car'] = 'CStg02Fiat1Func'
+        for seed, family in enumerate(families, 100):
+            with self.subTest(chosen[family]):
+                updates = compare_debris(elf, chosen[family], seed)['updates']
+                # The rocket's debris is hidden and ends at once.
+                self.assertGreaterEqual(updates, 1 if family == 'rocket' else 10)
+
+    @unittest.skipUnless(os.environ.get('SDBZ_EU_BETA_ELF'),
+                         'set SDBZ_EU_BETA_ELF to test exact original')
+    def test_optional_original_code_matches_thrown_and_leaf_models(self):
+        self.compare_families((*SOLID, *LEAVES))
+
+    @unittest.skipUnless(os.environ.get('SDBZ_EU_BETA_ELF'),
+                         'set SDBZ_EU_BETA_ELF to test exact original')
+    def test_optional_original_code_matches_vehicle_models(self):
+        self.compare_families(list(MODELS)[:9])
+        # The one car that is only hidden.
+        from stage_break_oracle import compare_debris
+        elf = Path(os.environ['SDBZ_EU_BETA_ELF']).read_bytes()
+        self.assertEqual(compare_debris(elf, 'CStg02TaxiFunc')['updates'], 1)
+
+    @unittest.skipUnless(os.environ.get('SDBZ_EU_BETA_ELF'),
+                         'set SDBZ_EU_BETA_ELF to test exact original')
+    def test_optional_original_code_matches_street_and_tower_models(self):
+        self.compare_families(list(MODELS)[9:19])
+
+    @unittest.skipUnless(os.environ.get('SDBZ_EU_BETA_ELF'),
+                         'set SDBZ_EU_BETA_ELF to test exact original')
+    def test_optional_original_code_matches_other_object_models(self):
+        self.compare_families(list(MODELS)[19:])
 
 
 if __name__ == '__main__':

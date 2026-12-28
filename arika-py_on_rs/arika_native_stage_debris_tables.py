@@ -1,7 +1,7 @@
 """EU-beta break debris: piece names, counts, speeds and spins by effect class.
 
-Covers the families that arika_native_stage_debris_motion models. The wall
-families keep their tables in arika_native_stage_break_effects, which also
+Covers the families that arika_native_stage_debris_motion and
+arika_native_stage_debris_objects model. The wall families keep their tables in arika_native_stage_break_effects, which also
 checks this module against the exact ELF.
 """
 
@@ -283,7 +283,201 @@ PIECES = {
         '_8ajissat _8AFajia02 _8AFajib02 _8ajic02 _8ajid02 _8AFajia02 '
         '_8AFajib02',
         (5,)),
+    # large_rock_01
+    'CStg01Lrock01Func': (
+        '_2itief00 _2itief01 _2itief02 _2itief03 _2itief04 _2itief05 '
+        '_2itief06 _2itief07',
+        (8, 8, 4)),
+    'CStg01Lrock02Func': (
+        '_2itief08 _2itief09 _2itief10 _2itief63 _2itief12 _2itief11 '
+        '_2itief13 _2itief14',
+        (8, 8, 3)),
+    'CStg01Lrock03Func': (
+        '_2itief16 _2itief15 _2itief17 _2itief19 _2itief18 _2itief21 '
+        '_2itief20 _2itief22',
+        (8, 8, 3)),
+    'CStg01Lrock04Func': (
+        '_2itief23 _2itief25 _2itief24 _2itief27 _2itief26 _2itief28 '
+        '_2itief29 _2itief30',
+        (8, 8, 3)),
+    'CStg01Lrock05Func': (
+        '_2itief31 _2itief32 _2itief33 _2itief35 _2itief36 _2itief34 '
+        '_2itief37 _2itief38',
+        (8, 8, 3)),
+    'CStg01Lrock06Func': (
+        '_2itief40 _2itief39 _2itief41 _2itief45 _2itief42 _2itief43 '
+        '_2itief44 _2itief46',
+        (8, 8, 3)),
+    'CStg01Lrock07Func': (
+        '_2itief48 _2itief49 _2itief50 _2itief47 _2itief51 _2itief53 '
+        '_2itief52 _2itief54',
+        (8, 8, 4)),
+    'CStg01Lrock08Func': (
+        '_2itief55 _2itief56 _2itief57 _2itief58 _2itief59 _2itief61 '
+        '_2itief60 _2itief62',
+        (8, 8, 4)),
+    # car
+    'CStg02Wagon1Func': (
+        '_1wg1 _1wg00 _1wg2 _1wgk00 _1wg10 _1wg12 _1wg13 _1wg14',
+        (8, 8)),
+    'CStg02Wagon2Func': (
+        '_1wg10 _1wg12 _1wg13 _1wg14 _1wg1 _1wg00 _1wg2 _1wgk00',
+        (8, 5)),
+    'CStg02Fiat1Func': (
+        '_1fiatto06 _1fiatto7 _1fiatto9 _1fiatto10 _1fiatto11 _1fiatto12 '
+        '_1fiattok2 _1fiattok3',
+        (8, 6)),
+    'CStg02Fiat2Func': (
+        '_1fiatto06 _1fiatto11 _1fiatto12 _1fiatto13 _1fiattok2 _1fiattok3 '
+        '_1fiattok2 _1fiattok3',
+        (6, 6)),
+    'CStg02Fiat3Func': (
+        '_1fiatto19 _1fiatto15 _1fiatto16 _1fiatto17 _1fiatto18 _1fiatto20 '
+        '_1fiattok5 _1fiattok4',
+        (8, 6)),
+    'CStg02Fiat4Func': (
+        '_1fiatto19 _1fiatto20 _1fiatto21 _1fiatto22 _1fiattok6 _1fiattok7 '
+        '_1fiattok6 _1fiattok7',
+        (6, 6)),
+    'CStg02SkyCar1Func': (
+        '_1sk08 _1sk00 _1sk01 _1sk02 _1sk03 _1sk05 _1skk04 _1skk06',
+        (8, 8)),
+    'CStg02SkyCar2Func': (
+        '_1AFsk00 _1sk10 _1sk11 _1sk12 _1skk9 _1skk10 _1skk9 _1skk10',
+        (6, 6)),
+    'CStg02SkyCar3Func': (
+        '_1AFsky04 _1sky06 _1sky07 _1sky08 _1sky09 _1skk7 _1skk8 _1skk7',
+        (7, 7)),
+    'CStg02TaxiFunc': (
+        '_1taxi07 _1taxi04 _1taxi08 _1taxi03 _1taxi05 _1taxi06 _1taxi05 '
+        '_1taxi06',
+        (6, 6)),
+    # dust_box
+    'CStg02DustBoxFunc': (
+        '_4dustbox _4dustbox2 _4dustbox3 _4dustbox4 _4dustbox5 _4dustbox3 '
+        '_4dustbox4 _4dustbox5',
+        (5, 5)),
+    # telephone_box
+    'CStg02TelBoxFunc': (
+        '_1telbox _1telbox3 _1telbox2 _1telbox4 _1telbox5 _1telboxh '
+        '_1telboxh1 _1telboxh',
+        (7, 5)),
+    # sky_car_03
+    'CStg03SkycaFunc': (
+        '_1AFskycarr _1skycarr _1skycarr1 _1skycarr2 _1skycarr3 '
+        '_1AFskycarr1 _1skycarr4 _1skycarr5',
+        (8, 7)),
+    # tent
+    'CStg03TentuFunc': (
+        '_1AFtento _1tentt _1tentt1 _1tentt2 _1tentt3 _1tentt4 _1tentt5 '
+        '_1tentt6',
+        (8, 1)),
+    # yellow_car
+    'CStg03YerowFunc': (
+        '_1AFyerwe _1yerwe5 _1yerwe _1yerwe2 _1yerwe4 _1yerwe1 _1yerwe3 '
+        '_1yerwe6',
+        (8, 5)),
+    # tank_07
+    'CStg07Tank1Func': (
+        '_1scim _1scim1 _1scim2 _1scim3 _1scim4 _1part6 _1part7 _1part6',
+        (7, 7)),
+    'CStg07Tank2Func': (
+        '_1scim7 _1scim5 _1scim6 _1part91 _1part92 _1part93 _1part94 '
+        '_1part93',
+        (7, 7)),
+    'CStg07Tank3Func': (
+        '_1scims38 _1scims04 _1scims34 _1scims35 _1scims36 _1scims37 '
+        '_1part95 _1part96',
+        (8, 8)),
+    'CStg07Tank4Func': (
+        '_1scims01A8 _1scims01A3 _1scims01A4 _1scims01A5 _1scims01A7 '
+        '_1scims01A9 _1part103 _1part104',
+        (8, 8)),
+    # coconut
+    'CStg06YashinoMIFunc': (
+        '_8yasitaef _8yasitaef1 _8AFyha04 _8AFyha05 _8AFyha06 _8AFyha04 '
+        '_8AFyha05 _8AFyha06',
+        (5, 2)),
+    # tower_03
+    'CStg03TowerStouurFunc': (
+        '_1towerr1 _1towerr2 _1towerr3 _1towerr4 _1towerr5 _1towerr6 '
+        '_1towerr7',
+        ()),
+    'CStg03TowerStoulFunc': (
+        '_1towerl1 _1towerl2 _1towerl3 _1towerl4 _1towerl5 _1towerl6 '
+        '_1towerl7',
+        ()),
+    # tower_07
+    'CStg07TowerCellFunc': (
+        '_1hasira6 _1hasira5 _1hasira4 _1hasira8 _1hasira9 _1hasira3 '
+        '_1hasira2',
+        ()),
+    # palm_03
+    'CStg03YashiYashlFunc': (
+        '_1AFyashil _1AFkasu17 _1AFkasu19 _1AFkasu20 _1AFkasu21',
+        ()),
+    'CStg03YashiYasirFunc': (
+        '_1AFyashir1 _1AFkasu22 _1AFkasu23 _1AFkasu24 _1AFkasu25',
+        ()),
+    # tower_04
+    'CStg04ToubuFunc': (
+        '_1toubu3 _1toubu4 _1toubu5 _1toubu6 _1toubu7 _1kakel6 _1kakel5 '
+        '_1kakel1',
+        ()),
+    # tower_04_top
+    'CStg04Toubu1Func': (
+        '_1toubu _1toubu1 _1toubu2 _1kakel4 _1kakel7 _1kakel _1kakel2 '
+        '_1kakel3',
+        ()),
+    # parasol
+    'CStg06ParasolFunc': ('_2kasaef00 _2kasaef01', ()),
+    # tank_07_h
+    'CStg07TankHFunc': (
+        '_1scims10B1 _1scims10B2 _1scims10B3 _1scims10B4 _1part70 _1part71',
+        ()),
+    # tank_07_f
+    'CStg07TankFFunc': (
+        '_1scims46 _1scims44 _1scims45 _1scims47 _1scims48 _1scims49 '
+        '_1scims50',
+        ()),
+    # airplane
+    'CStg07AirplaneFunc': (
+        '_1scims111 _1scims21 _1scims105 _1scims106 _1scims107 _1scims108 '
+        '_1scims109 _1part113',
+        ()),
+    # car_12
+    'CStg12CarFunc': (
+        '_1cark00 _1sgmk42 _1cark06 _1cark07 _1cark01 _1cark05 _1cark04 '
+        '_1cark03',
+        ()),
+    # lizard
+    'CStg01LizardFunc': ('_1sgmk02A _1sgmk02B _1sgmk02C', ()),
+    # mouse
+    'CStg02MouseFunc': ('_4sgmk07A _4sgmk07B', ()),
+    # street_light
+    'CStg02St147Func': ('', ()),
+    'CStg02GaitouFunc': ('', ()),
+    'CStg02StreetFunc': ('', ()),
+    'CStg02OnewayFunc': ('', ()),
+    'CStg02OneLightFunc': ('', ()),
+    'CStg02LightFunc': ('', ()),
+    'CStg02TwoLightFunc': ('', ()),
+    # post
+    'CStg02PostFunc': ('', ()),
+    # fire_hydrant
+    'CStg02FireplugFunc': ('_8AFUVsgmk09', ()),
+    # spaceship
+    'CStg02SpaceshipFunc': ('', ()),
+    # bu_06
+    'CStg06BuFunc': ('', ()),
+    # rocket
+    'CStg07RocketFunc': ('', ()),
 }
+
+# These find pieces by position: this many of the group's first children, in
+# file order, before any names above.
+ORDERED_PIECES = {
+    'street_light': 7, 'post': 1, 'spaceship': 1, 'bu_06': 1, 'fire_hydrant': 1}
 
 # Slots from this one on are copies of the first piece with the same name.
 # An integer picks one of the class's values; None means there are no copies.
@@ -293,6 +487,8 @@ FIRST_COPY = {
     'house_12': 0, 'large_rock_05': 0, 'bush': 0, 'agessa_bush': 0,
     'bush_02': 0, 'bush_06': 0, 'tree': None, 'tree_02': 0, 'tree_03': None,
     'tree_06': 0, 'tree_12': None, 'agessa': 0,
+    'large_rock_01': 0, 'car': 0, 'dust_box': 0, 'telephone_box': 0,
+    'sky_car_03': 0, 'tent': 0, 'yellow_car': 0, 'tank_07': 0, 'coconut': 0,
 }
 TREE_12_FIRST_COPY = 3  # a constant in the code, 0x2A7E20
 
@@ -469,6 +665,244 @@ GUSTS = {
     'agessa': (0x4882D0, (0.1, -0.1, 0.075, -0.075)),
 }
 
+# family: {kind of number: ((table address, one row of values), ...)}
+OBJECT_NUMBERS = {
+    'large_rock_01': {
+        'speed': (
+            (0x48B2E0, (0.1, 0.37, 0.46, 0.15, 0.5, 0.85, 0.8, 0.75)),
+        ),
+        'spin': (
+            (0x48B300, (0.015, 0.023, 0.03, 0.01, 0.035, 0.019, 0.027, 0.02)),
+        ),
+    },
+    'car': {
+        'speed': (
+            (0x486280, (0.89, 0.95, 0.91, 1.01, 0.96, 0.9, 0.97, 1.02)),
+        ),
+        'gravity': (
+            (0x4862A0, (-0.1, -0.08, -0.095, -0.056, -0.063, -0.06, -0.088,
+                       -0.079)),
+        ),
+        'spin': (
+            (0x4862C0, (0.2, 0.7, 0.38, 0.35, 0.7, 0.1, 0.7, 0.7)),
+        ),
+    },
+    'dust_box': {
+        'speed': (
+            (0x4862E0, (1.5, 1.4, 1.3, 1.6, 2.5, 2.4, 2.3, 2.6)),
+            (0x486300, (0.1, 0.17, 0.16, 0.15, 0.5, 0.85, 0.8, 0.75)),
+        ),
+        'spin': (
+            (0x486320, (0.2, 0.2, 0.4, 0.4, 0.4, 0.3, 1.1, 1.5)),
+            (0x486340, (0.2, 0.2, 0.4, 0.4, 0.6, 0.4, 0.2, 0.2)),
+        ),
+    },
+    'telephone_box': {
+        'speed': (
+            (0x486710, (1.5, 1.4, 1.3, 1.6, 2.5, 2.4, 2.3, 2.6)),
+            (0x486730, (0.1, 0.17, 0.16, 0.15, 0.5, 0.85, 0.8, 0.75)),
+        ),
+        'spin': (
+            (0x486750, (0.2, 0.1, 0.2, 0.2, 0.2, 0.15, 0.55, 0.75)),
+            (0x486770, (0.1, 0.1, 0.2, 0.2, 0.3, 0.2, 0.1, 0.1)),
+        ),
+    },
+    'sky_car_03': {
+        'speed': (
+            (0x48A5A0, (0.89, 0.95, 0.91, 1.01, 0.96, 0.9, 0.97, 1.02)),
+        ),
+        'gravity': (
+            (0x48A5C0, (-0.1, -0.08, -0.095, -0.056, -0.063, -0.06, -0.088,
+                       -0.079)),
+        ),
+        'spin': (
+            (0x48A5E0, (0.2, 0.7, 0.38, 0.35, 0.7, 0.1, 0.7, 0.7)),
+        ),
+    },
+    'tent': {
+        'speed': (
+            (0x48A630, (0.875, 1.7, 1.0, 1.5, 3.0, 4.2, 2.8, 3.5)),
+        ),
+        'spin': (
+            (0x48A670, (0.1, 0.2, 0.4, 0.4, 0.4, 0.3, 1.1, 1.5)),
+        ),
+    },
+    'yellow_car': {
+        'speed': (
+            (0x48AA90, (1.3, 1.7, 1.0, 1.5, 3.0, 4.2, 2.8, 3.5)),
+        ),
+        'spin': (
+            (0x48AAD0, (0.2, 0.2, 0.4, 0.4, 0.4, 0.3, 1.1, 1.5)),
+        ),
+        'angle': (
+            (0x48AB10, (-0.41887903, 0.5235988, 0.0, 0.5235988, -0.5235988,
+                       0.0, 0.61086524, 1.5707964)),
+        ),
+    },
+    'tank_07': {
+        'speed': (
+            (0x487680, (0.9, 0.89, 0.95, 0.91, 1.01, 0.96, 0.97, 1.02)),
+        ),
+        'gravity': (
+            (0x4876A0, (-0.06, -0.1, -0.08, -0.095, -0.056, -0.063, -0.088,
+                       -0.079)),
+        ),
+        'spin': (
+            (0x4876C0, (0.1, 0.2, 0.3, 0.38, 0.35, 0.3, 0.3, 0.2)),
+        ),
+    },
+    'coconut': {
+        'speed': (
+            (0x488050, (0.1, 0.17, 0.16, 0.15, 0.5, 0.85, 0.8, 0.75)),
+        ),
+        'spin': (
+            (0x488070, (0.2, 0.2, 0.4, 0.4, 0.6, 0.4, 0.2, 0.2)),
+        ),
+    },
+    'tower_03': {
+        'speed': (
+            (0x48A6B0, (0.0, 0.0, 0.5, 0.3, 0.3, 0.5, 0.5)),
+        ),
+        'gravity': (
+            (0x48A6D0, (-0.12, -0.12, -0.18, -0.17, -0.18, -0.2, -0.185)),
+        ),
+        'spin': (
+            (0x48A6F0, (0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02)),
+        ),
+    },
+    'tower_07': {
+        'speed': (
+            (0x487820, (1.4, 1.4, 1.0, 0.6, 0.6, 1.0, 1.0)),
+        ),
+        'gravity': (
+            (0x487840, (-0.12, -0.12, -0.18, -0.17, -0.18, -0.2, -0.185)),
+        ),
+        'spin': (
+            (0x487860, (0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02)),
+        ),
+    },
+    'palm_03': {
+        'speed': (
+            (0x48A9C0, (3.0, 2.5, 1.5, 2.4, 1.4)),
+        ),
+        'spin': (
+            (0x48A9E0, (0.025, 0.55, 0.6, 0.3, 0.45)),
+        ),
+        'crown': (
+            (0x4F8A44, (1.0, -0.1, -0.03)),
+        ),
+        'topple': (
+            (0x4F8A28, (45.0, 15.0, -0.13, -0.06, -0.3, -0.0003)),
+        ),
+    },
+    'tower_04': {
+        'speed': (
+            (0x486F30, (1.4, 1.3, 1.2, 1.26, 0.25, 2.4, 2.3, 2.2)),
+            (0x486F90, (0.5, 0.47, 0.22, 0.2, 0.0, 1.2, 1.4, 1.3)),
+            (0x486FB0, (0.1, 0.09, 0.04, 0.035, 0.0, 1.2, 1.4, 1.3)),
+        ),
+        'gravity': (
+            (0x486F50, (-0.14, -0.15, -0.125, -0.12, -0.1, -0.2, -0.15,
+                       -0.18)),
+            (0x486FD0, (-0.0005, -0.00055, -0.00045, -0.00047, -0.0003, -0.2,
+                       -0.15, -0.18)),
+            (0x486FF0, (-0.0005, -0.00055, -0.00045, -0.00047, -0.0003, -0.2,
+                       -0.15, -0.18)),
+        ),
+        'spin': (
+            (0x486F70, (0.04, 0.02, 0.03, 0.025, 0.01, 0.6, 0.45, 0.5)),
+            (0x487010, (0.013, 0.014, 0.01, 0.009, 0.005, 0.6, 0.45, 0.5)),
+            (0x487030, (0.008, 0.009, 0.005, 0.004, 0.002, 0.6, 0.45, 0.5)),
+        ),
+        'height': (
+            (0x486EA0, (53.0, 52.0, 55.0, 56.0, 80.0)),
+            (0x486EB4, (18.0, 17.0, 20.0, 21.0, 32.0)),
+        ),
+        'push': (
+            (0x486ED0, (2.8, 3.2, 7.0, 7.2, 2.0)),
+            (0x486EE4, (19.0, 21.0, 45.0, 51.4, 1.55)),
+        ),
+        'twist': (
+            (0x486F00, (3.4, 3.3, 3.1, 3.0, 8.0)),
+            (0x486F14, (12.7, 13.5, 16.0, 16.0, 24.0)),
+        ),
+        'lift': (
+            (0x4F8760, (0.08, -0.08)),
+        ),
+        'drag': (
+            (0x4F8768, (-0.0085, -0.0045)),
+        ),
+        'pull': (
+            (0x4F8770, (0.3, -0.002)),
+        ),
+    },
+    'tower_04_top': {
+        'speed': (
+            (0x486E10, (0.8, 0.8, 0.8, 1.9, 2.1, 1.8, 2.0, 2.2)),
+        ),
+        'gravity': (
+            (0x486E30, (-0.01, -0.011, -0.012, -0.12, -0.13, -0.15, -0.1,
+                       -0.09)),
+        ),
+        'spin': (
+            (0x486E50, (0.015, 0.017, 0.016, 0.52, 0.55, 0.6, 0.45, 0.5)),
+        ),
+        'slide': (
+            (0x4F874C, (40.0, 0.45, -0.02)),
+        ),
+    },
+    'tank_07_h': {
+        'speed': (
+            (0x4877C0, (0.6, 1.7, 2.5, 3.5, 3.0, 4.2)),
+        ),
+        'spin': (
+            (0x4877F0, (0.015, 0.2, 0.4, 0.4, 0.4, 0.3)),
+        ),
+    },
+    'tank_07_f': {
+        'speed': (
+            (0x487710, (0.6, 0.7, 2.0, 3.5, 3.0, 4.2, 1.8)),
+        ),
+        'spin': (
+            (0x487750, (0.015, 0.2, 0.4, 0.4, 0.4, 0.3, 0.2)),
+        ),
+    },
+    'airplane': {
+        'speed': (
+            (0x487480, (1.3, 1.7, 1.0, 1.5, 3.0, 4.2, 2.8, 3.5)),
+        ),
+        'spin': (
+            (0x4874C0, (0.2, 0.2, 0.4, 0.4, 0.4, 0.3, 1.1, 1.5)),
+        ),
+        'angle': (
+            (0x487500, (0.0, 0.0, 0.0, 0.23561944, -1.2217305, 0.0, 0.0, 0.0)),
+        ),
+    },
+    'car_12': {
+        'speed': (
+            (0x48EC10, (0.89, 0.95, 0.91, 1.01, 0.96, 0.9, 0.97, 1.02)),
+        ),
+        'gravity': (
+            (0x48EC30, (-0.1, -0.08, -0.095, -0.056, -0.063, -0.06, -0.088,
+                       -0.079)),
+        ),
+        'spin': (
+            (0x48EC50, (0.2, 0.3, 0.38, 0.35, 0.7, 0.1, 0.7, 0.7)),
+        ),
+    },
+    'street_light': {
+        'speed': (
+            (0x486670, (3.0, 0.2, 0.2, 0.3, 0.5, 0.5, 0.4)),
+        ),
+        'spin': (
+            (0x4866B0, (0.025, 0.3, 0.5, 0.4, 0.55, 0.6, 0.3)),
+        ),
+        'topple': (
+            (0x4F8694, (-0.000235,)),
+        ),
+    },
+}
+
 
 def number_family(family):
     """The two itif families share one set of numbers."""
@@ -479,5 +913,5 @@ def first_copy(family, name):
     names, values = PIECES[name]
     if family == 'tree_12':
         return TREE_12_FIRST_COPY
-    choice = FIRST_COPY[family]
+    choice = FIRST_COPY.get(family)
     return len(names.split()) if choice is None else values[choice]

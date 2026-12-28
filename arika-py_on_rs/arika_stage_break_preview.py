@@ -6,23 +6,27 @@ offsets. Nothing is written to the STG scene, the glTF document or a project.
 Not original: the default hit position and direction, which the editor takes
 from the camera because no attack exists here, and the 60 updates a second.
 Several families add velocity once per update, so the game's own frame rate sets
-their real speed.
+their real speed. The scrolling texture of a fire hydrant's water is not shown.
 """
+import base64
 import math
 
 import numpy as np
 
 from arika_gizmo import quaternion_from_matrix
 from arika_models import local_matrix
-from arika_native_stage_break_effects import native_break_handler
+from arika_native_stage_break_effects import (
+    native_break_class, native_break_handler)
 from arika_native_stage_break_runtime import (
     c_native_random, c_native_stage_shake)
 from arika_native_stage_controls import document_matches, document_offsets
 from arika_native_stage_debris_motion import (
-    create_native_stage_debris, group_is_level, group_shrink)
+    create_native_stage_debris, debris_piece_names, group_is_level, group_shrink)
 
 UPDATES_PER_SECOND = 60
 HIT_MARGIN = 10.0
+# Only these bounce their parts at the height of the part's radius.
+VEHICLES = ('car', 'car_12', 'sky_car_03', 'tank_07')
 
 
 def _descendants(nodes, root):
@@ -54,6 +58,8 @@ class c_stage_break_preview:
         self.m_debris = []
         self.m_shakes = []
         self.m_count = 0
+        self.m_radii = {}
+        self.m_buffers = {}
 
     def handler(self, controller):
         control = self.m_nodes[controller]['state_control']
@@ -88,22 +94,66 @@ class c_stage_break_preview:
         return None
 
     def _pieces(self, info):
-        """Document nodes of the debris group's pieces, or what is missing."""
-        for child in _descendants(self.m_nodes, self.m_effect_root):
-            if self.m_nodes[child]['name'] == info['group']:
+        """Document nodes of a debris group, or what is missing.
+
+        The first result maps each piece's name to its node. The second has
+        the other nodes with a mesh by the name of the piece that carries them;
+        those under None hang from the group itself and never move.
+        """
+        for group in _descendants(self.m_nodes, self.m_effect_root):
+            if self.m_nodes[group]['name'] == info['group']:
                 break
         else:
             return None, 'debris group %s is not in this stage' % info['group']
-        found = {}
-        for node in _descendants(self.m_nodes, child):
-            name = self.m_nodes[node]['name']
-            if name in info['pieces'] and name not in found:
-                found[name] = self._document_node(node)
-        missing = [name for name in dict.fromkeys(info['pieces'])
+        found, carried = {}, {}
+        names = debris_piece_names(info, [
+            self.m_nodes[child]['name']
+            for child in self.m_nodes[group].get('children', [])])
+        for parent in _descendants(self.m_nodes, group):
+            owner = self.m_nodes[parent]['name'] if parent != group else None
+            for node in self.m_nodes[parent].get('children', []):
+                name, index = self.m_nodes[node]['name'], self._document_node(node)
+                if name in names and name not in found:
+                    found[name] = index
+                elif (index is not None and (owner is None or owner in names) and
+                      'mesh' in self.m_document['nodes'][index]):
+                    carried.setdefault(owner, []).append(index)
+        missing = [name for name in dict.fromkeys(names)
                    if found.get(name) is None]
         if missing:
             return None, 'debris piece %s is not in this stage' % missing[0]
-        return found, None
+        # Pieces taken by position depend on this order.
+        return ({name: found[name] for name in dict.fromkeys(names)}, carried), None
+
+    def _radius(self, index):
+        """Radius of a node's mesh as its model file gives it: the farthest
+        vertex from the centre of the bounding box."""
+        document = self.m_document
+        mesh = document['nodes'][index].get('mesh')
+        if mesh is None:
+            return 0.0
+        if mesh not in self.m_radii:
+            points = np.concatenate([
+                self._positions(primitive['attributes']['POSITION'])
+                for primitive in document['meshes'][mesh]['primitives']])
+            centre = (points.min(axis=0) + points.max(axis=0)) / 2
+            self.m_radii[mesh] = float(
+                np.linalg.norm(points - centre, axis=1).max())
+        return self.m_radii[mesh]
+
+    def _positions(self, index):
+        accessor = self.m_document['accessors'][index]
+        view = self.m_document['bufferViews'][accessor['bufferView']]
+        number = view['buffer']
+        if number not in self.m_buffers:
+            uri = self.m_document['buffers'][number]['uri']
+            self.m_buffers[number] = base64.b64decode(uri.split(',', 1)[1])
+        stride = view.get('byteStride', 12)
+        rows = np.ndarray(
+            (accessor['count'], 3), '<f4', self.m_buffers[number],
+            view.get('byteOffset', 0) + accessor.get('byteOffset', 0),
+            (stride, 4))
+        return rows.astype(float)
 
     def start_break(self, controller, worlds, toward=(0, 0, 1), hit=None,
                     seed=0):
@@ -121,10 +171,10 @@ class c_stage_break_preview:
             report['reason'] = (
                 'debris motion not recovered' if info['group'] else 'no debris')
             return report
-        pieces, report['reason'] = self._pieces(info)
         target = self._object(controller)
         source = None if target is None else self._document_node(target)
-        if pieces is None:
+        found, report['reason'] = self._pieces(info)
+        if found is None:
             return report
         if source is None:
             report['reason'] = 'the broken object is not in this document'
@@ -134,30 +184,54 @@ class c_stage_break_preview:
         if group_is_level(info['family']):
             height = nodes[source].get('translation', [0, 0, 0])[1]
             matrix[:3, 3] -= self._parent_up(source, worlds) * height
-        poses = {name: {
-            'translation': nodes[index].get('translation', [0, 0, 0]),
-            'rotation': nodes[index].get('rotation', [0, 0, 0, 1])}
-            for name, index in pieces.items()}
         try:
             placement = _placement(matrix)
         except ValueError as error:
             report['reason'] = str(error)
             return report
+        placement['local'] = nodes[source].get('translation', [0, 0, 0])
         if hit is None:
-            hit = self._default_hit(matrix, poses, toward)
+            hit = self._default_hit(matrix, self._poses(info, found[0]), toward)
+        random = c_native_random(seed)
+        debris = self._start(info, found, matrix, placement, hit, random)
+        if debris.m_creature is not None:
+            animal = native_break_class(debris.m_creature)
+            found, _ = self._pieces(animal)
+            if found is not None:
+                self._start(animal, found, matrix, placement, hit, random)
+        report.update(playing=True, hit=list(hit),
+                      particles=debris.m_particles)
+        if debris.m_hidden:
+            report['reason'] = 'its debris is never drawn'
+        return report
+
+    def _start(self, info, found, matrix, placement, hit, random):
+        pieces, carried = found
         debris = create_native_stage_debris(
-            info['class'], poses, placement, hit, c_native_random(seed))
+            info['class'], self._poses(info, pieces), placement, hit, random)
+        matrix = matrix.copy()
         matrix[:3, :3] *= group_shrink(info['family'])
         self.m_count += 1
-        self.m_debris.append((self.m_count, debris, matrix, pieces))
-        report.update(playing=True, hit=list(hit), particles=debris.m_particles)
-        return report
+        self.m_debris.append((self.m_count, debris, matrix, pieces, carried))
+        return debris
+
+    def _poses(self, info, pieces):
+        nodes = self.m_document['nodes']
+        poses = {name: {
+            'translation': nodes[index].get('translation', [0, 0, 0]),
+            'rotation': nodes[index].get('rotation', [0, 0, 0, 1])}
+            for name, index in pieces.items()}
+        if info['family'] in VEHICLES:
+            for name, index in pieces.items():
+                poses[name]['radius'] = self._radius(index)
+        return poses
 
     @staticmethod
     def _default_hit(matrix, poses, toward):
         """Just outside the pieces on the viewer's side, at their mid height."""
         points = np.array([
-            (matrix @ [*pose['translation'], 1.0])[:3] for pose in poses.values()])
+            (matrix @ [*pose['translation'], 1.0])[:3] for pose in poses.values()
+        ] or [matrix[:3, 3]])
         centre = points.mean(axis=0)
         flat = np.array([toward[0], 0.0, toward[2]], dtype=float)
         length = np.linalg.norm(flat)
@@ -201,19 +275,35 @@ class c_stage_break_preview:
     def draws(self):
         """Extra meshes to draw: key, mesh index, world matrix, alpha."""
         nodes = self.m_document['nodes']
-        for number, debris, matrix, pieces in self.m_debris:
+        for number, debris, matrix, pieces, carried in self.m_debris:
+            if debris.m_hidden:
+                continue
+            for index in carried.get(None, ()):
+                yield from self._draw((number, 'still', index), index, matrix,
+                                      {}, debris.m_alpha)
             for piece in debris.m_pieces:
-                node = nodes[pieces[piece['name']]]
-                if 'mesh' not in node:
-                    continue
-                local = local_matrix({
-                    'translation': piece['translation'],
-                    'rotation': piece['rotation'],
-                    'scale': node.get('scale', [1, 1, 1])})
-                yield {'key': (number, piece['slot']), 'mesh': node['mesh'],
-                       'matrix': matrix @ np.asarray(local, dtype=float),
-                       # A tree's trunk fades before its leaves.
-                       'alpha': piece.get('alpha', debris.m_alpha)}
+                if piece.get('visible', True):
+                    # A tree's trunk fades before its leaves.
+                    yield from self._draw(
+                        (number, piece['slot']), pieces[piece['name']], matrix,
+                        piece, piece.get('alpha', debris.m_alpha),
+                        carried.get(piece['name'], ()))
+
+    def _draw(self, key, index, matrix, pose, alpha, carried=()):
+        """A mesh and those it carries; what `pose` leaves out stays as is."""
+        node = self.m_document['nodes'][index]
+        size = pose.get('size')
+        local = local_matrix({
+            'translation': pose.get(
+                'translation', node.get('translation', [0, 0, 0])),
+            'rotation': pose.get('rotation', node.get('rotation', [0, 0, 0, 1])),
+            'scale': [size] * 3 if size else node.get('scale', [1, 1, 1])})
+        matrix = matrix @ np.asarray(local, dtype=float)
+        if 'mesh' in node:
+            yield {'key': key, 'mesh': node['mesh'], 'alpha': alpha,
+                   'matrix': matrix}
+        for child in carried:
+            yield from self._draw((*key, child), child, matrix, {}, alpha)
 
     def shifts(self):
         """Temporary world offsets by glTF node index."""
@@ -230,7 +320,7 @@ def describe_break(report):
     if info is None:
         return 'No break effect.'
     text = info['class'] + (
-        ': debris playing' if report['playing'] else ': ' + report['reason'])
+        ': ' + (report['reason'] or 'debris playing'))
     if info['break_sounds']:
         text += '; sound ' + ', '.join(
             '%d/%d' % sound[:2] for sound in info['break_sounds'])

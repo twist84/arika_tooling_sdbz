@@ -12,29 +12,13 @@ This covers what plays when a
 | Which effect each object uses, all stages | Recovered: 145 classes |
 | Debris model group, sounds, shake flags, particle IDs | Recovered for every class |
 | Shake motion | Recovered |
-| Debris motion | Recovered for 89 classes: walls, statues, boxes, most rocks, boards, barrels, road sections, houses, bushes and most trees |
-| Debris motion of the other classes | **Not recovered** |
+| Debris motion | Recovered for all 143 classes that make debris |
 | Particle effects | **ID and position only** |
 
-Objects that make debris, and how many of them have recovered motion:
-
-| Stage file | Objects | Recovered |
-|---|---|---|
-| s01a | 87 | 79 |
-| s02a | 86 | 40 |
-| s03a | 38 | 26 |
-| s03b | 65 | 62 |
-| s04a | 8 | 0 |
-| s05a | 60 | 60 |
-| s06a | 101 | 86 |
-| s07a | 34 | 0 |
-| s10a | 54 | 54 |
-| s12a | 18 | 17 |
-| **All** | **551** | **424** |
-
-The largest groups left are street lights (29), the stage 07 tanks (22), coconut
-palms (12), the stage 01 large rocks (8), the stage 03 palms (8), cars and
-rockets.
+The two remaining classes, `CStg03KarinTowerFunc` and `CStg06PuarBreakFunc`,
+make no debris and belong to objects that cannot break. Between them the ten
+shipped stage files hold 551 objects with a debris group. 543 of them show it;
+the taxi and seven rockets hide theirs, as the original does.
 
 ## Choosing the effect
 
@@ -120,8 +104,8 @@ family has its own create and update routine; the addresses are in
   has no ground check, so its pieces keep falling and are cut off half faded.
 - Boxes, rocks and `itif` pieces move at the same speed at any frame rate.
   Boards, barrels, roads and houses move faster at higher ones, like walls.
-- `itif_1` shrinks its whole group to 0.7. One `itif` break in four also starts
-  the lizard effect, which is not modelled.
+- `itif_1` shrinks its whole group to 0.7. One `itif` break in four also lets
+  out the lizard described below.
 
 ## Leaves and tree trunks
 
@@ -134,9 +118,44 @@ family has its own create and update routine; the addresses are in
   0.01 radians a step, and fades from step 50 to 150. The other slots are leaves
   that start higher up, fall at 0.25 at most and drift on gusts of up to 0.1.
   They burst back toward the hit, except in `tree_06`. In `tree_03`, and in
-  slots 4 and 5 of `tree`, some leaves skip the limit and the gusts. Life is 300 steps, with leaves fading over the last 20.
+  slots 4 and 5 of `tree`, some leaves skip the limit and the gusts. Life is 300
+  steps, with leaves fading over the last 20.
 - `tree_02`, `tree_03` and `tree_06` put their debris at height zero. Their
   leaves use the direction handed over with the hit, not the hit position.
+
+## Single objects
+
+The other 27 families, 54 classes, mostly have one routine per kind of object.
+They are modelled in `arika_native_stage_debris_objects.py`.
+
+| Objects | What happens |
+|---|---|
+| Cars, sky cars, stage 07 tanks | Parts fly along the attack. Each bounces at the height of its own mesh radius; tank parts fall through the floor. A car body in stage 02 rebounds once at world X 222 to 232 |
+| Airplane, two more tanks, yellow car, tent | Parts fly away from the hit and turn into a set pose once they land |
+| Dust box, telephone box, post box | The shell topples over and the contents scatter |
+| Towers of stages 03 and 07 | Sections drop off the base and stop dead where they land |
+| Stage 04 tower, both halves | Sections slide, tip off the edge and fall; a hard hit throws them instead |
+| Street lights, parasol, stage 03 palms | The pole or trunk tips over. The palm and parasol rebound a little |
+| Coconut palm | Two coconuts drop and roll while the leaves burst away |
+| Stage 01 large rocks | The upper part is thrown, hangs for a moment and drops; the rest slides outward |
+| Space pod, capsule house | Fly off whole. The house can rebound from two walls |
+| Fire hydrant | Stays put beside a spout of water, animated by its texture |
+| Taxi, stage 07 rocket | The debris group is hidden, so only particles and sound remain |
+
+Some details that are easy to miss:
+
+- **Lizard and mouse.** A dust box always lets out a mouse. One large rock or
+  `itif` break in four lets out a lizard, which is twice as big one time in
+  eight. Both run toward the hit, with separate models for each pose.
+- **Pieces by position.** Street lights name no pieces. They take the first
+  seven children of their group in file order. The hydrant, post box, space pod
+  and capsule house find one piece that way.
+- The two tanks `CStg07TankHFunc` and `CStg07TankFFunc` read a table of angles
+  that nothing fills in, so their parts settle level.
+- Several routines add the group's position to a piece without the group's turn,
+  so dust can appear slightly to one side. The model keeps this.
+- Meshes in a group that no class names, such as tower bases, stay where they
+  are and fade with the rest.
 
 Random numbers come from `0x190450`, a 64-bit generator
 (`state * 0x5851F42D4C957F2D + 1`) that returns bits 32 to 62.
@@ -148,9 +167,10 @@ falls to zero at the radius. The audio data itself is not linked here.
 
 ## Editor
 
-*Viewport → Native stage runtime → Break object* plays recovered debris, and
-*Hit object…* plays the shake. For other classes the status bar names the class
-and says that the motion is not recovered. Nothing is saved.
+*Viewport → Native stage runtime → Break object* plays the debris, and
+*Hit object…* plays the shake. For the taxi and the rocket the status bar says
+that their debris is never drawn. The hydrant's water is shown without its
+moving texture. Nothing is saved.
 
 Three things are the editor's own choices: it places the hit just outside the
 object on the camera's side, assumes the attack travels from there to the
@@ -164,12 +184,13 @@ piece list and motion table. Particle IDs are checked for outer walls only;
 the others were read from the create and update routines. Every group and piece
 used by a shipped stage was also found in that stage's STG file.
 
-`stage_break_oracle.py` runs the **original machine code** beside the model.
-All 89 classes were compared after every update until the effect ended, with
-random placements, hits and seeds (553 runs), and shaking at three frame rates.
-Every run matched. For the thrown and leaf families the starting values are
-compared first, then copied to the model: a leaf stops when drag has used up its
-speed exactly, which hangs on the last bit.
+`stage_break_oracle.py` runs the **original machine code** beside the model. All
+143 classes were compared after every update until the effect ended, with random
+placements, hits and seeds, and shaking at three frame rates. The runs also
+reach the car's wall, the house's two walls, the pod's trail and both ways the
+stage 04 tower falls. Every run matched. Except for walls, the starting values
+are compared first, then copied to the model: a leaf stops when drag has used up
+its speed exactly, which hangs on the last bit.
 
 ```sh
 cd arika-py_on_rs
@@ -178,13 +199,12 @@ SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest test_arika_native_stage
 python stage_break_oracle.py /path/to/SLES_541.61
 ```
 
-The oracle replaces node cloning, memory pools and particle starts. It uses host
+The oracle replaces node cloning, memory pools, camera shake and particle starts. It uses host
 float32 arithmetic. The PS2 truncates instead of rounding, so on real hardware a
 piece may settle one bounce sooner or later.
 
 ## Still unresolved
 
-- Debris motion of the other 51 classes, in 27 families.
 - What the particle IDs look like (`0x28FC10`).
 - Which sound files the cues play.
 - The game's own frame time, which sets how fast pieces move.

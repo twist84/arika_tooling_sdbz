@@ -1,6 +1,7 @@
 """Debris motion for rocks, boxes, boards, houses, bushes and trees.
 
-Two models cover 21 more break families of the EU beta. Solid pieces are thrown
+Two models cover 21 break families of the EU beta; those of single objects are
+in arika_native_stage_debris_objects. Solid pieces are thrown
 and drop to the ground. Leaves drift down with random sideways gusts while the
 tree's trunk topples and fades. The original has a separate create and update
 routine per family; the differences are the settings below. Addresses are in
@@ -16,7 +17,8 @@ from arika_native_stage_break_effects import native_break_class
 from arika_native_stage_break_runtime import (
     _nonzero, _rotate, _single, _unrotate, c_native_random,
     c_native_stage_debris, quaternion_matrix, turn_piece)
-from arika_native_stage_debris_tables import GUSTS, NUMBERS, number_family
+from arika_native_stage_debris_tables import (
+    GUSTS, NUMBERS, OBJECT_NUMBERS, number_family)
 
 QUARTER_TURN = math.pi / 2
 JITTER = 2.0
@@ -89,7 +91,13 @@ GROUP_SHRINK = {'itif_1': 0.7}
 
 def group_is_level(family):
     """Whether the original puts this family's debris group at height zero."""
-    return bool(LEAVES.get(family, {}).get('level'))
+    return (family in ('tower_03', 'tower_07') or
+            bool(LEAVES.get(family, {}).get('level')))
+
+
+def debris_piece_names(info, children):
+    """The pieces of a class by slot, given the group's children in order."""
+    return (*tuple(children)[:info['ordered_pieces']], *info['pieces'])
 
 
 def group_shrink(family):
@@ -104,7 +112,13 @@ def create_native_stage_debris(class_name, *arguments, **options):
         return c_native_solid_debris(class_name, *arguments, **options)
     if family in LEAVES:
         return c_native_leaf_debris(class_name, *arguments, **options)
-    options.pop('direction', None)
+    if native_break_class(class_name)['motion_recovered']:
+        # Imported here because that module builds on this one.
+        from arika_native_stage_debris_objects import MODELS
+        if family in MODELS:
+            return MODELS[family](class_name, *arguments, **options)
+    for option in ('direction', 'flags'):
+        options.pop(option, None)
     return c_native_stage_debris(class_name, *arguments, **options)
 
 
@@ -115,17 +129,18 @@ def _flat_direction(vector):
 
 def _aimed(direction, tilt, turn):
     """0x106AC0 with negated angles: turn about Y, then tilt about X."""
-    x, _, z = direction
+    x, y, z = direction
     x, z = (math.cos(turn) * x - math.sin(turn) * z,
             math.cos(turn) * z + math.sin(turn) * x)
-    return [x, math.sin(tilt) * z, math.cos(tilt) * z]
+    return [x, math.cos(tilt) * y + math.sin(tilt) * z,
+            math.cos(tilt) * z - math.sin(tilt) * y]
 
 
 class _c_native_debris:
     """Pieces, placement and the update shared by both models."""
 
     def __init__(self, class_name, pieces, placement, hit, random=None,
-                 power=1.0, direction=None):
+                 power=1.0, direction=None, flags=0):
         info = native_break_class(class_name)
         self.m_info = info
         self.m_family = info['family']
@@ -135,28 +150,39 @@ class _c_native_debris:
         self.m_rotation = quaternion_matrix(placement['rotation'])
         self.m_hit = [float(v) for v in hit]
         self.m_power = power
+        self.m_flags = flags
+        # Translation inside the parent node; only bu_06 needs it.
+        self.m_local = placement.get('local', placement['translation'])
         self.m_alpha = 1.0
         self.m_running = True
         self.m_particles = []
         self.m_pieces = []
+        self.m_hidden = False  # the whole group is never drawn
+        self.m_creature = None  # class of an animal the break lets loose
         # Without an attack, assume it travels from the hit to the object.
         self.m_direction = _flat_direction(direction if direction else [
             b - a for a, b in zip(hit, self.m_translation)])
-        self.m_speeds, self.m_spins = (
-            NUMBERS[number_family(self.m_family)][index] for index in (1, 3))
+        numbers = NUMBERS.get(number_family(self.m_family))
+        if numbers:
+            self.m_speeds, self.m_spins = numbers[1], numbers[3]
+        self.m_numbers = {
+            key: tuple(row for _, row in rows)
+            for key, rows in OBJECT_NUMBERS.get(self.m_family, {}).items()}
         self._begin()
         originals = {}
-        for slot, name in enumerate(info['pieces']):
+        for slot, name in enumerate(debris_piece_names(info, pieces)):
             piece = originals.get(name)
             if piece is None or slot < info['piece_count']:
                 piece = originals[name] = {
                     'translation': [float(v) for v in pieces[name]['translation']],
                     'rotation': [float(v) for v in pieces[name]['rotation']],
                     # Never refreshed while creating, so later shifts are absent.
-                    'world': self._world(pieces[name]['translation'])}
+                    'world': self._world(pieces[name]['translation']),
+                    'radius': pieces[name].get('radius', 0.0)}
             if slot >= info['piece_count']:
-                piece = {key: list(piece[key])
-                         for key in ('translation', 'rotation', 'world')}
+                piece = dict(piece, **{
+                    key: list(piece[key])
+                    for key in ('translation', 'rotation', 'world')})
             piece.update(name=name, slot=slot, copy=slot >= info['piece_count'],
                          alpha=1.0)
             self._start(piece, slot)
@@ -178,6 +204,10 @@ class _c_native_debris:
     def _away_from_hit(self):
         return _flat_direction(
             [b - a for a, b in zip(self.m_hit, self.m_translation)])
+
+    def _jitter(self, piece):
+        for axis in (2, 1, 0):
+            piece['translation'][axis] += JITTER * self.m_random.spread()
 
     def _random_axis(self):
         return [self.m_random.spread() for _ in range(3)][::-1]
@@ -242,8 +272,7 @@ class c_native_solid_debris(_c_native_debris):
     def _start(self, piece, slot):
         random, settings = self.m_random, self.m_settings
         if slot >= self.m_steady:
-            for axis in (2, 1, 0):
-                piece['translation'][axis] += JITTER * random.spread()
+            self._jitter(piece)
         aim = settings['aim'][self.m_variant]
         row = self.m_variant
         if self.m_family in ('highway', 'house_05', 'house_12'):
@@ -308,7 +337,8 @@ class c_native_solid_debris(_c_native_debris):
                            0.5 if family == 'itif_1' else 1.0)
         if family in ('itif_1', 'itif_2'):
             # One break in four also lets a small lizard loose (0x28B050).
-            self.m_lizard = self.m_random.choose(4) == 1
+            if self.m_random.choose(4) == 1:
+                self.m_creature = 'CStg01LizardFunc'
 
     def _advance(self, step):
         if self.m_life <= 10:
