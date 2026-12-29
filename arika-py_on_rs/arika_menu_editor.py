@@ -34,6 +34,7 @@ from arika_card_screens_preview import (
 from arika_native_cards import c_fade
 from arika_options_menu_preview import c_options_menu_bar
 from arika_fight_preview import c_fight_bar
+from arika_native_loading import VERSUS
 from arika_menu_frame_match import normalize_reference, rank_samples
 from PIL import Image
 
@@ -820,7 +821,8 @@ class c_menu_editor(W.QWidget):
         if bar.m_match is not None:
             match = bar.m_match
             if self.fight(match['stage'], match['fighters'], [
-                    chr(ord('a') + costume) for costume in match['costumes']]):
+                    chr(ord('a') + costume) for costume in match['costumes']],
+                    bar.m_mode):
                 return
             bar.m_ending = self.m_fight.m_failed
         if self.m_native_mode:
@@ -830,7 +832,7 @@ class c_menu_editor(W.QWidget):
             bar.m_ending or '%s → app 42' % bar.m_title.text())
         self.m_canvas.update()
 
-    def fight(self, stage=None, fighters=None, colors='ab'):
+    def fight(self, stage=None, fighters=None, colors='ab', mode=VERSUS):
         """Play a match in the menu's place; false when it cannot be shown."""
         self.set_native(True)               # also ends an open submenu
         if self.m_playing:
@@ -838,7 +840,7 @@ class c_menu_editor(W.QWidget):
         self.m_timer.stop()
         for bar in (self.m_boot, self.m_options, self.m_card_screens):
             bar.stop()
-        if not self.m_fight.open(stage, fighters, colors):
+        if not self.m_fight.open(stage, fighters, colors, mode):
             self.update_navigation_status(self.m_fight.m_failed)
             self.resume()
             return False
