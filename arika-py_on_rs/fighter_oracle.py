@@ -1,0 +1,277 @@
+"""Run the original fighter code beside `arika_fighter.py`.
+
+The states of the EU-beta ELF (choose, update, enter, leave), the reading of
+the buttons (0x1D86A0), speed and gravity (0x1CB6E0), the floor (0x2FFE90) and
+the look at the opponent (0x1D07F0) run on two fighters. Compared in every
+frame are the state, the place, the angle, the speed, the stance, whether the
+fighter stands on the floor, and the action. The ELF is supplied locally.
+Replaced are the engine's drawing, sound and particles, the search for the
+floor in the stage, and the player of the actions, which both sides share.
+"""
+import argparse
+import math
+from pathlib import Path
+import random
+import struct
+
+from arika_fighter import AHEAD, BACK, DOWN, JUMP, UP, c_fighter, c_moves, flat_floor
+from stage_break_oracle import c_break_oracle
+
+CLASS, STATES, WORLD, ENGINE = 0x4E4460, 0x49C8B0, 0x4FE4F8, 0x4FE500
+CONSTRUCTORS = range(0x4D8000, 0x4E4400, 4)
+READ, LOOK = 0x1D86A0, 0x1D07F0
+STICK, BUTTONS = 0x5AE000, 0x40
+KEYS = 'state', 'position', 'angle', 'speed', 'stance', 'ground', 'action'
+
+
+def signed(value):
+    return (value & 0xFFFF ^ 0x8000) - 0x8000
+
+
+class c_native_fighter:
+    def __init__(self, ee, moves, position):
+        self.m_ee, self.m_moves = ee, moves
+        allocate, write, number = ee.allocate, ee.write_int, moves.m_number
+        self.m_at = at = allocate(0x1D00)
+        write(at, CLASS, 4)
+        write(at + 0x528, number, 4)
+        write(at + 0x1890, -1, 4)                   # no state is ordered
+        for state in range(76):
+            write(at + 0x54C + 4 * state, ee.word(STATES + 4 * state), 4)
+        self.m_pad = pad = allocate(0x100)
+        write(at + 0x534, pad, 4)
+        ee.write(pad + 4, b'\1')                    # nothing to set up
+        write(pad + 8, number, 4)
+        self.m_clock, self.m_body = allocate(0x100), allocate(0x20)
+        write(at + 0x7B8, self.m_clock, 4)
+        write(at + 0x187C, self.m_body, 4)
+        ee.write_float(self.m_body + 0x1C, moves.m_height)
+        ee.write_float(self.m_body + 0x28, 1.0)
+        time = allocate(0x20)
+        write(at + 0x1864, time, 4)
+        write(time + 8, 1, 4)
+        ee.write_float(time + 12, 1.0)
+        for offset in (0x7B0, 0x1840, 0x1844, 0x1870, 0x1878, 0x1880, 0x1888):
+            write(at + offset, allocate(0x400), 4)
+        nodes = ee.word(at + 0x7B0)
+        for offset in (24, 28, 32, 48, 124):
+            write(nodes + offset, allocate(0x200), 4)
+        table, nothing = allocate(0x100), 0xF30000
+        write(ee.word(at + 0x1878), table, 4)
+        for offset in range(0, 0x100, 4):
+            write(table + offset, nothing, 4)
+        ee.m_stubs[nothing] = self._zero
+        self.m_action = None
+        for offset in (0x2D0, 0x2E0, 0x2F0):
+            ee.write_float(at + offset + 12, 1.0)
+        x, y, z = position
+        self._put((x, y + moves.m_height, z))
+        self._remember()
+        self._play(at, 101, 0)
+
+    def _zero(self, *_):
+        self.m_ee.m_floats[0] = 0
+        return 0
+
+    def _put(self, position):
+        self.m_ee.write(self.m_at + 0x30, struct.pack('<4f', *position, 1))
+
+    def _remember(self):
+        self.m_ee.write(self.m_at + 0x2B0, self.m_ee.read(self.m_at + 0x30, 16))
+
+    def _floats(self, offset, count):
+        return struct.unpack('<%df' % count, self.m_ee.read(
+            self.m_at + offset, 4 * count))
+
+    def _play(self, _fighter, slot, index, *_):
+        self.m_slot = slot
+        blend, = struct.unpack('<f', struct.pack(
+            '<I', self.m_ee.m_floats[12] & 0xFFFFFFFF))
+        self.m_action = self.m_moves.action(slot, index, blend if (
+            0 <= blend <= 1) else 0)
+        self._show()
+
+    def _advance(self, *_):
+        self.m_action.step(1 / 60)
+        self._show()
+
+    def _show(self):
+        write = self.m_ee.write_int
+        write(self.m_clock + 0x90, -1 if self.m_action.m_finished else
+              self.m_action.m_index, 4)
+        write(self.m_clock + 0x98, self.m_action.frame, 4)
+
+    def step(self, buttons):
+        ee, at = self.m_ee, self.m_at
+        ee.call(READ, self.m_pad, at, 0, buttons)
+        for offset in (0x20, 0x10):                 # choose, then update
+            state = ee.word(at + 0x54C + 4 * ee.word(at + 0x538))
+            ee.call(ee.word(ee.word(state) + offset), state, at)
+
+    def look(self):
+        self._remember()                            # 0x300C60
+        self.m_ee.call(LOOK, self.m_at)
+
+    def state(self):
+        word = self.m_ee.word
+        return dict(
+            state=word(self.m_at + 0x538), position=self._floats(0x30, 3),
+            angle=self._floats(0x2C4, 1), speed=self._floats(0x2D0, 3),
+            stance=word(self.m_at + 0x540),
+            ground=bool(word(self.m_at + 0x340) & 16),
+            action=(self.m_slot, self.m_action.m_index, self.m_action.frame))
+
+
+class c_native_match:
+    def __init__(self, elf, moves, positions, floor):
+        self.m_ee = ee = c_break_oracle(elf)
+        classes = self._constructors()
+        for state in range(76):
+            place = ee.word(STATES + 4 * state)
+            if place in classes:
+                ee.write_int(place, classes[place], 4)
+        nothing = lambda *_: 0
+        world, table, engine = (ee.allocate(size) for size in (16, 256, 1024))
+        ee.write_int(WORLD, world, 4)
+        ee.write_int(world, table, 4)
+        ee.write_int(ENGINE, engine, 4)
+        for offset in range(0, 0x100, 4):
+            ee.write_int(table + offset, 0xF40000, 4)
+        ee.m_stubs.update({address: nothing for address in (
+            0xF40000, 0x1BE6E0, 0x1C3FD0, 0x1C4C30, 0x1CC2F0, 0x1D1BB0, 0x1E57F0,
+            0x1E5500, 0x1F5440, 0x1F0580, 0x1F0600, 0x389B10, 0x389C60,
+            0x38A120, 0x38A150, 0x38A180, 0x38A0B0, 0x1D2ED0, 0x1D2EE0,
+            0x1F1020, 0x308FF0, 0x309030, 0x18DFB0)})
+        ee.m_stubs.update({
+            0x18E168: self._fill, 0x1A4B80: self._sweep, 0x1F1490: self._none,
+            0x1D2600: self._none, 0x1D2360: nothing,
+            0x185C78: lambda *_: self._trigonometry(math.sin),
+            0x1859D8: lambda *_: self._trigonometry(math.cos),
+            0x1CD860: lambda at, *rest: self._of(at)._play(at, *rest),
+            0x1CD980: lambda at, *_: self._of(at)._advance()})
+        self.m_floor = floor
+        self.m_fighters = [c_native_fighter(ee, *pair)
+                           for pair in zip(moves, positions)]
+        one, two = self.m_fighters
+        ee.write_int(one.m_at + 0x348, two.m_at, 4)
+        ee.write_int(two.m_at + 0x348, one.m_at, 4)
+        ee.write_int(one.m_at + 0x530, two.m_at, 4)
+        ee.write_int(two.m_at + 0x530, one.m_at, 4)
+        for fighter in self.m_fighters:
+            ee.write_int(fighter.m_at + 0x340, 16, 4)
+
+    def _of(self, address):
+        return next(fighter for fighter in self.m_fighters
+                    if fighter.m_at == address)
+
+    def _fill(self, place, value, size, *_):
+        self.m_ee.write(place, bytes([value & 0xFF]) * size)
+        return place
+
+    def _none(self, *_):
+        self.m_ee.m_floats[0] = 0
+        return 0
+
+    def _trigonometry(self, function):
+        ee = self.m_ee
+        value, = struct.unpack('<f', struct.pack(
+            '<I', ee.m_floats[12] & 0xFFFFFFFF))
+        ee.m_floats[0], = struct.unpack('<I', struct.pack(
+            '<f', function(value)))
+        return 0
+
+    def _constructors(self):
+        """Start-up code gives each state its class: place to class."""
+        registers, found = {}, {}
+        for address in CONSTRUCTORS:
+            word = self.m_ee.word(address)
+            op, source, target = word >> 26, word >> 21 & 31, word >> 16 & 31
+            if op == 15:
+                registers[target] = (word & 0xFFFF) << 16
+            elif op == 9 and source in registers:
+                registers[target] = registers[source] + signed(word)
+            elif op == 0x2B and source == 28 and target in registers:
+                found[0x4FF370 + signed(word)] = registers[target]
+        return found
+
+    def _sweep(self, *_):
+        ee = self.m_ee
+        start, end = (struct.unpack('<3f', ee.read(ee.m_registers[index], 12))
+                      for index in (9, 10))
+        stop = self.m_floor(start, end)
+        if stop is not None:
+            ee.write(ee.m_registers[11], struct.pack('<4f', *stop, 1))
+        return stop is not None
+
+    def step(self, buttons):
+        for fighter, held in zip(self.m_fighters, buttons):
+            fighter.step(held)
+        for fighter in self.m_fighters:
+            fighter.look()
+
+
+def of_model(fighter):
+    return dict(
+        state=fighter.m_state, position=fighter.m_position,
+        angle=(fighter.m_angle,), speed=fighter.m_speed,
+        stance=fighter.m_stance, ground=fighter.m_grounded,
+        action=(fighter.m_slot, fighter.m_action.m_index,
+                fighter.m_action.frame))
+
+
+def differs(one, two, tolerance=1e-2):
+    if not isinstance(one, (tuple, list)):
+        return one != two
+    if isinstance(one[0], int) and isinstance(two[0], int):
+        return tuple(one) != tuple(two)
+    return any(abs(a - b) > tolerance for a, b in zip(one, two))
+
+
+def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
+        (-15, 0, 0), (15, 0, 0)), lengths=None, script=None, floor=flat_floor):
+    chooser = random.Random(seed)
+    moves = [c_moves(elf, number, lengths) for number in numbers]
+    native = c_native_match(elf, moves, positions, floor)
+    fighters = [c_fighter(*pair, floor) for pair in zip(moves, positions)]
+    fighters[0].m_other, fighters[1].m_other = fighters[1], fighters[0]
+    held, seen = [0, 0], set()
+    for frame in range(frames):
+        for index in range(2):
+            if script is not None:
+                held[index] = script(index, frame)
+            elif chooser.random() < 0.08:
+                held[index] = chooser.choice((0, UP, DOWN)) | chooser.choice(
+                    (0, AHEAD, BACK)) | chooser.choice((0, 0, JUMP))
+        native.step(held)
+        for fighter, buttons in zip(fighters, held):
+            fighter.step(buttons)
+        for index, fighter in enumerate(fighters):
+            fighter.look()
+            left = native.m_fighters[index].state()
+            right = of_model(fighter)
+            seen.add(left['state'])
+            for key in KEYS:
+                if differs(left[key], right[key]):
+                    raise AssertionError(
+                        'frame %d, fighter %d, buttons %#x: %s is %r, not %r'
+                        ' (state %d)' % (frame, index, held[index], key,
+                                         left[key], right[key],
+                                         left['state']))
+    return seen
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('elf', type=Path)
+    parser.add_argument('--frames', type=int, default=600)
+    parser.add_argument('--seeds', type=int, default=4)
+    args = parser.parse_args()
+    elf, seen = args.elf.read_bytes(), set()
+    for seed in range(args.seeds):
+        seen |= compare(elf, seed=seed, frames=args.frames)
+    print('equal in %d frames; states %s' % (
+        args.seeds * args.frames, sorted(seen)))
+
+
+if __name__ == '__main__':
+    main()

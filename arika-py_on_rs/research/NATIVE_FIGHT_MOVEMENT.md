@@ -1,0 +1,93 @@
+# How fighters move in a match
+
+`arika_fighter.py` plays standing, walking, jumping, falling and turning around
+one frame at a time. `fighter_oracle.py` runs the original code of the EU-beta
+`SLES_541.61` on two fighters beside it and compares the state, the place, the
+angle, the speed and the action in every frame. 72 matches of 400 frames, with
+all 18 fighters, held buttons at random, an edge to fall from and fighters who
+start on top of each other, are equal in all 30 states they reach.
+
+## States
+
+A fighter is in one of 76 numbered states (`+0x538`). Each is an object of one
+word, its class; start-up code after `0x4D8000` fills them in, and `0x49C8B0`
+lists them. The methods of a class:
+
+| Offset | Does |
+| --- | --- |
+| `+0x0C` | enter (from `0x1CBD10`, which changes the state) |
+| `+0x10` | update: moves the fighter |
+| `+0x14` | leave |
+| `+0x1C` | which state follows if this one is wanted now; -1 for none |
+| `+0x20` | choose: asks a list of states in turn, the first answer wins |
+
+| State | Is | Class |
+| --- | --- | --- |
+| 0 | stand | `0x4E4950` |
+| 1-8 | walk: ahead, back, up, down, then the four between | `0x4E4CE0` |
+| 9, 12, 15 | crouch before a jump ahead, back, straight up | `0x4E4BF0` |
+| 10, 13, 16 | in the air | `0x4E4BC0` |
+| 11, 14, 17 | land | `0x4E4B90` |
+| 67-75 | the same nine for the higher jump, with "up" held | |
+| 35 | fall from an edge | `0x4E4920` |
+| 52 | turn around on the spot | `0x4E4CB0` |
+| 55 | recover after landing | `0x4E4C50` |
+
+18-25 (dash), 26, 27 (attacks), 49 (guard), 34, 43 and 53 are asked before a
+walk, but are not played yet.
+
+## A frame
+
+`0x1CEED0`, for each fighter:
+
+1. `0x1D86A0` stores the buttons five times: as held, and with left and right,
+   or also up and down, exchanged when the camera is behind (`+0x520` flag 2)
+   or the back is turned to the opponent (flag 1).
+2. The state chooses, and the state (perhaps a new one) updates.
+3. `0x1CB6E0` adds the speed (`+0x2D0`) to the place, then the pull of
+   `+0x2F0` to the speed. Nobody gets further than 100 from the opponent or
+   higher than 250.
+4. `0x2FFE90` looks for the floor.
+
+When both have moved, `0x1D07F0` checks who has the back turned.
+
+## The floor
+
+A ball of radius 1.5 sweeps from the last place, 5.5 above the middle of the
+body, to a point below the feet. One is put where the ball first touches. On
+level ground that is before the end of the step: only
+`(1 + 3.5 / 12) * 2 / 3 = 0.861` of it is made, and the factor 1.15 on every
+walk (`0x4F80DC`) makes up for it.
+
+One comes down to a floor up to 3.5 below, and only 0.1 below while falling
+from an edge. While a jump still rises there is no search at all. Where no
+floor is, -10 is the end.
+
+## Numbers
+
+`0x49FBF0` holds the moves of each fighter: speeds ahead, back, sideways and
+between, then for each jump how fast it goes up, along, and its pull.
+
+| | Up | Along | Pull |
+| --- | --- | --- | --- |
+| jump | 2.56 | 1.275 | -0.147 |
+| high jump | 3.1 | 0.85 | -0.105 |
+| high jump back | 3.32 | 0.85 | -0.105 |
+
+Fighter 1 jumps only 1.02 far. `0x49FDF0` holds the bodies; the fifth number,
+6.0 for all, is how high the middle is above the floor.
+
+- A crouch lasts four frames, a landing until its motion is at frame 4. Then
+  one may move again, but the landing motion goes on if nothing is pressed.
+- A walk always turns to the opponent, unless within 4 of it.
+- State 52 follows when the opponent is more than 100 degrees around and at
+  least 5 away. It turns by 7 degrees a frame.
+- A high jump straight up may be steered once, on the way down, with speed 0.5.
+- Motions of these states move no one; the bone `Trans`, which carries a
+  fighter along in attacks and hits, stays still in them.
+
+## Not included
+
+Walls, pushing each other apart, the dash, flying, guarding and attacks, and
+the skills that change speeds. The model searches a level floor; a stage can be
+given to it as a function.

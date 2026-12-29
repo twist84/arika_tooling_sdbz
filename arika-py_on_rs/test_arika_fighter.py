@@ -1,0 +1,159 @@
+"""Standing, walking and jumping, also beside the original code."""
+import math
+import os
+from pathlib import Path
+import unittest
+
+import arika_fighter as fight
+from arika_fighter import AHEAD, BACK, JUMP, UP, c_fighter, flat_floor
+
+ELF = os.environ.get('SDBZ_EU_BETA_ELF')
+
+
+class c_lengths(dict):
+    """Made-up lengths of the motions, alike in all tests."""
+
+    FRAMES = {101: 130, 102: 40, 103: 42}
+
+    def __contains__(self, key):
+        return True
+
+    def __getitem__(self, key):
+        return self.FRAMES.get(key[0], {0: 59, 1: 12, 2: 14, 3: 20}[key[1]])
+
+
+class c_test_moves:
+    """Round numbers in place of the table of the ELF."""
+
+    m_height = 6.0
+    m_values = [1.0, 0.5, 0.8, 0.9, 0.4, 2.5, 0.0, -0.125, 2.5, 1.0, -0.125,
+                2.5, 1.0, -0.125] + [3.0, 0.0, -0.1] * 3 + [0.0] * 17 + [-0.2]
+
+    def action(self, slot, index=0, blend=0.0):
+        records = [dict(motion_id=slot, variant=variant, speed=1.0,
+                        start_frame=0.0, end_frame=-1.0, flags=flags)
+                   for variant, flags in enumerate(
+                       (0, 0, 0x20000, 0x10000) if index else (0x20000,))]
+        return fight.c_fight_action(records, index, blend, c_lengths())
+
+
+def pair(distance=40.0, floor=flat_floor):
+    fighters = [c_fighter(c_test_moves(), (x, 0, 0), floor)
+                for x in (-distance / 2, distance / 2)]
+    fighters[0].m_other, fighters[1].m_other = fighters[1], fighters[0]
+    for fighter in fighters:
+        fighter._enter(fight.STAND)
+    return fighters
+
+
+def play(fighters, buttons, frames=1):
+    for _ in range(frames):
+        for fighter, held in zip(fighters, buttons):
+            fighter.step(held)
+        for fighter in fighters:
+            fighter.look()
+
+
+class c_fighter_tests(unittest.TestCase):
+    def test_they_look_at_each_other(self):
+        one, two = pair()
+        self.assertAlmostEqual(one.m_angle, math.pi / 2)
+        self.assertAlmostEqual(two.m_angle, -math.pi / 2)
+
+    def test_walking_ahead_comes_closer_and_stops(self):
+        one, two = fighters = pair()
+        play(fighters, (AHEAD, 0), 10)
+        self.assertEqual(one.m_state, 1)
+        self.assertGreater(one.m_position[0], -12)
+        x = one.m_position[0]
+        play(fighters, (0, 0), 5)
+        self.assertEqual((one.m_state, one.m_position[0]), (0, x))
+        self.assertEqual(two.m_position[0], 20)
+
+    def test_the_floor_takes_a_little_of_every_step(self):
+        one, _two = fighters = pair()
+        play(fighters, (AHEAD, 0))
+        step = one.m_position[0] + 20
+        self.assertAlmostEqual(step, 1.15 * (1 + 3.5 / 12) * 2 / 3)
+        self.assertLess(abs(step - 1), 0.01)
+
+    def test_nobody_gets_further_apart_than_allowed(self):
+        fighters = pair()
+        play(fighters, (BACK, 0), 300)
+        self.assertAlmostEqual(fighters[0].m_position[0], -80, delta=0.2)
+
+    def test_walking_sideways_goes_around(self):
+        one, two = fighters = pair()
+        play(fighters, (UP, 0), 60)
+        self.assertEqual(one.m_state, 3)
+        self.assertGreater(abs(one.m_position[2]), 10)
+        x, _y, z = one._distance()
+        self.assertAlmostEqual(math.hypot(x, z), 40, delta=2)
+
+    def test_a_jump_goes_up_and_lands(self):
+        one, _two = fighters = pair()
+        play(fighters, (JUMP | AHEAD, 0))
+        self.assertEqual(one.m_state, 9)
+        seen, top = [], 0
+        for _ in range(80):
+            play(fighters, (0, 0))
+            top = max(top, one.m_position[1])
+            if one.m_state not in seen:
+                seen.append(one.m_state)
+        self.assertEqual(seen, [9, 10, 11, 55, 0])
+        self.assertAlmostEqual(top, 6 + 2.5 * 21 - 0.125 * 210)
+        self.assertGreater(one.m_position[0], 0)
+        self.assertEqual(one.m_position[1], 6)
+
+    def test_jump_must_be_pressed_again(self):
+        one, _two = fighters = pair()
+        play(fighters, (JUMP, 0), 120)
+        self.assertEqual(one.m_state, fight.STAND)
+
+    def test_high_jumps_and_steering(self):
+        one, _two = fighters = pair()
+        play(fighters, (JUMP | UP, 0), 6)
+        self.assertEqual(one.m_state, 74)
+        play(fighters, (AHEAD, 0), 20)
+        self.assertEqual(one.m_position[0], -20)
+        play(fighters, (AHEAD, 0), 20)
+        self.assertGreater(one.m_position[0], -20)
+
+    def test_turning_around_after_a_jump_over(self):
+        one, two = fighters = pair()
+        two.m_position[0] = two.m_last[0] = -40.0
+        play(fighters, (0, 0))
+        self.assertEqual(one.m_state, fight.TURN)
+        play(fighters, (0, 0), 40)
+        self.assertEqual(one.m_state, fight.STAND)
+        self.assertAlmostEqual(one.m_angle, -math.pi / 2)
+
+    def test_past_the_edge_one_falls(self):
+        fighters = one, _two = pair(floor=lambda start, end: (
+            None if end[0] < -30 else flat_floor(start, end)))
+        for _ in range(40):
+            play(fighters, (BACK, 0))
+            if one.m_state == fight.FALL:
+                break
+        self.assertEqual(one.m_state, fight.FALL)
+        play(fighters, (0, 0), 4)
+        self.assertLess(one.m_speed[1], 0)
+        play(fighters, (0, 0), 60)
+        self.assertEqual(one.m_position[1], fight.LOWEST)
+
+    @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
+    def test_beside_the_original_code(self):
+        from fighter_oracle import compare
+        elf = Path(ELF).read_bytes()
+        seen = set()
+        for seed, options in enumerate((
+                dict(numbers=(1, 26)), dict(positions=((-2, 0, 0), (2, 0, 1))),
+                dict(floor=lambda start, end: None if abs(end[0]) > 20
+                     else flat_floor(start, end)))):
+            seen |= compare(elf, seed=seed + 4, frames=250,
+                            lengths=c_lengths(), **options)
+        self.assertLessEqual({0, 1, 2, 3, 4, 9, 10, 11, 35, 55}, seen)
+
+
+if __name__ == '__main__':
+    unittest.main()
