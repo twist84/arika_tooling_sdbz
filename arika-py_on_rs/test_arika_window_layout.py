@@ -19,6 +19,12 @@ CODE = '''
     header = window.findChild(W.QToolBar, 'workspace_header')
     area = C.Qt.DockWidgetArea
 
+    menu = next(action.menu() for action in window.menuBar().actions()
+                if action.text() == 'Window')
+    listed = [action.text() for action in menu.actions() if action.text()]
+    assert listed == [dock.windowTitle() for dock in docks] + [
+        'Reset layout'], listed
+
     def places():
         for _ in range(3):
             app.processEvents()
