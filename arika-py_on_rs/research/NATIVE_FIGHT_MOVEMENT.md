@@ -41,9 +41,9 @@ lists them. The methods of a class:
 | 43 | guard | `0x4E4AD0` |
 | 53 | strike | `0x4E4710` |
 
-22-25 are more dashes. 26 and 27 (guard with an attack button), 49 (a grab, with
-both attack buttons) and 46 (back, then ahead with guard) are asked before a
-walk, but are not played yet.
+22-25 are more dashes. 26 and 27 (guard with an attack button) are asked before
+a walk, but are not played yet. 46 (back, then ahead with guard) stands in
+`NATIVE_FIGHT_BLASTS.md`, 49 (a grab) in `NATIVE_FIGHT_THROWS.md`.
 
 `+0x540` tells whether one stands (0), jumps (1) or hovers (2). Hovering
 fighters use the same states with actions 300 further on.

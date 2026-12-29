@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 from arika_blasts import FADES, FLIES, GONE, WAITS, c_blast
 from arika_fighter import c_moves, flat_floor
-from fighter_oracle import c_native_match
+from fighter_oracle import THROWN_BLASTS, c_native_match
 
 SHELL, STATES = 0x4F50A0, (0x4FE1CC, 0x4FE1D0, 0x4FE1D4, 0x4FE1D8, 0x4FE1DC)
 BLOW, BLOW_CLASS, CONTROL = 0x4FD518, 0x4EE1D0, 0x4FDED0
@@ -32,6 +32,8 @@ class c_native_blast:
             ee.write_int(place, ee.m_classes[place], 4)
         ee.write_int(BLOW, BLOW_CLASS, 4)
         ee.write_int(self.m_at, SHELL, 4)
+        for address in THROWN_BLASTS:
+            del ee.m_stubs[address]
         ee.m_stubs.update({address: lambda *_: 0 for address in (
             0x2D6120, 0x3D0690, 0x2FFB10, 0x2FFA60, 0x2B7430, 0x2B86F0,
             0x1A5E50, 0x19D7C0, 0x171CF0, 0x1F11A0, 0x2C9120, 0x1F0190,

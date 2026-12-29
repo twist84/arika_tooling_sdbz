@@ -17,6 +17,7 @@ BODY = (('Head', 1), ('Chest', 2), ('HipBone', 2), ('LForearm', 2),
         ('TailCBone', 1))
 ALWAYS = (0, 9999)
 FOR_THROWS = 0xD00                              # flags of another kind of hit
+GRABBING = 0x100                                # one that begins a throw
 HOLDS_NOTHING = 0x1000000
 
 

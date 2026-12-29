@@ -9,7 +9,7 @@ import math
 
 import numpy as np
 
-from arika_blasts import c_blasts, look
+from arika_blasts import THROWERS, c_blasts, look
 from arika_cht import parse_cht
 from arika_fight_body import c_skeleton
 from arika_fight_camera import c_fight_camera, turn
@@ -47,6 +47,9 @@ def needed(stage, numbers):
         names += [name + 'act.cht', name + 'act.pmt', name + 'a.mdl',
                   name + 'a.pix', look(number) + '.mdl',
                   look(number) + '.pix']
+        if number in THROWERS:
+            ball = look(number, THROWERS[number])
+            names += [ball + '.mdl', ball + '.pix']
     return names
 
 
@@ -104,7 +107,8 @@ class c_fight:
         self.m_hits = {number: c_hits(files[fighter_file(number) + 'act.cht'])
                        for number in set(numbers)}
         self.m_skeletons = [c_skeleton.of(
-            files[fighter_file(number) + 'a.mdl'], self.m_motions[number])
+            files[fighter_file(number) + 'a.mdl'], self.m_motions[number],
+            self.m_motions)
             for number in numbers]
         starts = STARTS[stage]
         self.m_places = self._places(starts[start % len(starts)])
@@ -127,6 +131,7 @@ class c_fight:
         one, two = self.m_fighters
         one.m_other, two.m_other = two, one
         for fighter in self.m_fighters:
+            fighter.m_reach = self._hand
             fighter.begin()
         for skeleton in self.m_skeletons:
             skeleton.restart()
@@ -183,7 +188,8 @@ class c_fight:
 
     def _body(self, fighter):
         return self._skeleton(fighter).body(
-            fighter, self.m_hits[fighter.m_moves.m_number])
+            fighter, self.m_hits[fighter.m_moves.m_number], self.m_hits[
+                (fighter.m_borrowed or fighter.m_moves).m_number].m_rests)
 
     def _hand(self, fighter, bone, offset):
         return self._skeleton(fighter).point(fighter, bone, offset)
