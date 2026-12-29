@@ -1,0 +1,152 @@
+"""A match from real files: its places, its cameras and its picture."""
+import importlib.util
+import math
+import os
+from pathlib import Path
+import random
+import unittest
+
+import numpy as np
+
+import arika_fight as fight
+from arika_native_fight_data import STARTS
+from arika_native_select_flow import c_native_select_flow
+
+ARCHIVE = os.environ.get('SDBZ_EU_BETA_DATA')       # folder of INFO.DAT
+HAS_WGPU = importlib.util.find_spec('wgpu') is not None
+
+
+def read_files(names):
+    from arika_dat import Archive
+    folder, files, names = Path(ARCHIVE), {}, set(names)
+    with open(folder / 'GAME.DAT', 'rb') as game:
+        for entry in Archive(str(folder / 'INFO.DAT'),
+                             str(folder / 'GAME.DAT')).entries:
+            if entry.name in names:
+                game.seek(entry.offset)
+                files[entry.name] = game.read(entry.size)
+    return files
+
+
+class c_camera_tests(unittest.TestCase):
+    GAME = (30.0, 20.0, 40.0), (0.0, 10.0, 0.0), 0.0, 30.0
+
+    def same(self, one, two):
+        self.assertTrue(np.allclose(one, two, atol=1e-6), (one, two))
+
+    def test_the_free_camera_takes_over(self):
+        camera = fight.c_free_camera()
+        camera.take(self.GAME)
+        eye, target, roll, view = camera.camera()
+        self.same(eye, self.GAME[0])
+        self.same(target, self.GAME[1])
+        self.assertEqual((roll, view), (0, 30))
+
+    def test_turning_keeps_the_middle_and_moving_does_not(self):
+        camera = fight.c_free_camera()
+        camera.take(self.GAME)
+        camera.orbit(100, 20)
+        eye, target, _roll, _view = camera.camera()
+        self.same(target, self.GAME[1])
+        self.assertAlmostEqual(math.dist(eye, target), math.dist(
+            *self.GAME[:2]))
+        camera.zoom(-1)
+        self.assertLess(math.dist(camera.camera()[0], target), 20)
+        camera.pan(50, 0, 448)
+        self.assertGreater(math.dist(camera.camera()[1], target), 1)
+
+    def test_flying_ahead_goes_where_one_looks(self):
+        camera = fight.c_free_camera()
+        camera.take(self.GAME)
+        way = np.subtract(self.GAME[1], self.GAME[0])
+        camera.fly(0, 0, 5)
+        self.same(np.subtract(camera.camera()[0], self.GAME[0]),
+                  5 * way / np.linalg.norm(way))
+
+    def test_a_head_that_nods_takes_the_view_along(self):
+        class c_somebody:
+            m_position, m_angle, m_other = [0.0, 6.0, 0.0], 0.0, None
+        head = np.eye(4)
+        head[:3, 3] = 0, 12, 0
+        eye, target, roll, _view = fight.c_eyes(False).camera(
+            c_somebody, head)
+        self.same(np.subtract(target, eye), (0, 0, 1))
+        self.assertAlmostEqual(roll, 0)
+        c, s = math.cos(0.3), math.sin(0.3)
+        head[:3, :3] = (c, -s, 0), (s, c, 0), (0, 0, 1)
+        self.assertAlmostEqual(abs(fight.c_eyes(False).camera(
+            c_somebody, head)[2]), math.degrees(0.3))
+        steady = fight.c_eyes().camera(c_somebody, head)
+        self.assertEqual(steady[2], 0)
+        self.same(np.subtract(steady[1], steady[0]), (0, 0, 1))
+
+
+class c_choice_tests(unittest.TestCase):
+    def test_the_menu_tells_who_fights_and_where(self):
+        for mode in (1, 2, 3, 4):
+            chooser = random.Random(mode)
+            flow = c_native_select_flow((), mode, chooser)
+            for _ in range(6000):
+                pad = ('confirm',) if chooser.random() < 0.1 else ()
+                flow.step(pad, pad)
+                if flow.m_state == 'done':
+                    break
+            if flow.m_result != 'match':    # Z Survivor asks for a card
+                self.assertEqual(mode, 2)
+                continue
+            match = flow.match()
+            self.assertEqual(len(match['fighters']), 2)
+            self.assertEqual(len(match['costumes']), 2)
+            self.assertIn(match['stage'], STARTS)
+            self.assertTrue(all(match['fighters']))
+
+
+@unittest.skipUnless(ARCHIVE, 'needs SDBZ_EU_BETA_DATA')
+class c_match_tests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.m_files = read_files(
+            fight.needed(12, (1, 30)) + fight.needed(3, (5, 23)))
+
+    def test_they_begin_on_the_ground_thirty_apart(self):
+        for stage, numbers in ((12, (1, 30)), (3, (5, 23))):
+            match = fight.c_fight(self.m_files, stage, numbers)
+            one, two = match.m_fighters
+            self.assertAlmostEqual(math.hypot(
+                *one._distance()[::2]), 30, 3)
+            for _ in range(30):
+                match.step()
+            for fighter, place in zip(match.m_fighters, match.m_places):
+                self.assertTrue(fighter.m_grounded)
+                self.assertAlmostEqual(
+                    fighter.m_position[1], place[1] + 6, delta=0.5)
+
+    def test_missing_files_are_named(self):
+        with self.assertRaisesRegex(ValueError, 's01a.stg'):
+            fight.c_fight(self.m_files, 1, (1, 30))
+
+    @unittest.skipUnless(HAS_WGPU, 'needs wgpu')
+    def test_the_picture_from_all_cameras(self):
+        from arika_fight_view import c_fight_view
+        match = fight.c_fight(self.m_files, 3, (5, 23))
+        try:
+            view = c_fight_view(self.m_files, match)
+        except RuntimeError as error:
+            self.skipTest('no graphics: %s' % error)
+        before = [list(one.m_position) for one in match.m_fighters]
+        free = fight.c_free_camera()
+        free.take(match.m_camera.camera())
+        game = view.picture()
+        self.assertEqual(len(game), 512 * 448 * 4)
+        pictures = np.frombuffer(game, 'u1').astype(int), np.frombuffer(
+            view.picture(camera=free.camera()), 'u1').astype(int)
+        self.assertLess(np.abs(pictures[0] - pictures[1]).mean(), 0.5)
+        self.assertNotEqual(view.picture(eyes=0), view.picture(eyes=1))
+        self.assertEqual(
+            before, [one.m_position for one in match.m_fighters])
+        view.m_renderer.set_scale(2)
+        self.assertEqual(len(view.picture()), 4 * 512 * 448 * 4)
+
+
+if __name__ == '__main__':
+    unittest.main()

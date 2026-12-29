@@ -1,0 +1,149 @@
+"""The match inside the Main menu tab: keys, mouse and cameras."""
+import os
+import unittest
+
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+try:
+    from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
+    from PySide6.QtTest import QTest
+except ImportError:
+    C = None
+else:
+    import arika_fight_preview as preview
+    from arika_fighter import AHEAD, BACK, JUMP, UP
+    from arika_menu_editor import c_menu_editor
+
+
+class c_nothing:
+    """A match and its view, without files or graphics."""
+
+    SEEN = (30.0, 20.0, 40.0), (0.0, 10.0, 0.0), 0.0, 30.0
+    m_size = 8, 4, 1
+
+    def __init__(self, *_):
+        self.m_camera = self.m_eyes = self.m_renderer = self
+        self.m_seen, self.m_steady = self.SEEN, True
+        self.m_steps, self.m_drawn = [], []
+
+    def camera(self):
+        return self.SEEN
+
+    def step(self, buttons=None):
+        if buttons is not None:
+            self.m_steps.append(list(buttons))
+
+    def restart(self):
+        self.m_steps.clear()
+
+    def reset(self):
+        pass
+
+    def set_scale(self, scale):
+        self.m_size = 8 * scale, 4 * scale, 1
+
+    def picture(self, **view):
+        self.m_drawn.append(view)
+        return bytes(4 * self.m_size[0] * self.m_size[1])
+
+
+@unittest.skipIf(C is None, 'needs PySide6')
+class c_bar_tests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.m_app = W.QApplication.instance() or W.QApplication([])
+
+    def setUp(self):
+        self.m_old = preview.c_fight, preview.c_fight_view
+        preview.c_fight, preview.c_fight_view = c_nothing, c_nothing
+        self.addCleanup(self._restore)
+        self.m_editor = c_menu_editor()
+        self.addCleanup(self.m_editor.deleteLater)
+        self.m_bar, self.m_canvas = self.m_editor.m_fight, (
+            self.m_editor.m_canvas)
+        self.assertTrue(self.m_editor.fight(3, (4, 26)))
+        self.m_bar.m_timer.stop()
+
+    def _restore(self):
+        preview.c_fight, preview.c_fight_view = self.m_old
+
+    def _last(self):
+        self.m_bar.step()
+        return self.m_bar.m_fight.m_steps[-1]
+
+    def test_the_chosen_match_is_set_up(self):
+        self.assertEqual(self.m_bar.numbers(), [4, 26])
+        self.assertEqual(self.m_bar.m_stage.currentData(), 3)
+        self.assertIs(self.m_editor.submenu(), self.m_bar)
+
+    def test_held_keys_are_buttons_of_both_players(self):
+        for key in ('Key_Right', 'Key_Space', 'Key_J', 'Key_I'):
+            QTest.keyPress(self.m_canvas, getattr(C.Qt.Key, key))
+        self.assertEqual(self._last(), [AHEAD | JUMP, BACK | UP])
+        QTest.keyRelease(self.m_canvas, C.Qt.Key.Key_Space)
+        self.assertEqual(self._last(), [AHEAD, BACK | UP])
+        self.m_bar.release()
+        self.assertEqual(self._last(), [0, 0])
+
+    def test_dragging_frees_the_camera_and_nothing_else(self):
+        self.m_bar.step()
+        self.assertEqual(self.m_bar.m_view.m_drawn[-1], {})
+        point = C.QPoint(40, 40)
+        QTest.mousePress(self.m_canvas, C.Qt.MouseButton.LeftButton, pos=point)
+        QTest.mouseMove(self.m_canvas, C.QPoint(90, 60))
+        QTest.mouseRelease(self.m_canvas, C.Qt.MouseButton.LeftButton)
+        self.m_bar.drag(50, 20)
+        self.assertEqual(self._last(), [0, 0])
+        eye, target, _roll, _view = self.m_bar.m_view.m_drawn[-1]['camera']
+        self.assertAlmostEqual(target[1], 10)
+        self.assertNotAlmostEqual(eye[0], 30)
+
+    def test_flying_moves_only_the_free_camera(self):
+        self.m_bar.set_camera(preview.FREE)
+        before = self.m_bar.view()['camera'][0]
+        QTest.keyPress(self.m_canvas, C.Qt.Key.Key_W)
+        self.assertEqual(self._last(), [0, 0])
+        self.assertNotEqual(self.m_bar.view()['camera'][0], before)
+
+    def test_c_goes_through_the_cameras(self):
+        seen = []
+        for _ in range(4):
+            QTest.keyClick(self.m_canvas, C.Qt.Key.Key_C)
+            seen.append(self.m_bar.m_camera.currentData())
+        self.assertEqual(seen, [('free', None), ('eyes', 0), ('eyes', 1),
+                                ('game', None)])
+
+    def test_pause_stops_the_match_but_not_the_picture(self):
+        QTest.keyClick(self.m_canvas, C.Qt.Key.Key_P)
+        drawn = len(self.m_bar.m_view.m_drawn)
+        self.m_bar.step()
+        self.assertEqual(self.m_bar.m_fight.m_steps, [])
+        self.assertGreater(len(self.m_bar.m_view.m_drawn), drawn)
+
+    def test_sharp_doubles_the_picture(self):
+        self.m_bar.m_sharp.setChecked(True)
+        self.assertEqual(self.m_bar.m_picture.width(), 16)
+
+    def test_escape_goes_back_to_the_menu(self):
+        QTest.keyClick(self.m_canvas, C.Qt.Key.Key_Escape)
+        self.assertIsNone(self.m_editor.submenu())
+        self.assertIn('app 42', self.m_editor.m_navigation_status.text())
+
+    def test_the_menu_leads_to_the_match(self):
+        self.m_bar.stop()
+        cards = self.m_editor.m_card_screens
+        cards.m_match = dict(stage=5, fighters=[9, 12], costumes=[0, 2])
+        self.m_editor.close_card_screen()
+        self.assertTrue(self.m_bar.active())
+        self.assertEqual(self.m_bar.numbers(), [9, 12])
+        self.assertEqual(self.m_bar.m_colors, ['a', 'c'])
+
+    def test_without_files_it_says_so(self):
+        self._restore()
+        self.assertFalse(self.m_editor.fight())
+        self.assertFalse(self.m_bar.active())
+        self.assertIn('cannot be shown',
+                      self.m_editor.m_navigation_status.text())
+
+
+if __name__ == '__main__':
+    unittest.main()

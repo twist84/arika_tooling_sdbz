@@ -92,6 +92,8 @@ class c_break_oracle(c_stage_damage_oracle):
             saved = self.m_high, self.m_low
             self._multiply(rs, rt, rd, fn)
             self.m_high, self.m_low = saved
+        elif op == 0x1C and fn == 0x28 and shift == 0x18 and not rt:
+            r[rd] = r[rs]  # paddub with nothing: a move
         elif op == 0 and fn == 0x2F:  # dsubu
             r[rd] = signed((r[rs] - r[rt]) & MASK64)
         elif op == 0 and fn in (0x0A, 0x0B):  # movz, movn

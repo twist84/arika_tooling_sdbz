@@ -1,0 +1,222 @@
+"""A match from the files of an opened archive: who fights, and where.
+
+`c_fight` puts two fighters on a stage and plays them with the original camera
+(`arika_fight_camera.py`), 60 frames a second. Others may look at it with a
+camera of their own: `c_free_camera` goes anywhere, `c_eyes` looks out of a
+fighter's head. The match does not notice.
+"""
+import math
+
+import numpy as np
+
+from arika_cht import parse_cht
+from arika_fight_camera import c_fight_camera, turn
+from arika_fighter import c_fighter, c_moves, step_match
+from arika_models import parse_motions
+from arika_native_fight_data import HEIGHT, START_APART, STARTS
+from arika_stage_walls import read_walls
+from arika_stages import parse_hit, parse_stg
+
+COMMON = 'ply/p00/p00x.pmt'                 # motions that all may use
+SAME_GROUND = {8: 1, 9: 2}                  # the night stages
+STAGES = tuple(STARTS)
+
+
+def stage_files(stage):
+    """Names of the layout and walls, and of the models and pictures."""
+    ground = SAME_GROUND.get(stage, stage)
+    return ('stg/s%02d/s%02da' % (ground, ground),
+            'stg/s%02d/s%02da' % (stage, stage))
+
+
+def fighter_file(number):
+    return 'ply/p%02d/p%02d' % (number, number)
+
+
+def needed(stage, numbers):
+    """The files without which the match cannot be shown."""
+    ground, looks = stage_files(stage)
+    names = [ground + '.stg', ground + '.hit', looks + '.mdl', looks + '.pix',
+             COMMON]
+    for number in numbers:
+        name = fighter_file(number)
+        names += [name + 'act.cht', name + 'act.pmt', name + 'a.mdl',
+                  name + 'a.pix']
+    return names
+
+
+class c_motions:
+    """The motions of one fighter by their number and variant."""
+
+    def __init__(self, files, number):
+        name = fighter_file(number) + 'act'
+        banks = [{motion['name'].removesuffix('.mot'): motion for motion in
+                  parse_motions(files[source])['motions']}
+                 for source in (name + '.pmt', COMMON)]
+        self.m_bones = {bone['name']: bone['flags'] for bone in
+                        parse_motions(files[COMMON])['bones']}
+        self.m_motions = {}
+        for action in parse_cht(files[name + '.cht'])['actions']:
+            for variant in action['variants']:
+                if variant['resource_bank'] in (0, 1):
+                    motion = banks[variant['resource_bank']].get(
+                        variant['motion_name'])
+                    if motion is not None:
+                        self.m_motions[action['motion_id'],
+                                       variant['variant']] = motion
+
+    def lengths(self):
+        return {key: motion['frame_count']
+                for key, motion in self.m_motions.items()}
+
+
+class c_fight:
+    """Two fighters on a stage; `step` plays one frame."""
+
+    def __init__(self, files, stage, numbers, start=0):
+        missing = [name for name in needed(stage, numbers)
+                   if name not in files]
+        if missing:
+            raise ValueError('not in the archive: ' + ', '.join(missing))
+        ground = stage_files(stage)[0]
+        self.m_stage, self.m_numbers = stage, tuple(numbers)
+        self.m_walls = read_walls(parse_stg(files[ground + '.stg']),
+                                  parse_hit(files[ground + '.hit']))
+        self.m_motions = {number: c_motions(files, number)
+                          for number in set(numbers)}
+        starts = STARTS[stage]
+        self.m_places = self._places(starts[start % len(starts)])
+        self.m_age = 0
+        self.restart()
+
+    def restart(self):
+        """Both back to where they began."""
+        self.m_fighters = [c_fighter(
+            c_moves(number, self.m_motions[number].lengths()), place,
+            self.m_walls.floor, self.m_walls.wall)
+            for number, place in zip(self.m_numbers, self.m_places)]
+        one, two = self.m_fighters
+        one.m_other, two.m_other = two, one
+        for fighter in self.m_fighters:
+            fighter.begin()
+        self.m_camera = c_fight_camera(self.m_fighters)
+
+    def _places(self, line):
+        """0x23AC90: to both sides of the middle of a line.
+
+        The ground is searched from 100 like in the game, so as not to land on
+        a roof; the hill of stage 12 is higher.
+        """
+        x, z = (line[0] + line[2]) / 2, (line[1] + line[3]) / 2
+        dx, dz = line[2] - line[0], line[3] - line[1]
+        length = math.hypot(dx, dz) or 1.0
+        out = []
+        for way in (-START_APART, START_APART):
+            a, b = x + dx / length * way, z + dz / length * way
+            stop = next(filter(None, (self.m_walls.floor(
+                (a, top, b), (a, -100.0, b)) for top in (100.0, 1000.0))), None)
+            out.append((a, stop[1] - 1.5 if stop else 0.0, b))
+        return out
+
+    def step(self, buttons=(0, 0)):
+        step_match(self.m_fighters, buttons, self.m_camera)
+        self.m_age += 1
+
+
+class c_free_camera:
+    """Goes around a point like the camera of the scene editor."""
+
+    def __init__(self):
+        self.m_center, self.m_distance = np.zeros(3), 60.0
+        self.m_yaw, self.m_pitch, self.m_view = 0.0, 15.0, 45.0
+
+    def take(self, camera):
+        """Begin where another camera is."""
+        eye, target, _roll, self.m_view = camera
+        back = np.subtract(eye, target)
+        self.m_center = np.array(target, float)
+        self.m_distance = max(1.0, float(np.linalg.norm(back)))
+        back = back / self.m_distance
+        self.m_pitch = math.degrees(math.asin(max(-1, min(1, back[1]))))
+        self.m_yaw = math.degrees(math.atan2(-back[0], back[2]))
+
+    def axes(self):
+        """Right, up and back."""
+        yaw, pitch = math.radians(self.m_yaw), math.radians(self.m_pitch)
+        cy, sy, cp, sp = (math.cos(yaw), math.sin(yaw), math.cos(pitch),
+                          math.sin(pitch))
+        return np.array(((cy, 0, sy), (sp * sy, cp, -sp * cy),
+                         (-cp * sy, sp, cp * cy)))
+
+    def orbit(self, dx, dy):
+        self.m_yaw = (self.m_yaw + dx * 0.4) % 360
+        self.m_pitch = max(-89.0, min(89.0, self.m_pitch + dy * 0.4))
+
+    def pan(self, dx, dy, height):
+        right, up, _back = self.axes()
+        amount = 2 * self.m_distance * math.tan(
+            math.radians(self.m_view) / 2) / max(1, height)
+        self.m_center = self.m_center + amount * (dy * up - dx * right)
+
+    def zoom(self, amount):
+        self.m_distance = max(2.0, min(2000.0, self.m_distance * math.exp(
+            max(-20, min(20, amount)))))
+
+    def fly(self, right, up, ahead):
+        """Move the camera and what it looks at."""
+        axes = self.axes()
+        self.m_center = self.m_center + right * axes[0] + (
+            0, up, 0) - ahead * axes[2]
+
+    def camera(self):
+        back = self.axes()[2]
+        return (tuple(self.m_center + self.m_distance * back),
+                tuple(self.m_center), 0.0, self.m_view)
+
+
+class c_eyes:
+    """What a fighter sees.
+
+    `steady` looks at the opponent and follows the head softly; otherwise the
+    camera is fixed to the head, with all its nodding.
+    """
+
+    AHEAD, UP_ABOVE, VIEW = 0.9, 0.9, 70.0
+
+    def __init__(self, steady=True):
+        self.m_steady = steady
+        self.reset()
+
+    def reset(self):
+        self.m_height = self.m_yaw = self.m_pitch = None
+
+    def camera(self, fighter, head):
+        """`head` is a matrix with x to the side, y up and z ahead."""
+        place = head[:3, 3]
+        if not self.m_steady:
+            up, ahead = head[:3, 1], head[:3, 2]
+            eye = place + up * self.UP_ABOVE + ahead * self.AHEAD
+            side = np.cross(ahead, (0.0, 1.0, 0.0))
+            level = np.cross(side, ahead)
+            roll = math.degrees(math.atan2(-float(up @ side),
+                                           float(up @ level)))
+            return tuple(eye), tuple(eye + ahead), roll, self.VIEW
+        x, y, z = fighter.m_position
+        aim = fighter.m_angle, 0.0
+        height = place[1] + self.UP_ABOVE - y
+        if fighter.m_other is not None:
+            dx, dy, dz = (b - a for a, b in zip(
+                (x, y + height, z), fighter.m_other.m_position))
+            if math.hypot(dx, dz) > 1:
+                aim = math.atan2(dx, dz), math.atan2(
+                    dy + HEIGHT / 3, math.hypot(dx, dz))
+        if self.m_yaw is None:
+            self.m_height, (self.m_yaw, self.m_pitch) = height, aim
+        self.m_height += (height - self.m_height) / 8
+        self.m_yaw = turn(self.m_yaw, aim[0], 6, math.radians(12))
+        self.m_pitch = turn(self.m_pitch, aim[1], 6, math.radians(12))
+        flat = math.cos(self.m_pitch)
+        ahead = np.array((flat * math.sin(self.m_yaw), math.sin(self.m_pitch),
+                          flat * math.cos(self.m_yaw)))
+        eye = np.array((x, y + self.m_height, z)) + ahead * self.AHEAD
+        return tuple(eye), tuple(eye + ahead), 0.0, self.VIEW

@@ -1,0 +1,308 @@
+"""The floors and walls of a stage, as a fighter meets them.
+
+A `.hit` file holds small objects of flat polygons, and the `.stg` file says
+where they are. A ball going from one point to another is stopped by them:
+`floor` rests it on top, `wall` pushes it out sideways, so it slides along.
+From 0x1A4F90 and 0x1A5FC0; see `research/NATIVE_FIGHT_MOVEMENT.md`.
+"""
+import math
+
+import numpy as np
+
+from arika_models import local_matrix, quaternion
+
+WALL, FLOOR, EVENT = 1, 2, 4
+TINY = 1e-5
+
+
+def sub(a, b):
+    return a[0] - b[0], a[1] - b[1], a[2] - b[2]
+
+
+def add(a, b, scale=1.0):
+    return a[0] + b[0] * scale, a[1] + b[1] * scale, a[2] + b[2] * scale
+
+
+def dot(a, b):
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0])
+
+
+def unit(a):
+    length = math.sqrt(dot(a, a))
+    return (a[0] / length, a[1] / length, a[2] / length) if length else a
+
+
+def nearest(point, start, end):
+    """The point of a line that is closest to another one."""
+    along = sub(end, start)
+    square = dot(along, along)
+    if square <= TINY * TINY:
+        return start
+    part = dot(sub(point, start), along) / square
+    return add(start, along, part) if 0 <= part <= 1 else (
+        start if part < 0 else end)
+
+
+def meets(start, end, origin, normal):
+    """Where a line goes through a plane from the front, or None."""
+    height, down = dot(sub(start, origin), normal), dot(
+        sub(end, start), normal)
+    if height < TINY or abs(down) < TINY or not 0 <= -height / down <= 1:
+        return None
+    return add(start, sub(end, start), -height / down)
+
+
+class c_polygon:
+    def __init__(self, points, normal):
+        self.m_points, self.m_normal = points, normal
+
+    def height(self, point):
+        return dot(sub(point, self.m_points[0]), self.m_normal)
+
+    def covers(self, point):
+        """Is a point of its plane inside of it (0x1A8FB0)?"""
+        before = self.m_points[-1]
+        for corner in self.m_points:
+            if dot(cross(sub(before, point), sub(corner, point)),
+                   self.m_normal) < 0:
+                return False
+            before = corner
+        return True
+
+    def edges(self):
+        return zip(self.m_points, self.m_points[1:] + self.m_points[:1])
+
+
+class c_hit_object:
+    def __init__(self, name, kind, center, radius, polygons):
+        self.m_name, self.m_kind = name, kind
+        self.m_center, self.m_radius = center, radius
+        self.m_polygons = polygons
+
+    def near(self, start, end, radius):
+        gap = sub(self.m_center, nearest(self.m_center, start, end))
+        return dot(gap, gap) <= (2 * radius + self.m_radius) ** 2
+
+    def rest(self, start, end, radius):
+        """0x1A5FC0 for floors: the ball sits on top, or None."""
+        found = None
+        for polygon in self.m_polygons:
+            normal, origin = polygon.m_normal, polygon.m_points[0]
+            if polygon.height(start) < 0:
+                continue
+            height = polygon.height(end)
+            if height > radius:
+                continue
+            if height < 0:
+                spot = meets(start, end, origin, normal)
+                if spot is None:
+                    continue
+            else:                               # straight up or down to it
+                spot = (meets(add(end, (0, radius, 0)),
+                              add(end, (0, -radius, 0)), origin, normal) or
+                        (end[0], end[1] - radius, end[2]))
+            above = add(spot, (0, 100.0, 0))
+            middle = meets(above, spot, add(origin, normal, radius), normal)
+            if middle is None or not polygon.covers(
+                    add(middle, normal, -radius)):
+                middle = self._on_edge(polygon, spot, start, end, above, radius)
+            if middle is not None:
+                found = end = middle
+        return found
+
+    @staticmethod
+    def _on_edge(polygon, spot, start, end, above, radius):
+        """0x1A8A00, then 0x1A86F0: the ball sits on an edge."""
+        square, best, first, touch = radius * radius, 1e7, 1e7, None
+        for one, two in polygon.edges():
+            gap = sub(start, nearest(start, one, two))
+            far = dot(gap, gap)
+            if first <= far:
+                continue
+            point = nearest(spot, one, two)
+            gap = sub(point, nearest(point, start, end))
+            close = dot(gap, gap)
+            if close > square:
+                if best < square:
+                    continue
+            else:
+                first = far
+            best, touch = close, point
+        if best > square:
+            return None
+        way, back = sub(spot, above), sub(above, touch)
+        a, b = dot(way, way), 2 * dot(back, way)
+        inside = b * b - 4 * a * (dot(back, back) - square)
+        if inside < 0:
+            return None
+        part = (-b - math.sqrt(inside)) / (2 * a)
+        return add(above, way, part) if 0 <= part <= 1 else None
+
+
+class c_stage_walls:
+    """All objects of a stage; those in `m_gone` are not there now."""
+
+    def __init__(self, objects):
+        self.m_objects, self.m_gone = list(objects), set()
+        self.m_kinds = {}
+        for kind in (WALL, FLOOR):
+            mine = [one for one in self.m_objects if one.m_kind & kind]
+            self.m_kinds[kind] = mine, np.array(
+                [one.m_center for one in mine], float).reshape(-1, 3), np.array(
+                [one.m_radius for one in mine], float)
+
+    def _around(self, kind, start, end, radius):
+        objects, centers, radii = self.m_kinds[kind]
+        start, along = np.array(start, float), np.subtract(end, start)
+        square = float(along @ along)
+        parts = np.clip((centers - start) @ along / square, 0, 1) if (
+            square > 0) else np.zeros(len(objects))
+        gaps = centers - start - parts[:, None] * along
+        near = (gaps * gaps).sum(1) <= (2 * radius + radii) ** 2
+        return [objects[index] for index in np.flatnonzero(near)
+                if objects[index].m_name not in self.m_gone]
+
+    def floor(self, start, end, radius=1.5):
+        start, end, found = tuple(start), tuple(end), None
+        for one in self._around(FLOOR, start, end, radius):
+            if one.near(start, end, radius):
+                stop = one.rest(start, end, radius)
+                if stop is not None:
+                    found = end = stop
+        return list(found) if found else None
+
+    def wall(self, start, end, radius=3.5):
+        """Up to three passes: faces, faces again, then edges alone."""
+        start, end = tuple(start), tuple(end)
+        goal, hit, touch, normal = end, None, end, (0.0, 0.0, 0.0)
+        near = [(one, set(range(len(one.m_polygons)))) for one in
+                self._around(WALL, start, end, radius)]
+        edges, corner = [], False
+        for turn in range(2):
+            for one, left in near:
+                missed = False
+                for index in sorted(left):
+                    polygon = one.m_polygons[index]
+                    if turn == 0 and polygon.height(start) < 0:
+                        left.discard(index)
+                        continue
+                    height = polygon.height(end)
+                    if height > radius:
+                        left.discard(index)
+                        continue
+                    spot = self._foot(polygon, start, end, height, radius)[0]
+                    if not polygon.covers(spot):
+                        missed = True
+                        continue
+                    touch, normal = spot, polygon.m_normal
+                    hit = end = add(spot, normal, radius)
+                    left.discard(index)
+                if turn == 1 and missed:
+                    edges.append((one, left))
+        if hit is None:
+            for one, left in edges:
+                found = self._corners(one, left, start, end, radius)
+                if found is None:
+                    continue
+                point, end, side = found
+                normal = unit(add(normal, side)) if corner and dot(
+                    sub(touch, point), sub(touch, point)) < TINY else side
+                touch, hit, corner = point, end, True
+        if corner:
+            way = unit(add(unit(sub(goal, start)), normal))
+            gap = sub(hit, goal)
+            out = add(hit, way, min(radius, math.sqrt(dot(gap, gap))))
+            hit = add(touch, unit(sub(out, touch)), radius + 0.1)
+        return list(hit) if hit else None
+
+    @staticmethod
+    def _foot(polygon, start, end, height, radius):
+        """Where the ball touches the plane, and up to where it went."""
+        normal = polygon.m_normal
+        if height >= 0:
+            return add(end, normal, -height), end
+        spot = meets(start, end, polygon.m_points[0], normal)
+        return (spot, spot) if spot is not None else (
+            add(end, normal, -height), end)
+
+    def _corners(self, one, left, start, end, radius):
+        """0x1A79D0"""
+        found, normal, touch = None, None, None
+        for index in sorted(left):
+            polygon = one.m_polygons[index]
+            height = polygon.height(end)
+            if height > radius:
+                continue
+            spot, reach = self._foot(polygon, start, end, height, radius)
+            best = 1e7
+            for side in polygon.edges():
+                place = nearest(spot, *side)
+                gap = sub(spot, place)
+                if dot(gap, gap) < best:
+                    best, point = dot(gap, gap), place
+            way = sub(nearest(point, start, reach), point)
+            if dot(way, way) > radius * radius:
+                continue
+            way = unit(way) if dot(way, way) > TINY else polygon.m_normal
+            same = touch is not None and max(
+                abs(a - b) for a, b in zip(touch, point)) <= TINY
+            normal = unit(add(normal, polygon.m_normal)) if same else (
+                polygon.m_normal)
+            touch, end = point, add(point, way, radius)
+            found = touch, end, normal
+        return found
+
+
+def world_matrix(node, parent):
+    if 'translation' not in node:
+        return parent
+    return parent @ np.array(local_matrix(dict(
+        translation=node['translation'], scale=node['scale'], rotation=
+        quaternion([math.degrees(angle) for angle in
+                    node['rotation_radians']]))), float)
+
+
+def read_walls(scene, hit):
+    """The objects of a stage from `parse_stg` and `parse_hit`.
+
+    The second look of a thing that can break is hidden until it breaks.
+    """
+    named, objects = {}, []
+    for one in hit['objects']:
+        named.setdefault(one['name'], one)
+    hidden = {node['state_control']['secondary_node'] for node in
+              scene['nodes'] if node.get('state_control')} - {None}
+    waiting = [(scene['stage_root'], np.eye(4))]
+    while waiting:
+        index, parent = waiting.pop()
+        if index in hidden:
+            continue
+        node = scene['nodes'][index]
+        world = world_matrix(node, parent)
+        for reference in node['references']:
+            one = named.get(reference['name'])
+            if one is not None:
+                objects.append(place(one, hit, world))
+        waiting += [(child, world) for child in reversed(node['children'])]
+    return c_stage_walls(objects)
+
+
+def place(one, hit, world):
+    def point(vertex):
+        return tuple((world[:3, :3] @ vertex[:3] + world[:3, 3]).tolist())
+    polygons = []
+    for polygon in hit['polygons'][one['first_polygon']:][
+            :one['polygon_count']]:
+        first = polygon['first_vertex']
+        polygons.append(c_polygon(
+            [point(vertex) for vertex in hit['vertices'][
+                first:first + polygon['vertex_count']]],
+            unit(tuple((world[:3, :3] @ polygon['normal'][:3]).tolist()))))
+    size = float(np.linalg.norm(world[:3, :3], axis=0).max())
+    return c_hit_object(one['name'], one['flags'], point(one['vectors'][0]),
+                        one['radius'] * size, polygons)

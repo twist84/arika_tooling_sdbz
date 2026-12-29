@@ -39,11 +39,6 @@ TEXTURES = (CARD_TEXTURES | SELECT_TEXTURES | STAGE_TEXTURES |
             CUSTOMIZE_TEXTURES | WISH_TEXTURES)
 CARD_KEYS = KEYS | {C.Qt.Key.Key_Space: 'start'}
 HELP = 'Arrows, Enter, Escape. Click the picture to use the keys.'
-ENDINGS = {
-    'match': 'Everything is chosen. The match itself is not reproduced.',
-}
-
-
 SHENRON = "Start (Space) skips a part of Shenron's scene, Enter goes on."
 NO_SHENRON = 'Enter goes on. Shenron himself is not shown: '
 
@@ -81,7 +76,7 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
         self.m_store = store or c_save_store(example_cards())
         self.m_screen = None
         self.m_app_id = self.m_mode = None
-        self.m_ending = ''
+        self.m_ending, self.m_match = '', None
         self.m_queue = []
         self.m_wish_files, self.m_wish_view = {}, None
         self.m_picture = None               # the 3D scene behind the screen
@@ -154,6 +149,7 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
             return False
         title, screen = SCREENS[app_id]
         self.m_app_id, self.m_mode, self.m_ending = app_id, mode, ''
+        self.m_match = None
         self.drop_dialog()
         if app_id == SELECT_APP_ID:
             title = MODES[mode]
@@ -243,7 +239,9 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
             self.m_timer.start()            # loading took a while
         elif self.m_screen.m_state == 'done' and self.m_dialog is None:
             self._keep_cards()
-            self.m_ending = ENDINGS.get(self.m_screen.m_result, '')
+            self.m_ending = ''
+            self.m_match = self.m_screen.match() if (
+                self.m_screen.m_result == 'match') else None
             self.stop()
             self.closed.emit()
         else:

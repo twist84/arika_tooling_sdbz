@@ -298,18 +298,11 @@ class c_renderer:
     def __init__(self, scale=1):
         wgpu = self.m_wgpu = arika_webgpu.wgpu
         if wgpu is None:
-            raise RuntimeError('the wish scene needs the wgpu package')
+            raise RuntimeError('this 3D view needs the wgpu package')
         adapter = wgpu.gpu.request_adapter_sync(
             power_preference='high-performance')
         self.m_device = device = adapter.request_device_sync()
-        self.m_size = WIDTH * scale, HEIGHT * scale, 1
-        usage = wgpu.TextureUsage
-        self.m_target = device.create_texture(
-            size=self.m_size, format='rgba8unorm',
-            usage=usage.RENDER_ATTACHMENT | usage.COPY_SRC)
-        self.m_depth = device.create_texture(
-            size=self.m_size, format='depth24plus',
-            usage=usage.RENDER_ATTACHMENT)
+        self.set_scale(scale)
         stages = wgpu.ShaderStage
         self.m_layout = device.create_bind_group_layout(entries=[
             dict(binding=0, visibility=stages.VERTEX | stages.FRAGMENT,
@@ -336,6 +329,17 @@ class c_renderer:
                 ('over', 'one', False, 'none', 'always'))}
         self.m_white = self.texture(Image.new('RGBA', (1, 1), 'white'))
         self.m_uniforms, self.m_draws = [], []
+
+    def set_scale(self, scale):
+        """How many times the size of the console's picture."""
+        usage = self.m_wgpu.TextureUsage
+        self.m_size = WIDTH * scale, HEIGHT * scale, 1
+        self.m_target = self.m_device.create_texture(
+            size=self.m_size, format='rgba8unorm',
+            usage=usage.RENDER_ATTACHMENT | usage.COPY_SRC)
+        self.m_depth = self.m_device.create_texture(
+            size=self.m_size, format='depth24plus',
+            usage=usage.RENDER_ATTACHMENT)
 
     def _pipeline(self, shader, layout, blend, solid, cull='none',
                   test='less-equal'):

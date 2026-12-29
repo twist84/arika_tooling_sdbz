@@ -1,0 +1,172 @@
+# How fighters move in a match
+
+`arika_fighter.py` plays standing, walking, jumping, falling and turning around
+one frame at a time. `fighter_oracle.py` runs the original code of the EU-beta
+`SLES_541.61` on two fighters beside it and compares the state, the place, the
+angle, the speed and the action in every frame. Matches of 400 frames with all
+18 fighters, buttons held at random, an edge to fall from and fighters who
+start on top of each other are equal in all 30 states they reach. After each
+compared frame the model takes over the original's 32-bit numbers, so that
+rounding does not add up.
+
+## States
+
+A fighter is in one of 76 numbered states (`+0x538`). Each is an object of one
+word, its class; start-up code after `0x4D8000` fills them in, and `0x49C8B0`
+lists them. The methods of a class:
+
+| Offset | Does |
+| --- | --- |
+| `+0x0C` | enter (from `0x1CBD10`, which changes the state) |
+| `+0x10` | update: moves the fighter |
+| `+0x14` | leave |
+| `+0x1C` | which state follows if this one is wanted now; -1 for none |
+| `+0x20` | choose: asks a list of states in turn, the first answer wins |
+
+| State | Is | Class |
+| --- | --- | --- |
+| 0 | stand | `0x4E4950` |
+| 1-8 | walk: ahead, back, up, down, then the four between | `0x4E4CE0` |
+| 9, 12, 15 | crouch before a jump ahead, back, straight up | `0x4E4BF0` |
+| 10, 13, 16 | in the air | `0x4E4BC0` |
+| 11, 14, 17 | land | `0x4E4B90` |
+| 67-75 | the same nine for the higher jump, with "up" held | |
+| 35 | fall from an edge | `0x4E4920` |
+| 52 | turn around on the spot | `0x4E4CB0` |
+| 55 | recover after landing | `0x4E4C50` |
+
+18-25 (dash), 26, 27 (attacks), 49 (guard), 34, 43 and 53 are asked before a
+walk, but are not played yet.
+
+## A frame
+
+`0x1CEED0`, for each fighter:
+
+1. `0x1D86A0` stores the buttons five times: as held, and with left and right,
+   or also up and down, exchanged when the camera is behind (`+0x520` flag 2)
+   or the back is turned to the opponent (flag 1).
+2. The state chooses, and the state (perhaps a new one) updates.
+3. `0x1CB6E0` adds the speed (`+0x2D0`) to the place, then the pull of
+   `+0x2F0` to the speed. Nobody gets further than 100 from the opponent or
+   higher than 250.
+4. `0x2FFE90` looks for the floor.
+
+When both have moved:
+
+5. `0x2AC440` pushes them apart: who is closer than both bodies are wide (3.7
+   each for most) goes half of the overlap.
+6. `0x1D0E60` looks for walls, and for the floor a second time.
+7. The camera moves, and `0x1D07F0` checks who has the back turned.
+
+The order of 5 to 7 follows from what they need; the order in which the game
+visits these objects was not traced.
+
+## The floor
+
+A ball of radius 1.5 goes from the last place, 5.5 above the middle of the
+body, to a point below the feet. Where its way crosses a floor it is put on
+top, straight above; if the floor is only near its end, straight above that.
+One stands where the ball is. On level ground that is 1 % short of the step,
+twice a frame.
+
+One comes down to a floor up to 3.5 below, and only 0.1 below while falling
+from an edge. While a jump still rises there is no search at all. Where no
+floor is, -10 is the end.
+
+## Stages
+
+`arika_stage_walls.py` reads the `.hit` file: objects of flat polygons, with a
+kind of 1 for walls (`Wal`), 2 for floors (`Flr`) and 4 for things that can
+break (`Evt`, `Brk`). The `.stg` file places them by name. The second look of
+a thing that can break, and its walls, are hidden until it breaks.
+
+A wall stops a ball of radius 3.5 that goes from the last place to the new one
+(`0x1A4F90`): it is pushed out of every face it touches, twice, and only if
+there was none, off the edges. So one slides along walls.
+
+`stage_walls_oracle.py` runs the original search on the same polygons. 400
+balls in each of the 12 stages that have these files gave the same result, but
+for 7 at corners, where the last bit of a 32-bit number decides whether two
+faces are touched in one point.
+
+## Numbers
+
+`0x49FBF0` holds the moves of each fighter: speeds ahead, back, sideways and
+between, then for each jump how fast it goes up, along, and its pull.
+
+| | Up | Along | Pull |
+| --- | --- | --- | --- |
+| jump | 2.56 | 1.275 | -0.147 |
+| high jump | 3.1 | 0.85 | -0.105 |
+| high jump back | 3.32 | 0.85 | -0.105 |
+
+Fighter 1 jumps only 1.02 far. `0x49FDF0` holds the bodies; the fifth number,
+6.0 for all, is how high the middle is above the floor.
+
+- A crouch lasts four frames, a landing until its motion is at frame 4. Then
+  one may move again, but the landing motion goes on if nothing is pressed.
+- A walk always turns to the opponent, unless within 4 of it.
+- State 52 follows when the opponent is more than 100 degrees around and at
+  least 5 away. It turns by 7 degrees a frame.
+- A high jump straight up may be steered once, on the way down, with speed 0.5.
+- Motions of these states move no one; the bone `Trans`, which carries a
+  fighter along in attacks and hits, stays still in them.
+
+## The camera
+
+`arika_fight_camera.py`, from `0x2B2EC0`; compared in the same matches, also
+with floors of two heights. In each frame it decides what it wants (`0x2B4620`)
+and goes a part of the way there.
+
+- Left in the picture is who is closer to a point 30,000 away on the left. That
+  one gets its buttons as held, the other one mirrored.
+- It looks from the side. When the fighters go around each other it stays until
+  they have turned by 30 degrees, then follows. Meanwhile it looks a little
+  more at the closer one.
+- Its distance is 1.52 times that of the fighters, at least 60.8, and more if a
+  head (8 above the middle) would come within 124 lines of the edge of 448.
+- It looks down by 13.75 degrees with an angle of view of 30, and at a point
+  above the fighters. If they stand on grounds that are 40 or more apart in
+  height, it looks down more, leans by up to 12 degrees and sees up to 45.
+
+| | Part of the way | At most |
+| --- | --- | --- |
+| point looked at | 1/6 | 10 |
+| down / around / lean | 1/16, 1/8, 1/10 | 1, 16, 1.5 degrees |
+| angle of view | 1/8 | 0.5 degrees |
+| distance, growing / shrinking | 1/4, 1/12 | 6, 3 |
+
+## Where a match begins
+
+`0x23AC90` takes a line of the stage from `0x4858F0`, up to five for each, and
+puts the fighters 15 to each side of its middle, on the ground below 100.
+Stage 12 is a hill of 150; how the game comes down on top of it there was not
+traced, so the ground is then searched from higher up.
+
+## In the editor
+
+"Fight" in the Main menu tab starts a match, and so does choosing one in the
+menus. What nobody chose there, like the opponent in Training, is drawn by lot.
+
+`arika_fight_view.py` draws it. A fighter's model is scaled by the first number
+of its body, its feet are 5.8 below the middle (`0x1CED30`), and motions flow
+into each other with the blend that the states ask for. Some fighters have
+their own actions for standing and walk with motions 1.2 times as fast, which
+does not change how far they go.
+
+There are three kinds of camera. Only the first is the game's, and it always
+runs, as it tells who is left:
+
+- the camera of the game;
+- a free one, with the controls of the scene editor and keys to fly;
+- the eyes of either fighter: steady, looking at the opponent, or fixed to the
+  head. These two are additions. Buttons keep the meaning they have for the
+  camera of the game.
+
+In narrow places the game's camera can come to stand behind a wall. Whether the
+original hides such walls was not looked at.
+
+## Not included
+
+Sound, shadows, blinking, hits, and what breaks on a stage. The dash, flying,
+guarding and attacks, and the skills that change speeds.

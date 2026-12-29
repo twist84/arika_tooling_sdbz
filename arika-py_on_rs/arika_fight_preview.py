@@ -1,0 +1,335 @@
+"""Shows a match inside the Main menu tab, played with the keyboard.
+
+`c_fight_bar` runs `arika_fight.py` at 60 frames a second and draws it with one
+of three kinds of camera. What the camera does never changes the match.
+"""
+from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
+
+from arika_fight import (
+    STAGES, c_fight, c_free_camera, needed)
+from arika_fight_view import c_fight_view
+from arika_fighter import AHEAD, BACK, DOWN, JUMP, UP
+from arika_native_card_data import FIGHTERS
+from arika_native_fight_data import STARTS
+from arika_options_menu_preview import SCREEN
+from arika_wish_view import HEIGHT
+
+GAME, FREE, EYES = 'game', 'free', 'eyes'
+CAMERAS = (('Game camera', (GAME, None)), ('Free camera', (FREE, None)),
+           ('Eyes of player 1', (EYES, 0)), ('Eyes of player 2', (EYES, 1)))
+Key = C.Qt.Key
+# Left and right are those of the picture that the game camera shows.
+KEYS = ({Key.Key_Left: BACK, Key.Key_Right: AHEAD, Key.Key_Up: UP,
+         Key.Key_Down: DOWN, Key.Key_Space: JUMP},
+        {Key.Key_J: BACK, Key.Key_L: AHEAD, Key.Key_I: UP, Key.Key_K: DOWN,
+         Key.Key_O: JUMP})
+FLY = {Key.Key_D: (1, 0, 0), Key.Key_A: (-1, 0, 0), Key.Key_E: (0, 1, 0),
+       Key.Key_Q: (0, -1, 0), Key.Key_W: (0, 0, 1), Key.Key_S: (0, 0, -1)}
+SHORT_HELP = 'Arrows, Space; C camera, Escape leaves. Point here for all keys.'
+HELP = ('Player 1: arrows, Space jumps. Player 2: J L I K, O jumps. C changes '
+        'the camera. Free camera: drag to turn, Shift drag to move, wheel to '
+        'zoom, W A S D Q E to fly. P pauses, Escape leaves.')
+NIGHT = {8: 1, 9: 2}
+
+
+def stage_name(stage):
+    if stage in NIGHT:
+        return 'Stage %d at night' % NIGHT[stage]
+    return 'Test ground' if stage == 0 else 'Stage %d' % stage
+
+
+class c_fight_bar(W.QWidget):
+    """The controls of the match and its frames."""
+
+    changed = C.Signal()
+    closed = C.Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.m_files, self.m_fight, self.m_view = {}, None, None
+        self.m_picture, self.m_failed = None, ''
+        self.m_free, self.m_held, self.m_drag = c_free_camera(), set(), None
+        self.m_colors, self.m_busy = 'ab', False
+        self.m_timer = C.QTimer(self)
+        self.m_timer.setTimerType(C.Qt.TimerType.PreciseTimer)
+        self.m_timer.setInterval(1000 // 60)
+        self.m_timer.timeout.connect(self.step)
+        layout = W.QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.m_who = []
+        for player, number in enumerate((1, 2)):
+            box = W.QComboBox()
+            for fighter in FIGHTERS:
+                box.addItem(FIGHTERS[fighter].title(), fighter)
+            box.setCurrentIndex(box.findData(number))
+            box.setToolTip('Player %d' % (player + 1))
+            self.m_who.append(box)
+        self.m_stage, self.m_place = W.QComboBox(), W.QComboBox()
+        for stage in STAGES:
+            self.m_stage.addItem(stage_name(stage), stage)
+        self.m_stage.setCurrentIndex(self.m_stage.findData(1))
+        self.m_place.setToolTip('Where on the stage they begin')
+        self.m_camera = W.QComboBox()
+        for name, what in CAMERAS:
+            self.m_camera.addItem(name, what)
+        self.m_camera.setToolTip('Key C')
+        self.m_steady = W.QCheckBox('Steady')
+        self.m_steady.setChecked(True)
+        self.m_steady.setToolTip(
+            'Look at the opponent; without it the view nods with the head')
+        self.m_sharp = W.QCheckBox('Sharp')
+        self.m_sharp.setToolTip('Twice the lines of the console')
+        self.m_pause = W.QPushButton('Pause')
+        self.m_pause.setCheckable(True)
+        self.m_again = W.QPushButton('Restart')
+        for widget in (*self.m_who, self.m_stage, self.m_place, self.m_camera,
+                       self.m_steady, self.m_sharp, self.m_pause,
+                       self.m_again):
+            widget.setFocusPolicy(C.Qt.FocusPolicy.ClickFocus)
+            layout.addWidget(widget)
+        self.m_status = W.QLabel('')
+        self.m_status.setSizePolicy(
+            W.QSizePolicy.Policy.Ignored, W.QSizePolicy.Policy.Preferred)
+        layout.addWidget(self.m_status, 1)
+        for box in (*self.m_who, self.m_stage, self.m_place):
+            box.activated.connect(self._reload)
+        self.m_stage.currentIndexChanged.connect(self._list_places)
+        self.m_camera.currentIndexChanged.connect(self._new_camera)
+        self.m_steady.toggled.connect(self._set_steady)
+        self.m_sharp.toggled.connect(self._set_sharp)
+        self.m_pause.toggled.connect(lambda _on: self.m_held.clear())
+        self.m_again.clicked.connect(lambda _checked=False: self.restart())
+        self._list_places()
+        self._new_camera()
+        self.setVisible(False)
+
+    # -- opening ------------------------------------------------------------
+
+    def load_archive_assets(self, virtual_files):
+        """Use another archive; an open match closes."""
+        self.stop()
+        self.m_files = {
+            name: data for name, data in (
+                (name.replace('\\', '/').lower().lstrip('/'), data)
+                for name, data in virtual_files.items())
+            if name.startswith(('ply/p', 'stg/s'))}
+
+    def ready(self):
+        """Can the match that is set up be shown?"""
+        return all(name in self.m_files for name in needed(
+            self.m_stage.currentData(), self.numbers()))
+
+    def active(self):
+        return self.m_fight is not None
+
+    def numbers(self):
+        return [box.currentData() for box in self.m_who]
+
+    def open(self, stage=None, fighters=None, colors='ab'):
+        """Start a match; false when it cannot be shown."""
+        if fighters is not None:
+            for box, fighter in zip(self.m_who, fighters):
+                box.setCurrentIndex(max(0, box.findData(fighter)))
+        if stage is not None:
+            self.m_stage.setCurrentIndex(max(0, self.m_stage.findData(stage)))
+            self.m_place.setCurrentIndex(0)
+        self.m_colors = colors
+        return self._load()
+
+    def _load(self):
+        self.m_timer.stop()
+        self.m_held.clear()
+        W.QApplication.setOverrideCursor(C.Qt.CursorShape.WaitCursor)
+        try:
+            fight = c_fight(self.m_files, self.m_stage.currentData(),
+                            self.numbers(), self.m_place.currentIndex())
+            view = c_fight_view(self.m_files, fight, self.m_colors,
+                                2 if self.m_sharp.isChecked() else 1)
+        except Exception as error:      # no such files, or no graphics card
+            self.m_failed = 'The match cannot be shown: %s' % error
+            self._say(self.m_failed)
+            self.stop()
+            return False
+        finally:
+            W.QApplication.restoreOverrideCursor()
+        self.m_fight, self.m_view, self.m_failed = fight, view, ''
+        view.m_eyes.m_steady = self.m_steady.isChecked()
+        self.m_free.take(fight.m_camera.camera())
+        self.m_pause.setChecked(False)
+        self._say(SHORT_HELP, HELP)
+        self._draw()
+        self.setVisible(True)
+        self.m_timer.start()
+        self.changed.emit()
+        return True
+
+    def _reload(self, _index=0):
+        if self.active() and not self._load():
+            self.closed.emit()
+
+    def restart(self):
+        if self.active():
+            self.m_fight.restart()
+            self.m_view.restart()
+            self.m_held.clear()
+            self._draw()
+            self.changed.emit()
+
+    def stop(self):
+        """Close at once, without a `closed` signal."""
+        self.m_timer.stop()
+        self.m_fight = self.m_view = self.m_picture = None
+        self.m_held.clear()
+        self.setVisible(False)
+
+    def _say(self, text, more=''):
+        self.m_status.setText(text)
+        self.m_status.setToolTip(more or text)
+
+    def _list_places(self, _index=0):
+        self.m_place.clear()
+        for index in range(len(STARTS[self.m_stage.currentData()])):
+            self.m_place.addItem('Place %d' % (index + 1))
+        self.m_place.setVisible(self.m_place.count() > 1)
+
+    # -- cameras ------------------------------------------------------------
+
+    def _new_camera(self, _index=0):
+        kind, _who = self.m_camera.currentData()
+        self.m_steady.setVisible(kind == EYES)
+        if self.active():
+            self.m_view.m_eyes.reset()
+            self._draw()
+            self.changed.emit()
+
+    def set_camera(self, kind, who=None):
+        for index in range(self.m_camera.count()):
+            if self.m_camera.itemData(index) == (kind, who):
+                self.m_camera.setCurrentIndex(index)
+
+    def _set_steady(self, steady):
+        if self.active():
+            self.m_view.m_eyes.m_steady = steady
+            self.m_view.m_eyes.reset()
+
+    def _set_sharp(self, sharp):
+        if self.active():
+            self.m_view.m_renderer.set_scale(2 if sharp else 1)
+            self._draw()
+            self.changed.emit()
+
+    def view(self):
+        """What `c_fight_view.picture` needs for the camera in use."""
+        kind, who = self.m_camera.currentData()
+        return dict(camera=self.m_free.camera()) if kind == FREE else (
+            dict(eyes=who) if kind == EYES else {})
+
+    def drag(self, dx, dy, shift=False, control=False, height=HEIGHT):
+        """Move the free camera, which begins where the picture is now."""
+        if not self.active():
+            return
+        if self.m_camera.currentData()[0] != FREE:
+            self.m_free.take(self.m_view.m_seen)
+            self.set_camera(FREE)
+        if shift:
+            self.m_free.pan(dx, dy, height)
+        elif control:
+            self.m_free.zoom(dy * 0.01)
+        else:
+            self.m_free.orbit(dx, dy)
+
+    def mouse(self, event, height):
+        """A mouse event over the picture; false when it means nothing."""
+        kind = event.type()
+        if kind == C.QEvent.Type.Wheel:
+            turned = event.angleDelta().y() or event.pixelDelta().y()
+            self.drag(0, -turned / 12, control=True)
+        elif kind == C.QEvent.Type.MouseButtonPress:
+            self.m_drag = event.position()
+        elif kind == C.QEvent.Type.MouseButtonRelease:
+            self.m_drag = None
+        elif self.m_drag is not None:
+            moved, self.m_drag = event.position() - self.m_drag, (
+                event.position())
+            keys, mods = event.modifiers(), C.Qt.KeyboardModifier
+            self.drag(moved.x(), moved.y(), bool(keys & mods.ShiftModifier),
+                      bool(keys & mods.ControlModifier), height)
+        else:
+            return False
+        return True
+
+    # -- keys and frames ----------------------------------------------------
+
+    def press(self, name):
+        """The buttons of the tab: one frame of a direction, or leave."""
+        if name == 'cancel':
+            self.stop()
+            self.closed.emit()
+
+    def key(self, event, down):
+        """Handle a key; false when it means nothing here."""
+        key = event.key()
+        if any(key in keys for keys in KEYS) or key in FLY:
+            if not event.isAutoRepeat():
+                (self.m_held.add if down else self.m_held.discard)(key)
+            return True
+        if not down or event.isAutoRepeat():
+            return key in (Key.Key_C, Key.Key_P, Key.Key_Escape)
+        if key == Key.Key_Escape:
+            self.press('cancel')
+        elif key == Key.Key_C:
+            self.m_camera.setCurrentIndex(
+                (self.m_camera.currentIndex() + 1) % self.m_camera.count())
+        elif key == Key.Key_P:
+            self.m_pause.toggle()
+        else:
+            return False
+        return True
+
+    def release(self):
+        """No key is held any more, as another window took them."""
+        self.m_held.clear()
+        self.m_drag = None
+
+    def buttons(self):
+        return [sum(button for key, button in keys.items()
+                    if key in self.m_held) for keys in KEYS]
+
+    def step(self):
+        """One game frame."""
+        if not self.active() or self.m_busy:
+            return
+        self.m_busy = True
+        try:
+            if not self.m_pause.isChecked():
+                self.m_fight.step(self.buttons())
+                self.m_view.step()
+            if self.m_camera.currentData()[0] == FREE:
+                speed = max(0.4, self.m_free.m_distance / 60)
+                for key in self.m_held.intersection(FLY):
+                    self.m_free.fly(*(speed * way for way in FLY[key]))
+            self._draw()
+        finally:
+            self.m_busy = False
+        self.changed.emit()
+
+    def _draw(self):
+        width, height, _one = self.m_view.m_renderer.m_size
+        self.m_picture = G.QImage(
+            self.m_view.picture(**self.view()), width, height, 4 * width,
+            G.QImage.Format.Format_RGBX8888).copy()
+
+    def paint(self, painter, smooth=True):
+        if self.m_picture is not None:
+            painter.setRenderHint(
+                G.QPainter.RenderHint.SmoothPixmapTransform, smooth)
+            painter.drawImage(SCREEN, self.m_picture)
+
+    def hideEvent(self, event):
+        self.m_timer.stop()
+        super().hideEvent(event)
+
+    def showEvent(self, event):
+        if self.active():
+            self.m_timer.start()
+        super().showEvent(event)
