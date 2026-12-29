@@ -21,10 +21,11 @@ class c_native_select_flow:
     """The whole of app 10; `m_state` ends as 'done'."""
 
     def __init__(self, cards=(), mode=ORIGINAL, chooser=random,
-                 others=()):
+                 others=(), fighters=FIGHTERS - LOCKED):
         self.m_mode, self.m_chooser = mode, chooser
         self.m_background = c_card_background()
-        self.m_screen = c_native_select_screen(mode, cards, others=others)
+        self.m_screen = c_native_select_screen(
+            mode, cards, others=others, fighters=fighters)
         self.m_events = []
         self.m_state, self.m_result = 'run', None
 

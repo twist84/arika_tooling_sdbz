@@ -228,16 +228,16 @@ class c_editor_tests(unittest.TestCase):
             self._frames(6)
         self.assertNotEqual(images[0], images[1])
 
-    def test_buttons_lead_to_the_missing_wish_scene(self):
+    def test_buttons_lead_to_shenron(self):
         self._open()
         self.m_editor.inspect_route()
         self._frames(40)
         self.m_editor.navigate(2)
         self.m_editor.inspect_route()
         self._frames(90)
-        self.assertIsNone(self.m_editor.submenu())
-        self.assertIn('not reproduced',
-                      self.m_editor.m_navigation_status.text())
+        self.assertIs(self.m_editor.submenu(), self.m_bar)
+        self.assertEqual(self.m_bar.m_app_id, 43)
+        self.assertIn('Shenron', self.m_bar.m_status.text())
 
     def test_cancel_returns_and_a_fresh_save_has_no_cards(self):
         self._open()

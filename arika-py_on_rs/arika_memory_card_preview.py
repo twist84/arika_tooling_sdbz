@@ -12,6 +12,7 @@ from arika_native_memory_card import (
     CONDITIONS, c_load_dialog, c_memory_cards, c_save_all_dialog,
     c_save_dialog)
 from arika_native_options_menu import default_settings
+from arika_native_wishes import c_wish_save
 
 LABELS = {'save': 'Has a save', 'empty': 'No save yet', 'full': 'Full',
           'unformatted': 'Not formatted', 'damaged': 'Damaged save',
@@ -28,6 +29,10 @@ class c_save_store:
         self.m_examples = True
         self.m_settings = default_settings()
         self.m_cards = c_memory_cards()
+        self.m_wishes = c_wish_save()   # what Shenron has freed so far
+
+    def fighters(self):
+        return frozenset(self.m_wishes.fighters)
 
     def saves(self):
         return self.m_saves[self.m_examples]
@@ -37,7 +42,8 @@ class c_save_store:
 
     def _packed(self):
         """What saving writes to each slot."""
-        return [copy.deepcopy({'cards': held, 'settings': self.m_settings})
+        return [copy.deepcopy({'cards': held, 'settings': self.m_settings,
+                               'wishes': self.m_wishes})
                 for held in self.saves()]
 
     def _dialog(self, dialog):
@@ -58,8 +64,8 @@ class c_save_store:
     def finish(self, dialog):
         """Take over what a dialog did; true when a save was read.
 
-        Each slot belongs to one save. The settings come from the first slot
-        only (0x405498).
+        Each slot belongs to one save. The settings and what the wishes have
+        freed come from the first slot only (0x405498).
         """
         self.m_settings['auto_save'] = 0 if self.m_cards.m_auto_save else 1
         if not getattr(dialog, 'm_loaded', False):
@@ -71,6 +77,7 @@ class c_save_store:
             if dialog.m_slot == 0:
                 self.m_settings.clear()
                 self.m_settings.update(saved['settings'])
+                self.m_wishes = saved['wishes']
         return True
 
 

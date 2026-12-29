@@ -20,7 +20,11 @@ MENU_VOICES, OPTION_VOICES = 'snd/mmuvoi', 'snd/optvoi'
 VOICE_BANKS = 3, 8
 # Start, loop and volume (0x49A6A0).
 MUSIC = {'menu': ('sqm/menu_in', 'sqm/menu_lp', 0.46),
-         'select': ('sqm/sel_in', 'sqm/sel_lp', 0.70)}
+         'select': ('sqm/sel_in', 'sqm/sel_lp', 0.70),
+         'new wish': ('sqm/me01', None, 0.70),
+         'granted': ('sqm/s_ngai', None, 0.90)}
+# The banks of the wish scene (0x402820).
+WISH_BANKS = {7: 'snd/srnse', 8: 'snd/srnvoi'}
 SIDE = 0.5                          # a centred sound on each side (0x1BA990)
 EFFECT_PLACES = 4                   # the fifth effect ends the first
 CHUNK = 0x1000                      # ADPCM bytes of music decoded at a time
@@ -30,7 +34,7 @@ class c_music:
     """A stream that is decoded while it plays and then repeats its loop."""
 
     def __init__(self, start, loop, volume):
-        self.m_parts = [ams_channels(data) for data in (start, loop)]
+        self.m_parts = [ams_channels(data) for data in (start, loop) if data]
         self.m_volume = volume
         self.m_part, self.m_at = 0, 0
         self.m_history = [(0, 0), (0, 0)]
@@ -45,6 +49,8 @@ class c_music:
             self.m_at += 1
             return self.m_loop[self.m_at - 1]
         _rate, *sides = self.m_parts[self.m_part]
+        if self.m_at >= len(sides[0]) and len(self.m_parts) == 1:
+            return np.zeros((RATE, 2), np.float32)      # it plays only once
         if self.m_at >= len(sides[0]):
             self.m_part, self.m_at = 1, 0
             self.m_round += 1
@@ -97,7 +103,9 @@ class c_menu_mixer:
 
     def sample(self, bank, number, voices=None):
         """One sample at 48 kHz, or None when the archive has none."""
-        name = voices if voices and bank == 8 else BANKS.get(bank, '')
+        banks = voices if isinstance(voices, dict) else (
+            {8: voices} if voices else {})
+        name = banks.get(bank, BANKS.get(bank, ''))
         if name in SPOKEN:
             name += NARRATORS[self.m_narrator]
         if name not in self.m_packed:
@@ -142,7 +150,8 @@ class c_menu_mixer:
         self.m_music, self.m_music_name = None, name
         if name:
             *files, volume = MUSIC[name]
-            data = [self.m_files.get(file + '.ams') for file in files]
+            data = [self.m_files.get(file + '.ams') if file else b''
+                    for file in files]
             if None not in data:
                 self.m_music = c_music(*data, volume)
 

@@ -8,7 +8,8 @@ from pathlib import Path
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
 from arika_memory_card_preview import c_save_store
-from arika_menu_sound import MENU_VOICES, OPTION_VOICES, c_menu_sound
+from arika_menu_sound import (
+    MENU_VOICES, OPTION_VOICES, WISH_BANKS, c_menu_sound)
 from arika_menu_navigation import c_menu_navigation, MENU_ITEM_NAMES, DIRECTION_NAMES, DIRECTION_MASKS
 from arika_menu_selection_effect import EMPHASIS_DURATION, emphasis_geometry, emphasis_sample
 from arika_menu_arrow_preview import arrow_parts, bobbed_arrow_geometry
@@ -28,7 +29,7 @@ from arika_menu_pcsx2_dialog import c_pcsx2_comparison_dialog
 import arika_ffon
 from arika_boot_preview import c_boot_bar, find_movie
 from arika_card_screens_preview import (
-    SCREENS, SELECT_APP_ID, c_card_screens_bar, example_cards)
+    SCREENS, SELECT_APP_ID, WISH_APP_ID, c_card_screens_bar, example_cards)
 from arika_native_cards import c_fade
 from arika_options_menu_preview import c_options_menu_bar
 from arika_menu_frame_match import normalize_reference, rank_samples
@@ -379,9 +380,7 @@ class c_menu_editor(W.QWidget):
             self.m_sound.m_enabled)
         self.m_options.m_play = lambda sounds: self.play_sounds(
             sounds, 'menu', OPTION_VOICES)
-        self.m_card_screens.m_play = lambda sounds: self.play_sounds(
-            sounds, 'select' if self.m_card_screens.m_app_id == SELECT_APP_ID
-            else 'menu')
+        self.m_card_screens.m_play = self._card_sounds
 
         # Two rows, so that every toggle fits beside the docks at the default width.
         layer_rows = (W.QHBoxLayout(), W.QHBoxLayout())
@@ -970,6 +969,14 @@ class c_menu_editor(W.QWidget):
             self.m_sound.settings(self.m_store.m_settings)
             self.m_sound.music(music)
             self.m_sound.play(sounds, voices)
+
+    def _card_sounds(self, sounds):
+        bar = self.m_card_screens
+        if bar.m_app_id == WISH_APP_ID:
+            self.play_sounds(sounds, bar.m_screen.m_music, WISH_BANKS)
+        else:
+            self.play_sounds(sounds, 'select' if bar.m_app_id == SELECT_APP_ID
+                             else 'menu')
 
     def _native_sounds(self, events):
         """The sounds of the main menu's own events (0x379C80)."""

@@ -251,7 +251,8 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
         self.m_unlocked = W.QCheckBox('Extras unlocked')
         self.m_unlocked.setToolTip(
             'Offer every wallpaper and narrator, as if the save had them. '
-            'Without them the game greys those rows out.')
+            'Without them the game greys those rows out, but for those that '
+            'Shenron has given.')
         self.m_unlocked.toggled.connect(self._apply_unlocked)
         layout.addWidget(self.m_unlocked)
         self.m_slots = c_card_slots(self.m_store)
@@ -306,10 +307,14 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
     def _apply_unlocked(self, _value=None):
         if self.m_screen is not None:
             menu, everything = self.m_screen.m_menu, self.m_unlocked.isChecked()
-            menu.m_wallpapers = everything
-            menu.m_narrators = tuple(range(1, 6)) if everything else ()
-            if not everything:
+            wished = self.m_store.m_wishes.bits     # 0x5E8470
+            menu.m_wallpapers = everything or bool(wished & 0x200)
+            menu.m_narrators = tuple(
+                index for index in range(1, 6)
+                if everything or wished >> index + 3 & 1)
+            if not menu.m_wallpapers:
                 self.m_settings['wallpaper'] = 0
+            if self.m_settings['narration'] not in (0, *menu.m_narrators):
                 self.m_settings['narration'] = 0
 
     def press(self, name):

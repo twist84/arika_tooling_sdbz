@@ -5,9 +5,9 @@ Summoning row. One `step` is one game frame; `draw` returns the tuples of
 `arika_native_options_menu.py`. `summoning_oracle.py` runs the original code
 beside it.
 
-A chosen card leads to app 43 (0x402550), the wish scene. That one is a 3D
-stage with Shenron in it and is not part of this model, which ends there with
-`m_result` set to 'wish'. The Select button opens the memory card dialog; the
+A chosen card leads to app 43 (0x402550), the wish scene in
+`arika_native_wish_scene.py`. This model ends there with `m_result` set to
+'wish'. The Select button opens the memory card dialog; the
 model reports it as an event and waits until `loaded` is called.
 """
 from arika_native_cards import (

@@ -41,9 +41,7 @@ what a fresh save shows. Nothing is written to a save.
 
 - Cards without all seven balls are dark and refuse to be chosen (`0x341940`).
 - A chosen card is asked about once more, with "No" selected first.
-- "Yes" fades out to app 43 (`0x402550`), the wish scene. That one is a 3D
-  stage with Shenron and is **not reproduced**: the preview says so and returns
-  to the main menu.
+- "Yes" fades out to app 43 (`0x402550`), the wish scene: `NATIVE_WISHES.md`.
 - Select closes the window and opens the memory card dialog
   (`NATIVE_MEMORY_CARD.md`).
 
