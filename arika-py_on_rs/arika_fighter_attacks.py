@@ -8,7 +8,7 @@ import math
 
 from arika_blasts import leaves
 from arika_fighter_strings import ANY, JUMP, STRINGS
-from arika_sword import DRAWN, SHEATHED
+from arika_sword import DRAWN, FADES, GLOWS, SHEATHED
 
 HEAVY, GUARD, LIGHT, UP, DOWN, BACK, AHEAD = 0x40, 0x80, 0x100, 1, 2, 4, 8
 GROUND, AIR, HOVERING = 0, 1, 2
@@ -293,6 +293,8 @@ def light_of_12(fighter):
     while True:
         yield
         frame = swing(fighter)
+        fighter.sword(GLOWS, 5)
+        fighter.sword(FADES, 30)
         fighter.sword(SHEATHED, 47)
         if 17 <= frame < 20:
             fighter.m_drag = [1.3 * part for part in fighter.m_drag]

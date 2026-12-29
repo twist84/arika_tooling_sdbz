@@ -8,16 +8,18 @@ from pathlib import Path
 import tempfile
 
 import numpy as np
+from PIL import Image
 
 from arika_actions import resolve_hands, sample_hands
 from arika_face_bake import resolve_faces
 from arika_blasts import OWN_SPIN, SPIN, SWELL, SWELLS, THROWERS, look
+from arika_dat import container, tim2_rgba
 from arika_fight_body import MIDDLE
 from arika_fight import c_eyes, fighter_file, stage_files
 from arika_models import build_gltf, local_matrix, parse_model
 from arika_stage_background import STAGE_CLASS_RGB
 from arika_stages import build_stage_gltf, parse_stg
-from arika_sword import BLADE, HAND
+from arika_sword import BLADE, FULL, HAND, PIECES, STREAK
 from arika_wish_view import (
     c_actor, c_renderer, camera_matrix, place_matrix, shown_parts)
 
@@ -164,6 +166,9 @@ class c_fight_view:
         self.m_balls = {(number, kind): self._ball(files, number, kind)
                         for number in set(fight.m_numbers)
                         for kind in {None, THROWERS.get(number)}}
+        self.m_streaks = [
+            self._streak(files) if fighter.m_sword is not None and (
+                STREAK in files) else None for fighter in fight.m_fighters]
         self.m_eyes, self.m_seen = c_eyes(), fight.camera()
         self.restart()
 
@@ -175,6 +180,37 @@ class c_fight_view:
             document = build_gltf(parse_model(files[name + '.mdl']),
                                   texture_path=path)
         return c_actor(self.m_renderer, document.to_document())
+
+    def _streak(self, files):
+        """0x2EC280: a band of 21 edges, clear at its old end."""
+        chunk = files[STREAK]
+        part = container(chunk)['chunks'][0]
+        width, height, pixels = tim2_rgba(chunk[
+            part['offset'] + 32:part['offset'] + part['size']])
+        # Nothing to the left, where the picture would begin again.
+        picture = Image.new('RGBA', (2 * width, height))
+        picture.paste(Image.frombytes(
+            'RGBA', (width, height), bytes(pixels)), (width, 0))
+        uvs = np.array([(0.5 + edge / PIECES / 2, side) for edge in range(
+            PIECES) for side in (1.0, 0.0)])
+        ids = np.array([corner + 2 * edge for edge in range(PIECES - 1)
+                        for corner in (0, 1, 2, 2, 1, 3)])
+        colors = np.ones((2 * PIECES, 4))
+        batch = self.m_renderer.batch(
+            np.zeros((2 * PIECES, 3)), uvs, colors, ids,
+            self.m_renderer.texture(picture))
+        batch.update(uvs=uvs, colors=colors)
+        return batch
+
+    def _draw_streaks(self, matrix):
+        """Its light adds to what is behind it: mode 2 at `+0x1CC`."""
+        for batch, fighter in zip(self.m_streaks, self.m_fight.m_fighters):
+            streak = batch and fighter.m_sword.m_streak
+            if streak and streak.seen() and not fighter.m_hidden:
+                self.m_renderer.write(batch, np.array(
+                    streak.edges()).reshape(-1, 3))
+                self.m_renderer.draw(batch, matrix, (
+                    1, 1, 1, streak.m_strength / FULL), 'light', 0.0)
 
     def _draw_blasts(self, matrix):
         for blast in self.m_fight.m_blasts.m_blasts:
@@ -194,8 +230,7 @@ class c_fight_view:
                     if batch['name'].startswith('Fi') == light:
                         self.m_renderer.draw(
                             batch, (place if light else core) @ ball.m_worlds[
-                                batch['node']], color,
-                            'light' if light else 'clear', 0.0)
+                                batch['node']], color, 'light', 0.0)
 
     @staticmethod
     def _as_new(document, layout):
@@ -245,4 +280,5 @@ class c_fight_view:
                         place = place @ body.m_actor.m_worlds[batch['node']]
                     render.draw(batch, place, limit=0.5)
         self._draw_blasts(matrix)
+        self._draw_streaks(matrix)
         return render.finish(self.m_sky)

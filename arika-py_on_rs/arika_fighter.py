@@ -25,7 +25,7 @@ from arika_native_hit_data import (
     DAMAGE, DEFENCE, FIRST_ATTACK, HEALTH, MOST_SUPER, STOPS, WEIGHT)
 from arika_native_stage_break_runtime import quaternion_product
 from arika_pose import sample_native_track
-from arika_sword import HAND, SHEATHED, SWORDSMAN, c_sword
+from arika_sword import GRIP, HAND, SHEATHED, SWORDSMAN, TIP, c_sword
 
 LEVEL = 0.0, 0.0, 0.0, 1.0                          # not turned at all
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8                  # while facing right
@@ -1041,10 +1041,13 @@ class c_fighter:
     def carry_sword(self):
         if self.m_sword is not None and self.m_stop <= 0:
             self.m_sword.step(self._hand_place())
+            self.m_sword.trail(
+                [self._hand_place(part) for part in (GRIP, TIP)],
+                self.m_angle, self.m_moves.m_size)
 
-    def _hand_place(self):
+    def _hand_place(self, offset=(0.0, 0.0, 0.0)):
         return self.m_position if self.m_reach is None else self.m_reach(
-            self, HAND, (0.0, 0.0, 0.0))
+            self, HAND, offset)
 
     def spin(self):
         """0x1D1370: turn as the bone `Trans` did; some throws ask for it."""

@@ -7,7 +7,7 @@ See `research/NATIVE_FIGHT_THROWS.md`.
 """
 import math
 
-from arika_sword import CALLED, DRAWN, RISES, SHEATHED
+from arika_sword import CALLED, DRAWN, FADES, GLOWS, RISES, SHEATHED
 
 GROUND, AIR, HOVERING = 0, 1, 2
 FALL, HIT, LIE, GRABS, THROWS, HELD, RECOVER, LIE_BACK = (
@@ -672,11 +672,13 @@ def trunks(grip):
                     phase, me.m_still = 5, False
             elif phase == 5:
                 me.sword(DRAWN, 78)
+                me.sword(GLOWS, 78)
                 if frame >= 78:
                     phase, me.m_careful = 6, False
             elif phase == 6:
                 phase += bool(slash())
             elif phase == 7:
+                me.sword(FADES, 110)
                 me.sword(SHEATHED, 136)
                 if frame >= 136:
                     phase, me.m_careful, me.m_still = 8, False, False
@@ -694,10 +696,12 @@ def trunks(grip):
         elif phase == 6:
             me.sword(CALLED, 2)
             me.sword(DRAWN, 32)
+            me.sword(GLOWS, 32)
             phase += frame >= 32
         elif phase == 7:
             phase += bool(slash())
         elif phase == 8:
+            me.sword(FADES, 50)
             if grip.over():
                 phase = 9
                 grip.mine(5, 0.02, False)
