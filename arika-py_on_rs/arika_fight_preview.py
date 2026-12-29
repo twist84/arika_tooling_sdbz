@@ -7,6 +7,7 @@ from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
 from arika_fight import (
     STAGES, c_fight, c_free_camera, needed)
+from arika_fight_overlay import c_overlay
 from arika_fight_view import c_fight_view
 from arika_fighter import AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP
 from arika_native_card_data import FIGHTERS
@@ -52,7 +53,7 @@ class c_fight_bar(W.QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.m_files, self.m_fight, self.m_view = {}, None, None
-        self.m_picture, self.m_failed = None, ''
+        self.m_picture, self.m_failed, self.m_overlay = None, '', None
         self.m_free, self.m_held, self.m_drag = c_free_camera(), set(), None
         self.m_colors, self.m_busy = 'ab', False
         self.m_timer = C.QTimer(self)
@@ -84,20 +85,18 @@ class c_fight_bar(W.QWidget):
             'Look at the opponent; without it the view nods with the head')
         self.m_sharp = W.QCheckBox('Sharp')
         self.m_sharp.setToolTip('Twice the lines of the console')
+        self.m_bars = W.QCheckBox('Bars')
+        self.m_bars.setChecked(True)
+        self.m_bars.setToolTip(
+            'Health at the top, the super gauge below it and ki at the bottom')
         self.m_pause = W.QPushButton('Pause')
         self.m_pause.setCheckable(True)
         self.m_again = W.QPushButton('Restart')
         for widget in (*self.m_who, self.m_stage, self.m_place, self.m_camera,
-                       self.m_steady, self.m_sharp, self.m_pause,
-                       self.m_again):
+                       self.m_steady, self.m_sharp, self.m_bars,
+                       self.m_pause, self.m_again):
             widget.setFocusPolicy(C.Qt.FocusPolicy.ClickFocus)
             layout.addWidget(widget)
-        self.m_ki = W.QLabel('')
-        self.m_ki.setToolTip(
-            'Health is 250 at first. Ki is in bars: a dash takes one, hovering '
-            'a little all the time. Who has lost stays down for a while, then '
-            'the match begins again.')
-        layout.addWidget(self.m_ki)
         self.m_status = W.QLabel('')
         self.m_status.setSizePolicy(
             W.QSizePolicy.Policy.Ignored, W.QSizePolicy.Policy.Preferred)
@@ -108,6 +107,7 @@ class c_fight_bar(W.QWidget):
         self.m_camera.currentIndexChanged.connect(self._new_camera)
         self.m_steady.toggled.connect(self._set_steady)
         self.m_sharp.toggled.connect(self._set_sharp)
+        self.m_bars.toggled.connect(lambda _on: self.changed.emit())
         self.m_pause.toggled.connect(lambda _on: self.m_held.clear())
         self.m_again.clicked.connect(lambda _checked=False: self.restart())
         self._list_places()
@@ -123,7 +123,8 @@ class c_fight_bar(W.QWidget):
             name: data for name, data in (
                 (name.replace('\\', '/').lower().lstrip('/'), data)
                 for name, data in virtual_files.items())
-            if name.startswith(('ply/p', 'stg/s'))}
+            if name.startswith(('ply/p', 'stg/s', 'dis/d01/'))}
+        self.m_overlay = None
 
     def ready(self):
         """Can the match that is set up be shown?"""
@@ -164,6 +165,8 @@ class c_fight_bar(W.QWidget):
         finally:
             W.QApplication.restoreOverrideCursor()
         self.m_fight, self.m_view, self.m_failed = fight, view, ''
+        if self.m_overlay is None:
+            self.m_overlay = c_overlay(self.m_files)
         view.m_eyes.m_steady = self.m_steady.isChecked()
         self.m_free.take(fight.m_camera.camera())
         self.m_pause.setChecked(False)
@@ -313,8 +316,12 @@ class c_fight_bar(W.QWidget):
         self.m_busy = True
         try:
             if not self.m_pause.isChecked():
-                self.m_fight.step(self.buttons())
-                self.m_view.step()
+                before = self.m_fight.m_fighters
+                moved = self.m_fight.step(self.buttons())
+                if self.m_fight.m_fighters is not before:
+                    self.m_view.restart()       # another round
+                elif moved:
+                    self.m_view.step()
             if self.m_camera.currentData()[0] == FREE:
                 speed = max(0.4, self.m_free.m_distance / 60)
                 for key in self.m_held.intersection(FLY):
@@ -324,15 +331,7 @@ class c_fight_bar(W.QWidget):
             self.m_busy = False
         self.changed.emit()
 
-    def _show_ki(self):
-        text = ' | '.join('Health %d, ki %.1f' % (
-            fighter.m_health, fighter.m_ki / 20)
-            for fighter in self.m_fight.m_fighters)
-        if text != self.m_ki.text():
-            self.m_ki.setText(text)
-
     def _draw(self):
-        self._show_ki()
         width, height, _one = self.m_view.m_renderer.m_size
         self.m_picture = G.QImage(
             self.m_view.picture(**self.view()), width, height, 4 * width,
@@ -343,6 +342,11 @@ class c_fight_bar(W.QWidget):
             painter.setRenderHint(
                 G.QPainter.RenderHint.SmoothPixmapTransform, smooth)
             painter.drawImage(SCREEN, self.m_picture)
+            if self.m_overlay is not None and self.active():
+                rounds = self.m_fight.m_rounds
+                self.m_overlay.paint(
+                    painter, rounds.sprites() if self.m_bars.isChecked()
+                    else rounds.m_words.sprites(), rounds.dark())
 
     def hideEvent(self, event):
         self.m_timer.stop()
