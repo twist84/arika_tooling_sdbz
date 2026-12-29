@@ -188,6 +188,12 @@ class c_editor_tests(unittest.TestCase):
         import sys
         from unittest import mock
         self.m_bar.m_movie_path = Path('movie.sfd')
+        import PySide6
+        # An earlier test may have left the module on its package.
+        self.addCleanup(vars(PySide6).update, {
+            name: value for name, value in vars(PySide6).items()
+            if name == 'QtMultimedia'})
+        vars(PySide6).pop('QtMultimedia', None)
         with mock.patch.dict(sys.modules, {'PySide6.QtMultimedia': None}):
             self.m_editor.boot('logos')
             self.m_bar.skip()
