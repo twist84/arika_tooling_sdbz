@@ -39,10 +39,11 @@ lists them. The methods of a class:
 | 32 | begin to hover, then state 0 | `0x4E4770` |
 | 34 | jump down while hovering | `0x4E47A0` |
 | 43 | guard | `0x4E4AD0` |
+| 53 | strike | `0x4E4710` |
 
-22-25 are more dashes. 26 and 27 (attacks), 49 (a grab, with both attack
-buttons `0x40` and `0x100` at once), 53 (attacks in the air) and 46 (back, then
-ahead with guard) are asked before a walk, but are not played yet.
+22-25 are more dashes. 26 and 27 (guard with an attack button), 49 (a grab, with
+both attack buttons) and 46 (back, then ahead with guard) are asked before a
+walk, but are not played yet.
 
 `+0x540` tells whether one stands (0), jumps (1) or hovers (2). Hovering
 fighters use the same states with actions 300 further on.
@@ -96,6 +97,45 @@ walking onto a floor or when the ki is gone.
 
 Ki grows by 0.381 a frame again 45 frames after the last cost. Most have four
 bars, Chi-Chi and Videl five, Android 16 three (`0x49FE70`).
+
+## Blows
+
+`0x100` strikes light, `0x40` heavy. State 53 asks for one of 20 kinds
+(`0x1CD1B0`); each is an object of its own at `+0x75C`, by default from
+`0x49CA00`.
+
+| Kind | When | Action |
+| --- | --- | --- |
+| 0, 1 | light, heavy | 200, 201 |
+| 4, 5 | ahead has been held for 1 to 10 frames, and nothing else | 210, 211 |
+| 6, 7 | during a dash; goes on with its speed, turning 2 degrees a frame | 205, 206 |
+| 8-15 | the same eight while hovering | 300 more |
+| 16, 17 | in a jump; lands into state 11 | 800, 801 |
+
+2, 3, 10, 11, 18 and 19 seem to follow a blow against a guard. A blow is over at
+a frame that depends on the fighter (`0x49FC70`) or with its action.
+
+A blow moves the fighter by the bone `Trans` of its motion (`0x1D0FA0`): every
+frame by as much as the bone moved, times the size of the fighter, in the
+direction it had when the action began or last turned. When the action is over,
+the last step repeats until the next action.
+
+Most fighters have their own class for some kinds, with strings of blows. A
+string waits for buttons in an order (`0x2D3730`) and looks at a certain frame
+how many of them came. Only Goku's light blow (`0x3194C0`) is played so far:
+
+- light, heavy, heavy;
+- light, light, then heavy;
+- light, light, then up or down and heavy, and heavy again;
+- light, light, ahead and heavy: a leap over the opponent, and heavy again for a
+  kick on the way down.
+
+During that leap the game also turns the whole body over (`0x31A390`), which is
+not drawn yet.
+
+The others strike once where they have a string: 0 and 1 of 3, 4, 5, 10, 12, 22,
+23, 26, 27, 30, also 0 of 2, 9, 11, 24, 28, and several lunges, dash and air
+blows, whose own classes may move otherwise.
 
 ## The floor
 
@@ -204,5 +244,5 @@ original hides such walls was not looked at.
 
 ## Not included
 
-Sound, shadows, blinking, attacks and hits, and what breaks on a stage. The
+Sound, shadows, blinking, what blows do to the opponent, and what breaks on a stage. The
 skills that change speeds and ki.
