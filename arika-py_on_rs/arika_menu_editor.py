@@ -26,7 +26,7 @@ from arika_menu_ffon_native import render_native_help_line
 from arika_menu_pcsx2_comparison import s_pcsx2_comparison_settings
 from arika_menu_pcsx2_dialog import c_pcsx2_comparison_dialog
 import arika_ffon
-from arika_boot_preview import c_boot_bar
+from arika_boot_preview import c_boot_bar, find_movie
 from arika_card_screens_preview import (
     SCREENS, SELECT_APP_ID, c_card_screens_bar, example_cards)
 from arika_native_cards import c_fade
@@ -374,6 +374,9 @@ class c_menu_editor(W.QWidget):
         layout.addWidget(self.m_card_screens)
         self.m_store = store
         self.m_boot.m_play = lambda sounds: self.play_sounds(sounds, None)
+        self.m_boot.m_movie_volume = lambda: (
+            store.m_settings['bgm_volume'] / 10.0 *
+            self.m_sound.m_enabled)
         self.m_options.m_play = lambda sounds: self.play_sounds(
             sounds, 'menu', OPTION_VOICES)
         self.m_card_screens.m_play = lambda sounds: self.play_sounds(
@@ -705,6 +708,10 @@ class c_menu_editor(W.QWidget):
                    self.m_card_screens.load_archive_assets(virtual_files))
         self.m_canvas.update()
         return tuple(dict.fromkeys(missing))
+
+    def load_movie(self, info_path):
+        """Look for the opening movie beside INFO.DAT."""
+        self.m_boot.m_movie_path = find_movie(info_path)
 
     def submenu(self):
         """The submenu that runs in place of the main menu, if any."""

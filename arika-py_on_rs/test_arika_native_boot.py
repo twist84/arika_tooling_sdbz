@@ -29,7 +29,7 @@ def run(boot, frames, pressed=()):
 class c_model_tests(unittest.TestCase):
     def test_it_goes_to_the_main_menu_by_itself(self):
         boot = c_native_boot()
-        self.assertEqual(run(boot, 2000), list(c_native_boot.ORDER))
+        self.assertEqual(run(boot, 2000), list(boot.m_order))
         self.assertEqual(boot.m_result, 'menu')
 
     def test_it_waits_when_told_to(self):
@@ -48,7 +48,7 @@ class c_model_tests(unittest.TestCase):
         while not boot.m_result:
             names.append(boot.m_name)
             boot.skip()
-        self.assertEqual(tuple(names), c_native_boot.ORDER)
+        self.assertEqual(tuple(names), boot.m_order)
 
     def test_the_test_picture_comes_and_goes(self):
         app = c_video_mode()
@@ -60,6 +60,14 @@ class c_model_tests(unittest.TestCase):
             shown += app.draw()[0][0] == 'sprite'
         self.assertGreater(shown, 300)
         self.assertEqual((app.m_phase, app.m_next), (app.CHOOSE, None))
+
+    def test_the_movie_comes_before_the_title(self):
+        boot = c_native_boot('logos', movie=True)
+        boot.skip()
+        run(boot, 200)
+        self.assertEqual(boot.m_name, 'movie')
+        run(boot, 40, ('start',))
+        self.assertEqual(boot.m_name, 'title')
 
     def test_the_title_gives_up_after_twenty_seconds(self):
         app = c_title()
@@ -92,6 +100,11 @@ class c_original_code_tests(unittest.TestCase):
 
     def test_the_logos_match(self):
         self._compare('logos', MENU)
+
+    def test_the_movie_matches(self):
+        self._compare('movie', None, 300)
+        self.assertEqual(oracle.compare_app(
+            Path(ELF).read_bytes(), 'movie', [()] * 60, ends=20)[0], MENU)
 
     def test_the_title_matches(self):
         self._compare('title', DEMO)
@@ -148,8 +161,28 @@ class c_editor_tests(unittest.TestCase):
         self.m_editor.boot('logos')
         self.assertIn('Enter or Space', self.m_bar.m_status.text())
         self.m_bar.skip()
-        self.assertIn('movie before the title is not reproduced',
+        self.assertIn('MOVIE folder beside INFO.DAT',
                       self.m_bar.m_status.text())
+
+    def test_the_movie_is_found_beside_the_archive(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            info = Path(folder) / 'INFO.DAT'
+            self.m_editor.load_movie(info)
+            self.assertIsNone(self.m_bar.m_movie_path)
+            (Path(folder) / 'MOVIE').mkdir()
+            movie = Path(folder) / 'MOVIE' / 'OP_USA.SFD'
+            movie.write_bytes(b'not a movie')
+            self.m_editor.load_movie(info)
+            self.assertEqual(self.m_bar.m_movie_path, movie)
+            self.m_editor.boot('logos')
+            self.m_bar.skip()
+            self.assertEqual(self.m_bar.m_screen.m_name, 'movie')
+            player = self.m_bar.m_movie
+            player.m_over = True            # as when Qt cannot read it
+            self._run(40)
+            self.assertEqual(self.m_bar.m_screen.m_name, 'title')
+            self.assertIsNone(self.m_bar.m_movie)
 
     def test_without_files_the_menu_stays(self):
         self.m_editor.load_submenu_assets({})

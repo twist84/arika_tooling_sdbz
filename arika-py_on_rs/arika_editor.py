@@ -1863,6 +1863,7 @@ class c_scene_editor(W.QMainWindow):
 
         if hasattr(self.m_menu_view, 'load_submenu_assets'):
             self.m_menu_view.load_submenu_assets(self.m_virtual_files)
+            self.m_menu_view.load_movie(info_path)
 
         # The logo and main-menu tabs share the SAME opened archive in memory.
         # Never launch a separate preview or extract copyrighted files to disk.

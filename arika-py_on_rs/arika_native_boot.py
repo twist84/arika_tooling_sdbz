@@ -224,6 +224,44 @@ class c_logos(c_boot_app):
                        (0, 0, 512, 447))]
 
 
+class c_opening_movie(c_boot_app):
+    """0x3E1BD0: `movie/op_usa.sfd`, a file of its own on the disc.
+
+    Whoever shows the pictures sets `m_ended` when there are no more.
+    """
+
+    FOLLOWS = MENU
+    PLAYING, LEAVING, STOPPED, _, LAST = range(5)
+    SECONDS, AFTER_ENDING, AFTER_START = 83.0, 230.0, 1000.0
+
+    def __init__(self):
+        super().__init__()
+        self.m_ended = False
+        self.m_fade.start(False, 1, 0.0)
+        self.m_fade.update()
+
+    def _update(self, pressed):
+        if self.m_ended:
+            self.m_age = self.AFTER_ENDING
+        if self.m_phase == self.PLAYING and 'start' in pressed:
+            self.m_age = self.AFTER_START
+        if self.m_phase == self.PLAYING:
+            self.m_age = _add(self.m_age, FRAME)
+            if self.m_age > self.SECONDS:
+                self._cover(15, white=True)
+                self.m_phase = self.LEAVING
+        elif self.m_phase == self.LEAVING:
+            if not self.m_fade.busy():
+                self.m_phase = self.STOPPED
+        elif self.m_phase == self.LAST:
+            self.m_next = MENU
+        else:
+            self.m_phase += 1
+
+    def draw(self):
+        return []
+
+
 class c_title(c_boot_app):
     """0x3F7150: the title with its blinking PRESS START BUTTON."""
 
@@ -297,18 +335,20 @@ class c_native_boot:
     """The screens in the order in which the original asks for them.
 
     App 5 asks for app 1, which asks for the demo (app 6). The demo runs the
-    logos, then the opening movie, which is not reproduced, and then asks for
-    the title. By itself it chooses "To Game" and presses Start.
+    logos, then the opening movie, and then asks for the title. By itself it
+    chooses "To Game" and presses Start. Without a `movie` it is left out.
     """
 
     SCREENS = {'video': c_video_mode, 'health': c_health_warning,
-               'logos': c_logos, 'title': c_title}
-    ORDER = tuple(SCREENS)
+               'logos': c_logos, 'movie': c_opening_movie,
+               'title': c_title}
     # Screen -> frames to wait and the button to press then.
     BY_ITSELF = {'video': ((60, 'up'), (20, 'confirm')),
                  'title': ((150, 'start'),)}
 
-    def __init__(self, first='video', by_itself=True):
+    def __init__(self, first='video', by_itself=True, movie=False):
+        self.m_order = tuple(name for name in self.SCREENS
+                             if movie or name != 'movie')
         self.m_by_itself = by_itself
         self.m_result = None
         self._show(first)
@@ -346,9 +386,9 @@ class c_native_boot:
         self._follow()
 
     def _follow(self):
-        place = self.ORDER.index(self.m_name) + 1
-        if place < len(self.ORDER):
-            self._show(self.ORDER[place])
+        place = self.m_order.index(self.m_name) + 1
+        if place < len(self.m_order):
+            self._show(self.m_order[place])
         elif self.m_app.m_next == DEMO:
             self._show('title')         # the demo fight is not reproduced
             self.m_script, self.m_idle = [], True
