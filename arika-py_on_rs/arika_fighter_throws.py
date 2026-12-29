@@ -7,6 +7,8 @@ See `research/NATIVE_FIGHT_THROWS.md`.
 """
 import math
 
+from arika_sword import CALLED, DRAWN, FADES, GLOWS, RISES, SHEATHED
+
 GROUND, AIR, HOVERING = 0, 1, 2
 FALL, HIT, LIE, GRABS, THROWS, HELD, RECOVER, LIE_BACK = (
     35, 36, 37, 49, 50, 51, 55, 60)
@@ -51,7 +53,7 @@ class c_grip:
         self.m_back = me.m_backward
         self.m_high = me.m_stance == HOVERING
         self.m_slot = 526 if self.m_high else 226
-        self.m_held = True
+        self.m_held, self.m_spins = True, False
         me.halt()
 
     def begin(self, mine, its, gap, blend=0.02, turns=False):
@@ -83,13 +85,18 @@ class c_grip:
         """One frame of both."""
         me, it = self.m_me, self.m_it
         me.advance()
-        me.drift()
+        self.drift(me)
         if self.m_held and its:
             it.advance()
-            it.drift(False)
+            self.drift(it, False)
             if keeps:
                 self.keep()
         self.guard(safe)
+
+    def drift(self, one, floor=True):
+        one.drift(floor)
+        if self.m_spins:
+            one.spin()
 
     def guard(self, safe=True):
         """Nobody else hits them, and they do not push each other."""
@@ -170,6 +177,7 @@ def rest(grip, loosens=True):
 def goku(grip):
     """0x31A8E0, 0x31ABD0: round and round, and down out of a leap."""
     me, it = grip.m_me, grip.m_it
+    grip.m_spins = True
     grip.begin(0, 3, 9.0)
     grip.careful(True, True, True)
     grip.m_hits = me.hits()
@@ -208,9 +216,9 @@ def goku(grip):
             me.enter(FALL)
             me.play(736, 1, 0.17)
             continue
-        me.drift()
+        grip.drift(me)
         if grip.m_held:
-            it.drift(False)
+            grip.drift(it, False)
             grip.keep()
 
 
@@ -243,6 +251,7 @@ def vegeta(grip):
 def piccolo(grip):
     """0x31F780, 0x31FA60: whirled round by a long arm, then a blast."""
     me, it = grip.m_me, grip.m_it
+    grip.m_spins = True
     grip.begin(4 if grip.m_back else 0, 5 if grip.m_back else 2, 9.0)
     it.m_rising = True
     while True:
@@ -544,6 +553,7 @@ def free(grip):
 def chichi(grip):
     """0x2DB3C0, 0x2DB6B0: slaps, and a last one that sends it off."""
     me, it = grip.m_me, grip.m_it
+    grip.m_spins = True
     grip.begin(1, 0, 9.0, turns=True)
     grip.careful(True, True, True)
     grip.m_hits = me.hits()
@@ -581,7 +591,10 @@ _PUSHES = (4.0, 3.0, 4.0, 4.0)
 
 
 def trunks(grip):
-    """0x2EAD00, 0x2EB0A0, 0x2EB530: thrown up for four cuts."""
+    """0x2EAD00, 0x2EB0A0, 0x2EB530: strikes while the sword is in the air.
+
+    He throws it up, leaps, catches it and cuts from above.
+    """
     me, it, back = grip.m_me, grip.m_it, grip.m_back
     me.play(grip.m_slot, 0, 0.05)
     it.enter(HELD)
@@ -641,13 +654,16 @@ def trunks(grip):
                 it.m_position = [me.m_position[0] + 8.5 * x, me.m_position[1],
                                  me.m_position[2] + 8.5 * z]
         elif phase == 1:
+            me.sword(DRAWN, 9)
             phase += frame >= 9
         elif phase == 2:
+            me.sword(RISES, 27)
             if frame >= 27:
                 phase, it.m_careful = 3, False
         elif not back:
             if phase == 3:
                 slash()
+                me.sword(CALLED, 53)
                 if frame >= 53:
                     phase, me.m_careful, part = 4, True, part + 1
             elif phase == 4:
@@ -655,12 +671,17 @@ def trunks(grip):
                 if frame >= 63:
                     phase, me.m_still = 5, False
             elif phase == 5:
+                me.sword(DRAWN, 78)
+                me.sword(GLOWS, 78)
                 if frame >= 78:
                     phase, me.m_careful = 6, False
             elif phase == 6:
                 phase += bool(slash())
-            elif phase == 7 and frame >= 136:
-                phase, me.m_careful, me.m_still = 8, False, False
+            elif phase == 7:
+                me.sword(FADES, 110)
+                me.sword(SHEATHED, 136)
+                if frame >= 136:
+                    phase, me.m_careful, me.m_still = 8, False, False
         elif phase == 3:
             slash()
             if frame >= 63:
@@ -673,16 +694,21 @@ def trunks(grip):
             angle = it.m_angle
             me.turn_round()
         elif phase == 6:
+            me.sword(CALLED, 2)
+            me.sword(DRAWN, 32)
+            me.sword(GLOWS, 32)
             phase += frame >= 32
         elif phase == 7:
             phase += bool(slash())
         elif phase == 8:
+            me.sword(FADES, 50)
             if grip.over():
                 phase = 9
                 grip.mine(5, 0.02, False)
                 me.m_careful, me.m_still = False, True
-        elif phase == 9:
+        elif phase >= 9:
             phase, me.m_still = 10, False
+            me.sword(SHEATHED, 44)
         if part == 0:
             part = 1
             grip.its(1, 0.02, False)
@@ -705,6 +731,7 @@ def trunks(grip):
 def cell(grip):
     """0x2EF520, 0x2EF7E0: lifted, and a blast right through it."""
     me, it = grip.m_me, grip.m_it
+    grip.m_spins = True
     first = 4 if grip.m_back else 0
     grip.begin(first, first + 2, 8.16)
     grip.careful(True, True)
@@ -775,6 +802,7 @@ def android16(grip):
 def android17(grip):
     """0x2DD960, 0x2DDCD0: over the shoulder."""
     me, it = grip.m_me, grip.m_it
+    grip.m_spins = True
     back = grip.m_back
     grip.begin(3 if back else 0, 5 if back else 2, 9.0, turns=True)
     grip.careful(True, True, True)
@@ -820,6 +848,7 @@ def android17(grip):
 def buu(grip):
     """0x364F10, 0x3651C0: held up, and thrown far."""
     me = grip.m_me
+    grip.m_spins = True
     first = 4 if grip.m_back else 0
     grip.begin(first, first + 2, 10.16)
     grip.careful(True, True)

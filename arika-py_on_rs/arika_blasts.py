@@ -32,6 +32,8 @@ LOOKS = {9: 'e09210', 10: 'e10210', 11: 'e09210', 22: 'e09210',
          24: 'e09210', 25: 'e09210', 26: 'e09210'}
 LOOK, SPIN, OWN_SPIN, SWELL, SWELLS = (
     'e01210', math.radians(5), {10: math.radians(40)}, 0.02, 10)
+# The flash at the hand (0x2B92A0, 0x2BD180, 0x2BC590): frames, turn in one.
+FLASHES, FLASH_TURN = 11, math.radians(15)
 # Those of throws: speed, life, which hit, how thick for bodies and for the
 # stage, how far they turn in a frame, the steepest aim, where they start and
 # what they look like (0x4A1C20, 0x4AE030, 0x4963A0).
@@ -90,6 +92,28 @@ def apart(start, end, one, two):
     return best
 
 
+class c_flash:
+    """0x3D0CF0: the parts "Fi.." stay where a blast began, for a moment."""
+
+    def __init__(self, blast):
+        self.m_number, self.m_kind = blast.m_number, blast.m_kind
+        self.m_place = np.array(blast.m_place)
+        self.m_pitch, self.m_yaw = blast.m_pitch, blast.m_yaw
+        self.m_age = 0
+
+    @property
+    def m_shown(self):
+        return min(1.0, 1.1 - 0.1 * self.m_age)
+
+    def part(self, name):
+        """How far ahead a part is, how it is turned, and its size."""
+        age, turn = self.m_age, FLASH_TURN * (self.m_age + 1)
+        if name == 'FiAB':
+            wide, long = (1 + 0.1 * age, 0.5 + 0.1 * age) if age else (1.5, 1)
+            return 0.6 if age else 0.3, turn, (wide, wide, long)
+        return 0.0, turn, (1.5 + 0.1 * age if age else 1.0,) * 3
+
+
 class c_blast:
     """One of them. `hits` are those of the motion that threw it."""
 
@@ -108,7 +132,7 @@ class c_blast:
              self.m_wide, self.m_turn, self.m_cone) = THROWN[kind][:7]
         self.m_lasts = self.m_life
         self.m_faster, self.m_state, self.m_shown = 1.0, FLIES, 1.0
-        self.m_age = self.m_wait = 0
+        self.m_age, self.m_wait, self.m_flash = 0, 0, None
         self.m_place = np.array(place, float)
         # Between the fighter and its hand nothing gets away either.
         x, _y, z = owner.m_position
@@ -144,6 +168,7 @@ class c_blast:
                 self.m_state = FADES
             if self.m_age == 1:
                 self._aim()
+                self.m_flash = c_flash(self)
             x, y, z = self._way(self.m_place)
             if math.hypot(x, z) >= NEAR and self.m_turn:
                 self.m_pitch = follow(self.m_pitch, math.atan2(
@@ -197,7 +222,7 @@ class c_blasts:
         self.m_fighters, self.m_place = fighters, place
         self.m_body, self.m_blow = body, blow
         self.m_floor, self.m_wall = floor, wall
-        self.m_blasts, self.m_met = [], []
+        self.m_blasts, self.m_met, self.m_flashes = [], [], []
 
     def step(self):
         """After the fighters moved: new ones, and all fly on."""
@@ -212,8 +237,15 @@ class c_blasts:
                                        else hand(fighter.m_moves.m_number,
                                                  heavy))),
                         hits))
+        for flash in self.m_flashes:
+            flash.m_age += 1
+        self.m_flashes = [one for one in self.m_flashes
+                          if one.m_age < FLASHES]
         for blast in self.m_blasts:
             blast.step()
+            if blast.m_flash is not None:
+                self.m_flashes.append(blast.m_flash)
+                blast.m_flash = None
         self._sweep()
 
     def _sweep(self):

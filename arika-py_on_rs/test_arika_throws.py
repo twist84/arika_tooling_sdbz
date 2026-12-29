@@ -46,12 +46,24 @@ class c_grabs(dict):
         return self[key]
 
 
+class c_turns(dict):
+    """Every part of a throw goes round, each a bit faster than the last."""
+
+    def get(self, key, default=None):
+        if key[0] not in (226, 526):
+            return default
+        times = [index / 10 for index in range(25)]
+        halves = [(key[1] + 2) * time for time in times]
+        return times, [[0.0, math.sin(half), 0.0, math.cos(half)]
+                       for half in halves]
+
+
 def near(one, two, _hit):
     return math.dist(one.m_position, two.m_position) < 14
 
 
 def moves(number):
-    return c_moves(number, c_throw_lengths(), None, c_grabs())
+    return c_moves(number, c_throw_lengths(), None, c_grabs(), c_turns())
 
 
 def pair(numbers=(1, 2), apart=10):
@@ -138,6 +150,17 @@ class c_throw_tests(unittest.TestCase):
                         for fighter in fighters:
                             self.assertFalse(
                                 fighter.m_careful or fighter.m_rising)
+
+    def test_some_go_round_with_their_motion(self):
+        for number, spins in ((1, True), (2, False), (26, True)):
+            one, two = fighters = pair((number, 9))
+            play(fighters, [BOTH] * 2)
+            seen = set()
+            for _frame in range(50):
+                play(fighters, [0])
+                if (one.m_state, two.m_state) == (THROWS, HELD):
+                    seen.add((round(one.m_angle, 2), round(two.m_angle, 2)))
+            self.assertEqual(len(seen) > 30, spins, number)
 
     def test_nobody_else_hits_them(self):
         fighters = pair()

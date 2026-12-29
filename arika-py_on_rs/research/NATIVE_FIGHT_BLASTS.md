@@ -50,9 +50,25 @@ held, back and then ahead (`0x1D8F40`), on the ground or hovering. Who caught
 one goes on while guard is held (47), each time for 6, 5, 4 and then 3 ki. The
 rest is 48, from which the next catch asks for no ki.
 
+## What it looks like
+
+The nose of the model is its z axis, turned by pitch and yaw (`0x302170`). Its
+node `root` flies, turns about that axis and swells (`0x3B7710`).
+
+Its node `fire` does not fly. `0x3D0CF0` puts it once where the blast begins,
+along the first aim, as a flash of 11 frames; one sent back makes no other. It
+turns 15 degrees a frame. `FiAA` has size 1, then 1.6 and 0.1 more each frame.
+`FiAB` is 1.5 wide and 1 long, then 1.1 and 0.6 and 0.1 more, first 0.3 and then
+0.6 ahead. From the third frame both fade by a tenth. The classes for this
+(number at `+0x59C`: 0, 1, and 12 for the throw of 3) do the same.
+
+All of it adds its light to what is behind it: `0x19D7C0` sets mode 2. That
+field, `+0x1CC` of a model, is a row of three tables at `0x4630F0`: 0 solid,
+1 transparent, 2 adds, 3 takes away. For the blasts of throws of 3 and 22 it
+was not looked up.
+
 ## Not played yet
 
 The swing out of a blow, and from guarding with a skill; blasts of skills
-(records 2 and 3); sparks, trails, bursts and sounds. The model of a blast is
-drawn, without the light that the game adds on it. Things on the stage that
+(records 2 and 3); sparks, trails, bursts and sounds. Things on the stage that
 break do not stop a blast.

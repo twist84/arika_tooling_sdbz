@@ -33,6 +33,11 @@ also scale its way by the size of the thrower. Motion 226 is on the ground, 526
 above it. What a wall or the floor takes off the way of one is taken off the
 other too (`0x30D650`). Nobody hits them, and the floor stops only the thrower.
 
+In the throws of 1, 3, 10, 22, 24, 25, 26, 28 and 30 both also turn by as much
+as the bone `Trans` of their motion did (`0x1D1370`). That is how 1 whirls the
+other one round by its legs. The other throws leave the angle alone, even where
+the motion has such turns, as that of 4.
+
 | Fighter | Script | Damage |
 | --- | --- | --- |
 | 1 | swings it round, leaps back and drops it | 14, 28 on the floor |
@@ -42,7 +47,7 @@ other too (`0x30D650`). Nobody hits them, and the floor stops only the thrower.
 | 5, 27 | kicks it up, overtakes it, strikes it down | 4, 32 |
 | 9, 11 | four strikes, each from another side, and one down | 4 x 6, 18 |
 | 10 | six slaps and a last one | 6 x 4, 18 |
-| 12 | four cuts of the sword | 3 x 8, 18 |
+| 12 | three blows while the sword is in the air, then a cut | 3 x 8, 18 |
 | 22 | lifts it and fires through it | 42 |
 | 23 | swings it down | 49 |
 | 24, 25, 28 | over the shoulder | 42, 45, 40 |
@@ -65,10 +70,46 @@ From its back it gets up out of state 60, with motion 188 instead of 183.
 The blasts are records like those of other ones (`0x4A1C20` for 2, `0x4AE030`
 for 3). The first aims anew in each frame; the second leaves 50 degrees upward
 and does not turn. That of 22 (`0x4963A0`) stays at the arm for 20 frames and
-hits nothing, as the throw already did.
+hits nothing, as the throw already did. Blasts start where the hand was in the
+last picture, which matters when 22 turns round in the same frame.
 
 4 leaps to where the head of the other one was at frame 44, and turns over three
 times on the way, like 9 before its last strike.
+
+## The sword of 12
+
+`arika_sword.py` has it. `0x2E7710` asks for a state once the motion is at a
+frame, unless it is in that state already; the state is a byte at `+0x64` of
+what virtual 296 returns.
+
+| State | Meaning |
+| ---: | --- |
+| 1 | on the back, below the bone `WeaponNull` |
+| 2 | in the hand, below `RHand` |
+| 4 | leaves the hand and rises 4.5 a frame, for 16 frames |
+| 8 | waits up there |
+| 16 | called: follows the hand from above for 16 frames |
+| 32 | falls 4.5 a frame for 16 frames |
+| 0 | caught: in the hand, until something else is asked for |
+
+In the air it points up, turned like the fighter (`0x2E6FB0`). The throw draws it at frame 9,
+throws it at 27, calls it at 53, has it by 78 and puts it back at 136; to the
+other side at 9 and 27, then at 2, 32 and 44 of the next motions. The third
+light blow (`0x2E9C90`) has it in the hand up to frame 47. Leaving the state
+puts it back (`0x2EBAD0`, `0x2EA380`). 12 may own three swords (`0x2E6510`);
+only the first is shown.
+
+### Its streak
+
+States `0x40` and `0x80` let a streak come and go, by a tenth a frame: in the
+throw from 78 to 110, to the other side from 32 to 50 of the next motion, and in
+the third light blow from 5 to 30. The game has only this one kind of trail
+(`0x2EC280`); 27 has two, for special moves.
+
+It keeps the last seven places of grip (1.25, 0, 1) and tip, 9 further along the
+blade, and draws 21 edges of a B-spline of order 3 through them, 2/7 apart
+(`0x2EC7A0`, `0x30BB70`). The picture `e12274t02` is clear at the old end; `t01`
+is that of the laser sword.
 
 ## Also found
 

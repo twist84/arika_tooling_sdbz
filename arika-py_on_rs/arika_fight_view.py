@@ -8,15 +8,18 @@ from pathlib import Path
 import tempfile
 
 import numpy as np
+from PIL import Image
 
 from arika_actions import resolve_hands, sample_hands
 from arika_face_bake import resolve_faces
 from arika_blasts import OWN_SPIN, SPIN, SWELL, SWELLS, THROWERS, look
+from arika_dat import container, tim2_rgba
 from arika_fight_body import MIDDLE
 from arika_fight import c_eyes, fighter_file, stage_files
 from arika_models import build_gltf, local_matrix, parse_model
 from arika_stage_background import STAGE_CLASS_RGB
 from arika_stages import build_stage_gltf, parse_stg
+from arika_sword import BLADE, FULL, HAND, PIECES, STREAK
 from arika_wish_view import (
     c_actor, c_renderer, camera_matrix, place_matrix, shown_parts)
 
@@ -93,10 +96,11 @@ class c_body:
                  for name, place in self.m_skeleton.m_pose.m_pose.items()
                  if name in self.m_names and (
                      self.m_motions.m_bones.get(name, 0) & 7)}
-        middle = self.m_names.get(MIDDLE)
-        if middle is not None:
-            moved[middle] = self.m_skeleton.tumbled(MIDDLE, moved.get(
-                middle, self.m_still.get(middle)))
+        for name in (MIDDLE, *self.m_skeleton.m_limbs):
+            index = self.m_names.get(name)
+            if index is not None:
+                moved[index] = self.m_skeleton.shaped(name, moved.get(
+                    index, self.m_still.get(index)))
         worlds = {}
         for index in self.m_order:
             local = moved.get(index)
@@ -105,11 +109,29 @@ class c_body:
             parent = self.m_parents.get(index)
             worlds[index] = local if parent is None else (
                 worlds[parent] @ local)
+        if fighter.m_sword is not None:
+            self._place_sword(fighter.m_sword, fighter, worlds)
         self.m_actor.m_worlds = worlds
         head = self.m_world @ worlds[self.m_names[HEAD]]
         turn = head[:3, :3] @ self.m_upright
         head[:3, :3] = turn / np.linalg.norm(turn, axis=0)
         return head
+
+    def _place_sword(self, sword, fighter, worlds):
+        """In the hand, or in the air and then pointing up."""
+        if sword.in_hand():
+            place = worlds[self.m_names[HAND]]
+        elif sword.m_place is not None:
+            half, up = fighter.m_angle / 2, math.sqrt(0.5)
+            place = np.linalg.inv(self.m_world) @ place_matrix(
+                sword.m_place, (0, math.sin(half), 0, math.cos(half)),
+                (fighter.m_moves.m_size,) * 3) @ place_matrix(
+                    (0, 0, 0), (-up, 0, 0, up))
+        else:
+            return
+        for batch in self.m_actor.m_batches:
+            if batch['name'] == BLADE:
+                worlds[batch['node']] = place
 
     def parts(self, headless=False):
         shown = self.m_shown | {hand['name'] for hand in (
@@ -144,6 +166,9 @@ class c_fight_view:
         self.m_balls = {(number, kind): self._ball(files, number, kind)
                         for number in set(fight.m_numbers)
                         for kind in {None, THROWERS.get(number)}}
+        self.m_streaks = [
+            self._streak(files) if fighter.m_sword is not None and (
+                STREAK in files) else None for fighter in fight.m_fighters]
         self.m_eyes, self.m_seen = c_eyes(), fight.camera()
         self.restart()
 
@@ -156,26 +181,69 @@ class c_fight_view:
                                   texture_path=path)
         return c_actor(self.m_renderer, document.to_document())
 
+    def _streak(self, files):
+        """0x2EC280: a band of 21 edges, clear at its old end."""
+        chunk = files[STREAK]
+        part = container(chunk)['chunks'][0]
+        width, height, pixels = tim2_rgba(chunk[
+            part['offset'] + 32:part['offset'] + part['size']])
+        # Nothing to the left, where the picture would begin again.
+        picture = Image.new('RGBA', (2 * width, height))
+        picture.paste(Image.frombytes(
+            'RGBA', (width, height), bytes(pixels)), (width, 0))
+        uvs = np.array([(0.5 + edge / PIECES / 2, side) for edge in range(
+            PIECES) for side in (1.0, 0.0)])
+        ids = np.array([corner + 2 * edge for edge in range(PIECES - 1)
+                        for corner in (0, 1, 2, 2, 1, 3)])
+        colors = np.ones((2 * PIECES, 4))
+        batch = self.m_renderer.batch(
+            np.zeros((2 * PIECES, 3)), uvs, colors, ids,
+            self.m_renderer.texture(picture))
+        batch.update(uvs=uvs, colors=colors)
+        return batch
+
+    def _draw_streaks(self, matrix):
+        """Its light adds to what is behind it: mode 2 at `+0x1CC`."""
+        for batch, fighter in zip(self.m_streaks, self.m_fight.m_fighters):
+            streak = batch and fighter.m_sword.m_streak
+            if streak and streak.seen() and not fighter.m_hidden:
+                self.m_renderer.write(batch, np.array(
+                    streak.edges()).reshape(-1, 3))
+                self.m_renderer.draw(batch, matrix, (
+                    1, 1, 1, streak.m_strength / FULL), 'light', 0.0)
+
+    @staticmethod
+    def _aimed(matrix, one):
+        """Along its flight: turned about, then up or down."""
+        half, lean = one.m_yaw / 2, one.m_pitch / 2
+        return matrix @ place_matrix(one.m_place, (
+            0, math.sin(half), 0, math.cos(half))) @ place_matrix(
+            (0, 0, 0), (math.sin(lean), 0, 0, math.cos(lean)))
+
     def _draw_blasts(self, matrix):
+        """The blasts, and the flashes at the hands that threw them."""
         for blast in self.m_fight.m_blasts.m_blasts:
             ball = self.m_balls[blast.m_number, blast.m_kind]
             spin = OWN_SPIN.get(blast.m_number, SPIN) * blast.m_age / 2
-            half, lean = blast.m_yaw / 2, blast.m_pitch / 2
-            place = matrix @ place_matrix(blast.m_place, (
-                0, math.sin(half), 0, math.cos(half))) @ place_matrix(
-                (0, 0, 0), (math.sin(lean), 0, 0, math.cos(lean)))
-            core = place @ place_matrix(
+            core = self._aimed(matrix, blast) @ place_matrix(
                 (0, 0, 4.0 if blast.m_number == 10 else 0),
                 (0, 0, math.sin(spin), math.cos(spin)),
                 (1, 1, 1 + SWELL * (blast.m_age % SWELLS)))
             color = 1, 1, 1, max(0.0, blast.m_shown)
-            for light in (False, True):
-                for batch in ball.m_batches:
-                    if batch['name'].startswith('Fi') == light:
-                        self.m_renderer.draw(
-                            batch, (place if light else core) @ ball.m_worlds[
-                                batch['node']], color,
-                            'light' if light else 'clear', 0.0)
+            for batch in ball.m_batches:
+                if not batch['name'].startswith('Fi'):
+                    self.m_renderer.draw(batch, core @ ball.m_worlds[
+                        batch['node']], color, 'light', 0.0)
+        for flash in self.m_fight.m_blasts.m_flashes:
+            ball = self.m_balls[flash.m_number, flash.m_kind]
+            place = self._aimed(matrix, flash)
+            for batch in ball.m_batches:
+                if batch['name'].startswith('Fi'):
+                    ahead, turn, size = flash.part(batch['name'])
+                    self.m_renderer.draw(batch, place @ place_matrix(
+                        (0, 0, ahead), (0, 0, math.sin(turn / 2),
+                                        math.cos(turn / 2)), size),
+                        (1, 1, 1, flash.m_shown), 'light', 0.0)
 
     @staticmethod
     def _as_new(document, layout):
@@ -225,4 +293,5 @@ class c_fight_view:
                         place = place @ body.m_actor.m_worlds[batch['node']]
                     render.draw(batch, place, limit=0.5)
         self._draw_blasts(matrix)
+        self._draw_streaks(matrix)
         return render.finish(self.m_sky)

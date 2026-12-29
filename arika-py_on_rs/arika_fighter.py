@@ -23,7 +23,11 @@ from arika_native_fight_data import (
     SHORT_JUMP, WIDE, JUMPS as JUMP_TABLE)
 from arika_native_hit_data import (
     DAMAGE, DEFENCE, FIRST_ATTACK, HEALTH, MOST_SUPER, STOPS, WEIGHT)
+from arika_native_stage_break_runtime import quaternion_product
+from arika_pose import sample_native_track
+from arika_sword import GRIP, HAND, SHEATHED, SWORDSMAN, TIP, c_sword
 
+LEVEL = 0.0, 0.0, 0.0, 1.0                          # not turned at all
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8                  # while facing right
 HEAVY, GUARD, LIGHT, JUMP = 0x40, 0x80, 0x100, 0x200
 STAND, RECOVER, FALL, TURN = 0, 55, 35, 52
@@ -72,12 +76,13 @@ BALL, LOWEST = 1.5, -10.0       # a ball looks for the floor; below is nothing
 class c_moves:
     """The numbers of one fighter and the lengths of its motions."""
 
-    def __init__(self, number, lengths, trails=None, hits=None):
+    def __init__(self, number, lengths, trails=None, hits=None, turns=None):
         """`lengths` has the frames of each (motion, variant)."""
         (self.m_size, self.m_thick, self.m_tall,
          *self.m_speeds) = FIGHTERS[number]
         self.m_number, self.m_lengths = number, lengths
         self.m_trails = {} if trails is None else trails
+        self.m_turns = {} if turns is None else turns
         self.m_ends = ATTACK_ENDS[number]
         self.m_hits = {} if hits is None else hits  # by motion and variant
         self.m_wide, self.m_height = WIDE, HEIGHT
@@ -104,23 +109,26 @@ class c_moves:
 
     def action(self, slot, index=0, blend=0.0, before=None):
         return c_fight_action(self.m_actions[slot], index, blend,
-                              self.m_lengths, self.m_trails, before)
+                              self.m_lengths, self.m_trails, before,
+                              self.m_turns)
 
 
 class c_fight_action(c_action_clock):
     """An action that may begin with any of its records."""
 
     def __init__(self, records, index, blend, lengths, trails=None,
-                 before=None):
+                 before=None, turns=None):
         self.m_first, self.m_records = index, records
         self.m_trails = {} if trails is None else trails
+        self.m_turns = {} if turns is None else turns
         self.m_trail, self.m_moved = (0.0,) * 3, (0.0,) * 3
+        self.m_faced = self.m_turned = LEVEL
         if before is not None:
-            self.m_moved = before.m_moved
+            self.m_moved, self.m_turned = before.m_moved, before.m_turned
             if before.m_records is records and not before.m_finished and (
                     before.m_index != index) and self._goes_on(
                         before.m_index, index):
-                self.m_trail = before.m_trail
+                self.m_trail, self.m_faced = before.m_trail, before.m_faced
         super().__init__({
             place: dict(record=record, control=startup_control(records, place),
                         motion=dict(
@@ -151,14 +159,24 @@ class c_fight_action(c_action_clock):
         out = super().step(seconds)
         new = old if self.m_finished else self.m_index
         if new != old and not self._goes_on(old, new):
-            self.m_trail = (0.0,) * 3
+            self.m_trail, self.m_faced = (0.0,) * 3, LEVEL
         record = self.m_records[new]
         place = self._way(self.m_trails.get(
             (record['motion_id'], record['variant'])))
         self.m_moved = tuple(a - b for a, b in zip(place, self.m_trail)) if (
             any(abs(value) > 1e-5 for value in place)) else (0.0,) * 3
         self.m_trail = place
+        faced = self._facing(self.m_turns.get(
+            (record['motion_id'], record['variant'])))
+        self.m_turned = quaternion_product(
+            (*(-part for part in self.m_faced[:3]), self.m_faced[3]), faced)
+        self.m_faced = faced
         return out
+
+    def _facing(self, track):
+        return LEVEL if track is None else tuple(sample_native_track(
+            dict(zip(('times', 'values'), track)),
+            self.m_state['sample_time'], 'rotation'))
 
     def _way(self, track):
         if track is None:
@@ -380,6 +398,7 @@ class c_fighter:
         self.m_fresh = False                        # the first frame of a blow
         self.m_hidden = False                       # by a scene
         self.m_reach = None                         # tells where a bone is
+        self.m_sword = c_sword() if moves.m_number == SWORDSMAN else None
         self.m_tumble = 0.0                         # turned head over heels
         self.m_super, self.m_first = 0, False       # is the first hit over?
         self.m_counts = True                        # while a round goes on
@@ -625,6 +644,7 @@ class c_fighter:
         elif self.m_state == THROWS and self.m_other.m_state == HELD and (
                 state != RECOVER):
             self.m_other.enter(FALL)                # as nobody holds it now
+        self.sword(SHEATHED)                        # 0x2EA380, 0x2EBAD0
         before, self.m_state, self.m_timer = self.m_state, state, 0
         self.m_phase, self.m_bob = 0, 0.0
         if state == RECOVER and before not in REACTIONS:
@@ -1011,6 +1031,29 @@ class c_fighter:
         self.m_position[0] += x * c + z * s
         self.m_position[1] += y
         self.m_position[2] += z * c - x * s
+
+    def sword(self, what, frame=0):
+        """Draw it, throw it up and so on, once the motion is that far."""
+        if self.m_sword is not None:
+            self.m_sword.ask(what, self._hand_place(),
+                             self.m_action.frame >= frame if frame else True)
+
+    def carry_sword(self):
+        if self.m_sword is not None and self.m_stop <= 0:
+            self.m_sword.step(self._hand_place())
+            self.m_sword.trail(
+                [self._hand_place(part) for part in (GRIP, TIP)],
+                self.m_angle, self.m_moves.m_size)
+
+    def _hand_place(self, offset=(0.0, 0.0, 0.0)):
+        return self.m_position if self.m_reach is None else self.m_reach(
+            self, HAND, offset)
+
+    def spin(self):
+        """0x1D1370: turn as the bone `Trans` did; some throws ask for it."""
+        x, y, z, w = self.m_action.m_turned
+        self.m_angle = wrap(self.m_angle + math.asin(max(-1.0, min(
+            1.0, 2 * (w * y - x * z)))))
 
     def toward_opponent(self, widest=None):
         """0x302670: to where it was a frame ago.

@@ -142,6 +142,25 @@ Some do more than follow the table (`arika_fighter_attacks.py`):
 - 26 leaps with jump (`0x35CB64`) and may strike, dash or hover on the way down.
 - 3 and 30 cannot hover right after a blow in the air (`0x31F020`).
 
+## Limbs that grow
+
+`arika_limbs.py`. While some blows last, the game changes the scale of bones by
+the frame of the motion: from 1 up to a size, a while like that, and back. Hits
+hang on the same bones, so such blows reach further.
+
+- Piccolo's arms get 5 times as long in `201`, `216` and 4 times in `800` and
+  `801`: the upper arm along x, and the hand by as much less (`0x31D600`,
+  `0x31E420`). 30 has only those on the ground.
+- Buu's hands and feet swell 2.5 to 5 times in `201`, `205`, `206`, `215`,
+  `216`, `801`, and 3.5 times in his throw (`0x35BD00`, `0x35C2A0`). His `206`
+  also turns him by the bone `Trans` (`0x364E00`).
+- `0x31EEE0` makes both arms of 3 6.8 times as long in motion `207`, a blow
+  that is not played yet.
+
+Every class sets its model up in virtual `0x118`. It hides what belongs to
+special moves: the lump of flesh of 26 (`0x35C370`), the long tail of 22
+(`0x2EDEF0`), one of the two swords of 27 (`0x360E20`), the weapons of 10 and 23.
+
 Fighter 4 may go on from its heavy string into state 54 (`0x321574`) with light;
 that state is not played yet.
 

@@ -8,6 +8,7 @@ import math
 
 from arika_blasts import leaves
 from arika_fighter_strings import ANY, JUMP, STRINGS
+from arika_sword import DRAWN, FADES, GLOWS, SHEATHED
 
 HEAVY, GUARD, LIGHT, UP, DOWN, BACK, AHEAD = 0x40, 0x80, 0x100, 1, 2, 4, 8
 GROUND, AIR, HOVERING = 0, 1, 2
@@ -94,6 +95,8 @@ def after_dash(fighter, heavy):
         fighter.turn(AIM_LONG)
         fighter.advance()
         fighter.drift()
+        if heavy and number == 26:                  # 0x364E00
+            fighter.spin()
         if heavy and number in (9, 11) and not fighter.holds(HEAVY) and (
                 19 <= fighter.m_action.frame < 38):
             fighter.play(slot, 1, 0.02)             # 0x2D7CB0: let go
@@ -281,6 +284,7 @@ def light_of_12(fighter):
             fighter.come_to_rest()
     fighter.play(base + 116, 2, 0.17)
     fighter.advance()
+    fighter.sword(DRAWN)
     fighter.m_level = 0 if early else 2
     way = fighter.toward_opponent(math.radians(30))
     fighter.m_speed = [3.25 * part for part in way]
@@ -289,6 +293,9 @@ def light_of_12(fighter):
     while True:
         yield
         frame = swing(fighter)
+        fighter.sword(GLOWS, 5)
+        fighter.sword(FADES, 30)
+        fighter.sword(SHEATHED, 47)
         if 17 <= frame < 20:
             fighter.m_drag = [1.3 * part for part in fighter.m_drag]
         if 27 <= frame < 41 and way[1]:

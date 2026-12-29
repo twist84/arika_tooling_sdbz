@@ -8,10 +8,12 @@ import math
 import numpy as np
 
 from arika_hits import ALWAYS, BODY, BONES
+from arika_limbs import limbs
 from arika_models import local_matrix, parse_model
 from arika_pose import c_native_pose
 
 MIDDLE = 'Center'                       # turns over with all else (0x3228C0)
+BLOWS = 50, 53                          # states: throwing, and a blow
 FEET = 5.8                              # below the middle of a body (0x1CED30)
 
 
@@ -40,13 +42,17 @@ class c_skeleton:
             name: flags for name, flags in self.m_motions.m_bones.items()
             if name in rest and name != 'Trans'})
         self.m_playing, self.m_action, self.m_time = None, None, None
-        self.m_tumble = 0.0
+        self.m_tumble, self.m_last, self.m_limbs = 0.0, None, {}
 
     def step(self, fighter):
         """Follow the action of the fighter by one frame."""
         self.m_tumble = fighter.m_tumble
+        self.m_last = self.world(fighter)
         action = fighter.m_action
         record = action.m_segments[action.m_index]['record']
+        self.m_limbs = limbs(fighter.m_moves.m_number, (
+            record['motion_id'], record['variant']), action.frame) if (
+                fighter.m_state in BLOWS) else {}
         state, motion = action.m_state, self.motions(fighter).m_motions[
             record['motion_id'], record['variant']]
         time = state['sample_time'], state['blend_remaining']
@@ -64,8 +70,13 @@ class c_skeleton:
             return self.m_motions
         return self.m_others.get(fighter.m_borrowed.m_number, self.m_motions)
 
-    def tumbled(self, name, local):
-        """0x2D87B8, 0x322C08: some throwers turn head over heels."""
+    def shaped(self, name, local):
+        """0x2D87B8, 0x322C08: some throwers turn head over heels.
+
+        And some limbs grow for a while (`arika_limbs.py`).
+        """
+        if name in self.m_limbs:
+            return local @ np.diag((*self.m_limbs[name], 1.0))
         if name != MIDDLE or not self.m_tumble:
             return local
         half = self.m_tumble / 2
@@ -90,7 +101,7 @@ class c_skeleton:
             local = turned(pose) if pose is not None and (
                 self.m_motions.m_bones.get(name, 0) & 7) else (
                     self.m_still[index])
-            local = self.tumbled(name, local)
+            local = self.shaped(name, local)
             parent = node['parent']
             known[name] = local if parent < 0 else (
                 self.bone(self.m_nodes[parent]['name'], known) @ local)
@@ -107,8 +118,12 @@ class c_skeleton:
         return out
 
     def point(self, fighter, name, offset=(0.0, 0.0, 0.0)):
-        """A place on a bone, in the world."""
-        return (self.world(fighter) @ self.bone(name, {}) @ (
+        """A place on a bone in the world, by the last pose.
+
+        Who has moved or turned since then does not take the bone along yet.
+        """
+        world = self.world(fighter) if self.m_last is None else self.m_last
+        return (world @ self.bone(name, {}) @ (
             *offset, 1.0))[:3]
 
     def blow(self, fighter, hit):
