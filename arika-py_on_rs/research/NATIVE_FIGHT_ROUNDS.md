@@ -55,9 +55,7 @@ the right one. `0x3082B0` draws, `0x308990` moves.
 ## Different here
 
 - Half speed is every second frame, where the game moves by half as much.
-- The game follows a won match with a scene of the winner (`winNN.spt`), and
-  begins one with a scene of both (`defNN.spt`). Here WINNER shows over the
-  last picture, then the next match begins.
+- Without the scenes of `NATIVE_SCENES.md` WINNER shows over the last picture.
 - When both win the last round nobody wins the match; how the game goes on
   was not traced.
 - The names of skills, the wins in a row and the messages for reversals and

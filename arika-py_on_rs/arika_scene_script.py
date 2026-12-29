@@ -1,8 +1,8 @@
 """Reads and runs the `.spt` scripts of the EU beta's scenes.
 
 A file has one or more scripts of five-byte tokens: numbers, strings,
-functions, variables and signs. What was compiled looks like C, and `c_program` turns it
-back into statements. See `research/NATIVE_SCENES.md`.
+functions, variables and signs. What was compiled looks like C, and
+`c_program` turns it back into statements. See `research/NATIVE_SCENES.md`.
 """
 import struct
 

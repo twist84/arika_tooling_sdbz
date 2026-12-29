@@ -206,7 +206,9 @@ class c_match_tests(unittest.TestCase):
             for _frame in range(20):
                 before.step()
             self.assertEqual(before.m_who, who)
+            self.assertEqual(bool(before.letters()), who is None)
             before.step(True)
+            self.assertFalse(before.letters())
             for _frame in range(frames):
                 self.assertFalse(before.m_over)
                 before.step()
