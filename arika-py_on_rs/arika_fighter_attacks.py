@@ -6,9 +6,14 @@ the scripts are its functions. Blows do not hit yet.
 """
 import math
 
-HEAVY, LIGHT, UP, DOWN, BACK, AHEAD = 0x40, 0x100, 1, 2, 4, 8
+from arika_fighter_strings import ANY, JUMP, STRINGS
+
+HEAVY, GUARD, LIGHT, UP, DOWN, BACK, AHEAD = 0x40, 0x80, 0x100, 1, 2, 4, 8
 GROUND, AIR, HOVERING = 0, 1, 2
 LAND, HOVER, FALL = 11, 32, 35
+# What a blow keeps of a dash, where it is not 0.065 less in a frame.
+DASH_BRAKES = {(9, True): 0.0625, (11, True): 0.0625, (12, False): 0.125,
+               (12, True): 0.0625, (27, False): 0.125, (27, True): 0.0625}
 AIM, AIM_LONG = math.radians(0.5), math.radians(2)     # turns in a frame
 
 
@@ -22,8 +27,12 @@ def begin_attack(fighter, before):
         return in_the_air(fighter, heavy)
     if 0 < fighter.m_forward <= 10:
         return plain(fighter, 110 + heavy, 4 + heavy)
-    own = OWN.get((fighter.m_moves.m_number, heavy))
-    return own(fighter) if own else plain(fighter, 100 + heavy, int(heavy))
+    key = fighter.m_moves.m_number, heavy
+    if key in OWN:
+        return OWN[key](fighter)
+    if key in STRINGS:
+        return string(fighter, 100 + heavy, **STRINGS[key])
+    return plain(fighter, 100 + heavy, int(heavy))
 
 
 def is_over(fighter, kind):
@@ -58,14 +67,21 @@ def after_dash(fighter, heavy):
     fighter.halt()
     x, _y, z = fighter.ahead()
     fighter.m_speed = [speed * x, 0.0, speed * z]
-    fighter.m_drag = [-0.065 * part for part in fighter.m_speed]
-    fighter.play((205 if fighter.m_grounded else 505) + heavy, blend=0.02)
+    number = fighter.m_moves.m_number
+    brake = DASH_BRAKES.get((number, heavy), 0.065)
+    fighter.m_drag = [-brake * part for part in fighter.m_speed]
+    slot = (205 if fighter.m_grounded else 505) + heavy
+    fighter.play(slot, blend=0.02)
     fighter.m_still = True
     while True:
         yield
         fighter.turn(AIM_LONG)
         fighter.advance()
         fighter.drift()
+        if heavy and number in (9, 11) and not fighter.holds(HEAVY) and (
+                19 <= fighter.m_action.frame < 38):
+            fighter.play(slot, 1, 0.02)             # 0x2D7CB0: let go
+            fighter.advance()
         if is_over(fighter, 6 + heavy):
             fighter.come_to_rest()
 
@@ -82,7 +98,8 @@ def in_the_air(fighter, heavy):
             fighter.m_speed = [0.0] * 3
             fighter.enter(LAND)
         elif is_over(fighter, 8 + heavy):
-            fighter.enter(HOVER if fighter.is_guarding() else FALL)
+            fighter.enter(HOVER if fighter.holds(GUARD) and (
+                fighter.m_moves.m_number not in (3, 30)) else FALL)
 
 
 def move(fighter):
@@ -99,6 +116,317 @@ def finish(fighter, last=None):
         if fighter.m_action.m_finished if last is None else (
                 fighter.m_action.frame >= last):
             fighter.come_to_rest()
+
+
+def string(fighter, slot, lists, blows, low=False, still=False, late=False,
+           early=False, stiff=False, fixed=False, either=False):
+    """One of `arika_fighter_strings.py`, which tells what the names mean."""
+    hovers = fighter.m_stance != GROUND
+    base = start(fighter, slot)
+    base = 100 if low else base
+    fighter.m_still = still
+    presses = fighter.expect(*lists)
+    _what, end, links = blows[0]
+    while True:
+        yield
+        fighter.advance()
+        if (late or early) and not fixed:
+            fighter.turn(AIM)
+        if late:
+            fighter.drift()
+        frame = fighter.m_action.frame
+        follower = next((new for first, last, which, count, new in links if (
+            first <= frame < last and presses[which].m_count >= count)), None)
+        if follower is not None:
+            (add, index, blend), end, links = blows[follower]
+            begin = BEGINNINGS.get((fighter.m_moves.m_number, slot, follower))
+            if begin:
+                begin(fighter)
+            fighter.play(base + add, index, blend)
+            fighter.advance()
+        elif not (late or early or fixed):
+            fighter.turn(AIM)
+        if not late:
+            if follower is not None and not (early or stiff or fixed):
+                fighter.turn(AIM)
+            fighter.drift()
+        if follower is not None:
+            if slot == 100 and fighter.m_moves.m_number == 10 and (
+                    follower == 1):                 # 0x2DB00C: a slide
+                x, _y, z = fighter.ahead()
+                fighter.m_speed = [x, 0.0, z]
+                fighter.m_drag = [-0.1 * x, 0.0, -0.1 * z]
+            continue
+        if end is None or either:
+            over = fighter.m_action.m_finished
+        else:
+            over = False
+        if end is not None:
+            over |= frame >= (end[hovers] if isinstance(end, tuple) else end)
+        if over:
+            fighter.come_to_rest()
+
+
+def appear_behind(fighter):
+    """0x2D7858: through the opponent, by 30, and round."""
+    fighter.jump_ahead(30.0)
+    fighter.turn_round()
+
+
+def forget(fighter):
+    for presses in fighter.m_presses:
+        presses.m_count = 0
+
+
+BEGINNINGS = {(10, 100, 1): forget,
+              (9, 100, 5): appear_behind, (11, 100, 5): appear_behind,
+              (10, 100, 2): lambda fighter: fighter.halt()}
+
+
+# -- 4 ------------------------------------------------------------------------
+
+def light_of_4(fighter):
+    """0x321DA0: the first blow goes 0.4 as far as its motion."""
+    base = start(fighter, 100)
+    fighter.m_still = True
+    presses, = fighter.expect((LIGHT, LIGHT, HEAVY))
+    while True:
+        yield
+        fighter.advance()
+        if fighter.m_action.frame >= 6 and presses.m_count:
+            break
+        fighter.turn(AIM)
+        fighter.drift()
+        fighter.follow_motion(0.4, fighter.m_angle)
+        if fighter.m_action.frame >= 17:
+            fighter.come_to_rest()
+    fighter.m_still = False
+    fighter.play(base + 115, 0, 1 / 30)
+    move(fighter)
+    for count, first, end, blend in ((2, 10, 26, 0.05), (3, 11, 27, 0.05)):
+        while True:
+            yield
+            fighter.advance()
+            if fighter.m_action.frame >= first and presses.m_count >= count:
+                break
+            fighter.turn(AIM)
+            fighter.drift()
+            if fighter.m_action.frame >= end:
+                fighter.come_to_rest()
+        fighter.play(base + 115, count - 1, blend)
+        move(fighter)
+    yield from finish(fighter, 43)
+
+
+# -- 12 -----------------------------------------------------------------------
+
+def swing(fighter):
+    """How 12 goes on in every frame: turned and moved before it looks."""
+    fighter.advance()
+    fighter.turn(AIM)
+    fighter.drift()
+    return fighter.m_action.frame
+
+
+def light_of_12(fighter):
+    """0x2E9C90: the third blow is a leap at the opponent, also upward."""
+    base = start(fighter, 100)
+    presses, = fighter.expect((LIGHT, HEAVY, HEAVY))
+    for index, first, last, count, end in (
+            (0, 4, ANY, 1, 16), (1, 9, 20, 2, 25)):
+        while True:
+            yield
+            frame = swing(fighter)
+            if first <= frame < last and presses.m_count >= count:
+                break
+            if frame >= end:
+                fighter.come_to_rest()
+        fighter.play(base + 116, index, 0.17)
+        fighter.advance()
+    while True:
+        yield
+        frame = swing(fighter)
+        if 18 < frame < 21 and presses.m_count > 2:
+            break
+        if frame >= 41:
+            fighter.come_to_rest()
+    fighter.play(base + 116, 2, 0.17)
+    fighter.advance()
+    way = fighter.toward_opponent(math.radians(30))
+    fighter.m_speed = [3.25 * part for part in way]
+    fighter.m_drag = [-0.1 * 0.30769 * part for part in fighter.m_speed]
+    fighter.m_careful = True
+    while True:
+        yield
+        frame = swing(fighter)
+        if 17 <= frame < 20:
+            fighter.m_drag = [1.3 * part for part in fighter.m_drag]
+        if 27 <= frame < 41 and way[1]:
+            fighter.m_careful = False
+        if frame >= 51 or frame >= 44 and not fighter.m_grounded:
+            fighter.come_to_rest()
+
+
+def heavy_of_12(fighter):
+    """0x2E8B10: down or up and one goes round the opponent."""
+    base = start(fighter, 101)
+    hovers = fighter.m_stance == HOVERING
+    heavy, down, up = fighter.expect((HEAVY, HEAVY), (HEAVY, DOWN),
+                                     (HEAVY, UP), far=(1, 2))
+    while True:
+        yield
+        frame = swing(fighter)
+        if frame == 14 and heavy.m_count:
+            break
+        if frame >= 37:
+            fighter.come_to_rest()
+    fighter.play(base + 115, 0, 0.17)
+    fighter.advance()
+    while True:
+        yield
+        frame = swing(fighter)
+        if 22 <= frame < 35:
+            if heavy.m_count > 1:
+                fighter.play(base + 115, 6, 0.17)
+                fighter.advance()
+                break
+            if down.m_count > 1 or up.m_count > 1:
+                fighter.play(base + 115, 9, 0.17)
+                fighter.advance()
+                yield from go_round(fighter, down.m_count > 1, hovers)
+        if frame >= 43:
+            fighter.come_to_rest()
+    while True:
+        yield
+        if swing(fighter) >= 41:
+            fighter.come_to_rest()
+
+
+def go_round(fighter, down, hovers):
+    x, y, z = fighter.toward_opponent()
+    side = -1 if down else 1
+
+    def turned(x, z, angle):
+        c, s = math.cos(angle), math.sin(angle)
+        return x * c + z * s, z * c - x * s
+    x, z = turned(2.3 * x, 2.3 * z, side * math.pi / 2)
+    if not hovers:
+        fighter.m_pull = [0.0, 10.0, 0.0]           # each speed is set again
+    fighter.face()
+    while True:
+        yield
+        if swing(fighter) >= 15:
+            break
+        x, z = turned(x, z, -side * 0.1780236)
+        fighter.m_speed = [x, 0.0, z]
+    fighter.halt()
+    step = fighter.aside() / 18
+    while True:
+        yield
+        swing(fighter)
+        fighter.turn_by(step)
+        if fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+# -- 22 -----------------------------------------------------------------------
+
+def heavy_of_22(fighter):
+    """0x2EE7B0: the third blow waits as long as heavy is held."""
+    slot = start(fighter, 101) + 116
+    presses, = fighter.expect((HEAVY, HEAVY))
+    while True:
+        yield
+        fighter.advance()
+        if 21 <= fighter.m_action.frame < 33 and presses.m_count:
+            break
+        fighter.turn(AIM)
+        fighter.drift()
+        if fighter.m_action.m_finished:
+            fighter.come_to_rest()
+    fighter.play(slot, 0, 0.02)
+    move(fighter)
+    while True:
+        yield
+        fighter.advance()
+        if 17 <= fighter.m_action.frame < 100 and presses.m_count > 1:
+            break
+        fighter.turn(AIM)
+        fighter.drift()
+        if fighter.m_action.frame >= 35:
+            fighter.come_to_rest()
+    fighter.play(slot, 1, 0.02)
+    move(fighter)
+    while True:
+        yield
+        fighter.advance()
+        frame = fighter.m_action.frame
+        if frame >= 7:
+            if fighter.holds(GUARD):                # not at all
+                fighter.play(slot, 3, 0.17)
+                fighter.advance()
+                while True:
+                    yield
+                    fighter.advance()
+                    fighter.drift()
+                    if fighter.m_action.frame >= 12:
+                        fighter.come_to_rest()
+            if not fighter.holds(HEAVY) or frame >= 56:
+                break
+        fighter.turn(AIM)
+        fighter.drift()
+        if fighter.m_action.m_finished:
+            fighter.come_to_rest()
+    fighter.play(slot, 2, 0.02)
+    move(fighter)
+    yield from finish(fighter)
+
+
+# -- 26 -----------------------------------------------------------------------
+
+def heavy_of_26(fighter):
+    """0x35C830: with jump at last up and over the opponent.
+
+    On the way down one may strike, dash or hover at once.
+    """
+    slot = start(fighter, 101) + 116
+    presses, = fighter.expect((HEAVY, JUMP))
+    for index, first, end in ((0, 20, None), (1, 24, 43)):
+        while True:
+            yield
+            fighter.advance()
+            fighter.turn(AIM)
+            frame = fighter.m_action.frame
+            if frame >= first and presses.m_count > index:
+                break
+            fighter.drift()
+            if fighter.m_action.m_finished if end is None else frame >= end:
+                fighter.come_to_rest()
+        fighter.play(slot, index, 0.0)
+        fighter.advance()
+        fighter.drift()
+    yield
+    fighter.advance()
+    x, _y, z = fighter.ahead()
+    fighter.m_speed = [1.2 * x, 1.9, 1.2 * z]
+    fighter.m_pull = [0.0, -0.1, 0.0]
+    fighter.m_drag = [-0.02 * x, 0.0, -0.02 * z]
+    fighter.m_stance = AIR
+    fighter.m_careful = fighter.m_still = True
+    while fighter.m_action.m_index == 1:
+        fighter.drift()
+        yield
+        fighter.advance()
+    while True:
+        if fighter.m_speed[1] <= 0:
+            fighter.m_free = True
+        fighter.drift()                             # turning over
+        if fighter.m_free and fighter.m_grounded:
+            fighter.play(736, 3, 0.0)
+            fighter.advance()
+            fighter.come_to_rest()
+        yield
+        fighter.advance()
 
 
 # -- Goku ---------------------------------------------------------------------
@@ -229,4 +557,7 @@ def goku_leap(fighter, slot, way):
             yield from finish(fighter)
 
 
-OWN = {(1, False): goku_light}
+OWN = {(1, False): goku_light, (4, False): light_of_4,
+       (12, False): light_of_12, (12, True): heavy_of_12,
+       (27, True): heavy_of_12, (22, True): heavy_of_22,
+       (26, True): heavy_of_26}

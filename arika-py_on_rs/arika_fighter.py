@@ -266,7 +266,7 @@ class c_fighter:
         self.m_position[1] += moves.m_height        # the middle of the body
         self.m_last = list(self.m_position)
         self.m_standing = self.m_position[1]        # not while in the air
-        self.m_angle = 0.0
+        self.m_angle = self.m_last_angle = 0.0
         self.halt()
         self.m_state, self.m_stance, self.m_timer = STAND, GROUND, 0
         self.m_grounded, self.m_rising = True, False
@@ -280,6 +280,7 @@ class c_fighter:
         self.m_forward = 0                          # frames of only ahead
         self.m_attack = None                        # a step of it each frame
         self.m_still = False                        # flag 4: without `Trans`
+        self.m_free = False                         # to break off a blow
         self.m_heading = 0.0                        # where `Trans` is ahead
         self.m_ki = self.m_most_ki = 20.0 * moves.m_bars
         self.m_wait = 0                             # until the ki grows
@@ -316,7 +317,7 @@ class c_fighter:
 
     def look(self):
         """0x1D07F0, when everybody has moved: is the opponent ahead?"""
-        self.m_last = list(self.m_position)
+        self.m_last, self.m_last_angle = list(self.m_position), self.m_angle
         ahead = sum(a * b for a, b in zip(self.ahead(), self._distance()))
         self.m_away = (ahead < 0) != self.m_mirrored
 
@@ -395,6 +396,11 @@ class c_fighter:
                 wanted = HOVER
         elif state in DASHES:
             wanted = self._attack()
+        elif state == ATTACK and self.m_free:       # 0x35CEE0
+            wanted = self._first(self._attack, self._dash)
+            if wanted is None and self.m_ki > 0 and (
+                    self._pressed(GUARD | JUMP)):
+                wanted = HOVER
         if wanted is not None:
             self.enter(wanted)
 
@@ -465,7 +471,7 @@ class c_fighter:
         elif self.m_state == TURN:
             self.m_angle = self.m_target            # 0x1E3740
         elif self.m_state == ATTACK:
-            self.m_careful = self.m_still = False
+            self.m_careful = self.m_still = self.m_free = False
             self.m_presses = []
         before, self.m_state, self.m_timer = self.m_state, state, 0
         self.m_phase, self.m_bob = 0, 0.0
@@ -662,8 +668,53 @@ class c_fighter:
             x, _y, z = self._distance()
             self.m_angle = math.atan2(x, z)
 
-    def is_guarding(self):
-        return bool(self.m_seen[0][0] & GUARD)
+    def holds(self, button):
+        return bool(self.m_seen[0][0] & button)
+
+    def follow_motion(self, part, angle):
+        """Move by what the bone `Trans` did, turned like the fighter."""
+        x, y, z = (value * part * self.m_moves.m_size
+                   for value in self.m_action.m_moved)
+        c, s = math.cos(angle), math.sin(angle)
+        self.m_position[0] += x * c + z * s
+        self.m_position[1] += y
+        self.m_position[2] += z * c - x * s
+
+    def toward_opponent(self, widest=None):
+        """0x302670: to where it was a frame ago.
+
+        With a widest angle (0x2EA480) an opponent further aside, above or below
+        gets a blow straight ahead, up or down by that angle.
+        """
+        way = [b - a for a, b in zip(self.m_last, self.m_other.m_last)]
+        length = math.hypot(*way) or 1.0
+        if widest is not None:
+            x, y, z = self._distance()
+            c, s = math.cos(self.m_last_angle), math.sin(self.m_last_angle)
+            ahead = x * s + z * c
+            if max(abs(math.atan2(y, ahead)),
+                   abs(math.atan2(x * c - z * s, ahead))) > widest:
+                rise = math.copysign(widest, y) if y else 0.0
+                return [s * math.cos(rise), math.sin(rise),
+                        c * math.cos(rise)]
+        return [part / length for part in way]
+
+    def jump_ahead(self, far):
+        """From where the last frame left it."""
+        x, y, z = self.m_last
+        angle = self.m_last_angle
+        self.m_position = [x + far * math.sin(angle), y,
+                           z + far * math.cos(angle)]
+        self.settle()
+
+    def aside(self):
+        """How far the opponent is from ahead, by the last frame."""
+        x, _y, z = (b - a for a, b in zip(
+            self.m_last, self.m_other.m_position))
+        return wrap(math.atan2(x, z) - self.m_last_angle)
+
+    def turn_by(self, angle):
+        self.m_angle = wrap(self.m_angle + angle)
 
     def expect(self, *lists, far=()):
         """Count these buttons in their order from the next frame on."""
@@ -734,12 +785,7 @@ class c_fighter:
                 self.m_speed[axis] = self.m_drag[axis] = 0.0
             self.m_speed[axis] += self.m_pull[axis]
         if not self.m_still:                        # 0x1D0FA0
-            size = self.m_moves.m_size
-            x, y, z = (part * size for part in self.m_action.m_moved)
-            c, s = math.cos(self.m_heading), math.sin(self.m_heading)
-            self.m_position[0] += x * c + z * s
-            self.m_position[1] += y
-            self.m_position[2] += z * c - x * s
+            self.follow_motion(1.0, self.m_heading)
         self.m_position[1] = min(self.m_position[1], CEILING)
         x, _y, z = self._distance()
         far = math.hypot(x, z)
