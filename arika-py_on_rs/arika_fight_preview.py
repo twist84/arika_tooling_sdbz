@@ -8,7 +8,7 @@ from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 from arika_fight import (
     STAGES, c_fight, c_free_camera, needed)
 from arika_fight_view import c_fight_view
-from arika_fighter import AHEAD, BACK, DOWN, JUMP, UP
+from arika_fighter import AHEAD, BACK, DOWN, GUARD, JUMP, UP
 from arika_native_card_data import FIGHTERS
 from arika_native_fight_data import STARTS
 from arika_options_menu_preview import SCREEN
@@ -20,13 +20,15 @@ CAMERAS = (('Game camera', (GAME, None)), ('Free camera', (FREE, None)),
 Key = C.Qt.Key
 # Left and right are those of the picture that the game camera shows.
 KEYS = ({Key.Key_Left: BACK, Key.Key_Right: AHEAD, Key.Key_Up: UP,
-         Key.Key_Down: DOWN, Key.Key_Space: JUMP},
+         Key.Key_Down: DOWN, Key.Key_Space: JUMP, Key.Key_X: GUARD},
         {Key.Key_J: BACK, Key.Key_L: AHEAD, Key.Key_I: UP, Key.Key_K: DOWN,
-         Key.Key_O: JUMP})
+         Key.Key_O: JUMP, Key.Key_U: GUARD})
 FLY = {Key.Key_D: (1, 0, 0), Key.Key_A: (-1, 0, 0), Key.Key_E: (0, 1, 0),
        Key.Key_Q: (0, -1, 0), Key.Key_W: (0, 0, 1), Key.Key_S: (0, 0, -1)}
-SHORT_HELP = 'Arrows, Space; C camera, Escape leaves. Point here for all keys.'
-HELP = ('Player 1: arrows, Space jumps. Player 2: J L I K, O jumps. C changes '
+SHORT_HELP = 'Arrows, Space, X; C camera. Point here for all keys.'
+HELP = ('Player 1: arrows, Space jumps, X guards. Player 2: J L I K, O jumps, '
+        'U guards. A direction twice, or jump and guard together, dashes; '
+        'jump or guard in the air hovers. Both need ki. C changes '
         'the camera. Free camera: drag to turn, Shift drag to move, wheel to '
         'zoom, W A S D Q E to fly. P pauses, Escape leaves.')
 NIGHT = {8: 1, 9: 2}
@@ -87,6 +89,10 @@ class c_fight_bar(W.QWidget):
                        self.m_again):
             widget.setFocusPolicy(C.Qt.FocusPolicy.ClickFocus)
             layout.addWidget(widget)
+        self.m_ki = W.QLabel('')
+        self.m_ki.setToolTip(
+            'Bars of ki. A dash takes one, hovering a little all the time.')
+        layout.addWidget(self.m_ki)
         self.m_status = W.QLabel('')
         self.m_status.setSizePolicy(
             W.QSizePolicy.Policy.Ignored, W.QSizePolicy.Policy.Preferred)
@@ -313,7 +319,15 @@ class c_fight_bar(W.QWidget):
             self.m_busy = False
         self.changed.emit()
 
+    def _show_ki(self):
+        text = 'Ki %s' % ' | '.join(
+            '%.1f' % (fighter.m_ki / 20) for fighter in
+            self.m_fight.m_fighters)
+        if text != self.m_ki.text():
+            self.m_ki.setText(text)
+
     def _draw(self):
+        self._show_ki()
         width, height, _one = self.m_view.m_renderer.m_size
         self.m_picture = G.QImage(
             self.m_view.picture(**self.view()), width, height, 4 * width,
