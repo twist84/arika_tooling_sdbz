@@ -24,7 +24,7 @@ class c_nothing:
         self.m_camera = self.m_eyes = self.m_renderer = self
         self.m_seen, self.m_steady = self.SEEN, True
         self.m_steps, self.m_drawn = [], []
-        self.m_fighters, self.m_ki = [self, self], 50.0
+        self.m_fighters, self.m_ki, self.m_health = [self, self], 50.0, 99
 
     def camera(self):
         return self.SEEN
@@ -80,7 +80,8 @@ class c_bar_tests(unittest.TestCase):
         for key in ('Key_Right', 'Key_Space', 'Key_J', 'Key_I'):
             QTest.keyPress(self.m_canvas, getattr(C.Qt.Key, key))
         self.assertEqual(self._last(), [AHEAD | JUMP, BACK | UP])
-        self.assertEqual(self.m_bar.m_ki.text(), 'Ki 2.5 | 2.5')
+        self.assertEqual(self.m_bar.m_ki.text(), 
+                         'Health 99, ki 2.5 | Health 99, ki 2.5')
         QTest.keyRelease(self.m_canvas, C.Qt.Key.Key_Space)
         self.assertEqual(self._last(), [AHEAD, BACK | UP])
         QTest.keyPress(self.m_canvas, C.Qt.Key.Key_X)
