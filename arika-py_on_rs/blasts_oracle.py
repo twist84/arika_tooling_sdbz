@@ -34,7 +34,7 @@ class c_native_blast:
             ee.write_int(place, ee.m_classes[place], 4)
         ee.write_int(BLOW, BLOW_CLASS, 4)
         ee.write_int(self.m_at, SHELL, 4)
-        for address in THROWN_BLASTS:
+        for address in (*THROWN_BLASTS, 0x1D1BB0):   # that turns it
             del ee.m_stubs[address]
         ee.m_stubs.update({address: lambda *_: 0 for address in (
             0x2D6120, 0x3D0690, 0x2FFB10, 0x2FFA60, 0x2B7430,
@@ -44,7 +44,7 @@ class c_native_blast:
             0x1CD6D0: lambda *_: self.m_at, 0x1D0140: lambda *_: model,
             0x19E2F0: lambda *_: model, 0x110950: lambda *_: ee.allocate(512),
             0x1A4480: lambda *_: ee.allocate(512)})
-        self.m_flashes = []                         # place, pitch, yaw
+        self.m_flashes = []                         # place, rotation
         ee.m_stubs[0x2B86F0] = self._flash
         ee.call(0x3CF860, self.m_at)
         one, two = match.m_fighters
@@ -66,7 +66,8 @@ class c_native_blast:
 
     def _flash(self, _effect, _shell, _node, place, *_):
         self.m_flashes.append((struct.unpack('<3f', self.m_ee.read(
-            place, 12)), *self.state()[2]))
+            place, 12)), struct.unpack('<4f', self.m_ee.read(
+                self.m_ee.m_registers[8] & 0xFFFFFFFF, 16))))
         return 0
 
     def put(self, index, place):
@@ -133,12 +134,16 @@ def compare_flight(elf, lengths, seed, frames=300):
                 seed, frame, (state, place, pitch, yaw, life, level), (
                     blast.m_state, blast.m_place, blast.m_pitch, blast.m_yaw,
                     blast.m_life, blast.m_level)))
-    flash, = native.m_flashes                       # never a second one
+    (place, (x, y, z, w)), = native.m_flashes       # never a second one
     ours = blast.m_flash
-    if max(*(abs(a - b) for a, b in zip(flash[0], ours.m_place)),
-           abs(flash[1] - ours.m_pitch), abs(math.remainder(
-               flash[2] - ours.m_yaw, math.tau))) > 1e-4:
-        raise AssertionError('seed %d: flash %r' % (seed, flash))
+    lean, half = ours.m_pitch / 2, ours.m_yaw / 2
+    turned = (math.sin(lean) * math.cos(half), math.cos(lean) * math.sin(half),
+              -math.sin(lean) * math.sin(half),
+              math.cos(lean) * math.cos(half))
+    same = abs(sum(a * b for a, b in zip((x, y, z, w), turned)))
+    if max(abs(a - b) for a, b in zip(place, ours.m_place)) > 1e-4 or (
+            abs(same - 1) > 1e-5):
+        raise AssertionError('seed %d: flash %r' % (seed, native.m_flashes))
     return seen
 
 
