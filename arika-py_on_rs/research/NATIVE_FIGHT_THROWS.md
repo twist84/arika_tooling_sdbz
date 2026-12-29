@@ -47,7 +47,7 @@ the motion has such turns, as that of 4.
 | 5, 27 | kicks it up, overtakes it, strikes it down | 4, 32 |
 | 9, 11 | four strikes, each from another side, and one down | 4 x 6, 18 |
 | 10 | six slaps and a last one | 6 x 4, 18 |
-| 12 | four cuts of the sword | 3 x 8, 18 |
+| 12 | three blows while the sword is in the air, then a cut | 3 x 8, 18 |
 | 22 | lifts it and fires through it | 42 |
 | 23 | swings it down | 49 |
 | 24, 25, 28 | over the shoulder | 42, 45, 40 |
@@ -74,6 +74,30 @@ hits nothing, as the throw already did.
 
 4 leaps to where the head of the other one was at frame 44, and turns over three
 times on the way, like 9 before its last strike.
+
+## The sword of 12
+
+`arika_sword.py` has it. `0x2E7710` asks for a state once the motion is at a
+frame, unless it is in that state already; the state is a byte at `+0x64` of
+what virtual 296 returns.
+
+| State | Meaning |
+| ---: | --- |
+| 1 | on the back, below the bone `WeaponNull` |
+| 2 | in the hand, below `RHand` |
+| 4 | leaves the hand and rises 4.5 a frame, for 16 frames |
+| 8 | waits up there |
+| 16 | called: follows the hand from above for 16 frames |
+| 32 | falls 4.5 a frame for 16 frames |
+| 0 | caught: in the hand, until something else is asked for |
+
+In the air it points up, turned like the fighter (`0x2E6FB0`). `0x40` and `0x80`
+begin and end its trail, which is not drawn yet. The throw draws it at frame 9,
+throws it at 27, calls it at 53, has it by 78 and puts it back at 136; to the
+other side at 9 and 27, then at 2, 32 and 44 of the next motions. The third
+light blow (`0x2E9C90`) has it in the hand up to frame 47. Leaving the state
+puts it back (`0x2EBAD0`, `0x2EA380`). 12 may own three swords (`0x2E6510`);
+only the first is shown.
 
 ## Also found
 
