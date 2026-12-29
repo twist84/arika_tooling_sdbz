@@ -144,7 +144,7 @@ class c_fight_view:
         self.m_balls = {(number, kind): self._ball(files, number, kind)
                         for number in set(fight.m_numbers)
                         for kind in {None, THROWERS.get(number)}}
-        self.m_eyes, self.m_seen = c_eyes(), fight.m_camera.camera()
+        self.m_eyes, self.m_seen = c_eyes(), fight.camera()
         self.restart()
 
     def _ball(self, files, number, kind):
@@ -209,11 +209,13 @@ class c_fight_view:
             self.m_bodies, fight.m_fighters)]
         if eyes is not None:
             camera = self.m_eyes.camera(fight.m_fighters[eyes], heads[eyes])
-        self.m_seen = camera or fight.m_camera.camera()
+        self.m_seen = camera or fight.camera()
         matrix = camera_matrix(*self.m_seen)
         for batch in self.m_stage.m_batches:
             render.draw(batch, matrix, how='front', limit=0.5)
         for index, body in enumerate(self.m_bodies):
+            if fight.m_fighters[index].m_hidden:
+                continue
             shown = body.parts(index == eyes)
             body.m_actor.bend(shown)
             for batch in body.m_actor.m_batches:

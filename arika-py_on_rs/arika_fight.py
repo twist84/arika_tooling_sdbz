@@ -6,6 +6,7 @@ camera of their own: `c_free_camera` goes anywhere, `c_eyes` looks out of a
 fighter's head. The match does not notice.
 """
 import math
+import random
 
 import numpy as np
 
@@ -13,17 +14,20 @@ from arika_blasts import THROWERS, c_blasts, look
 from arika_cht import parse_cht
 from arika_fight_body import c_skeleton
 from arika_fight_camera import c_fight_camera, turn
-from arika_fighter import c_fighter, c_moves, step_match
+from arika_fighter import (
+    GUARD, HEAVY, JUMP, LIGHT, c_fighter, c_moves, step_match)
 from arika_hits import c_hits, touch
 from arika_models import parse_motions
 from arika_native_fight_data import HEIGHT, START_APART, STARTS
 from arika_rounds import SECONDS, WINS, c_rounds
+from arika_scenes import c_before_a_match, entrance_script, stage_script
 from arika_stage_walls import read_walls
 from arika_stages import parse_hit, parse_stg
 
 COMMON = 'ply/p00/p00x.pmt'                 # motions that all may use
 SAME_GROUND = {8: 1, 9: 2}                  # the night stages
 STAGES = tuple(STARTS)
+BUTTONS = GUARD | HEAVY | JUMP | LIGHT      # that leave a scene
 
 
 def stage_files(stage):
@@ -93,7 +97,8 @@ class c_fight:
     """Two fighters on a stage; `step` plays one frame."""
 
     def __init__(self, files, stage, numbers, start=0, seconds=SECONDS,
-                 wins=WINS):
+                 wins=WINS, scenes=False):
+        """With `scenes` those come first that the archive has."""
         missing = [name for name in needed(stage, numbers)
                    if name not in files]
         if missing:
@@ -113,12 +118,22 @@ class c_fight:
         starts = STARTS[stage]
         self.m_places = self._places(starts[start % len(starts)])
         self.m_age, self.m_rules = 0, (seconds, wins)
+        self.m_scenes = {
+            name: files[name] for name in (stage_script(stage), *(
+                entrance_script(number) for number in numbers))
+            if name in files} if scenes else {}
+        self.m_pressed = 0, 0
         self.restart()
 
     def restart(self):
-        """The match from its first round."""
+        """The match from its first round, and what comes before it."""
         self.m_rounds = c_rounds(*self.m_rules)
         self._begin()
+        self.m_before = c_before_a_match(
+            self.m_scenes, self.m_stage, self.m_fighters,
+            self.m_camera.camera(), self._pose,
+            lambda fighter: self._hand(fighter, 'Head', (0.0, 0.0, 0.0)),
+            random.randrange) if self.m_scenes else None
 
     def _begin(self):
         """A round: both back to where they began."""
@@ -161,6 +176,14 @@ class c_fight:
 
     def step(self, buttons=(0, 0)):
         """One frame; false when the fighters stood still, or began again."""
+        if self.m_before is not None:
+            pressed = any(now & ~old & BUTTONS for now, old in zip(
+                buttons, self.m_pressed))
+            self.m_pressed = tuple(buttons)
+            if self.m_before.step(pressed):
+                self.skip()
+                return False
+            return True
         moved = self.m_rounds.moves()
         if moved:
             step_match(self.m_fighters, buttons, self.m_camera, self._meets,
@@ -171,6 +194,16 @@ class c_fight:
             self._begin()
             return False
         return moved
+
+    def skip(self):
+        """On to the match itself."""
+        if self.m_before is not None:
+            self.m_before = None
+            self._begin()
+
+    def camera(self):
+        """The game's, whichever is on."""
+        return (self.m_before or self.m_camera).camera()
 
     def _pose(self):
         for skeleton, fighter in zip(self.m_skeletons, self.m_fighters):

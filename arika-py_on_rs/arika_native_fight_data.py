@@ -41,6 +41,7 @@ KI_PER_FRAME, KI_WAIT, DASH_KI, HOVER_KI = 0.381, 45, 20.0, 0.14
 # Actions: motion, variant, first and last frame, flags (0x49E5C0).
 LOOP, HOLD, NEXT = 0x20000, 0x10000, 0
 ACTIONS = {
+    55: ((55, 0, 0.0, -1.0, HOLD),),
     101: ((101, 1, 0.0, -1.0, LOOP),),
     102: ((102, 0, 0.0, -1.0, LOOP),),
     103: ((103, 0, 0.0, -1.0, LOOP),),
