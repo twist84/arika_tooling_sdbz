@@ -193,6 +193,21 @@ for 7 at corners, where the last bit of a 32-bit number decides whether two
 faces are touched in one point. Which way a wall faces was the same in all, and
 for a floor in 99 of 100; the others are corners again.
 
+## The planet
+
+Stage 12 has no edge: `CStage12` rolls it below the fighters (`0x29F350`, slot 6
+of `0x4EACD0`) in every frame of a match (mode 6 of `0x32A5C0`).
+
+- Its node `move` goes along x and z as far as the point the camera looks at
+  (`+0x160`) went. The ground `Hitchi00` and a lid at 400 hang on it.
+- `_1star` in it, a ball around 150 below zero with houses, trees and their walls,
+  turns by the angles whose sines are the parts of (x, 300, z) made a unit: by
+  that of x about z, then against that of z about x. So the grass underfoot
+  stays where it is.
+- `0x29F0D0` puts both back, here before each round and for the winner's scene.
+
+`arika_planet.py` does this, `test_arika_planet.py` compares it.
+
 ## Numbers
 
 `0x49FBF0` holds the moves of each fighter: speeds ahead, back, sideways and
