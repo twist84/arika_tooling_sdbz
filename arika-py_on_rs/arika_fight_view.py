@@ -20,7 +20,7 @@ from arika_models import build_gltf, local_matrix, parse_model
 from arika_planet import part_of
 from arika_stage_background import STAGE_CLASS_RGB
 from arika_stages import build_stage_gltf, parse_stg
-from arika_sword import BLADE, FULL, HAND, PIECES, STREAK
+from arika_sword import FULL, HAND, PIECES, STREAK
 from arika_wish_view import (
     c_actor, c_renderer, camera_matrix, place_matrix, shown_parts)
 
@@ -131,7 +131,7 @@ class c_body:
         else:
             return
         for batch in self.m_actor.m_batches:
-            if batch['name'] == BLADE:
+            if batch['name'] == sword.m_blade:
                 worlds[batch['node']] = place
 
     def parts(self, headless=False):
@@ -212,7 +212,8 @@ class c_fight_view:
                 self.m_renderer.write(batch, np.array(
                     streak.edges()).reshape(-1, 3))
                 self.m_renderer.draw(batch, matrix, (
-                    1, 1, 1, streak.m_strength / FULL), 'light', 0.0)
+                    *fighter.m_sword.m_color, streak.m_strength / FULL),
+                    'light', 0.0)
 
     @staticmethod
     def _aimed(matrix, one):

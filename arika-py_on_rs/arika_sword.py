@@ -1,17 +1,20 @@
-"""The sword of Trunks: on his back, in his hand, or up in the air.
+"""The swords of Trunks and Ultimate Gohan: on the back, or in the hand.
 
-It draws a streak behind it in some cuts. Both only matter for the picture; the
-blows are those of the motions. From 0x2E7710, 0x2E6A60 and 0x2E6FB0; see `research/NATIVE_FIGHT_THROWS.md`.
+That of Trunks also goes up in the air. They draw a streak behind them in some
+cuts. Both only matter for the picture; the blows are those of the motions.
+From 0x2E7710, 0x2E6A60, 0x2E6FB0 and 0x38AC90; see
+`research/NATIVE_FIGHT_THROWS.md`.
 """
 import math
 
-SWORDSMAN = 12
+# Which mesh the blade is, and the color of its streak (0x360E20, 0x4A95A0).
+SWORDS = {12: ('MeshSwordA', (1.0, 1.0, 1.0)),
+          27: ('MeshWeaponB', (1.0, 0.5, 0.5))}
 # The byte at +0x64. A caught one is in the hand until it is asked for again.
 CAUGHT, SHEATHED, DRAWN, RISES, WAITS, CALLED, FALLS = 0, 1, 2, 4, 8, 16, 32
 GLOWS, FADES = 0x40, 0x80               # the streak, at the same place
 SPEED, FRAMES = 4.5, 15                 # 0x4F95A0, 0x4F95A4, 0x4F95A8
 HAND, BACK = 'RHand', 'WeaponNull'      # what it hangs on
-BLADE = 'MeshSwordA'
 # The streak (0x2EC280): where it begins on the blade, and how long it is.
 GRIP, LENGTH = (1.25, 0.0, 1.0), 9.0
 TIP = GRIP[0], GRIP[1], GRIP[2] + LENGTH
@@ -85,7 +88,8 @@ class c_sword:
     In the air it points up, turned like the fighter.
     """
 
-    def __init__(self):
+    def __init__(self, number=12):
+        self.m_blade, self.m_color = SWORDS[number]
         self.m_state, self.m_age, self.m_place = SHEATHED, 0, None
         self.m_streak, self.m_way = c_streak(), -1
 

@@ -31,16 +31,16 @@ KEYS = ({Key.Key_Left: BACK, Key.Key_Right: AHEAD, Key.Key_Up: UP,
 FLY = {Key.Key_D: (1, 0, 0), Key.Key_A: (-1, 0, 0), Key.Key_E: (0, 1, 0),
        Key.Key_Q: (0, -1, 0), Key.Key_W: (0, 0, 1), Key.Key_S: (0, 0, -1)}
 SHORT_HELP = 'Arrows, Space, X; C camera. Point here for all keys.'
-HELP = ('Player 1: arrows, Space jumps, X guards, Z and V '
-        'attack. Player 2: J L I K, O jumps, U guards, Y and H attack.'
-        ' A direction twice, or jump and guard together, dashes; '
-        'jump or guard in the air hovers. Both need ki. Ahead and attack '
-        'together throws a ki blast; while guarding, back and then ahead '
-        'bats one back. Both attacks together, close to the other, throw; '
-        'hold back to throw behind you. C changes the camera. Free '
-        'camera: drag to turn, Shift drag to move, wheel to zoom, '
-        'W A S D Q E to fly. Any button leaves a scene before the match. '
-        'P pauses, Escape leaves.')
+HELP = ('Player 1: arrows, Space jumps, X guards, Z and V attack. Player 2:'
+        ' J L I K, O jumps, U guards, Y and H attack. A direction twice, or'
+        ' jump and guard together, dashes; jump or guard in the air hovers.'
+        ' Both need ki. Ahead and attack together throws a ki blast; guard '
+        'and attack together flies at the other for 20 ki, guard breaks it '
+        'off; while guarding, back and then ahead bats a blast back. Both '
+        'attacks together, close to the other, throw; hold back to throw '
+        'behind you. C changes the camera. Free camera: drag to turn, Shift'
+        ' drag to move, wheel to zoom, W A S D Q E to fly. Any button '
+        'leaves a scene before the match. P pauses, Escape leaves.')
 LOADING = 'Loading. A button goes on as soon as it is done, Escape leaves.'
 NIGHT = {8: 1, 9: 2}
 

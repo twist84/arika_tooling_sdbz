@@ -10,6 +10,9 @@ import math
 
 from arika_action_clock import c_action_clock, startup_control
 from arika_fighter_attacks import begin_attack
+from arika_fighter_homing import (
+    BREAKS_OFF, HOMES, HOMES_HARD, HOMING, KI as HOMING_KI, NOT_FROM,
+    THROWN_OFF, script as home)
 from arika_fighter_reactions import (
     CATCHES, ENDS, ESCAPES, FLINCHES, GUARDED, HIT, KEEPS, LAUNCHED,
     LAUNCHED_HIGH, BLOWN, LIE, LIE_FACE, RISES, react)
@@ -26,7 +29,7 @@ from arika_native_hit_data import (
 from arika_native_stage_break_runtime import quaternion_product
 from arika_pose import sample_native_track
 from arika_stage_walls import LIFTS, SOFT, side_of
-from arika_sword import GRIP, HAND, SHEATHED, SWORDSMAN, TIP, c_sword
+from arika_sword import GRIP, HAND, SHEATHED, SWORDS, TIP, c_sword
 
 LEVEL = 0.0, 0.0, 0.0, 1.0                          # not turned at all
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8                  # while facing right
@@ -60,6 +63,10 @@ HANG_FRAMES = 6                         # in the air before one may hover
 STILL_HOVERING = {*range(9), 43, 45, 52, 55}    # 0x4A0C70
 REACTIONS = {*range(HIT, 43), GUARDED, *ESCAPES, CATCHES, KEEPS, ENDS, HELD,
              LIE_FACE}
+HOMES_IN = {HOMES, HOMES_HARD, BREAKS_OFF, THROWN_OFF}
+# In so many frames a swing may still become a homing attack; those after the
+# first one, and one out of a dash at any time, only when they hit.
+HOMES_LATE = 10
 MOST_DAMAGE_LESS = 0.8
 JUMP_SAFE = 12                          # frames in which nobody grabs one
 # From which one may bat blasts back (0x4A0C50); blows need a cancel.
@@ -401,9 +408,14 @@ class c_fighter:
         self.m_borrowed = None                      # whose motions it plays
         self.m_shown = 0                            # its frame before
         self.m_fresh = False                        # the first frame of a blow
+        self.m_since = 0                            # frames of the swing
+        self.m_locked = False                       # until it hits
+        self.m_dashed = self.m_jumped = False       # begun in a dash, a jump
+        self.m_landed = False                       # it hit, unguarded
         self.m_hidden = False                       # by a scene
         self.m_reach = None                         # tells where a bone is
-        self.m_sword = c_sword() if moves.m_number == SWORDSMAN else None
+        self.m_sword = c_sword(moves.m_number) if (
+            moves.m_number in SWORDS) else None
         self.m_tumble = 0.0                         # turned head over heels
         self.m_super, self.m_first = 0, False       # is the first hit over?
         self.m_counts = True                        # while a round goes on
@@ -418,6 +430,7 @@ class c_fighter:
         self.m_side = self.m_ground = None          # what stopped it last
         self.m_walled = False
         self.m_stop, self.m_stops = 0, []           # still after a hit
+        self.m_later = None                         # what follows that
         self.m_level = self.m_hit = 0               # which of a blow's hits
         self.m_struck = False                       # and whether it did
         self.m_attack = None                        # a step of it each frame
@@ -448,6 +461,9 @@ class c_fighter:
             moves = self.m_stop <= 0
             if moves and self.m_stops:
                 self.m_stop = self.m_stops.pop(0)
+        later = self.m_later is not None
+        if later and self.m_stop <= 0:              # 0x1CEF54
+            self.enter(*self.m_later)
         self._read(0 if self.m_held else buttons)
         fell = False
         catches = self.m_catch.given() and self.m_state in MAY_CATCH and (
@@ -459,7 +475,7 @@ class c_fighter:
             fell = self.m_state in STILL_HOVERING and self.m_ki <= 0
         if fell:
             self.enter(FALL)
-        elif not catches:
+        elif not catches and not later:
             self._choose()
         if moves:
             self._update()
@@ -531,8 +547,8 @@ class c_fighter:
         state = self.m_state
         if state in (STAND, RECOVER, TURN) or state in WALKS:
             wanted = self._first(
-                self._grab, self._attack, self._dash, self._jump,
-                self._descend, self._block, self._walk)
+                self._grab, self.homing, self._attack, self._dash,
+                self._jump, self._descend, self._block, self._walk)
             if wanted is None and state in (STAND, RECOVER) and (
                     self._is_behind()):
                 wanted = TURN
@@ -548,7 +564,7 @@ class c_fighter:
         wanted = None
         if state == BLOCK:                          # 0x1DFA30
             if self.m_timer < 2:
-                wanted = self._dash()
+                wanted = self._first(self.homing, self._dash)
             if wanted is None and not self._block():
                 wanted = self._first(
                     self._grab, self._attack, self._dash, self._jump,
@@ -558,29 +574,58 @@ class c_fighter:
         elif state in JUMPS:
             wanted = self._dash()
         elif state in FLIGHTS or state in (FALL, DESCEND):
-            wanted = self._first(self._attack, self._dash)      # 0x1E21C0
+            wanted = self._first(                   # 0x1E21C0
+                self.homing, self._attack, self._dash)
             if wanted is None and self.m_timer <= 0 and self.m_ki > 0 and (
                     self._pressed(GUARD | JUMP)):
                 wanted = HOVER
         elif state in DASHES:
-            wanted = self._attack()
-        elif state in REACTIONS:
+            wanted = self._first(self.homing, self._attack)
+        elif state in REACTIONS or state in HOMES_IN:
             if callable(self.m_next):
                 wanted = self.m_next()
         elif state == ATTACK and self.m_fresh:      # 0x1DA8A0
-            self.m_fresh, wanted = False, self._grab()
+            self.m_fresh = False
+            wanted = self._first(self._grab, self._home_late)
+        elif state == ATTACK and self.homes_late() and self.homing():
+            wanted = self.homing()
         elif state == ATTACK and self.m_free:       # 0x35CEE0
-            wanted = self._first(self._attack, self._dash)
+            wanted = self._first(self.homing, self._attack, self._dash)
             if wanted is None and self.m_ki > 0 and (
                     self._pressed(GUARD | JUMP)):
                 wanted = HOVER
-        if wanted is not None:
+        if wanted in HOMING:
+            self.enter_later(wanted)
+        elif wanted is not None:
             self.enter(*wanted if isinstance(wanted, tuple) else (wanted,))
 
     def _grab(self):
         """0x1DB2F0"""
         return GRABS if self.m_state in MAY_GRAB and (
             self.m_stance != AIR and self._together(LIGHT | HEAVY)) else None
+
+    def homing(self, kinds=tuple(HOMING)):
+        """0x1E0B10: guard and a blow together."""
+        if self.m_state in NOT_FROM or self.m_ki < HOMING_KI:
+            return None
+        return next((state for state in kinds
+                     if self._together(GUARD | HOMING[state])), None)
+
+    def homes_late(self):
+        """0x1DA8A0, 0x1CCDF0: may the blow become a homing attack?"""
+        return self.m_state == ATTACK and not (
+            self.m_jumped or self.m_locked) and self.m_since <= HOMES_LATE
+
+    def _home_late(self):
+        return self.homing() if self.homes_late() else None
+
+    def swing_again(self):
+        """0x312680: the next one of a string has to hit first."""
+        self.m_locked, self.m_landed, self.m_since = True, False, 0
+
+    def presses(self, button):
+        """Newly pressed, whatever the direction."""
+        return bool(self._pressed(button))
 
     def _attack(self):
         """0x1DA870"""
@@ -642,16 +687,26 @@ class c_fighter:
         x, _y, z = (b - a for a, b in zip(self.m_last, self.m_other.m_last))
         return math.atan2(x, z)
 
+    def enter_later(self, state, argument=None):
+        """0x1CC120: once it does not stand still any more after a hit."""
+        if self.m_stop > 0:
+            self.m_later = state, argument
+        else:
+            self.enter(state, argument)
+
     def enter(self, state, argument=None):
         """0x1CBD10"""
+        self.m_later = None
         if self.m_state in FLIGHTS or self.m_state in (FALL, DESCEND):
             self._rise(False)                       # 0x1E20C0
         elif self.m_state == STAND:
             self.m_still = False
         elif self.m_state == TURN:
             self.m_angle = self.m_target            # 0x1E3740
+        elif self.m_state in HOMES_IN:              # 0x1E0A30
+            self.m_careful = self.m_landed = False
         elif self.m_state == ATTACK:
-            self.m_careful = self.m_free = False
+            self.m_careful = self.m_free = self.m_landed = False
             # The game forgets this one after some blows (0x31F720).
             self.m_still = self.m_still and self.m_forgets
             self.m_forgets = False
@@ -700,7 +755,15 @@ class c_fighter:
         if state == ATTACK:                         # 0x1DA710
             # The other button a frame later still makes a grab of it.
             self.m_fresh = before not in DASHES and self.m_stance != AIR
+            self.m_dashed = before in DASHES
+            self.m_jumped = self.m_stance == AIR and not self.m_dashed
             self.m_attack = begin_attack(self, before)
+            next(self.m_attack)
+            self.m_locked, self.m_since = self.m_dashed, 0
+            return
+        if state in HOMES_IN:
+            self.m_next = None
+            self.m_attack = home(self, state, argument)
             next(self.m_attack)
             return
         low = self.m_stance == GROUND
@@ -772,8 +835,11 @@ class c_fighter:
         if state in (20, 21):
             self._circle()
             return
-        if state in (ATTACK, GRABS, THROWS) or state in REACTIONS:
+        if state in (ATTACK, GRABS, THROWS) or state in REACTIONS or (
+                state in HOMES_IN):
             next(self.m_attack)
+            if self.m_stop <= 0 and not self.m_dashed:
+                self.m_since += 1                   # 0x1CCEA0
             return
         self.advance()
         if state == STEERED:
@@ -891,7 +957,8 @@ class c_fighter:
 
     def leaves_catching(self, jumps=False):
         """What one may go on with: a dash, a jump, or down."""
-        return self._dash() or (self._jump() if jumps else None) or (
+        return (None if jumps else self.homing()) or self._dash() or (
+            self._jump() if jumps else None) or (
             self._descend())
 
     def hits(self):
@@ -906,7 +973,7 @@ class c_fighter:
         A blow meets the opponent only once, but `again` and again blasts.
         """
         if self.m_action.m_finished or self.m_state not in (
-                ATTACK, GRABS) and not (again and self.m_state in (
+                ATTACK, GRABS, *HOMING) and not (again and self.m_state in (
                     CATCHES, KEEPS, ENDS)):
             return None
         hits = self.hits()
@@ -978,8 +1045,14 @@ class c_fighter:
             self.gain(hit.m_reward * 0.25)
             one._lands_first()
             one.gain(hit.m_reward)
+        if not flew:
+            one.m_landed = not guarded
+            one.m_locked = one.m_locked and guarded
         if not flew and one.m_state not in (HIT, LIE):  # 0x47B960
             one.stop(hit.m_stop)
+            if guarded and one.m_state in HOMING:       # 0x1E0490
+                one.enter_later(THROWN_OFF, int(
+                    one.m_state == HOMES_HARD))
 
     def keep_safe(self, frames=1):
         """0x1D2C50: from blows, blasts and hands."""
@@ -1254,6 +1327,8 @@ class c_fighter:
     def play(self, slot, index=0, blend=0.0):
         self._begin(self.m_moves, slot, index, blend)
         self.m_borrowed, self.m_still = None, False
+        if self.m_state == ATTACK:
+            self.swing_again()
 
     def follow(self, other, slot, index=0, blend=0.0):
         """0x1CD8F0: play a motion that belongs to another fighter."""

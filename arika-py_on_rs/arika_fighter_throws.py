@@ -448,6 +448,8 @@ def gohan(grip):
                 me.m_position[0] = it.m_position[0] - 9.0 * x
                 me.m_position[2] = it.m_position[2] - 9.0 * z
             grip.mine(2, 0.02, False)
+            me.sword(DRAWN)                     # 0x391390: only 27 has one
+            me.sword(GLOWS)
         elif phase == 11 and timer >= 5:
             phase, plays = 20, True
         elif phase == 20 and frame >= (19 if young else 21):
@@ -463,6 +465,7 @@ def gohan(grip):
         if phase == 30 and grip.over():
             phase = 31
             me.play(431, 0, 0.17)
+            me.sword(SHEATHED)
             me.m_pull, me.m_drag = [0.0, me.m_moves.m_fall, 0.0], [0.0] * 3
         elif phase == 31 and me.m_grounded:
             me.m_careful = False

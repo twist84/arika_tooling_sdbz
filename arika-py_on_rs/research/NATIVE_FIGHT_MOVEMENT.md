@@ -41,9 +41,8 @@ lists them. The methods of a class:
 | 43 | guard | `0x4E4AD0` |
 | 53 | strike | `0x4E4710` |
 
-22-25 are more dashes. 26 and 27 (guard with an attack button), by all signs the
-Homing Attack (H) and (L) of the command list, are asked before a walk, but are not
-played yet. 46 (back, then ahead with guard) stands in
+22-25 are more dashes. 26 and 27 (guard with an attack button), the Homing Attack
+of the command list, stand in `NATIVE_FIGHT_HOMING.md`. 46 (back, then ahead with guard) stands in
 `NATIVE_FIGHT_BLASTS.md`, 49 (a grab) in `NATIVE_FIGHT_THROWS.md`.
 
 `+0x540` tells whether one stands (0), jumps (1) or hovers (2). Hovering
@@ -160,7 +159,7 @@ hang on the same bones, so such blows reach further.
 
 Every class sets its model up in virtual `0x118`. It hides what belongs to
 special moves: the lump of flesh of 26 (`0x35C370`), the long tail of 22
-(`0x2EDEF0`), one of the two swords of 27 (`0x360E20`), the weapons of 10 and 23.
+(`0x2EDEF0`), the second sword of 27 (`0x360E20`), the weapons of 10 and 23.
 
 Fighter 4 may go on from its heavy string into state 54 (`0x321574`) with light;
 that state is not played yet.

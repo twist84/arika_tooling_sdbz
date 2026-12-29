@@ -76,7 +76,7 @@ last picture, which matters when 22 turns round in the same frame.
 4 leaps to where the head of the other one was at frame 44, and turns over three
 times on the way, like 9 before its last strike.
 
-## The sword of 12
+## The swords of 12 and 27
 
 `arika_sword.py` has it. `0x2E7710` asks for a state once the motion is at a
 frame, unless it is in that state already; the state is a byte at `+0x64` of
@@ -104,12 +104,31 @@ only the first is shown.
 States `0x40` and `0x80` let a streak come and go, by a tenth a frame: in the
 throw from 78 to 110, to the other side from 32 to 50 of the next motion, and in
 the third light blow from 5 to 30. The game has only this one kind of trail
-(`0x2EC280`); 27 has two, for special moves.
+(`0x2EC280`); 27 has two, the second for special moves.
 
 It keeps the last seven places of grip (1.25, 0, 1) and tip, 9 further along the
 blade, and draws 21 edges of a B-spline of order 3 through them, 2/7 apart
 (`0x2EC7A0`, `0x30BB70`). The picture `e12274t02` is clear at the old end; `t01`
 is that of the laser sword.
+
+### Other blows with it
+
+Both draw it for the heavy string (`0x2E8B10`), the blows out of a dash
+(`0x2EA920`, `0x2EABB0`) and the heavy one of a jump (`0x2E9750`):
+
+| | Streak from | to | Put back |
+| --- | --- | --- | --- |
+| heavy string, first | 7 | 15 | 44 |
+| second | 5 | 20 | 44 |
+| third | 5 | 20 | 47 |
+| round the opponent | | | 11 |
+| out of a dash, light | at once | 15 | at the end |
+| out of a dash, heavy | 1 | 15 | 44 |
+| out of a jump, heavy | 2 | 15 | at the end |
+
+27 has the first sword of his model (`MeshWeaponB`) and a streak of the color
+(1, 0.5, 0.5) from `0x4A95A0`. He also strikes with it at the end of his throw
+(`0x391390`), from the leap after the opponent until he falls.
 
 ## Also found
 

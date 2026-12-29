@@ -90,11 +90,16 @@ def after_dash(fighter, heavy):
     slot = (205 if fighter.m_grounded else 505) + heavy
     fighter.play(slot, blend=0.02)
     fighter.m_still = True
+    fighter.sword(DRAWN)                        # 0x2EAAD0, 0x2EA860
     while True:
         yield
         fighter.turn(AIM_LONG)
         fighter.advance()
         fighter.drift()
+        fighter.sword(GLOWS, int(heavy))
+        fighter.sword(FADES, 15)
+        if heavy:
+            fighter.sword(SHEATHED, 44)
         if heavy and number == 26:                  # 0x364E00
             fighter.spin()
         if heavy and number in (9, 11) and not fighter.holds(HEAVY) and (
@@ -109,10 +114,15 @@ def in_the_air(fighter, heavy):
     """0x312C60, 0x312B70: without a change of the flight."""
     fighter.play(800 + heavy, blend=0.02)
     fighter.m_careful = True
+    if heavy:
+        fighter.sword(DRAWN)                    # 0x2E9660
     while True:
         yield
         fighter.advance()
         fighter.drift()
+        if heavy:
+            fighter.sword(GLOWS, 2)
+            fighter.sword(FADES, 15)
         if fighter.m_grounded:
             fighter.m_speed = [0.0] * 3
             fighter.enter(LAND)
@@ -310,18 +320,27 @@ def heavy_of_12(fighter):
     hovers = fighter.m_stance == HOVERING
     heavy, down, up = fighter.expect((HEAVY, HEAVY), (HEAVY, DOWN),
                                      (HEAVY, UP), far=(1, 2))
+    fighter.sword(DRAWN)
+
+    def shine(glows, fades, away):
+        for what, when in ((GLOWS, glows), (FADES, fades), (SHEATHED, away)):
+            fighter.sword(what, when)
     while True:
         yield
         frame = swing(fighter)
         if frame == 14 and heavy.m_count:
             break
+        shine(7, 15, 44)
         if frame >= 37:
             fighter.come_to_rest()
     fighter.play(base + 115, 0, 0.17)
     fighter.advance()
+    fighter.sword(DRAWN)
+    fighter.sword(FADES)
     while True:
         yield
         frame = swing(fighter)
+        shine(5, 20, 44)
         if 22 <= frame < 35:
             if heavy.m_count > 1:
                 fighter.play(base + 115, 6, 0.17)
@@ -333,9 +352,12 @@ def heavy_of_12(fighter):
                 yield from go_round(fighter, down.m_count > 1, hovers)
         if frame >= 43:
             fighter.come_to_rest()
+    fighter.sword(FADES)
     while True:
         yield
-        if swing(fighter) >= 41:
+        frame = swing(fighter)
+        shine(5, 20, 47)
+        if frame >= 41:
             fighter.come_to_rest()
 
 
@@ -352,7 +374,9 @@ def go_round(fighter, down, hovers):
     fighter.face()
     while True:
         yield
-        if swing(fighter) >= 15:
+        frame = swing(fighter)
+        fighter.sword(SHEATHED, 11)
+        if frame >= 15:
             break
         x, z = turned(x, z, -side * 0.1780236)
         fighter.m_speed = [x, 0.0, z]
