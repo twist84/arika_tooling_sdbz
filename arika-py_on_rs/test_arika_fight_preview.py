@@ -10,7 +10,7 @@ except ImportError:
     C = None
 else:
     import arika_fight_preview as preview
-    from arika_fighter import AHEAD, BACK, GUARD, JUMP, UP
+    from arika_fighter import AHEAD, BACK, GUARD, HEAVY, JUMP, LIGHT, UP
     from arika_menu_editor import c_menu_editor
 
 
@@ -85,6 +85,10 @@ class c_bar_tests(unittest.TestCase):
         self.assertEqual(self._last(), [AHEAD, BACK | UP])
         QTest.keyPress(self.m_canvas, C.Qt.Key.Key_X)
         self.assertEqual(self._last(), [AHEAD | GUARD, BACK | UP])
+        QTest.keyRelease(self.m_canvas, C.Qt.Key.Key_X)
+        QTest.keyPress(self.m_canvas, C.Qt.Key.Key_Z)
+        QTest.keyPress(self.m_canvas, C.Qt.Key.Key_H)
+        self.assertEqual(self._last(), [AHEAD | LIGHT, BACK | UP | HEAVY])
         self.m_bar.release()
         self.assertEqual(self._last(), [0, 0])
 

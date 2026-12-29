@@ -8,7 +8,7 @@ from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 from arika_fight import (
     STAGES, c_fight, c_free_camera, needed)
 from arika_fight_view import c_fight_view
-from arika_fighter import AHEAD, BACK, DOWN, GUARD, JUMP, UP
+from arika_fighter import AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP
 from arika_native_card_data import FIGHTERS
 from arika_native_fight_data import STARTS
 from arika_options_menu_preview import SCREEN
@@ -20,14 +20,17 @@ CAMERAS = (('Game camera', (GAME, None)), ('Free camera', (FREE, None)),
 Key = C.Qt.Key
 # Left and right are those of the picture that the game camera shows.
 KEYS = ({Key.Key_Left: BACK, Key.Key_Right: AHEAD, Key.Key_Up: UP,
-         Key.Key_Down: DOWN, Key.Key_Space: JUMP, Key.Key_X: GUARD},
+         Key.Key_Down: DOWN, Key.Key_Space: JUMP, Key.Key_X: GUARD,
+         Key.Key_Z: LIGHT, Key.Key_V: HEAVY},
         {Key.Key_J: BACK, Key.Key_L: AHEAD, Key.Key_I: UP, Key.Key_K: DOWN,
-         Key.Key_O: JUMP, Key.Key_U: GUARD})
+         Key.Key_O: JUMP, Key.Key_U: GUARD,
+         Key.Key_Y: LIGHT, Key.Key_H: HEAVY})
 FLY = {Key.Key_D: (1, 0, 0), Key.Key_A: (-1, 0, 0), Key.Key_E: (0, 1, 0),
        Key.Key_Q: (0, -1, 0), Key.Key_W: (0, 0, 1), Key.Key_S: (0, 0, -1)}
 SHORT_HELP = 'Arrows, Space, X; C camera. Point here for all keys.'
-HELP = ('Player 1: arrows, Space jumps, X guards. Player 2: J L I K, O jumps, '
-        'U guards. A direction twice, or jump and guard together, dashes; '
+HELP = ('Player 1: arrows, Space jumps, X guards, Z and V '
+        'attack. Player 2: J L I K, O jumps, U guards, Y and H attack.'
+        ' A direction twice, or jump and guard together, dashes; '
         'jump or guard in the air hovers. Both need ki. C changes '
         'the camera. Free camera: drag to turn, Shift drag to move, wheel to '
         'zoom, W A S D Q E to fly. P pauses, Escape leaves.')
