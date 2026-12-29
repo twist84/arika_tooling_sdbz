@@ -72,6 +72,26 @@ class c_mixer_tests(unittest.TestCase):
         self.m_mixer.play(((0, 99), (4, 0), (77, 1)))
         self.assertEqual(level(self.m_mixer), 0)
 
+    def test_a_hum_repeats_until_it_has_faded(self):
+        mixer = self.m_mixer
+        mixer.hum([(5, 0, 1, 0.5)])
+        mixer.mix(28 * 40 * 7)                  # seven times its length
+        self.assertAlmostEqual(level(mixer), 500, delta=100)
+        mixer.hum([(5, 0.1)])
+        mixer.mix(sound.RATE // 20)
+        self.assertAlmostEqual(level(mixer), 200, delta=100)
+        mixer.mix(sound.RATE // 20)
+        self.assertEqual((level(mixer), mixer.m_hums), (0, {}))
+
+    def test_hums_stop_at_once_when_told(self):
+        mixer = self.m_mixer
+        mixer.hum([(5, 0, 1, 1.0), (6, 0, 2, 1.0)])
+        mixer.hum([(5, 0.0), (9, 1.0)])
+        self.assertEqual(set(mixer.m_hums), {6})
+        mixer.play(((0, 1),))
+        mixer.hum([(None, 0.0)])
+        self.assertEqual(level(mixer), 0)
+
     def test_only_four_effects_at_once(self):
         for _ in range(7):
             self.m_mixer.play(((0, 0),))
