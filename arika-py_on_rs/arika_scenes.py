@@ -1,22 +1,38 @@
-"""The scenes before a match: the stage, then how both fighters arrive.
+"""The scenes around a match: the stage, both arrivals, and the winner.
 
 Their scripts (`arika_scene_script.py`) move a camera of their own, fade the
 picture and hide fighters. The times are those of the apps 19 and 18 of the
-EU beta (0x3F8D00, 0x3E42D0).
+EU beta (0x3F8D00, 0x3E42D0), and of the one after a match (0x3E5160).
 """
 import math
+import random
 
 from arika_scene_script import c_machine, c_program, scripts
 
 LEAVES, ARRIVES = 15, 15                # frames to cover and uncover a stage
 SKIPPED = 5                             # to cover an entrance that is skipped
+LOSER = 'spt/fgt/lse00.spt'
 # Frames of each stage's scene (0x4B2540), and whose script it has (0x4B2500).
 LASTS = (477, 477, 479, 472, 487, 488, 474, 482, 477, 479, 465, 477, 482)
 SAME = {0: 1, 8: 1, 9: 2, 11: 1}
 ARRIVING = 55                           # the action of an entrance
 STANDING = 101
-VOICE, BLACK, WHITE, IN, SHOTS = 'M', 'B', 'W', 'I', ('T', 'L')
-HEAD = 'Head'
+IN = 'I'
+CHEERING, OTHERWISE, BEATEN = 232, 233, 235         # 0x1EBFB0, 0x1EC460
+# How a winner cheers goes with what is said, which is drawn (0x1F5870): the
+# chance of the first way, then by opponent. The rest is the second way.
+WAYS = {
+    1: (2 / 3, {5: 3 / 4, 9: 1, 10: 1, 22: 1}),
+    2: (1 / 2, dict.fromkeys((1, 2, 5, 12, 27, 29), 1)),
+    3: (1, dict.fromkeys((1, 3, 4, 5, 10, 12, 27, 28), 1 / 3)),
+    4: (1 / 2, {}), 5: (1, {}), 9: (3 / 5, {}), 10: (1 / 2, {5: 0}),
+    11: (1 / 2, {}), 12: (1 / 2, {}), 22: (4 / 5, {}), 23: (1 / 2, {1: 0}),
+    24: (1 / 2, {25: 0}), 25: (1 / 3, {}),
+    26: (1 / 2, dict.fromkeys((1, 10, 25, 28), 1 / 3)),
+    27: (1, dict.fromkeys((1, 3, 4, 5, 10, 12, 27, 28), 0)),
+    28: (1 / 3, {27: 0}), 29: (2 / 3, {12: 1}),
+    30: (1 / 3, {1: 3 / 4, **dict.fromkeys((4, 5, 10, 12, 27, 28), 2 / 3)})}
+SPECIAL = 28, 27                        # the second way, but no flag for it
 
 
 def stage_script(stage):
@@ -27,15 +43,27 @@ def entrance_script(number):
     return 'spt/fgt/def%02d.spt' % number
 
 
+def winner_script(number):
+    return 'spt/fgt/win%02d.spt' % number
+
+
+def way(number, other, lot=random.random):
+    """The number in 0x1888: 0, 1, or 2 for the special pair."""
+    chance, others = WAYS[number]
+    if (number, other) == SPECIAL:
+        return 2
+    return int(lot() >= others.get(other, chance))
+
+
 class c_veil:
-    """0x2C08A0 with any number of frames, in black or white."""
+    """0x2C08A0 with any number of frames; scenes only use black."""
 
     def __init__(self):
         self.m_value = self.m_goal = 1.0
-        self.m_step, self.m_white = 0.0, False
+        self.m_step = 0.0
 
-    def start(self, covers, frames, white=False):
-        self.m_goal, self.m_white = float(covers), white
+    def start(self, covers, frames):
+        self.m_goal = float(covers)
         gap = self.m_goal - self.m_value
         if frames <= 0 or abs(gap) < 1e-5:
             self.m_value, self.m_step = self.m_goal, 0.0
@@ -180,19 +208,22 @@ class c_scene:
     """One script, with a camera, a veil and the fighters it talks about.
 
     `mine` is the fighter of an entrance. `head(fighter)` tells where its head
-    is, and `lot(count)` draws a number.
+    is, and `flags` are what the script may ask for.
     """
 
     def __init__(self, script, camera, veil, fighters=(), mine=0, head=None,
-                 lot=None):
+                 flags=()):
         self.m_camera, self.m_veil = camera, veil
         self.m_fighters, self.m_mine = fighters, mine
         self.m_head = head or (lambda fighter: fighter.m_position)
-        self.m_lot = lot or (lambda _count: 0)
+        self.m_flags, self.m_carried = flags, []
         self.m_points = {}
         self.m_machine = c_machine(c_program(script), self._call)
         self.m_does = {
+            0x14: lambda flag: float(flag in self.m_flags),
             0x17: lambda _on: None, 0x19: lambda _on: None,
+            0x18: self._holds, 0x1A: lambda _what: 1.0,
+            0x27: self._carry,
             0x1B: self._eye, 0x1E: self._target,
             0x1C: lambda view, frames: self.m_camera.go(
                 'view', [view], frames),
@@ -211,7 +242,8 @@ class c_scene:
             0x25: self._play, 0x26: self._played, 0x47: self._show,
             0x46: lambda mine: '%dP' % (self._who(mine) + 1),
             0x48: lambda mine: '%dPF' % (self._who(mine) + 1),
-            0x37: lambda count: float(self.m_lot(int(count))),
+            0x37: lambda count: float(
+                random.randrange(int(count))),
             0x39: lambda: 1.0, 0x3B: self._fade,
             0x3C: lambda: float(not self.m_veil.busy()),
             0x4A: lambda _sound: 1.0,               # no voice to wait for
@@ -257,31 +289,63 @@ class c_scene:
         self.m_camera.follow(what, [point[:3] for point in points],
                              [point[3] for point in points], place)
 
+    def _carry(self, who, beside, x, y, z, frames):
+        """0x2E1240: fighter 3 flies away after its victory."""
+        fighter, goal = self._fighter(who), self._place(beside)((x, y, z))
+        count = int(frames)
+        self.m_carried.append([fighter, count, [
+            (to - at) / (count or 1) for to, at in zip(
+                goal, fighter.m_position)]])
+
+    def _carried(self):
+        """0x2E03D0: one frame more than was asked for."""
+        for entry in self.m_carried:
+            fighter, _left, way = entry
+            fighter.m_position[:] = [
+                at + step for at, step in zip(fighter.m_position, way)]
+            entry[1] -= 1
+        self.m_carried = [one for one in self.m_carried if one[1] >= 0]
+
     def _play(self, who, slot, index):
         """Only somebody without a will of its own does (0x1D98A0)."""
 
     def _played(self, who):
         return float(self._fighter(who).m_action.m_finished)
 
+    def _holds(self, _who, _button):
+        """Fighter 29 may be looked at from closer; no key does it here."""
+        return 0.0
+
     def _show(self, who, shown):
         self._fighter(who).m_hidden = not shown
 
-    def _fade(self, color, way, frames):
-        self.m_veil.start(way != IN, frames, color == WHITE)
+    def _fade(self, _color, way, frames):
+        self.m_veil.start(way != IN, frames)
 
     def step(self):
         over = self.m_machine.step()
+        self._carried()
         self.m_camera.step()
         return over
+
+
+def move(fighters, pose):
+    """One frame of motions, without any buttons."""
+    for fighter in fighters:
+        fighter.m_last = list(fighter.m_position)
+        fighter.advance()
+        fighter.drift()
+        fighter.settle()
+    if pose:
+        pose()
 
 
 class c_before_a_match:
     """The scenes in their order; a button leaves the one that plays."""
 
-    def __init__(self, files, stage, fighters, camera, pose=None, head=None,
-                 lot=None):
+    def __init__(self, files, stage, fighters, camera, pose=None, head=None):
         self.m_fighters, self.m_first = fighters, camera
-        self.m_pose, self.m_head, self.m_lot = pose, head, lot
+        self.m_pose, self.m_head = pose, head
         self.m_veil, self.m_stage = c_veil(), stage
         self.m_scene = self.m_leaves = None
         self.m_age, self.m_over = 0, False
@@ -301,8 +365,7 @@ class c_before_a_match:
         name, self.m_who = self.m_coming.pop(0)
         self.m_scene = c_scene(
             scripts(self.m_files[name])[0], c_scene_camera(self.m_first),
-            self.m_veil, self.m_fighters, self.m_who or 0, self.m_head,
-            self.m_lot)
+            self.m_veil, self.m_fighters, self.m_who or 0, self.m_head)
         self.m_age, self.m_leaves = 0, False
         for index, fighter in enumerate(self.m_fighters):
             fighter.m_hidden = self.m_who is None
@@ -316,13 +379,7 @@ class c_before_a_match:
         """One frame; true once the match may begin."""
         if self.m_over:
             return True
-        for fighter in self.m_fighters:
-            fighter.m_last = list(fighter.m_position)
-            fighter.advance()
-            fighter.drift()
-            fighter.settle()
-        if self.m_pose:
-            self.m_pose()
+        move(self.m_fighters, self.m_pose)
         over = self.m_scene.step()
         self.m_age += 1
         self.m_veil.step()
@@ -346,3 +403,30 @@ class c_before_a_match:
 
     def dark(self):
         return self.m_veil.m_value
+
+
+class c_after_a_match:
+    """Who won, or who lost against the machine; it goes on until told."""
+
+    def __init__(self, files, fighters, shown, won, camera, pose=None,
+                 head=None, lot=random.random):
+        """`shown` is 0 or 1, and `won` whether that one has."""
+        self.m_fighters, self.m_pose = fighters, pose
+        one, other = fighters[shown], fighters[1 - shown]
+        numbers = one.m_moves.m_number, other.m_moves.m_number
+        self.m_way = way(*numbers, lot) if won else None
+        one.play(BEATEN if not won else OTHERWISE if self.m_way else CHEERING)
+        one.m_hidden, other.m_hidden = False, True
+        # A loser is called the other one, as if the winner told of it.
+        self.m_scene = c_scene(
+            scripts(files[winner_script(numbers[0]) if won else LOSER])[0],
+            c_scene_camera(camera), c_veil(), fighters,
+            shown if won else 1 - shown, head,
+            {None: (), 0: (1,), 1: (0,), 2: (2,)}[self.m_way])
+
+    def step(self):
+        move(self.m_fighters, self.m_pose)
+        self.m_scene.step()
+
+    def camera(self):
+        return self.m_scene.m_camera.camera()
