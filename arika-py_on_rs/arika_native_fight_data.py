@@ -73,6 +73,10 @@ for _slot, _count in ((215, 2), (216, 5)):
 for _slot in (140, 142, *range(150, 156), 176):
     for _add in (0, 300)[:1 if _slot == 176 else 2]:
         ACTIONS[_slot + _add] = ((_slot + _add, 0, 0.0, -1.0, HOLD),)
+# Batting blasts back.
+for _slot in (145, 445):
+    ACTIONS[_slot] = tuple((_slot, _part, 0.0, -1.0, _flags) for (
+        _part, _flags) in enumerate((HOLD, HOLD, NEXT, LOOP, HOLD)))
 ACTIONS.update({
     181: ((181, 0, 0.0, -1.0, LOOP),),
     183: ((183, 0, 0.0, -1.0, NEXT), (183, 1, 0.0, -1.0, HOLD)),

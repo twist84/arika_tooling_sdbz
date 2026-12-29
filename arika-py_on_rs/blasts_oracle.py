@@ -1,0 +1,125 @@
+"""Run the flight of a ki blast of the original beside `arika_blasts.py`.
+
+The launch (0x312E90) and each frame (0x3D0D70) of a "shell" of an EU-beta ELF
+supplied locally, on the fighters of `fighter_oracle.py`. Its model, its light
+and the list the engine keeps are left out.
+"""
+import math
+import random
+import struct
+from types import SimpleNamespace
+
+from arika_blasts import FADES, FLIES, GONE, WAITS, c_blast
+from arika_fighter import c_moves, flat_floor
+from fighter_oracle import c_native_match
+
+SHELL, STATES = 0x4F50A0, (0x4FE1CC, 0x4FE1D0, 0x4FE1D4, 0x4FE1D8, 0x4FE1DC)
+BLOW, BLOW_CLASS, CONTROL = 0x4FD518, 0x4EE1D0, 0x4FDED0
+SPEEDS, RECORDS, LOOKS = 0x4AD8A0, 0x4AD910, 0x49FF70
+NAMES = {FLIES: (1,), WAITS: (5,), FADES: (6,), GONE: (7, 8)}
+
+
+class c_native_blast:
+    """Two fighters and what the first of them throws."""
+
+    def __init__(self, elf, numbers, lengths, heavy, angle, hand):
+        self.m_match = match = c_native_match(
+            elf, [c_moves(number, lengths) for number in numbers],
+            ((0, 0, 0), (0, 0, 0)), flat_floor, None)
+        self.m_ee = ee = match.m_ee
+        self.m_at, model = ee.allocate(0xA00), ee.allocate(0x400)
+        for place in STATES:
+            ee.write_int(place, ee.m_classes[place], 4)
+        ee.write_int(BLOW, BLOW_CLASS, 4)
+        ee.write_int(self.m_at, SHELL, 4)
+        ee.m_stubs.update({address: lambda *_: 0 for address in (
+            0x2D6120, 0x3D0690, 0x2FFB10, 0x2FFA60, 0x2B7430, 0x2B86F0,
+            0x1A5E50, 0x19D7C0, 0x171CF0, 0x1F11A0, 0x2C9120, 0x1F0190,
+            0x1A3490, 0x19D620, 0x1BE200, 0x19EC00, 0x1A2130, 0x1A5B30)})
+        ee.m_stubs.update({
+            0x1CD6D0: lambda *_: self.m_at, 0x1D0140: lambda *_: model,
+            0x19E2F0: lambda *_: model, 0x110950: lambda *_: ee.allocate(512),
+            0x1A4480: lambda *_: ee.allocate(512)})
+        ee.call(0x3CF860, self.m_at)
+        one, two = match.m_fighters
+        for fighter in (one, two):
+            nodes = ee.word(fighter.m_at + 0x7B0)
+            for offset in range(0, 128, 4):
+                if not ee.word(nodes + offset):
+                    ee.write_int(nodes + offset, ee.allocate(0x200), 4)
+                ee.write(ee.word(nodes + offset) + 0xF0, struct.pack(
+                    '<16f', 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, *hand, 1))
+        ee.write_int(two.m_at + 0x348, one.m_at, 4)
+        hits = ee.allocate(0x100)
+        self.m_hits = [ee.allocate(0x60) for _index in range(16)]
+        for index, place in enumerate(self.m_hits):
+            ee.write_int(hits + 8 + 4 * index, place, 4)
+        ee.write_int(one.m_at + 0x183C, hits, 4)
+        ee.write_int(one.m_at + 0x548, heavy, 4)
+        ee.write_float(one.m_at + 0x2C4, angle)
+
+    def put(self, index, place):
+        """Where a fighter stands, given its middle."""
+        at, (x, y, z) = self.m_match.m_fighters[index].m_at, place
+        self.m_ee.write(at + 0x30, struct.pack('<4f', x, y, z, 1))
+        ground = self.m_ee.word(self.m_ee.word(at + 0x7B0) + 28)
+        self.m_ee.write(ground + 0x70, struct.pack('<4f', x, y - 6, z, 1))
+
+    def launch(self):
+        self.m_ee.call(0x312E90, BLOW, self.m_match.m_fighters[0].m_at, 0)
+
+    def send_back(self):
+        self.m_ee.call(0x3CF980, self.m_at, 5)
+
+    def step(self):
+        self.m_ee.call(0x3D0D70, CONTROL, self.m_at)
+
+    def state(self):
+        """Its state, place, pitch and yaw, life, and which hit it is."""
+        def floats(offset, count):
+            return struct.unpack('<%df' % count, self.m_ee.read(
+                self.m_at + offset, 4 * count))
+        return (self.m_ee.read_int(self.m_at + 0x526, 2), floats(0x30, 3),
+                floats(0x4E0, 2), max(0.0, floats(0x534, 1)[0]),
+                self.m_hits.index(self.m_ee.word(self.m_at + 0x558)))
+
+
+def compare_flight(elf, lengths, seed, frames=300):
+    """Fighters wander about, and now and then it is sent back."""
+    chance = random.Random(seed)
+    heavy, angle = chance.randint(0, 1), chance.uniform(-3, 3)
+    hand = [chance.uniform(-3, 3), chance.uniform(3, 20),
+            chance.uniform(-3, 3)]
+    native = c_native_blast(elf, (1, 3), lengths, heavy, angle, hand)
+    pair = [SimpleNamespace(
+        m_position=[chance.uniform(-60, 60), chance.uniform(6, 36),
+                    chance.uniform(-60, 60)], m_angle=angle,
+        m_moves=SimpleNamespace(m_number=number, m_height=6))
+        for number in (1, 3)]
+    pair[0].m_other, pair[1].m_other = pair[1], pair[0]
+    native.launch()
+    blast, seen = c_blast(pair[0], heavy, hand, [None] * 16), set()
+    for frame in range(frames):
+        for index, fighter in enumerate(pair):
+            fighter.m_position = [part + chance.uniform(-0.6, 0.6)
+                                  for part in fighter.m_position]
+            native.put(index, fighter.m_position)
+        if blast.m_state == FLIES and chance.random() < 0.02:
+            blast.send_back()
+            native.send_back()
+        blast.step()
+        native.step()
+        state, place, (pitch, yaw), life, level = native.state()
+        seen.add(blast.m_state)
+        if blast.m_state == GONE and state in NAMES[GONE]:
+            break
+        if state not in NAMES[blast.m_state] or level != blast.m_level or (
+                abs(life - max(0, blast.m_life)) > 0.01) or max(
+                *(abs(a - b) for a, b in zip(place, blast.m_place)),
+                abs(pitch - blast.m_pitch), abs(math.remainder(
+                    yaw - blast.m_yaw, math.tau))) > 0.02:
+            raise AssertionError('seed %d, frame %d: %r, not %r' % (
+                seed, frame, (state, place, pitch, yaw, life, level), (
+                    blast.m_state, blast.m_place, blast.m_pitch, blast.m_yaw,
+                    blast.m_life, blast.m_level)))
+    return seen

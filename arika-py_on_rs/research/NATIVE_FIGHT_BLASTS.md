@@ -1,0 +1,58 @@
+# Ki blasts
+
+`arika_blasts.py` flies them, `arika_fight_view.py` draws them.
+`blasts_oracle.py` runs the flight of the EU-beta ELF, which calls them shells
+(`CShellMgr`, `CShellBase`), and `test_arika_blasts.py` compares both, the
+frames at which all 18 fighters throw, and what a hit does.
+
+## Throwing
+
+A blow with ahead just pressed (kinds 4 and 5, `0x312DB0`) lets go of a blast
+at frame 10; 22 at 14, 23 at 12. Heavy blows of 4, 9 and 11 throw a second one
+at 20 or 19. A fighter has room for 16. It starts at a hand
+(`0x3CFDC0`; bone 12 is `LHand`, 15 `RHand`, 11 `LForearm`, 4 `Ground`).
+
+A record of 72 bytes tells the rest (`0x4AD910`, light and heavy; `0x4ADA30`
+for 22, `0x4B0B90` for 4 without another path):
+
+| Offset | Meaning | Light | Heavy |
+| --- | --- | --- | --- |
+| 4 | speed; 2.3 and 3.25 for 22 | 1.3 | 1.5 |
+| 8, 12, 16 | radius for bodies, blasts, the stage | 2, 2, 4 | 2, 2, 4 |
+| 20 | up or down to the opponent at first, at most | 45 degrees | 45 |
+| 36, 40 | turn in a frame; no turn beyond | 0.25, 45 degrees | same |
+| 48 | how many times it hits | 1 | 1 |
+| 56 | frames | 140 | 110 |
+
+## Flying
+
+The first aim is from the middle of the thrower at the height of the hand, only
+up or down. Then pitch and yaw follow a point 10 above the ground under the
+opponent, unless that is less than 10 away along the ground. The yaw is
+compared as a plain number, so a blast does not follow across half a turn.
+
+It counts as a line from the last place to this one, in the first frame from
+the middle of the thrower. A body, another's blast, a wall or the floor ends it.
+After its time it fades for ten frames and hits nothing.
+
+What it does is hit 1 of the motion of the blow. The thrower does not stand
+still for it, but gets its share of the super gauge.
+
+## Batting back
+
+A blow whose hit has the flag `0x10000` ends a blast. With `0x2000000` the blast
+goes back (`0x3B7200`): three frames still, then the other way as the other's,
+with its time anew. The first six times it takes the next hit of the motion and
+flies 1.5, 1.7, 2.0, 2.3, 2.6 and 3.0 times as fast; the eleventh ends it.
+
+Everybody can do that with a swing (state 46, motions 145 and 445): with guard
+held, back and then ahead (`0x1D8F40`), on the ground or hovering. Who caught
+one goes on while guard is held (47), each time for 6, 5, 4 and then 3 ki. The
+rest is 48, from which the next catch asks for no ki.
+
+## Not played yet
+
+The swing out of a blow, and from guarding with a skill; blasts of skills
+(records 2 and 3); sparks, trails, bursts and sounds. The model of a blast is
+drawn, without the light that the game adds on it. Things on the stage that
+break do not stop a blast.

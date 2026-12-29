@@ -21,6 +21,9 @@ ESCAPE_TURN = 0.02181661
 # Out of a fall: which way, how fast up, the pull, how fast along, the brake.
 ESCAPES = {79: (0, 1.55, -0.125, 1.0, 0.0), 80: (180, 1.55, -0.115, 1.0, 0.0),
            81: (80, 1.55, -0.115, 1.0, 0.0), 82: (-80, 1.55, -0.115, 1.0, 0.0)}
+CATCHES, KEEPS, ENDS = 46, 47, 48       # batting blasts back
+KEEPS_KI = (6.0, 5.0, 4.0) + (3.0,) * 8     # each time; then 3 (0x4C1300)
+KEEPS_WAIT = 45
 STEEP = 65.0                            # from here repeated hits lift less
 LIFTS = (0.0,) * 5 + (5.0,) * 6 + (7.0,) * 3 + (
     10.0, 13.0, 15.0, 17.0, 20.0) + tuple(range(25, 31, 5)) + tuple(
@@ -42,6 +45,8 @@ def react(fighter, state, argument):
         return guarded(fighter, *argument)
     if state in ESCAPES:
         return escape(fighter, state)
+    if state in (CATCHES, KEEPS, ENDS):
+        return {CATCHES: catch, KEEPS: keep, ENDS: end}[state](fighter)
     return {38: get_up, 39: roll_ahead, 40: roll_back, 41: roll_aside,
             42: roll_aside}[state](fighter, state)
 
@@ -163,6 +168,86 @@ def escape(fighter, state):
             fighter.advance()
             fighter.halt()
             fighter.enter(RECOVER)
+
+
+def swing(fighter):
+    """One frame of the motions that bat blasts back; is a part over?"""
+    old = fighter.m_action.m_index
+    fighter.advance()
+    fighter.drift()
+    return fighter.m_action.m_finished or fighter.m_action.m_index != old
+
+
+def catch(fighter):
+    """0x1E4810, 0x1E48E0: a swing; whoever caught a blast may go on."""
+    fighter.face()
+    slot = 145 if fighter.m_grounded else 445
+    fighter.play(slot, 0, 0.02)
+    fighter.halt()
+    fighter.m_next = lambda: KEEPS if fighter.m_caught and (
+        fighter.m_ki >= KEEPS_KI[0]) else None
+    started = turned = False
+    while True:
+        yield
+        over = swing(fighter)
+        fighter.pay(0.0, 1)
+        if not started:
+            started = fighter.m_action.frame >= 8
+        elif over and not turned:
+            turned = True
+            fighter.play(slot, 1, 0.02)
+        elif over:
+            fighter.come_to_rest()
+
+
+def keep(fighter):
+    """0x1E4ED0, 0x1E4FB0, 0x1E51E0: again and again while guard is held."""
+    slot = 145 if fighter.m_grounded else 445
+    fighter.play(slot, 2, 0.02)
+    fighter.halt()
+    fighter.m_caught = False
+    count, again = 0, True
+
+    def follows():
+        nonlocal again
+        cost = KEEPS_KI[count] if count < len(KEEPS_KI) else 3.0
+        if not fighter.holds(GUARD):
+            return fighter.leaves_catching(True) or ENDS
+        if fighter.m_caught:
+            if fighter.m_ki < cost:
+                fighter.pay(cost, KEEPS_WAIT)
+                return ENDS
+            fighter.m_caught, again = False, True
+            return None
+        return ENDS if fighter.m_ki < cost else None
+    fighter.m_next = follows
+    while True:
+        yield
+        swing(fighter)
+        if again:
+            again = False
+            fighter.play(slot, 2, 0.02)
+            swing(fighter)
+            fighter.pay(KEEPS_KI[count] if count < len(KEEPS_KI) else 3.0,
+                        KEEPS_WAIT)
+            count += 1
+        else:
+            fighter.pay(0.0, 1)
+
+
+def end(fighter):
+    """0x1E4C00, 0x1E4CF0, 0x1E4DA0"""
+    fighter.play(145 if fighter.m_grounded else 445, 4, 0.02)
+    fighter.halt()
+    # Here the game does not mind whether there is enough ki.
+    fighter.m_next = lambda: fighter.leaves_catching() or (
+        KEEPS if fighter.m_caught else None)
+    while True:
+        yield
+        over = swing(fighter)
+        fighter.pay(0.0, 1)
+        if over:
+            fighter.come_to_rest()
 
 
 def lie(fighter):

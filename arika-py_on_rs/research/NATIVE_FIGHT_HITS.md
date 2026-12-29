@@ -68,6 +68,6 @@ the held heavy blow of 22 grows with the time.
 
 ## Not played yet
 
-Walls (kind 18) and floors that throw back (19), what skills change, ki blasts
-(kinds 4 and 5 of the blows), grabs, special moves, sparks and sounds. What
+Walls (kind 18) and floors that throw back (19), what skills change, grabs, special moves, sparks and sounds. Ki
+blasts are in `NATIVE_FIGHT_BLASTS.md`. What
 a match is around the hits stands in `NATIVE_FIGHT_ROUNDS.md`.

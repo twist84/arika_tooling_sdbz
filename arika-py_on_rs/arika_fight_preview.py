@@ -32,7 +32,9 @@ SHORT_HELP = 'Arrows, Space, X; C camera. Point here for all keys.'
 HELP = ('Player 1: arrows, Space jumps, X guards, Z and V '
         'attack. Player 2: J L I K, O jumps, U guards, Y and H attack.'
         ' A direction twice, or jump and guard together, dashes; '
-        'jump or guard in the air hovers. Both need ki. C changes '
+        'jump or guard in the air hovers. Both need ki. Ahead and attack '
+        'together throws a ki blast; while guarding, back and then ahead '
+        'bats one back. C changes '
         'the camera. Free camera: drag to turn, Shift drag to move, wheel to '
         'zoom, W A S D Q E to fly. P pauses, Escape leaves.')
 NIGHT = {8: 1, 9: 2}
@@ -123,7 +125,7 @@ class c_fight_bar(W.QWidget):
             name: data for name, data in (
                 (name.replace('\\', '/').lower().lstrip('/'), data)
                 for name, data in virtual_files.items())
-            if name.startswith(('ply/p', 'stg/s', 'dis/d01/'))}
+            if name.startswith(('ply/p', 'stg/s', 'dis/d01/', 'eff/e'))}
         self.m_overlay = None
 
     def ready(self):

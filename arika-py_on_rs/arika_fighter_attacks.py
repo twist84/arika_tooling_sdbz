@@ -2,10 +2,11 @@
 
 What comes before the first `yield` begins a blow; `c_fighter` goes on once a
 frame until it is in another state. From the EU-beta ELF; the numbers next to
-the scripts are its functions. Blows do not hit yet.
+the scripts are its functions.
 """
 import math
 
+from arika_blasts import leaves
 from arika_fighter_strings import ANY, JUMP, STRINGS
 
 HEAVY, GUARD, LIGHT, UP, DOWN, BACK, AHEAD = 0x40, 0x80, 0x100, 1, 2, 4, 8
@@ -26,7 +27,7 @@ def begin_attack(fighter, before):
     if fighter.m_stance == AIR:
         return in_the_air(fighter, heavy)
     if 0 < fighter.m_forward <= 10:
-        return plain(fighter, 110 + heavy, 4 + heavy)   # a ki blast
+        return throw(fighter, heavy)
     key = fighter.m_moves.m_number, heavy
     if key in OWN:
         return OWN[key](fighter)
@@ -59,6 +60,21 @@ def plain(fighter, slot, kind):
         fighter.drift()
         if is_over(fighter, kind):
             fighter.come_to_rest()
+
+
+def throw(fighter, heavy):
+    """0x312DB0 and those of some fighters: a ki blast."""
+    start(fighter, 110 + heavy)
+    left = list(leaves(fighter.m_moves.m_number, heavy))
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        if is_over(fighter, 4 + heavy):
+            fighter.come_to_rest()
+        elif left and fighter.m_action.frame >= left[0]:
+            left.pop(0)
+            fighter.m_thrown.append((int(heavy), fighter.hits()))
 
 
 def after_dash(fighter, heavy):
