@@ -33,6 +33,7 @@ from arika_card_screens_preview import (
     SCREENS, SELECT_APP_ID, WISH_APP_ID, c_card_screens_bar, example_cards)
 from arika_native_cards import c_fade
 from arika_options_menu_preview import c_options_menu_bar
+from arika_fight_preview import c_fight_bar
 from arika_menu_frame_match import normalize_reference, rank_samples
 from PIL import Image
 
@@ -86,9 +87,33 @@ class c_menu_canvas(W.QWidget):
         self.m_editor.render_canvas(painter, self.rect())
         painter.end()
 
+    def _mouse(self, event):
+        """A match has a camera that the mouse moves."""
+        fight = self.m_editor.m_fight
+        return fight.active() and fight.mouse(event, self.height())
+
     def mousePressEvent(self, event):
         self.setFocus(C.Qt.FocusReason.MouseFocusReason)
-        super().mousePressEvent(event)
+        if not self._mouse(event):
+            super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if not self._mouse(event):
+            super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if not self._mouse(event):
+            super().mouseReleaseEvent(event)
+
+    def wheelEvent(self, event):
+        if self._mouse(event):
+            event.accept()
+        else:
+            super().wheelEvent(event)
+
+    def focusOutEvent(self, event):
+        self.m_editor.m_fight.release()
+        super().focusOutEvent(event)
 
     def keyReleaseEvent(self, event):
         submenu = self.m_editor.submenu()
@@ -195,6 +220,12 @@ class c_menu_editor(W.QWidget):
             'Play the game from the video mode to this menu')
         self.m_boot_button.clicked.connect(lambda _checked=False: self.boot())
         controls.addWidget(self.m_boot_button)
+        self.m_fight_button = W.QPushButton('Fight')
+        self.m_fight_button.setToolTip(
+            'Go straight into a match, without choosing it in the menus')
+        self.m_fight_button.clicked.connect(
+            lambda _checked=False: self.fight())
+        controls.addWidget(self.m_fight_button)
         self.m_item_combo = W.QComboBox()
         for i, name in enumerate(MENU_ITEM_NAMES):
             self.m_item_combo.addItem('%d %s' % (i, name))
@@ -374,6 +405,9 @@ class c_menu_editor(W.QWidget):
         self.m_card_screens = c_card_screens_bar(store=store)
         self.m_card_screens.closed.connect(self.close_card_screen)
         layout.addWidget(self.m_card_screens)
+        self.m_fight = c_fight_bar()
+        self.m_fight.closed.connect(self.close_fight)
+        layout.addWidget(self.m_fight)
         self.m_store = store
         self.m_boot.m_play = lambda sounds: self.play_sounds(sounds, None)
         self.m_boot.m_movie_volume = lambda: (
@@ -404,6 +438,7 @@ class c_menu_editor(W.QWidget):
         self.m_boot.changed.connect(self.m_canvas.update)
         self.m_options.changed.connect(self.m_canvas.update)
         self.m_card_screens.changed.connect(self.m_canvas.update)
+        self.m_fight.changed.connect(self.m_canvas.update)
         layout.addWidget(self.m_canvas, 1)
         self.m_texture_status = W.QLabel('Menu textures: open INFO.DAT + GAME.DAT')
         self.m_texture_status.setToolTip('Textures are decoded from your own dis/main_menu.pix; no game artwork is bundled')
@@ -704,6 +739,7 @@ class c_menu_editor(W.QWidget):
         """Decode the submenus' pictures and font from an opened archive."""
         self.m_sound.load(virtual_files)
         self.m_boot.load_archive_assets(virtual_files)
+        self.m_fight.load_archive_assets(virtual_files)
         missing = (self.m_options.load_archive_assets(virtual_files) +
                    self.m_card_screens.load_archive_assets(virtual_files))
         self.m_canvas.update()
@@ -716,7 +752,7 @@ class c_menu_editor(W.QWidget):
     def submenu(self):
         """The submenu that runs in place of the main menu, if any."""
         return next((bar for bar in (
-            self.m_boot, self.m_options, self.m_card_screens)
+            self.m_boot, self.m_options, self.m_card_screens, self.m_fight)
                      if bar.active()), None)
 
     def _submenu_bar(self, app_id):
@@ -781,11 +817,43 @@ class c_menu_editor(W.QWidget):
     def close_card_screen(self):
         """Back from a card screen to the main menu, app 42."""
         bar = self.m_card_screens
+        if bar.m_match is not None:
+            match = bar.m_match
+            if self.fight(match['stage'], match['fighters'], [
+                    chr(ord('a') + costume) for costume in match['costumes']]):
+                return
+            bar.m_ending = self.m_fight.m_failed
         if self.m_native_mode:
             self.reset_native()
             self.resume()
         self.update_navigation_status(
             bar.m_ending or '%s → app 42' % bar.m_title.text())
+        self.m_canvas.update()
+
+    def fight(self, stage=None, fighters=None, colors='ab'):
+        """Play a match in the menu's place; false when it cannot be shown."""
+        self.set_native(True)               # also ends an open submenu
+        if self.m_playing:
+            self.toggle_play()
+        self.m_timer.stop()
+        for bar in (self.m_boot, self.m_options, self.m_card_screens):
+            bar.stop()
+        if not self.m_fight.open(stage, fighters, colors):
+            self.update_navigation_status(self.m_fight.m_failed)
+            self.resume()
+            return False
+        self.play_sounds((), None)
+        self.m_canvas.setFocus()
+        return True
+
+    def close_fight(self):
+        """Back from a match to the main menu."""
+        if self.m_native_mode:
+            self.reset_native()
+            self.resume()
+        self.update_navigation_status(self.m_fight.m_failed or
+                                      'Match → app 42')
+        self.m_canvas.setFocus()
         self.m_canvas.update()
 
     def navigate(self, direction):
@@ -879,7 +947,8 @@ class c_menu_editor(W.QWidget):
 
     def set_lifecycle_mode(self, index):
         native = bool(self.m_lifecycle_combo.itemData(index))
-        for bar in (self.m_boot, self.m_options, self.m_card_screens):
+        for bar in (self.m_boot, self.m_options, self.m_card_screens,
+                    self.m_fight):
             bar.stop()
         if self.m_playing:
             self.m_playing = False

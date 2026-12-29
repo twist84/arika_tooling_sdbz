@@ -281,7 +281,7 @@ class c_editor_tests(unittest.TestCase):
         self._frames(2)
         self.assertEqual(self.m_bar.m_screen.m_screen.m_other, 1)
 
-    def test_it_ends_before_the_match(self):
+    def test_it_ends_with_a_match(self):
         from PySide6 import QtCore as C, QtGui as G
         self._open(2)
         image = G.QImage(256, 224, G.QImage.Format.Format_RGB32)
@@ -295,7 +295,9 @@ class c_editor_tests(unittest.TestCase):
             self.m_editor.inspect_route()
             self._frames(40)
         self.assertIsNone(self.m_editor.submenu())
-        self.assertIn('match itself is not reproduced',
+        self.assertEqual(len(self.m_bar.m_match['fighters']), 2)
+        # Its files are not there in this test.
+        self.assertIn('match cannot be shown',
                       self.m_editor.m_navigation_status.text())
 
     def test_cancel_returns_to_the_main_menu(self):

@@ -136,6 +136,37 @@ and goes a part of the way there.
 | angle of view | 1/8 | 0.5 degrees |
 | distance, growing / shrinking | 1/4, 1/12 | 6, 3 |
 
+## Where a match begins
+
+`0x23AC90` takes a line of the stage from `0x4858F0`, up to five for each, and
+puts the fighters 15 to each side of its middle, on the ground below 100.
+Stage 12 is a hill of 150; how the game comes down on top of it there was not
+traced, so the ground is then searched from higher up.
+
+## In the editor
+
+"Fight" in the Main menu tab starts a match, and so does choosing one in the
+menus. What nobody chose there, like the opponent in Training, is drawn by lot.
+
+`arika_fight_view.py` draws it. A fighter's model is scaled by the first number
+of its body, its feet are 5.8 below the middle (`0x1CED30`), and motions flow
+into each other with the blend that the states ask for. Some fighters have
+their own actions for standing and walk with motions 1.2 times as fast, which
+does not change how far they go.
+
+There are three kinds of camera. Only the first is the game's, and it always
+runs, as it tells who is left:
+
+- the camera of the game;
+- a free one, with the controls of the scene editor and keys to fly;
+- the eyes of either fighter: steady, looking at the opponent, or fixed to the
+  head. These two are additions. Buttons keep the meaning they have for the
+  camera of the game.
+
+In narrow places the game's camera can come to stand behind a wall. Whether the
+original hides such walls was not looked at.
+
 ## Not included
 
-The dash, flying, guarding and attacks, and the skills that change speeds.
+Sound, shadows, blinking, hits, and what breaks on a stage. The dash, flying,
+guarding and attacks, and the skills that change speeds.
