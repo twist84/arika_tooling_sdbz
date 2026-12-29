@@ -1,7 +1,8 @@
 """Run the original fighter code beside `arika_fighter.py`.
 
-The states of the EU-beta ELF (choose, update, enter, leave), the reading of
-the buttons (0x1D86A0), speed and gravity (0x1CB6E0), the floor (0x2FFE90),
+The frame of a fighter in the EU-beta ELF (0x1CEED0) with its
+buttons (0x1D86A0), all states and the ki, speed and gravity (0x1CB6E0), the
+floor (0x2FFE90),
 pushing apart (0x2AC440), the walls (0x1D0E60) and the look at the opponent
 (0x1D07F0) run on two fighters. Compared in every frame are the state, the
 place, the angle, the speed, the stance, whether the fighter stands on the
@@ -19,16 +20,17 @@ import struct
 from arika_actions import c_elf_reader
 from arika_fight_camera import c_fight_camera, row
 from arika_fighter import (
-    AHEAD, BACK, DOWN, JUMP, UP, c_fighter, c_moves, flat_floor,
+    AHEAD, BACK, DOWN, GUARD, JUMP, UP, c_fighter, c_moves, flat_floor,
     step_match)
 from stage_break_oracle import c_break_oracle
 
 CLASS, STATES, WORLD, ENGINE = 0x4E4460, 0x49C8B0, 0x4FE4F8, 0x4FE500
 CONSTRUCTORS = range(0x4D8000, 0x4E4400, 4)
-READ, LOOK = 0x1D86A0, 0x1D07F0
+READ, FRAME, LOOK = 0x1D86A0, 0x1CEED0, 0x1D07F0
 LINE, PUSH, SETTLE = 0x1D4720, 0x2AC440, 0x1D0E60
-MOVES, BODIES = 0x49FBF0, 0x49FDF0
-KEYS = 'state', 'position', 'angle', 'speed', 'stance', 'ground', 'action'
+MOVES, BODIES, HOVER, KI = 0x49FBF0, 0x49FDF0, 0x49FCF0, 0x49FE70
+KEYS = 'state', 'position', 'angle', 'speed', 'stance', 'ground', \
+    'action', 'ki'
 
 
 def signed(value):
@@ -60,8 +62,14 @@ class c_native_fighter:
         write(at + 0x1864, time, 4)
         write(time + 8, 1, 4)
         ee.write_float(time + 12, 1.0)
-        for offset in (0x7B0, 0x1840, 0x1844, 0x1870, 0x1878, 0x1880, 0x1888):
+        for offset in (0x718, 0x7B0, 0x1840, 0x1844, 0x185C, 0x1860, 0x186C,
+                       0x1870, 0x1878, 0x1880, 0x1884, 0x1888):
             write(at + offset, allocate(0x400), 4)
+        self.m_gauge = gauge = ee.word(at + 0x1840)
+        write(gauge + 4, at, 4)
+        for offset in (0x10, 0x14):
+            ee.write_float(gauge + offset, 20.0 * moves.m_bars)
+        write(gauge + 0x18, moves.m_bars, 4)
         nodes = ee.word(at + 0x7B0)
         for offset in (24, 28, 32, 48, 124):
             write(nodes + offset, allocate(0x200), 4)
@@ -112,13 +120,8 @@ class c_native_fighter:
         write(self.m_clock + 0x98, self.m_action.frame, 4)
 
     def step(self, buttons):
-        ee, at = self.m_ee, self.m_at
-        ee.call(READ, self.m_pad, at, 0, buttons)
-        for offset in (0x20, 0x10):                 # choose, then update
-            state = ee.word(at + 0x54C + 4 * ee.word(at + 0x538))
-            ee.call(ee.word(ee.word(state) + offset), state, at)
-        if ee.word(at + 0x540) != 1:
-            ee.write(at + 0x714, ee.read(at + 0x34, 4))
+        self.m_ee.call(READ, self.m_pad, self.m_at, 0, buttons)
+        self.m_ee.call(FRAME, self.m_at)
 
     def look(self):
         self._remember()                            # 0x300C60
@@ -130,6 +133,7 @@ class c_native_fighter:
             state=word(self.m_at + 0x538), position=self._floats(0x30, 3),
             angle=self._floats(0x2C4, 1), speed=self._floats(0x2D0, 3),
             stance=word(self.m_at + 0x540),
+            ki=struct.unpack('<f', self.m_ee.read(self.m_gauge + 0x10, 4)),
             ground=bool(word(self.m_at + 0x340) & 16),
             action=(self.m_slot, self.m_action.m_index, self.m_action.frame))
 
@@ -142,6 +146,7 @@ class c_native_match:
             place = ee.word(STATES + 4 * state)
             if place in classes:
                 ee.write_int(place, classes[place], 4)
+        ee.call(0x4DA8D0)               # start-up: the numbers of a side dash
         nothing = lambda *_: 0
         world, table, engine = (ee.allocate(size) for size in (16, 256, 1024))
         ee.write_int(WORLD, world, 4)
@@ -153,10 +158,14 @@ class c_native_match:
             0xF40000, 0x1BE6E0, 0x1C3FD0, 0x1C4C30, 0x1CC2F0, 0x1D1BB0,
             0x1E57F0, 0x1E5500, 0x1F5440, 0x1F0580, 0x1F0600, 0x389B10,
             0x389C60, 0x38A120, 0x38A150, 0x38A180, 0x38A0B0, 0x1D2ED0,
-            0x1D2EE0, 0x1F1020, 0x308FF0, 0x309030, 0x18DFB0)})
+            0x1D2EE0, 0x1F1020, 0x308FF0, 0x309030, 0x18DFB0,
+            0x1C9960, 0x1CD830, 0x2D22E0, 0x1E6550, 0x32A510, 0x32A5E0,
+            0x1E5AC0, 0x1F1B70)})
         ee.m_stubs.update({
-            0x18E168: self._fill, 0x1A4B80: self._sweep, 0x1F1490: self._none,
-            0x1D2600: self._none, 0x1D2360: nothing,
+            0x18E168: self._fill, 0x1A4B80: self._sweep,
+            0x3F5580: lambda *_: 2, 0x1E4A30: lambda *_: -1,
+            0x1F1490: self._none,
+            0x1D2360: nothing,
             0x185C78: lambda *_: self._trigonometry(math.sin),
             0x1859D8: lambda *_: self._trigonometry(math.cos),
             0x1CD860: lambda at, *rest: self._of(at)._play(at, *rest),
@@ -292,7 +301,7 @@ def of_model(fighter):
     return dict(
         state=fighter.m_state, position=fighter.m_position,
         angle=(fighter.m_angle,), speed=fighter.m_speed,
-        stance=fighter.m_stance, ground=fighter.m_grounded,
+        stance=fighter.m_stance, ki=(fighter.m_ki,), ground=fighter.m_grounded,
         action=(fighter.m_slot, fighter.m_action.m_index,
                 fighter.m_action.frame))
 
@@ -315,7 +324,11 @@ def read_numbers(elf, number):
     size, thick, tall, wide, height, *_rest = table(BODIES, 7)
     moves = table(MOVES, 41)
     return ((size, thick, tall, wide, height, *moves[:5]),
-            [moves[place:place + 3] for place in range(5, 23, 3)], moves[40])
+            [moves[place:place + 3] for place in range(5, 23, 3)], moves[40],
+            (moves[23], moves[25], moves[39], *struct.unpack(
+                '<f', reader.read(HOVER + 4 * number, 4)),
+             struct.unpack('<I', reader.read(struct.unpack(
+                 '<I', reader.read(KI + 4 * number, 4))[0], 4))[0]))
 
 
 def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
@@ -327,24 +340,26 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
     fighters = [c_fighter(*pair, floor, wall) for pair in zip(moves, positions)]
     fighters[0].m_other, fighters[1].m_other = fighters[1], fighters[0]
     camera, native_camera = c_fight_camera(fighters), c_native_camera(native)
-    held, seen = [0, 0], set()
+    held, taps, seen = [0, 0], [[], []], set()
     for frame in range(frames):
         for index in range(2):
             if script is not None:
                 held[index] = script(index, frame)
+            elif taps[index]:
+                held[index] = taps[index].pop()
+            elif chooser.random() < 0.02:           # a direction twice
+                way = chooser.choice((UP, DOWN, AHEAD, BACK))
+                taps[index] = [way] * chooser.randint(1, 5) + [
+                    0] * chooser.randint(1, 16) + [way] * chooser.randint(1, 5)
             elif chooser.random() < 0.08:
                 held[index] = chooser.choice((0, UP, DOWN)) | chooser.choice(
-                    (0, AHEAD, BACK)) | chooser.choice((0, 0, JUMP))
+                    (0, AHEAD, BACK)) | chooser.choice(
+                        (0, 0, JUMP, GUARD, JUMP | GUARD))
         native.step(held)
         step_match(fighters, held, camera)
         native_camera.step()                # it tells who is mirrored
         for fighter in native.m_fighters:
             fighter.look()
-        eye, target, roll, view = camera.camera()
-        left, right = native_camera.state(), (*eye, *target, roll, view)
-        if differs(left, right, 0.02):
-            raise AssertionError('frame %d: camera %r, not %r' % (
-                frame, left, right))
         for index, fighter in enumerate(fighters):
             left = native.m_fighters[index].state()
             right = of_model(fighter)
@@ -361,6 +376,11 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
             fighter.m_speed = list(left['speed'])
             fighter.m_angle, = left['angle']
             fighter.m_last = list(fighter.m_position)
+        eye, target, roll, view = camera.camera()
+        left, right = native_camera.state(), (*eye, *target, roll, view)
+        if differs(left, right, 0.02):
+            raise AssertionError('frame %d: camera %r, not %r' % (
+                frame, left, right))
     return seen
 
 
