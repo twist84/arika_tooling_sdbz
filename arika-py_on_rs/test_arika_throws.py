@@ -1,0 +1,264 @@
+"""Grabs and throws, alone and beside a supplied ELF."""
+import math
+import os
+from pathlib import Path
+import struct
+import unittest
+
+import arika_blasts as blasts
+import arika_fighter_reactions as reactions
+import arika_fighter_throws as throws
+import arika_native_fight_data as data
+from arika_fighter import (
+    AHEAD, ATTACK, BACK, FALL, GUARD, HEAVY, HOVERING, JUMP, LIGHT, RECOVER,
+    STAND, c_fighter, c_moves, step_match)
+from arika_fighter_throws import GRABS, HELD, THROWS
+from test_arika_hits import a_hit, c_lengths
+
+ELF = os.environ.get('SDBZ_EU_BETA_ELF')
+NUMBERS = 1, 2, 3, 4, 5, 9, 10, 11, 12, 22, 23, 24, 25, 26, 27, 28, 29, 30
+BOTH = LIGHT | HEAVY
+UP_THERE = [0] * 3 + [JUMP] * 3 + [0] * 14 + [GUARD] * 2 + [0] * 8
+
+
+class c_throw_lengths(c_lengths):
+    def __getitem__(self, key):
+        if key[0] in (226, 526):
+            return 140 if key[1] in (0, 3) else 70
+        return 30 if key[0] in (225, 525) else super().__getitem__(key)
+
+
+class c_grabs(dict):
+    """A hand that reaches out, and what throws and blows take."""
+
+    def __bool__(self):
+        return True
+
+    def get(self, key, default=()):
+        if key not in self:
+            self[key] = [
+                a_hit(flags=0x100, first=9, last=13)] if key[0] in (
+                    225, 525) else [
+                a_hit(damage=10 + index, flags=0x30000000, first=first,
+                      last=first + 2)
+                for index, first in enumerate((44, 51, 56, 98, 200))] if (
+                    key[0] in (226, 526)) else ()
+        return self[key]
+
+
+def near(one, two, _hit):
+    return math.dist(one.m_position, two.m_position) < 14
+
+
+def moves(number):
+    return c_moves(number, c_throw_lengths(), None, c_grabs())
+
+
+def pair(numbers=(1, 2), apart=10):
+    out = [c_fighter(moves(number), (x, 0, 0)) for number, x in zip(
+        numbers, (-apart / 2, apart / 2))]
+    out[0].m_other, out[1].m_other = out[::-1]
+    for fighter in out:
+        fighter.begin()
+        fighter.look()
+        fighter.m_first = True
+    return out
+
+
+def play(fighters, held, other=(), meets=near):
+    """The states of both, frame by frame."""
+    out = []
+    for frame, buttons in enumerate(held):
+        step_match(fighters, (buttons, other[frame] if frame < len(
+            other) else 0), None, meets)
+        out.append(tuple(fighter.m_state for fighter in fighters))
+    return out
+
+
+class c_throw_tests(unittest.TestCase):
+    def test_a_grab(self):
+        fighters = pair()
+        states = play(fighters, [0, 0, BOTH] + [0] * 12)
+        self.assertEqual(states[2][0], GRABS)
+        self.assertIn((THROWS, HELD), states)
+        self.assertLess(states.index((THROWS, HELD)), 14)
+
+    def test_a_blow_becomes_a_grab_with_the_other_button(self):
+        states = play(pair(), [0, 0, LIGHT, BOTH, 0])
+        self.assertEqual([state for state, _other in states[2:4]],
+                         [ATTACK, GRABS])
+        states = play(pair(), [0, 0, LIGHT, LIGHT, BOTH, 0])
+        self.assertNotIn(GRABS, [state for state, _other in states])
+
+    def test_a_miss(self):
+        fighters = pair(apart=60)
+        states = play(fighters, [0, 0, BOTH] + [0] * 60)
+        self.assertNotIn(THROWS, [state for state, _other in states])
+        self.assertEqual(states[-1], (STAND, STAND))
+
+    def test_who_cannot_be_grabbed(self):
+        fighters = pair()
+        play(fighters, [0, 0, BOTH])
+        for state, free in ((STAND, True), (reactions.GUARDED, False),
+                            (reactions.HIT, False), (reactions.LIE, False),
+                            (43, True), (ATTACK, True)):
+            self.assertEqual(state in throws.GRABBED, free, state)
+        for _frame in range(20):
+            fighters[1].m_ungrabbed = 12            # it just got up
+            play(fighters, [0])
+        self.assertNotEqual(fighters[0].m_state, THROWS)
+
+    def test_a_blow_comes_before_a_grab(self):
+        fighters = pair()
+        fighters[1].m_moves.m_hits[200, 0] = [a_hit(first=3, last=20)]
+        states = play(fighters, [0] * 4 + [BOTH] + [0] * 25,
+                      [0] * 8 + [LIGHT])
+        self.assertNotIn(THROWS, [state for state, _other in states])
+        self.assertIn(reactions.HIT, [state for state, _other in states])
+
+    def test_no_guard_against_it(self):
+        states = play(pair(), [0, 0, BOTH] + [0] * 12, [GUARD] * 15)
+        self.assertIn((THROWS, HELD), states)
+
+    def test_everybody_throws_and_both_get_up(self):
+        for number in NUMBERS:
+            for back in (0, BACK):
+                for start in ([0] * 3, UP_THERE):
+                    with self.subTest(number=number, back=back,
+                                      high=len(start) > 3):
+                        fighters = pair((number, 2 if number != 2 else 1))
+                        states = play(
+                            fighters, start + [BOTH | back] + [0] * 620,
+                            start)
+                        self.assertIn((THROWS, HELD), states)
+                        self.assertIn(states[-1][0], (STAND, RECOVER))
+                        self.assertIn(states[-1][1], (STAND, RECOVER))
+                        if number not in (2, 3, 29, 30):    # their blasts do
+                            self.assertLess(fighters[1].m_health, 250)
+                        for fighter in fighters:
+                            self.assertFalse(
+                                fighter.m_careful or fighter.m_rising)
+
+    def test_nobody_else_hits_them(self):
+        fighters = pair()
+        play(fighters, [0, 0, BOTH] + [0] * 20)
+        self.assertEqual(fighters[0].m_state, THROWS)
+        for fighter in fighters:
+            before = fighter.m_health
+            fighter.m_safe = max(fighter.m_safe, 1)
+            fighter.take(a_hit(), fighter.m_other, 0.0)
+            self.assertEqual(fighter.m_health, before)
+
+    def test_who_is_thrown_moves_by_the_other_ones_size(self):
+        fighters = pair((23, 5))
+        play(fighters, [0, 0, BOTH] + [0] * 12)
+        self.assertIs(fighters[1].m_borrowed, fighters[0].m_moves)
+        fighters[1].enter(FALL)
+        self.assertIsNone(fighters[1].m_borrowed)
+
+    def test_who_is_let_go_by_accident_falls(self):
+        fighters = pair()
+        play(fighters, [0, 0, BOTH] + [0] * 12)
+        fighters[0].enter(FALL)
+        self.assertEqual(fighters[1].m_state, FALL)
+
+    def test_blasts_of_throws(self):
+        for number in (2, 3, 22):
+            fighters = pair((number, 1))
+            shots = []
+            for buttons in [0, 0, BOTH] + [0] * 260:
+                step_match(fighters, (buttons, 0), None, near)
+                shots += fighters[0].m_thrown
+            self.assertEqual([kind for kind, _hits in shots],
+                             [blasts.THROWERS[number]])
+
+    @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
+    def test_the_numbers_of_the_game(self):
+        from fighter_oracle import read_attacks, signed
+        from arika_actions import c_elf_reader
+        elf = Path(ELF).read_bytes()
+        read = c_elf_reader(elf).read
+
+        def words(at, count, kind='I'):
+            return struct.unpack('<%d%s' % (count, kind), read(at, 4 * count))
+        for wanted, at in ((throws.MAY_GRAB, 0x4A0C60),
+                           (throws.GRABBED, 0x4A0C80)):
+            mask = sum(word << 32 * place for place, word in enumerate(
+                words(at, 4)))
+            self.assertEqual(wanted, {state for state in range(83)
+                                      if mask >> state & 1})
+        for index, bounce in enumerate(reactions.BOUNCES):
+            for one, two in zip(bounce, words(0x4A0D90 + 12 * index, 3, 'f')):
+                self.assertAlmostEqual(one, two, 5)
+        for index, strike in enumerate(throws._STRIKES):
+            at = 0x491F40 + 44 * index
+            along, up, turn = words(at, 3, 'f')
+            mine, = words(at + 12, 1)
+            frame, rise, speed, pull, round_ = words(at + 16, 5, 'f')
+            its, = words(at + 40, 1)
+            for one, two in zip((*strike[:3], *strike[4:8]), (
+                    along, up, turn, frame, -rise, speed, pull)):
+                self.assertAlmostEqual(one, two, 5)
+            self.assertEqual((strike[3], strike[8]), (mine, round_ > 0))
+            if strike[9] is not None:
+                self.assertEqual(strike[9], its)
+        for kind, at in (('vegeta', 0x4A1C20), ('piccolo', 0x4AE030),
+                         ('cell', 0x4963A0)):
+            speed, body, _same, stage = words(at + 4, 4, 'f')
+            life, = words(at + 56, 1, 'f')
+            self.assertEqual(blasts.THROWN[kind][:2], (speed, life))
+            self.assertAlmostEqual(blasts.THROWN[kind][4] or stage, stage, 5)
+            self.assertIn(blasts.THROWN[kind][3], (body, 0.0))
+        for number in NUMBERS:
+            actions = {slot: records for slot, records in {
+                **data.ACTIONS, **data.OWN_ACTIONS.get(number, {})}.items()
+                if slot in (158, 161, 175, 177, 180, 188, 225, 525, 226, 526)}
+            _ends, found = read_attacks(elf, number, {
+                slot: len(records) for slot, records in actions.items()})
+            for slot, records in actions.items():
+                for one, two in zip(records, found[slot]):
+                    self.assertEqual(one[:5], two[:5])
+                    self.assertAlmostEqual((*one, 1.0)[5], two[5], 4)
+        self.assertEqual(signed(0xFFFF), -1)
+
+
+
+@unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
+class c_original_tests(unittest.TestCase):
+    """Every fighter throws; which way, and from where, takes turns."""
+
+    def _compare(self, numbers):
+        from fighter_oracle import compare
+        elf, seen = Path(ELF).read_bytes(), set()
+        for number in numbers:
+            place = NUMBERS.index(number)
+            back, high = BACK * (place % 2), place % 4 > 1
+            start = UP_THERE if high else [0] * 3
+            held = start + [BOTH | back] * 2
+            both = number, NUMBERS[place - 5]
+
+            def script(index, frame):
+                buttons = (held, start)[index]
+                return buttons[frame] if frame < len(buttons) else 0
+            with self.subTest(number=number, back=back, high=high):
+                seen |= compare(
+                    elf, both, frames=290, script=script, positions=(
+                        (-5, 0, 0), (5, 0, 0)), meets=near,
+                    moves=[moves(one) for one in both])
+        self.assertLessEqual({GRABS, THROWS, HELD, reactions.HIT}, seen)
+
+    def test_1_to_5(self):
+        self._compare(NUMBERS[:5])
+
+    def test_9_to_22(self):
+        self._compare(NUMBERS[5:10])
+
+    def test_23_to_26(self):
+        self._compare(NUMBERS[10:14])
+
+    def test_27_to_30(self):
+        self._compare(NUMBERS[14:])
+
+
+if __name__ == '__main__':
+    unittest.main()
