@@ -24,22 +24,30 @@ from arika_stage_background import STAGE_CLASS_RGB
 from arika_stages import build_stage_gltf, parse_stg
 from arika_wish_paths import c_jaw, c_paths
 from arika_wish_stage import (
-    DRAGON_MOTIONS, FIGHTER_MOTIONS, NODES, POSE_TIMES, OOLONG_MOTIONS)
+    BURST, DRAGON_MOTIONS, FIGHTER_MOTIONS, NODES, OOLONG_MOTIONS, POSE_TIMES,
+    RUSH)
 
 STAGE, DRAGON = 'stg/s11/s11a', 'stg/sgmk36/sgmk36'
 LIGHTS, NIGHT = 'stg/sgmk36/sgmk36eff', 'stg/sgmk43/sgmk43'
 PATHS, LIPS = 'stg/s11/shen.pas', 'stg/s11/shen.ani'
 POSES = 'ply/snr/snr.pmt'
+BURST_FILE, RUSH_FILE = LIGHTS + '.ebz', 'eff/e00/e00099.ebz'
+RUSH_MODEL = 'eff/e00/e00z'         # with all common effects; one is used
 OOLONG, OOLONG_SIZE = 'stg/sgmk40/sgmk40', 0.4    # 0x29FF80
 FILES = (STAGE + '.stg', STAGE + '.mdl', STAGE + '.pix', DRAGON + '.mdl',
          DRAGON + '.pix', DRAGON + '.pmt', LIGHTS + '.mdl', LIGHTS + '.pix',
          NIGHT + '.mdl', NIGHT + '.pix', PATHS, LIPS,
-         POSES, OOLONG + '.mdl', OOLONG + '.pix', OOLONG + '.pmt')
+         POSES, BURST_FILE, RUSH_FILE, RUSH_MODEL + '.mdl',
+         RUSH_MODEL + '.pix', OOLONG + '.mdl', OOLONG + '.pix', OOLONG + '.pmt')
 WIDTH, HEIGHT, ASPECT = 512, 448, 4 / 3
 NEAR, FAR = 0.5, 4000.0
 GROUND = '_3flrall'
+SKY, RIVER, SEA = MOVING = '_2sky00', '_4UVsgmk0500', '_8UVsgmk0501'
 GLOW = 'BLBF'                       # what lights up around each ball
 FRAMES = 60.0
+# The picture of the sea holds eight; it goes through them and back.
+SEA_STEPS = [(half / 2, row / 4) for row in range(4) for half in range(2)]
+SEA_STEPS += SEA_STEPS[-2:0:-1]
 SHADER = '''
 struct Thing { matrix: mat4x4<f32>, color: vec4<f32>, limit: vec4<f32> };
 @group(0) @binding(0) var<uniform> thing: Thing;
@@ -56,7 +64,8 @@ struct Out {
  return out;
 }
 @fragment fn fs(in: Out) -> @location(0) vec4<f32> {
- let color = in.color * textureSample(picture, smooth_sampler, in.uv);
+ let color = in.color * textureSample(
+  picture, smooth_sampler, in.uv + thing.limit.yz);
  if color.a < thing.limit.x { discard; }
  return color * thing.color;
 }
@@ -86,6 +95,19 @@ def camera_matrix(eye, target, roll, view):
 def place_matrix(position, rotation=(0, 0, 0, 1), scale=(1, 1, 1)):
     return np.array(local_matrix(dict(
         translation=position, rotation=rotation, scale=scale)), float)
+
+
+def drift(name, age):
+    """(turn, shift of the picture) of the sky and the water (0x29AB60)."""
+    if name == SKY:
+        turn = 2.4e-3 * age / FRAMES
+        return place_matrix(
+            (0, 0, 0), (0, math.sin(turn / 2), 0, math.cos(turn / 2))), (0, 0)
+    if name == RIVER:
+        return None, (0.0, -(age / 1536 % 1.0))
+    if name == SEA:
+        return None, SEA_STEPS[age // 10 % len(SEA_STEPS)]
+    return None, (0, 0)
 
 
 def flare(age):
@@ -126,24 +148,15 @@ def in_turn(names, seconds, first):
 
 
 def shown_parts(names, fighter=0):
-    """A fighter's meshes without the other hands and faces.
+    """A fighter's meshes without the hands and faces, which change.
 
     The weapons of the others come off (0x2D92B0, 0x2F1060) or have to be
     learned first (0x32B6A0).
     """
-    face = next((name for name in ('ShapeHeadAB', 'MeshHead')
-                 if name in names), None)
-    return {name for name in names if name == face or not (
+    return {name for name in names if not (
         name in OTHERS or 'Weapon' in name and fighter != SWORDSMAN or
         name.startswith(('HeadTex', 'ShapeHead', 'MeshHead', 'MeshLHand',
                          'MeshRHand', 'MeshHairS')))}
-
-
-def wear_face(model):
-    """Give each half of the head its picture of the resting face."""
-    face = resolve_faces(model)[0]
-    for part, material in zip(face['mesh']['primitives'], face['materials']):
-        part['material'] = material
 
 
 class c_actor:
@@ -171,6 +184,11 @@ class c_actor:
             base64.b64decode(document['images'][entry['source']]['uri']
                              .split(',', 1)[1]))))
             for entry in document.get('textures', ())]
+        self.m_pictures = [None if picture < 0 else pictures[picture]
+                           for picture in (
+            material['pbrMetallicRoughness'].get(
+                'baseColorTexture', {}).get('index', -1)
+            for material in document['materials'])]
         self.pose()
         merged = {}
         for index in self.m_order:
@@ -197,13 +215,19 @@ class c_actor:
                 if flat:
                     world = self.m_worlds[index]
                     positions = positions @ world[:3, :3].T + world[:3, 3]
-                    merged.setdefault(picture, (texture, []))[1].append(
+                    name = document['meshes'][node['mesh']]['name']
+                    name = name if name in MOVING else ''
+                    merged.setdefault((name, picture), (texture, []))[1].append(
                         (positions, uvs, colors, ids))
                     continue
                 batch = self.m_renderer.batch(
                     positions, uvs, colors, ids, texture)
                 batch.update(node=index, name=document['meshes'][
                     node['mesh']]['name'])
+                if part.get('targets'):
+                    batch.update(positions=positions, uvs=uvs, colors=colors,
+                                 morph=self._array(
+                                     part['targets'][0]['POSITION']))
                 if 'skin' in node and 'JOINTS_0' in names:
                     skin = document['skins'][node['skin']]
                     batch.update(
@@ -215,12 +239,13 @@ class c_actor:
                             self.m_reader.accessor(
                                 skin['inverseBindMatrices'])])
                 self.m_batches.append(batch)
-        for texture, parts in merged.values():
+        for (name, _picture), (texture, parts) in merged.items():
             starts = np.cumsum([0] + [len(part[0]) for part in parts])
             self.m_batches.append(self.m_renderer.batch(
                 *(np.vstack([part[k] for part in parts]) for k in range(3)),
                 np.concatenate([part[3] + start for part, start in zip(
                     parts, starts)]), texture))
+            self.m_batches[-1]['name'] = name
 
     def names(self):
         return {batch['name'] for batch in self.m_batches}
@@ -264,7 +289,7 @@ class c_actor:
             bones = np.stack([self.m_worlds[bone] @ bind for bone, bind in zip(
                 batch['bones'], batch['binds'])])
             self.m_renderer.write(batch, arika_webgpu.skin_vertices(
-                batch['positions'], batch['joints'], batch['weights'], bones))
+                batch.get('bent', batch['positions']), batch['joints'], batch['weights'], bones))
 
 
 class c_renderer:
@@ -306,11 +331,14 @@ class c_renderer:
                 ('solid', 'one-minus-src-alpha', True),
                 ('front', 'one-minus-src-alpha', True, 'back'),
                 ('clear', 'one-minus-src-alpha', False),
-                ('light', 'one', False))}
+                ('light', 'one', False),
+                # Effects are not hidden by anything (+0x1CE is 0, not 3).
+                ('over', 'one', False, 'none', 'always'))}
         self.m_white = self.texture(Image.new('RGBA', (1, 1), 'white'))
         self.m_uniforms, self.m_draws = [], []
 
-    def _pipeline(self, shader, layout, blend, solid, cull='none'):
+    def _pipeline(self, shader, layout, blend, solid, cull='none',
+                  test='less-equal'):
         attributes, offset = [], 0
         for location, count in enumerate((3, 2, 4)):
             attributes.append(dict(shader_location=location, offset=offset,
@@ -325,7 +353,7 @@ class c_renderer:
             primitive=dict(topology='triangle-list', cull_mode=cull),
             depth_stencil=dict(
                 format='depth24plus', depth_write_enabled=solid,
-                depth_compare='less-equal'),
+                depth_compare=test),
             fragment=dict(module=shader, entry_point='fs', targets=[dict(
                 format='rgba8unorm', blend=dict(color=mix, alpha=dict(
                     src_factor='one', dst_factor='one',
@@ -366,9 +394,9 @@ class c_renderer:
             batch['vertices'], 0, data.astype('f4').tobytes())
 
     def draw(self, batch, matrix, color=(1, 1, 1, 1), how='solid',
-             limit=0.02):
-        """Note one thing to draw in this frame."""
-        self.m_draws.append((batch, matrix, color, how, limit))
+             limit=0.02, shift=(0, 0)):
+        """Note one thing to draw in this frame; `shift` moves its picture."""
+        self.m_draws.append((batch, matrix, color, how, (limit, *shift, 0)))
 
     def _uniform(self, index):
         while len(self.m_uniforms) <= index:
@@ -395,7 +423,7 @@ class c_renderer:
         for index, (batch, matrix, color, how, limit) in enumerate(draws):
             uniform, groups = self._uniform(index)
             device.queue.write_buffer(uniform, 0, np.concatenate((
-                matrix.T.reshape(-1), color, (limit, 0, 0, 0))).astype(
+                matrix.T.reshape(-1), color, limit)).astype(
                     'f4').tobytes())
             texture = batch['texture'] or self.m_white
             if id(texture) not in groups:       # held, so its id stays taken
@@ -436,6 +464,8 @@ class c_wish_view:
         self.m_stage = c_actor(self.m_renderer, document.to_document(), True)
         self.m_dragon = self._model(DRAGON, files[DRAGON + '.pmt'])
         self.m_lights, self.m_night = self._model(LIGHTS), self._model(NIGHT)
+        self.m_rush = self._model(RUSH_MODEL, only=('e00099*',))
+        self.m_effects = {BURST: files[BURST_FILE], RUSH: files[RUSH_FILE]}
         self.m_oolong = self._model(OOLONG, files[OOLONG + '.pmt'])
         self.m_steps = parse_motions(files[OOLONG + '.pmt'])['motions']
         self.m_floor = self._floor(document.to_document())
@@ -476,14 +506,14 @@ class c_wish_view:
         heights = (a[:, 1] + u * one[:, 1] + v * two[:, 1])[inside]
         return float(heights.max()) if len(heights) else None
 
-    def _model(self, name, motions=None, model=None):
+    def _model(self, name, motions=None, model=None, only=()):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'model.pix'       # it wants a file
             path.write_bytes(self.m_files[name + '.pix'])
             document = build_gltf(
                 model or parse_model(self.m_files[name + '.mdl']),
                 motions=parse_motions(motions)['motions'] if motions else (),
-                texture_path=path, clamp_skin_weights=True)
+                texture_path=path, clamp_skin_weights=True, patterns=only)
         return c_actor(self.m_renderer, document.to_document())
 
     def set_fighter(self, number, color=0):
@@ -496,9 +526,8 @@ class c_wish_view:
         if not all(name + kind in self.m_files for kind in ('.mdl', '.pix')):
             return False
         model = parse_model(self.m_files[name + '.mdl'])
-        wear_face(model)
         self.m_fighter = self._model(name, self.m_files[POSES], model)
-        self.m_hands = resolve_hands(model)
+        self.m_hands, self.m_faces = resolve_hands(model), resolve_faces(model)
         self.m_poses = {
             motion['name'].removesuffix('.mot'): motion for motion in
             parse_motions(self.m_files[POSES])['motions']}
@@ -512,7 +541,9 @@ class c_wish_view:
         render, light = self.m_renderer, stage.light()
         camera = camera_matrix(*stage.m_view)
         for batch in self.m_stage.m_batches:
-            render.draw(batch, camera, (light, light, light, 1), 'front', 0.5)
+            spin, shift = drift(batch['name'], stage.m_age)
+            render.draw(batch, camera @ spin if spin is not None else camera,
+                        (light, light, light, 1), 'front', 0.5, shift)
         if stage.m_night > 0:
             for batch in self.m_night.m_batches:
                 render.draw(batch, camera, (1, 1, 1, stage.m_night), 'clear')
@@ -523,6 +554,7 @@ class c_wish_view:
         if stage.m_oolong.m_shown:
             self._draw_oolong(stage, camera)
         self._draw_lights(stage, camera)
+        self._draw_effects(stage, camera)
         # The sky is open between its clouds.
         return render.finish([light * (1 - stage.m_night) * value
                               for value in self.m_sky])
@@ -548,10 +580,28 @@ class c_wish_view:
             hand['name'] for hand in (self.m_hands['L'][hands['left']],
                                       self.m_hands['R'][hands['right']])
             if hand}
+        shown.add(self._make_face(stage.m_expression))
         x, y, z = stage.m_fighter.m_position
         y += stage.m_base[1] - stage.m_middle[1]    # his feet, not his middle
         self._draw_body(self.m_fighter, shown, camera @ place_matrix(
             (x, y, z), stage.m_fighter.m_rotation or (0, 0, 0, 1)))
+
+    def _make_face(self, expression):
+        """Bend the head to an expression; returns the mesh to show."""
+        index, blend, end = (0, 0.0, 0) if expression is None else (
+            expression['pair_index'], expression['blend'],
+            expression['texture_endpoint'])
+        face = self.m_faces[index]
+        name = face['mesh']['name']
+        for batch in self.m_fighter.m_batches:
+            if batch['name'] == name:
+                batch['texture'] = self.m_fighter.m_pictures[
+                    face['materials'][min(1, max(0, end))]]
+                if 'morph' in batch:
+                    batch['bent'] = batch['positions'] + blend * batch['morph']
+                    if 'bones' not in batch:
+                        self.m_renderer.write(batch, batch['bent'])
+        return name
 
     def _draw_oolong(self, stage, camera):
         place, actor = stage.m_oolong, self.m_oolong
@@ -600,6 +650,25 @@ class c_wish_view:
                 batch, matrix if 'bones' in batch else
                 matrix @ actor.m_worlds[batch['node']], color, limit=0.5)
 
+    def _draw_effects(self, stage, camera):
+        """The copies of the running effects (0x38F490)."""
+        facing = self._facing(stage)
+        for kind, (effect, position) in stage.m_effects.items():
+            place = place_matrix(position)
+            if effect.m_faces:
+                place = place @ facing
+            batches = (self.m_rush if kind == RUSH
+                       else self.m_lights).m_batches
+            for name, matrix, size, tint, adds, faces in effect.copies():
+                batch = next(batch for batch in batches
+                             if batch['name'].startswith(name))
+                matrix = place @ matrix
+                if faces:
+                    matrix = place_matrix(matrix[:3, 3]) @ facing
+                self.m_renderer.draw(
+                    batch, camera @ matrix @ np.diag((*size, 1.0)),
+                    np.clip(tint, 0, 1), 'over' if adds else 'clear', 0.0)
+
     def _draw_lights(self, stage, camera):
         """The balls look at the camera; rings and glows only add light."""
         facing = self._facing(stage)
@@ -624,4 +693,4 @@ class c_wish_view:
             else:
                 self.m_renderer.draw(batches[name], camera @ place_matrix(
                     place.m_position, place.m_rotation or own['rotation'],
-                    place.m_scale or own['scale']), how='light')
+                    place.m_scale or own['scale']), how='over')

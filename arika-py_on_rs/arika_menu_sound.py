@@ -87,7 +87,7 @@ class c_menu_mixer:
             for name, data in virtual_files.items()
             if name.lower().endswith(('.ase', '.ams'))}
         self.m_packed, self.m_samples = {}, {}
-        self.m_effects, self.m_voice = [], None
+        self.m_effects, self.m_voice, self.m_hums = [], None, {}
         self.m_music = self.m_music_name = None
         self.m_narrator = 0
         self.m_volumes = {'bgm': 1.0, 'se': 1.0, 'voice': 1.0}
@@ -136,6 +136,40 @@ class c_menu_mixer:
                 self.m_effects = self.m_effects[1 - EFFECT_PLACES:] + [
                     [wave, 0]]
 
+    def hum(self, changes, voices=None):
+        """Start, fade and end the sounds that repeat by themselves.
+
+        `changes` are (channel, bank, number, volume), (channel, seconds) and
+        (None, 0.0), which silences everything but the music.
+        """
+        for channel, *change in changes:
+            if channel is None:
+                self.m_effects, self.m_voice, self.m_hums = [], None, {}
+            elif len(change) == 3:
+                bank, number, volume = change
+                wave = self.sample(bank, number, voices)
+                if wave is not None:
+                    self.m_hums[channel] = dict(
+                        wave=wave, at=0, volume=volume, step=0.0, level=1.0)
+            elif change[0] <= 0:
+                self.m_hums.pop(channel, None)
+            elif channel in self.m_hums:
+                self.m_hums[channel]['step'] = 1 / (change[0] * RATE)
+
+    def _mix_hums(self, out):
+        for channel, hum in list(self.m_hums.items()):
+            frames, wave = len(out), hum['wave']
+            part = np.take(wave, np.arange(hum['at'], hum['at'] + frames),
+                           mode='wrap')
+            levels = np.maximum(
+                hum['level'] - hum['step'] * np.arange(frames), 0.0)
+            out += (part * levels)[:, None] * (
+                SIDE * hum['volume'] * self.m_volumes['se'])
+            hum['at'] = (hum['at'] + frames) % len(wave)
+            hum['level'] -= hum['step'] * frames
+            if hum['level'] <= 0:
+                del self.m_hums[channel]
+
     def hush(self):
         """Stop the voice (0x2FCB30)."""
         self.m_voice = None
@@ -156,7 +190,7 @@ class c_menu_mixer:
                 self.m_music = c_music(*data, volume)
 
     def stop(self):
-        self.m_effects, self.m_voice = [], None
+        self.m_effects, self.m_voice, self.m_hums = [], None, {}
         self.music(None)
 
     def mix(self, frames):
@@ -165,6 +199,7 @@ class c_menu_mixer:
         if self.m_music is not None:
             out += self.m_music.read(frames) * (
                 self.m_music.m_volume * self.m_volumes['bgm'])
+        self._mix_hums(out)
         for kind, playing in (('se', self.m_effects),
                               ('voice', [self.m_voice] if self.m_voice
                                else [])):
@@ -273,6 +308,10 @@ class c_menu_sound:
     def play(self, sounds, voices=None):
         if sounds and self.m_sink is not None:
             self.m_mixer.play(sounds, voices)
+
+    def hum(self, changes, voices=None):
+        if self.m_sink is not None:
+            self.m_mixer.hum(changes, voices)
 
     def hush(self):
         self.m_mixer.hush()

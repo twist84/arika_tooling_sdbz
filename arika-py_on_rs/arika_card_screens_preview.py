@@ -25,7 +25,7 @@ from arika_native_wishes import c_wish_book
 from arika_options_menu_preview import KEYS, SCREEN, c_options_menu_view
 from arika_wish_stage import c_wish_stage
 from arika_wish_view import (
-    FILES as WISH_FILES, HEIGHT, WIDTH, c_wish_view)
+    FILES as WISH_FILES, HEIGHT, LIPS, WIDTH, c_wish_view)
 
 SELECT_APP_ID, WISH_APP_ID, SUMMONING_APP_ID, CUSTOMIZE_APP_ID = 10, 43, 44, 45
 SCREENS = {
@@ -275,7 +275,8 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
                 view.set_fighter(card.fighter))
             self._say(SHENRON)
             return c_wish_stage(
-                view.m_paths, card.fighter, ground=view.ground)
+                view.m_paths, card.fighter, ground=view.ground,
+                lips=self.m_wish_files[LIPS], effects=view.m_effects)
         except Exception as error:      # no such files, or no graphics card
             self.m_wish_view = None
             self._say(NO_SHENRON + str(error))

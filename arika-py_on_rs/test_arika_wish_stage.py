@@ -106,6 +106,45 @@ class c_stage_tests(unittest.TestCase):
         self.assertFalse(any(node.m_shown for node in model.m_nodes))
         self.assertAlmostEqual(model.light(), 0.2)
 
+    def test_hums_come_and_go(self):
+        model = stage.c_wish_stage(c_paths(made_up_paths()), 28)
+        humming = {}
+
+        def watch(_frame):
+            for channel, *change in model.m_hums:
+                if len(change) == 3:
+                    humming[channel] = change[1:]
+                elif channel is None:
+                    humming.clear()
+                else:
+                    humming.pop(channel, None)
+        self._play('summon', model, watch)
+        self.assertEqual(humming, {
+            stage.BREATH: [13, 0.15], stage.ROAR: [15, 1.0]})
+        self._play('leave', model, watch)
+        self.assertEqual(humming, {})
+        model.play('summon')
+        model.skip()
+        watch(0)
+        self.assertEqual(len(humming), 2)
+
+    def test_the_caller_moves_his_lips(self):
+        talk = struct.pack('<fBBHfBBH', 0.0, 0, 4, 0, 1.0, 0, 0, 0x1000)
+        lists = [struct.pack('<I', 40 + 4 * 48)] * 48
+        lips = struct.pack('<10I', 3, 0, 0, 0, 40, 40, 4, 40, 4, 40)
+        lips = lips + b''.join(lists) + talk
+        model = stage.c_wish_stage(c_paths(made_up_paths()), 28, lips=lips)
+        shown = {}
+
+        def watch(frame):
+            shown[frame] = model.m_expression
+            if model.m_spoken:
+                shown['spoken'] = frame, model.m_spoken
+        self._play('summon', model, watch)
+        self.assertEqual(shown['spoken'], (91 + 14, (0, 28)))
+        self.assertEqual(shown[135]['pair'], 'AC')
+        self.assertGreater(shown[135]['blend'], 0.9)
+
     def test_a_long_speech_makes_everything_wait(self):
         ends = [self._play('summon', stage.c_wish_stage(
             c_paths(made_up_paths()), fighter))[0] for fighter in (28, 4, 1)]
