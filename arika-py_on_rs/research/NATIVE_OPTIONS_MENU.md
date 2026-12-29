@@ -90,7 +90,6 @@ shorter runs when `SDBZ_EU_BETA_ELF` names the file.
 - The console's own rounding differs slightly from the interpreter's, so a fade
   or a row may be one frame off on real hardware. The 50 Hz mode has a taller
   picture (`0x41F090`), where falling entries disappear a little later.
-- The fighter gauges that the Layout page shows behind its panel.
 - The memory card files. The dialogs behind Save, Load and leaving the menu work
   on made-up cards (`NATIVE_MEMORY_CARD.md`).
 - The effect of the settings: screen offsets, volumes and key assignments are

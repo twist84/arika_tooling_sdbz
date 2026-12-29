@@ -14,6 +14,7 @@ from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 import arika_ffon
 from arika_memory_card_preview import (
     c_card_slots, c_dialog_host, c_save_store)
+from arika_native_fight_gauges import TEXTURES as GAUGE_TEXTURES
 from arika_native_options_data import FONT_FILE, TEXTURES
 from arika_native_options_menu import FONT_CELL, c_native_options_screen
 from arika_native_ranking import TEXTURES as RANKING_TEXTURES
@@ -57,7 +58,8 @@ class c_options_menu_view:
     """Textures and font of these screens, and how to paint their commands."""
 
     def __init__(self, textures=None):
-        self.m_wanted = textures or TEXTURES | RANKING_TEXTURES
+        self.m_wanted = textures or (
+            TEXTURES | RANKING_TEXTURES | GAUGE_TEXTURES)
         self.load_archive_assets({})
 
     def load_archive_assets(self, virtual_files):
