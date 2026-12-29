@@ -121,8 +121,12 @@ refuses others; `effect_oracle.py` compares the life of each particle.
 
 ## Not reproduced
 
-- The 26 small things in the sky, and the wind in Shenron's whiskers, in capes
-  and in skirts.
+- The black outline around Shenron, Oolong and probably the fighters
+  (`0x2F4010`, `0x2F4030`). Its thickness follows the distance to the camera
+  (`0x2F4070`).
+- 26 small flapping creatures that wander around fixed places in the sky (`gm12`
+  of the stage; `0x289D80`, `0x28A0E0`).
+- Capes and skirts are stiff. What moves them was not found.
 - What the granted skills and items do in a match.
 
 ## How it was checked
