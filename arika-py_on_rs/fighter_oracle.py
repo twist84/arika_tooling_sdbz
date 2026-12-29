@@ -62,6 +62,7 @@ class c_native_fighter:
         write(at + 0x24, 0x40000, 4)
         write(at + 0x528, number, 4)
         write(at + 0x1890, -1, 4)                   # no state is ordered
+        write(at + 0x698, 99, 4)                    # blows are not cancelled
         for state in range(83):
             write(at + 0x54C + 4 * state, ee.word(STATES + 4 * state), 4)
         for kind in range(20):
@@ -165,15 +166,26 @@ class c_native_fighter:
         self.m_ee.call(READ, self.m_pad, self.m_at, 0, buttons)
         self.m_ee.call(FRAME, self.m_at)
 
-    def take(self, hit, one, angle):
+    def take(self, hit, one, angle, flew=False):
         """Queue a hit like 0x2FFB20, and work through the queue."""
         ee, entry = self.m_ee, self.m_at + 0x3B0
         ee.write(self.m_record, hit.m_data[:36])
         ee.write(entry, struct.pack(
-            '<4I4f', one.m_at, self.m_record, 0, 0, 0, angle, 0, 1))
+            '<4I4f', self._shell(one) if flew else one.m_at, self.m_record,
+            0, 0, 0, angle, 0, 1))
         ee.write_int(self.m_at + 0x3A0, 1, 4)
         ee.call(0x1CC220, self.m_at)
         ee.write_int(self.m_at + 0x3A0, 0, 4)
+
+    def _shell(self, owner):
+        """What stands for something that the owner threw."""
+        ee = self.m_ee
+        if not hasattr(self, 'm_shell'):
+            self.m_shell = ee.allocate(0x600)
+            ee.write_int(self.m_shell, 0x4F50A0, 4)     # `CShellBase`
+            ee.write_int(self.m_shell + 0x24, 0x80000, 4)
+        ee.write_int(self.m_shell + 0x4F8, owner.m_at, 4)
+        return self.m_shell
 
     def look(self):
         self._remember()                            # 0x300C60
@@ -239,7 +251,7 @@ class c_native_match:
             0x30DEE0, 0x30E7D0, 0x22CB50, 0x22D0F0, 0x1F1430, 0x1F1420,
             0x1F1450, 0x1F12B0, 0x1F0480, 0x1F0AC0, 0x1E60D0, 0x1E6440,
             0x1F10D0, 0x1CA310, 0x1F10F0, 0x1F1150, 0x32A5C0,
-            0x1E5780, 0x1E56F0, 0x1BE6E0, 0x1C3FD0, 0x1C4C30, 0x1CC2F0,
+            0x1E5780, 0x1E56F0, 0x1BE6E0, 0x1C3FD0, 0x1C4C30,
             0x1D1BB0,
             0x1E57F0, 0x1E5500, 0x1F0580, 0x1F0600, 0x389B10,
             0x389C60, 0x38A120, 0x38A150, 0x38A180, 0x38A0B0, 0x1D2ED0,
@@ -248,7 +260,7 @@ class c_native_match:
             0x1E5AC0, 0x1F1B70)})
         ee.m_stubs.update({
             0x18E168: self._fill, 0x1A4B80: self._sweep,
-            0x3F5580: lambda *_: 2, 0x1E4A30: lambda *_: -1,
+            0x3F5580: lambda *_: 2,
             0x1E0B10: lambda *_: -1, 0x1DB2F0: lambda *_: -1,
             0x1F1490: self._none, 0x1D1800: nothing,
             0x1F1160: self._one,
@@ -263,7 +275,8 @@ class c_native_match:
             0x1859D8: lambda *_: self._trigonometry(math.cos),
             0x1CD860: lambda at, *rest: self._of(at)._play(at, *rest),
             0x1CD980: lambda at, *_: self._of(at)._advance()})
-        self.m_floor, self.m_wall = floor, wall
+        self.m_floor, self.m_wall, self.m_thrown = floor, wall, []
+        ee.m_stubs[0x1CD6D0] = lambda at, *_: self.m_thrown.append(at) or 0
         self.m_fighters = [c_native_fighter(ee, *pair)
                            for pair in zip(moves, positions)]
         one, two = self.m_fighters
@@ -334,6 +347,7 @@ class c_native_match:
         return bool(stop)
 
     def step(self, buttons):
+        self.m_thrown.clear()
         for fighter, held in zip(self.m_fighters, buttons):
             fighter.step(held)
         self.m_ee.call(LINE, self.m_line)
@@ -484,7 +498,7 @@ def read_attacks(elf, number, slots):
 def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
         (-15, 0, 0), (15, 0, 0)), lengths=None, script=None, floor=flat_floor,
             wall=None, trails=None, steer=None, hits=None,
-            meets=None, pose=None):
+            meets=None, pose=None, blasts=None):
     chooser = random.Random(seed)
     moves = [c_moves(number, lengths, trails, hits) for number in numbers]
     native = c_native_match(elf, moves, positions, floor, wall)
@@ -492,6 +506,8 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
     fighters[0].m_other, fighters[1].m_other = fighters[1], fighters[0]
     for fighter in fighters:
         fighter.m_first = True              # replaced in the original
+    if blasts is not None:
+        blasts = blasts(fighters)
     camera, native_camera = c_fight_camera(fighters), c_native_camera(native)
     held, taps, seen = [0, 0], [[], []], set()
     for frame in range(frames):
@@ -519,10 +535,23 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
         native.step(held)
         for two, hit, one, angle in step_match(
                 fighters, held, camera, meets,
-                pose and (lambda: pose(fighters))):
+                pose and (lambda: pose(fighters)), blasts):
             pair = [native.m_fighters[fighters.index(which)]
                     for which in (two, one)]
             pair[0].take(hit, pair[1], angle)
+        for two, hit, one, angle in blasts.m_met if blasts else ():
+            pair = [native.m_fighters[fighters.index(which)]
+                    for which in (two, one)]
+            pair[0].take(hit, pair[1], angle, True)
+            seen.add('blast')
+        for left, right in zip(native.m_fighters, fighters):
+            if native.m_thrown.count(left.m_at) != len(right.m_thrown):
+                raise AssertionError('frame %d: throws %d, not %d (%r)' % (
+                    frame, native.m_thrown.count(left.m_at),
+                    len(right.m_thrown), right.m_slot))
+        for left, right in zip(native.m_fighters, fighters):
+            if right.m_caught:              # by a sphere of its motion
+                native.m_ee.call(0x1CB5E0, left.m_at, 0x200000, 1)
         native_camera.step()                # it tells who is mirrored
         for fighter in native.m_fighters:
             fighter.look()
