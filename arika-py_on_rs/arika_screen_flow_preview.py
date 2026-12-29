@@ -47,8 +47,31 @@ class c_native_screen_flow(W.QWidget):
         self.m_elapsed = C.QElapsedTimer()
         self.m_last_elapsed_ns = 0
 
-        controls = W.QHBoxLayout(self)
-        controls.setContentsMargins(6, 3, 6, 3)
+        layout = W.QHBoxLayout(self)
+        layout.setContentsMargins(6, 3, 6, 3)
+        self.m_boot = W.QPushButton('Boot game')
+        self.m_boot.setToolTip(
+            'Play the game from the video mode to the running main menu')
+        self.m_boot.clicked.connect(lambda _checked=False: self.boot())
+        layout.addWidget(self.m_boot)
+        self.m_details = W.QCheckBox('Details')
+        self.m_details.setToolTip(
+            'Show the tools for the single screens below: the older tour, '
+            'single steps and the import of a debugger trace')
+        layout.addWidget(self.m_details)
+        self.m_tools = W.QWidget()
+        self.m_tools.setVisible(False)
+        self.m_details.toggled.connect(self.m_tools.setVisible)
+        # One button and one switch for the whole workspace are enough.
+        menu = self.m_views['main_menu']
+        if hasattr(menu, 'm_details'):
+            menu.m_boot_button.hide()
+            menu.m_details.hide()
+            self.m_details.toggled.connect(menu.m_details.setChecked)
+        layout.addWidget(self.m_tools, 1)
+        layout.addStretch()
+        controls = W.QHBoxLayout(self.m_tools)
+        controls.setContentsMargins(0, 0, 0, 0)
         self.m_start = W.QPushButton('Start screen tour')
         self.m_start.clicked.connect(self.start_tour)
         controls.addWidget(self.m_start)
@@ -107,6 +130,12 @@ class c_native_screen_flow(W.QWidget):
         self.m_views['press_start'].m_start_1.clicked.connect(
             self.on_press_start_input)
         self.refresh()
+
+    def boot(self):
+        """Boot in the main menu's tab, where the menu then runs."""
+        menu = self.m_views['main_menu']
+        self._navigate('main_menu', 'Booting', reset=False)
+        return menu.boot()
 
     def active_screen(self):
         view = self.m_tabs.currentWidget()

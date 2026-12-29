@@ -1204,26 +1204,26 @@ class c_scene_editor(W.QMainWindow):
             from arika_logo_preview import c_logo_preview
             self.m_logo_view=c_logo_preview()
             self.m_logo_view.setSizePolicy(W.QSizePolicy.Policy.Expanding,W.QSizePolicy.Policy.Expanding)
-            self.m_menu_tabs.addTab(self.m_logo_view,'Startup / Splash')
+            self.m_menu_tabs.addTab(self.m_logo_view,'Logos')
         except Exception as error:
             self.m_logo_view=W.QLabel('Startup logo editor unavailable: %s'%error)
-            self.m_menu_tabs.addTab(self.m_logo_view,'Startup / Splash')
+            self.m_menu_tabs.addTab(self.m_logo_view,'Logos')
         try:
             from arika_warning_preview import c_warning_preview
             self.m_warning_view=c_warning_preview()
             self.m_warning_view.setSizePolicy(W.QSizePolicy.Policy.Expanding,W.QSizePolicy.Policy.Expanding)
-            self.m_menu_tabs.addTab(self.m_warning_view,'Warning / Video Mode')
+            self.m_menu_tabs.addTab(self.m_warning_view,'Video mode')
         except Exception as error:
             self.m_warning_view=W.QLabel('Warning editor unavailable: %s'%error)
-            self.m_menu_tabs.addTab(self.m_warning_view,'Warning / Video Mode')
+            self.m_menu_tabs.addTab(self.m_warning_view,'Video mode')
         try:
             from arika_title_preview import c_title_preview
             self.m_title_view=c_title_preview()
             self.m_title_view.setSizePolicy(W.QSizePolicy.Policy.Expanding,W.QSizePolicy.Policy.Expanding)
-            self.m_menu_tabs.addTab(self.m_title_view,'Title Screen')
+            self.m_menu_tabs.addTab(self.m_title_view,'Sofdec logo')
         except Exception as error:
             self.m_title_view=W.QLabel('Title screen unavailable: %s'%error)
-            self.m_menu_tabs.addTab(self.m_title_view,'Title Screen')
+            self.m_menu_tabs.addTab(self.m_title_view,'Sofdec logo')
         try:
             from arika_press_start_preview import c_press_start_preview
             self.m_press_start_view=c_press_start_preview()
@@ -1231,10 +1231,10 @@ class c_scene_editor(W.QMainWindow):
                 W.QSizePolicy.Policy.Expanding,W.QSizePolicy.Policy.Expanding)
             self.m_press_start_view.transition_requested.connect(
                 self.inspect_press_start_destination)
-            self.m_menu_tabs.addTab(self.m_press_start_view,'Press Start')
+            self.m_menu_tabs.addTab(self.m_press_start_view,'Title')
         except Exception as error:
             self.m_press_start_view=W.QLabel('Press Start editor unavailable: %s'%error)
-            self.m_menu_tabs.addTab(self.m_press_start_view,'Press Start')
+            self.m_menu_tabs.addTab(self.m_press_start_view,'Title')
         try:
             from arika_demo_main_preview import c_demo_main_preview
             self.m_demo_view=c_demo_main_preview()

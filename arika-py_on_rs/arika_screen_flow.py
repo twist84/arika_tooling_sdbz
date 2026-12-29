@@ -14,11 +14,11 @@ SCREEN_SEQUENCE = (
 )
 SCREEN_TAB_ORDER = SCREEN_SEQUENCE + ('demo',)
 SCREEN_LABELS = {
-    'startup': 'Startup / Splash',
-    'warning': 'Warning / Video Mode',
-    'title': 'Title Screen',
+    'startup': 'Logos',
+    'warning': 'Video mode',
+    'title': 'Sofdec logo',
     'demo': 'Demo Main (inspector)',
-    'press_start': 'Press Start',
+    'press_start': 'Title',
     'main_menu': 'Main menu',
 }
 SCREEN_APP_IDS = {
