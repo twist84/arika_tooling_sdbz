@@ -351,7 +351,6 @@ class c_fighter_tests(unittest.TestCase):
                             lengths=c_lengths(), **options)
         self.assertLessEqual({*range(9), 18, 19, 35, 43, 55}, seen)
 
-
     @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
     def test_empty_ki_beside_the_original_code(self):
         from fighter_oracle import compare
