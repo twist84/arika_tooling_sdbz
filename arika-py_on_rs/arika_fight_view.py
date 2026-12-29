@@ -17,6 +17,7 @@ from arika_dat import container, tim2_rgba
 from arika_fight_body import MIDDLE
 from arika_fight import c_eyes, fighter_file, stage_files
 from arika_models import build_gltf, local_matrix, parse_model
+from arika_planet import part_of
 from arika_stage_background import STAGE_CLASS_RGB
 from arika_stages import build_stage_gltf, parse_stg
 from arika_sword import BLADE, FULL, HAND, PIECES, STREAK
@@ -153,8 +154,9 @@ class c_fight_view:
             Path(ground + '.stg'), scene=parse_stg(files[ground + '.stg']),
             model_data=files[looks + '.mdl'], texture_data=files[
                 looks + '.pix'])
-        self.m_stage = c_actor(render, self._as_new(
-            document.to_document(), files[ground + '.stg']), True)
+        document = self._as_new(document.to_document(), files[ground + '.stg'])
+        self.m_stage = c_actor(render, document, True, None if (
+            fight.m_planet is None) else self._part(document))
         self.m_sky = [value / 255 for value in STAGE_CLASS_RGB[
             'CStage%02d' % fight.m_stage][0]]
         self.m_bodies = [
@@ -246,6 +248,15 @@ class c_fight_view:
                         (1, 1, 1, flash.m_shown), 'light', 0.0)
 
     @staticmethod
+    def _part(document):
+        """Which part of the planet a node belongs to."""
+        nodes = document['nodes']
+        names = [node.get('name') for node in nodes]
+        parents = {child: index for index, node in enumerate(nodes)
+                   for child in node.get('children', ())}
+        return lambda index: part_of(names, parents, index)
+
+    @staticmethod
     def _as_new(document, layout):
         """Without what only shows after something broke."""
         hidden = {node['state_control']['secondary_node'] for node in
@@ -279,8 +290,11 @@ class c_fight_view:
             camera = self.m_eyes.camera(fight.m_fighters[eyes], heads[eyes])
         self.m_seen = camera or fight.camera()
         matrix = camera_matrix(*self.m_seen)
+        parts = fight.m_planet.parts() if fight.m_planet else {}
         for batch in self.m_stage.m_batches:
-            render.draw(batch, matrix, how='front', limit=0.5)
+            place = parts.get(batch['part'])
+            render.draw(batch, matrix if place is None else matrix @ place,
+                        how='front', limit=0.5)
         for index, body in enumerate(self.m_bodies):
             if fight.m_fighters[index].m_hidden:
                 continue

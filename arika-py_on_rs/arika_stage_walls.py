@@ -10,6 +10,7 @@ import math
 import numpy as np
 
 from arika_models import local_matrix, quaternion
+from arika_planet import part_of
 
 WALL, FLOOR, EVENT = 1, 2, 4
 TINY = 1e-5
@@ -100,7 +101,21 @@ class c_hit_object:
     def __init__(self, name, kind, center, radius, polygons, flags=0):
         self.m_name, self.m_kind, self.m_flags = name, kind, flags
         self.m_center, self.m_radius = center, radius
-        self.m_polygons = polygons
+        self.m_polygons, self.m_part = polygons, None
+
+    def moved(self, matrix):
+        """The same, taken elsewhere by a matrix that keeps its shape."""
+        turn, way = matrix[:3, :3].T, matrix[:3, 3]
+        polygons = [c_polygon(
+            [tuple(point) for point in (
+                np.array(one.m_points) @ turn + way).tolist()],
+            tuple((np.array(one.m_normal) @ turn).tolist()))
+            for one in self.m_polygons]
+        out = c_hit_object(self.m_name, self.m_kind, tuple((np.array(
+            self.m_center) @ turn + way).tolist()), self.m_radius, polygons,
+            self.m_flags)
+        out.m_part = self.m_part
+        return out
 
     def near(self, start, end, radius):
         gap = sub(self.m_center, nearest(self.m_center, start, end))
@@ -173,23 +188,41 @@ class c_stage_walls:
 
     def __init__(self, objects):
         self.m_objects, self.m_gone = list(objects), set()
-        self.m_kinds = {}
+        self.m_kinds, self.m_parts, self.m_moved = {}, {}, {}
         for kind in (WALL, FLOOR):
             mine = [one for one in self.m_objects if one.m_kind & kind]
             self.m_kinds[kind] = mine, np.array(
                 [one.m_center for one in mine], float).reshape(-1, 3), np.array(
                 [one.m_radius for one in mine], float)
 
+    def move(self, parts):
+        """Take the objects of some parts elsewhere, by a matrix for each."""
+        self.m_parts, self.m_moved = parts, {}
+
     def _around(self, kind, start, end, radius):
         objects, centers, radii = self.m_kinds[kind]
+        if self.m_parts:
+            centers = centers.copy()
+            for part, matrix in self.m_parts.items():
+                mine = [one.m_part == part for one in objects]
+                centers[mine] = centers[mine] @ matrix[:3, :3].T + (
+                    matrix[:3, 3])
         start, along = np.array(start, float), np.subtract(end, start)
         square = float(along @ along)
         parts = np.clip((centers - start) @ along / square, 0, 1) if (
             square > 0) else np.zeros(len(objects))
         gaps = centers - start - parts[:, None] * along
         near = (gaps * gaps).sum(1) <= (2 * radius + radii) ** 2
-        return [objects[index] for index in np.flatnonzero(near)
+        return [self._now(objects[index]) for index in np.flatnonzero(near)
                 if objects[index].m_name not in self.m_gone]
+
+    def _now(self, one):
+        matrix = self.m_parts.get(one.m_part)
+        if matrix is None:
+            return one
+        if one not in self.m_moved:
+            self.m_moved[one] = one.moved(matrix)
+        return self.m_moved[one]
 
     def floor(self, start, end, radius=1.5):
         start, end, found = tuple(start), tuple(end), None
@@ -303,6 +336,8 @@ def read_walls(scene, hit):
         named.setdefault(one['name'], one)
     hidden = {node['state_control']['secondary_node'] for node in
               scene['nodes'] if node.get('state_control')} - {None}
+    names = [node['name'] for node in scene['nodes']]
+    parents = {node['index']: node['parent'] for node in scene['nodes']}
     waiting = [(scene['stage_root'], np.eye(4))]
     while waiting:
         index, parent = waiting.pop()
@@ -314,6 +349,7 @@ def read_walls(scene, hit):
             one = named.get(reference['name'])
             if one is not None:
                 objects.append(place(one, hit, world, reference['flags']))
+                objects[-1].m_part = part_of(names, parents, index)
         waiting += [(child, world) for child in reversed(node['children'])]
     return c_stage_walls(objects)
 
