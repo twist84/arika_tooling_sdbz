@@ -355,7 +355,12 @@ class c_native_customize_screen:
         """End the memory card dialog."""
         self.m_screen.saved()
 
-    loaded = saved
+    def loaded(self, saves=None):
+        """End it with the cards of both saves, if one was read."""
+        if saves is not None:
+            for held, cards in zip(self.m_saves, saves):
+                held[:] = [card for card in cards if card.valid]
+        self.m_screen.loaded(saves is not None)
 
     def saves(self):
         """The cards of both saves as they are now."""

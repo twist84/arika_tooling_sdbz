@@ -166,6 +166,7 @@ class c_message_window:
 
     def __init__(self, player=0, hint=False):
         self.m_player, self.m_hint = player, hint
+        self.m_icon_y = 408.0
         self.m_state, self.m_age = self.HIDDEN, 0
         self.m_icon = c_button_icon()
         self.m_mode, self.m_lines = 0, ()
@@ -299,12 +300,15 @@ class c_message_window:
         if self.m_state != self.OPEN:
             return
         if self.m_mode == self.CHOICE and self.m_choices:
-            line = self.m_choices[self.m_choice]
+            # A question without a "no" is left with no line at all: the
+            # arrow is then below the screen for a frame.
+            line = (self.m_choices[self.m_choice] if self.m_choice >= 0
+                    else 8)
             out.append(sprite('window', 25.0 + self.m_sway,
                               306.0 + self.LINE * line, 151.0,
                               (16, 48, 31, 63)))
         if self.m_mode in (self.TIMED, self.CONFIRMED):
-            self.m_icon.draw(out, 470.0, 408.0, 151.0)
+            self.m_icon.draw(out, 470.0, self.m_icon_y, 151.0)
         for index, text in enumerate(self.m_lines):
             out.append(('text', 43.8 if index in self.m_choices else 25.0,
                         306.0 + self.LINE * index, 0.75, text,
@@ -707,15 +711,19 @@ class c_card_row:
         self.m_sounds = []
         self.reset(cards)
 
-    def reset(self, cards, others=()):
+    def reset(self, cards, others=(), newest=False):
         """Rebuild the list from the saved cards (0x340CA0, 0x341C70).
 
-        `others` are the cards of the save in the second slot.
+        `others` are the cards of the save in the second slot. After a save was
+        read, the list starts at its `newest` card.
         """
         self.m_cards = [
             (card, index + 1, save) for save, held in enumerate((cards, others))
             for index, card in enumerate(held[:CARDS_PER_SAVE]) if card.valid]
         self.m_count = len(self.m_cards)
+        if newest:
+            self.m_remembered = (self.m_cards[-1][1:] if self.m_cards
+                                 else None)
         self.m_cards += [(EMPTY_CARD, 0, 0)] * (3 - self.m_count)
         self._find()
         self.m_state, self.m_age, self.m_moved = self.HIDDEN, 0, 0

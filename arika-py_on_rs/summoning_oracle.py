@@ -28,11 +28,12 @@ class c_native_summoning(c_native_app):
         super().__init__(elf)
         ee = self.m_ee
         self.m_next, self.m_dialog = None, False
+        self.m_read = False         # whether the last dialog read a save
         ee.m_stubs.update({
             NEXT_APP: lambda _app, number, *_: setattr(
                 self, 'm_next', RESULTS[number]),
             0x404480: self._dialog, OPEN_DIALOG: self._open_dialog,
-            DIALOG_DONE: lambda *_: int(not self.m_dialog),
+            DIALOG_DONE: self._dialog_done,
             CLOSE_DIALOG: lambda *_: 0, DRAW_DIALOG: lambda *_: 0,
         })
         ee.call(TEXTS)
@@ -50,6 +51,12 @@ class c_native_summoning(c_native_app):
         self.m_ee.write_int(table + 8, 0x111020, 4)
         self.m_ee.write_int(address + DIALOG_VTABLE, table, 4)
         return address
+
+    def _dialog_done(self, _dialog, answer, *_):
+        if self.m_dialog:
+            return 0
+        self.m_ee.write_int(answer, int(self.m_read), 1)
+        return 1
 
     def _open_dialog(self, *_):
         self.m_dialog = True
@@ -133,11 +140,12 @@ def compare_summoning(elf, cards, presses):
         commands += len(lists[0])
         if native.m_dialog:
             native.m_dialog = False
+            native.m_read = not native.m_read
             native.step(), native.draw()
             model.m_fade.update()
             for part in (model.m_row, model.m_heading):
                 part.update(*((frozenset(),) if part is model.m_row else ()))
-            model.loaded()
+            model.loaded(cards if native.m_read else None)
             model.draw()
         if model.m_result:
             return model.m_result, frame + 1, commands

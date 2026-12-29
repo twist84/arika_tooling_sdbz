@@ -32,7 +32,7 @@ class c_native_summoning_screen:
         self.m_fade.start(False)
         self.m_stage, self.m_part = self.START, 0
         self.m_state, self.m_result = 'run', None
-        self.m_leave = False
+        self.m_leave = self.m_newest = False
         self.m_first = True
         self.m_events = []
 
@@ -46,7 +46,7 @@ class c_native_summoning_screen:
     def loaded(self, cards=None):
         """End the memory card dialog, with the cards it read if any."""
         if cards is not None:
-            self.m_cards = list(cards)
+            self.m_cards, self.m_newest = list(cards), True
         self.m_stage, self.m_part = self.START, 0
 
     def step(self, pressed=()):
@@ -70,7 +70,8 @@ class c_native_summoning_screen:
         if self.m_fade.busy():
             return
         self.m_row.m_need_balls = True
-        self.m_row.reset(self.m_cards)
+        self.m_row.reset(self.m_cards, newest=self.m_newest)
+        self.m_newest = False
         self.m_row.open()
         self.m_window.show(
             CHOOSE if self.m_row.m_count > 0 else NO_CARDS,

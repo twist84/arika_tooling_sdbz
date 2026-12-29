@@ -41,6 +41,7 @@ class c_change_screen:
         self.m_card, self.m_place = None, (0, 0)
         self.m_other, self.m_line, self.m_kind = None, 0, 0
         self.m_changed, self.m_answered = 0, False
+        self.m_newest = False
         self.m_events, self.m_sounds = [], []
 
     def remembered(self):
@@ -53,7 +54,9 @@ class c_change_screen:
         """The memory card dialog is over."""
         self.m_answered = True
 
-    loaded = saved
+    def loaded(self, changed=False):
+        """The same after loading; `changed` when a save was read."""
+        self.m_answered, self.m_newest = True, changed
 
     def update(self, pressed):
         """Advance one frame; returns the sounds."""
@@ -155,7 +158,7 @@ class c_change_screen:
             self.m_events.append(('load', None))
             self.m_answered, self.m_part = False, 1
         elif self.m_answered:
-            self.m_row.reset(*self.m_saves)
+            self.m_row.reset(*self.m_saves, newest=self.m_newest)
             self._go(self.CARD)
 
     # -- the menu of one card -----------------------------------------------

@@ -48,6 +48,7 @@ class c_native_customize(c_native_app):
         super().__init__(elf)
         ee = self.m_ee
         self.m_next, self.m_dialog = None, None
+        self.m_read = False         # whether the last dialog read a save
         objects = {name: self.allocate(256, 0) for name in ('clock', 'manager')}
         ee.write_int(objects['manager'], 0xF0E000, 4)
         ee.write_int(0xF0E000 + 36, 0xF0E100, 4)
@@ -117,7 +118,7 @@ class c_native_customize(c_native_app):
     def _loaded(self, _dialog, answer, *_):
         if self.m_dialog is not None:
             return 0
-        self.m_ee.write_int(answer, 0, 1)
+        self.m_ee.write_int(answer, int(self.m_read), 1)
         return 1
 
     def _save_all(self, _dialog, _player, changed, *_):
@@ -246,7 +247,12 @@ def compare_customize(elf, presses, cards=(), others=(),
         if asked is not None:
             dialogs += 1
             native.m_dialog = None
-            model.saved()
+            if asked == 'load':
+                native.m_read = dialogs % 2 == 1
+                model.loaded(copy.deepcopy(model.saves())
+                             if native.m_read else None)
+            else:
+                model.saved()
         if model.m_result:
             return model.m_result, frame + 1, commands, dialogs
     return None, frame + 1, commands, dialogs
