@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
 from arika_memory_card_preview import c_save_store
+from arika_wish_stage import FIGHTER_BANK
 from arika_menu_sound import (
     MENU_VOICES, OPTION_VOICES, WISH_BANKS, c_menu_sound)
 from arika_menu_navigation import c_menu_navigation, MENU_ITEM_NAMES, DIRECTION_NAMES, DIRECTION_MASKS
@@ -973,7 +974,10 @@ class c_menu_editor(W.QWidget):
     def _card_sounds(self, sounds):
         bar = self.m_card_screens
         if bar.m_app_id == WISH_APP_ID:
-            self.play_sounds(sounds, bar.m_screen.m_music, WISH_BANKS)
+            fighter = bar.m_screen.m_book.m_card.fighter
+            self.play_sounds(
+                sounds, bar.m_screen.m_music, WISH_BANKS | {
+                    FIGHTER_BANK: 'ply/p%02d/p%02dsrn' % (fighter, fighter)})
         else:
             self.play_sounds(sounds, 'select' if bar.m_app_id == SELECT_APP_ID
                              else 'menu')

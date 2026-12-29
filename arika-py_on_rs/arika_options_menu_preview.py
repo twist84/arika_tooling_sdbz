@@ -86,11 +86,12 @@ class c_options_menu_view:
         return not self.m_errors
 
     def paint(self, painter, commands, fade=0.0, smooth=True, white=False,
-              above=()):
+              above=(), picture=None):
         """Background, sprites from far to near, the fade, then text.
 
         Text is not covered: it fades by its own colour (0x41A2FC). `above` are
-        the commands of a dialog, which lies above the fade.
+        the commands of a dialog, which lies above the fade, and `picture` lies
+        below everything.
         """
         painter.save()
         painter.setRenderHint(
@@ -98,6 +99,8 @@ class c_options_menu_view:
         background = self.m_textures.get('background')
         if background is not None:
             painter.drawPixmap(SCREEN, background, SCREEN)
+        if picture is not None:
+            painter.drawImage(SCREEN, picture)
         sprites = [entry for entry in commands if entry[0] == 'sprite']
         for entry in sorted(sprites, key=lambda entry: entry[4]):
             self._sprite(painter, *entry[1:])
