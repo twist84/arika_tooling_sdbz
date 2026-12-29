@@ -55,7 +55,8 @@ class c_moves:
                 pointer, 4 * count))
         self.m_number = number
         self.m_values = table(MOVES, 41)
-        self.m_height = table(BODIES, 7)[4]
+        (_size, self.m_thick, self.m_tall, self.m_wide, self.m_height,
+         *_rest) = table(BODIES, 7)
         self.m_lengths = lengths            # (motion, variant) to frames
         self.m_actions = {action['slot']: action['records'] for action in
                           common_tables(elf)['actions']}
@@ -94,19 +95,56 @@ def wrap(angle):
 
 
 def flat_floor(start, end):
-    """Where the middle of a ball stops on a level floor at 0."""
-    if start[1] < BALL or end[1] > BALL:
+    """Where the middle of a ball rests on a level floor at 0.
+
+    `c_stage_walls.floor` does the same with a real stage.
+    """
+    if start[1] < 0 or end[1] > BALL:
         return None
-    part = (start[1] - BALL) / (start[1] - end[1])
-    return [a + (b - a) * part for a, b in zip(start, end)]
+    if end[1] >= 0:
+        return [end[0], BALL, end[2]]
+    part = start[1] / (start[1] - end[1])
+    return [start[0] + (end[0] - start[0]) * part, BALL,
+            start[2] + (end[2] - start[2]) * part]
+
+
+def push_apart(one, two):
+    """0x2AC440: fighters who overlap go half of it each."""
+    gap = [b - a for a, b in zip(one.m_position, two.m_position)]
+    if abs(gap[1]) > one.m_moves.m_tall + two.m_moves.m_tall:
+        return
+    apart = math.hypot(gap[0], gap[2])
+    overlap = one.m_moves.m_thick + two.m_moves.m_thick - apart
+    if overlap <= 0 or not apart:
+        return
+    for fighter, way in ((one, -0.5), (two, 0.5)):
+        fighter.m_position[0] += gap[0] / apart * overlap * way
+        fighter.m_position[2] += gap[2] / apart * overlap * way
+
+
+def step_match(fighters, buttons, camera=None):
+    """One frame of two fighters, and of the camera that tells left."""
+    for fighter, held in zip(fighters, buttons):
+        fighter.step(held)
+    push_apart(*fighters)
+    for fighter in fighters:
+        fighter.settle()
+    if camera is not None:
+        camera.step()
+    for fighter in fighters:
+        fighter.look()
 
 
 class c_fighter:
-    """One fighter; `m_other` is the opponent it looks at."""
+    """One fighter; `m_other` is the opponent it looks at.
 
-    def __init__(self, moves, position=(0.0, 0.0, 0.0), floor=flat_floor):
+    `floor` and `wall` tell where a ball stops between two points, or None.
+    """
+
+    def __init__(self, moves, position=(0.0, 0.0, 0.0), floor=flat_floor,
+                 wall=None):
         self.m_moves, self.m_other = moves, None
-        self.m_floor = floor
+        self.m_floor, self.m_wall = floor, wall
         self.m_position = [float(value) for value in position]
         self.m_position[1] += moves.m_height        # the middle of the body
         self.m_last = list(self.m_position)
@@ -345,6 +383,22 @@ class c_fighter:
         if far > FAR:
             self.m_position[0] += x / far * (far - FAR)
             self.m_position[2] += z / far * (far - FAR)
+        self._land()
+
+    def settle(self):
+        """0x1D0E60, after all have moved: the walls, and the floor again."""
+        x, y, z = self.m_position
+        stop = self.m_wall and self.m_wall(
+            self.m_last, self.m_position, self.m_moves.m_wide)
+        if stop:
+            fell = y - self.m_last[1]
+            if abs(fell) > 1e-5:
+                y = stop[1] + math.copysign(min(
+                    abs(y - stop[1]), self.m_moves.m_wide / 2), fell)
+            self.m_position = [stop[0], y, stop[2]]
+        self._land()
+
+    def _land(self):
         if self.m_rising:
             self.m_grounded = False
             return
@@ -355,11 +409,7 @@ class c_fighter:
             self.m_position = spot
 
     def _find_floor(self, reach):
-        """0x2FFE90: a ball sweeps from where one was to below one's feet.
-
-        One is put where it stops, which is a little behind the step on level
-        ground; `WALK_FASTER` makes up for it.
-        """
+        """0x2FFE90: a ball goes from where one was to below one's feet."""
         height = self.m_moves.m_height
         x, y, z = self.m_position
         tall, further = max(height, reach), 1 + reach / (2 * max(height, reach))

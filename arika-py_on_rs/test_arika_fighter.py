@@ -26,7 +26,7 @@ class c_lengths(dict):
 class c_test_moves:
     """Round numbers in place of the table of the ELF."""
 
-    m_height = 6.0
+    m_height, m_thick, m_tall, m_wide = 6.0, 3.7, 7.5, 3.5
     m_values = [1.0, 0.5, 0.8, 0.9, 0.4, 2.5, 0.0, -0.125, 2.5, 1.0, -0.125,
                 2.5, 1.0, -0.125] + [3.0, 0.0, -0.1] * 3 + [0.0] * 17 + [-0.2]
 
@@ -46,8 +46,13 @@ def high_floor(start, end):
     return stop and [stop[0], stop[1] + height, stop[2]]
 
 
-def pair(distance=40.0, floor=flat_floor):
-    fighters = [c_fighter(c_test_moves(), (x, 0, 0), floor)
+def fence(start, end, radius):
+    """A wall on the right that lets one slide."""
+    return [25 - radius, end[1], end[2]] if end[0] > 25 - radius else None
+
+
+def pair(distance=40.0, floor=flat_floor, wall=None):
+    fighters = [c_fighter(c_test_moves(), (x, 0, 0), floor, wall)
                 for x in (-distance / 2, distance / 2)]
     fighters[0].m_other, fighters[1].m_other = fighters[1], fighters[0]
     for fighter in fighters:
@@ -57,10 +62,7 @@ def pair(distance=40.0, floor=flat_floor):
 
 def play(fighters, buttons, frames=1):
     for _ in range(frames):
-        for fighter, held in zip(fighters, buttons):
-            fighter.step(held)
-        for fighter in fighters:
-            fighter.look()
+        fight.step_match(fighters, buttons)
 
 
 class c_fighter_tests(unittest.TestCase):
@@ -82,9 +84,21 @@ class c_fighter_tests(unittest.TestCase):
     def test_the_floor_takes_a_little_of_every_step(self):
         one, _two = fighters = pair()
         play(fighters, (AHEAD, 0))
-        step = one.m_position[0] + 20
-        self.assertAlmostEqual(step, 1.15 * (1 + 3.5 / 12) * 2 / 3)
-        self.assertLess(abs(step - 1), 0.01)
+        self.assertAlmostEqual(one.m_position[0] + 20, 1.15 * (
+            (1 + 3.5 / 12) * 11.5 / 15) ** 2)
+
+    def test_they_push_each_other_apart(self):
+        one, two = fighters = pair(6)
+        play(fighters, (0, 0))
+        self.assertAlmostEqual(two.m_position[0] - one.m_position[0], 7.4,
+                               delta=0.05)
+        play(fighters, (AHEAD, 0), 20)
+        self.assertGreater(two.m_position[0], 6)
+
+    def test_a_wall_stops_them(self):
+        fighters = pair(wall=fence)
+        play(fighters, (0, BACK), 40)
+        self.assertAlmostEqual(fighters[1].m_position[0], 21.5, delta=0.1)
 
     def test_nobody_gets_further_apart_than_allowed(self):
         fighters = pair()
@@ -185,6 +199,7 @@ class c_fighter_tests(unittest.TestCase):
         seen = set()
         for seed, options in enumerate((
                 dict(numbers=(1, 26)), dict(positions=((-2, 0, 0), (2, 0, 1))),
+                dict(wall=fence, numbers=(3, 9)),
                 dict(floor=high_floor, positions=((-20, 0, 0), (20, 50, 0))),
                 dict(floor=lambda start, end: None if abs(end[0]) > 20
                      else flat_floor(start, end)))):

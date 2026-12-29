@@ -3,9 +3,11 @@
 `arika_fighter.py` plays standing, walking, jumping, falling and turning around
 one frame at a time. `fighter_oracle.py` runs the original code of the EU-beta
 `SLES_541.61` on two fighters beside it and compares the state, the place, the
-angle, the speed and the action in every frame. 72 matches of 400 frames, with
-all 18 fighters, held buttons at random, an edge to fall from and fighters who
-start on top of each other, are equal in all 30 states they reach.
+angle, the speed and the action in every frame. Matches of 400 frames with all
+18 fighters, buttons held at random, an edge to fall from and fighters who
+start on top of each other are equal in all 30 states they reach. After each
+compared frame the model takes over the original's 32-bit numbers, so that
+rounding does not add up.
 
 ## States
 
@@ -49,19 +51,43 @@ walk, but are not played yet.
    higher than 250.
 4. `0x2FFE90` looks for the floor.
 
-When both have moved, `0x1D07F0` checks who has the back turned.
+When both have moved:
+
+5. `0x2AC440` pushes them apart: who is closer than both bodies are wide (3.7
+   each for most) goes half of the overlap.
+6. `0x1D0E60` looks for walls, and for the floor a second time.
+7. The camera moves, and `0x1D07F0` checks who has the back turned.
+
+The order of 5 to 7 follows from what they need; the order in which the game
+visits these objects was not traced.
 
 ## The floor
 
-A ball of radius 1.5 sweeps from the last place, 5.5 above the middle of the
-body, to a point below the feet. One is put where the ball first touches. On
-level ground that is before the end of the step: only
-`(1 + 3.5 / 12) * 2 / 3 = 0.861` of it is made, and the factor 1.15 on every
-walk (`0x4F80DC`) makes up for it.
+A ball of radius 1.5 goes from the last place, 5.5 above the middle of the
+body, to a point below the feet. Where its way crosses a floor it is put on
+top, straight above; if the floor is only near its end, straight above that.
+One stands where the ball is. On level ground that is 1 % short of the step,
+twice a frame.
 
 One comes down to a floor up to 3.5 below, and only 0.1 below while falling
 from an edge. While a jump still rises there is no search at all. Where no
 floor is, -10 is the end.
+
+## Stages
+
+`arika_stage_walls.py` reads the `.hit` file: objects of flat polygons, with a
+kind of 1 for walls (`Wal`), 2 for floors (`Flr`) and 4 for things that can
+break (`Evt`, `Brk`). The `.stg` file places them by name. The second look of
+a thing that can break, and its walls, are hidden until it breaks.
+
+A wall stops a ball of radius 3.5 that goes from the last place to the new one
+(`0x1A4F90`): it is pushed out of every face it touches, twice, and only if
+there was none, off the edges. So one slides along walls.
+
+`stage_walls_oracle.py` runs the original search on the same polygons. 400
+balls in each of the 12 stages that have these files gave the same result, but
+for 7 at corners, where the last bit of a 32-bit number decides whether two
+faces are touched in one point.
 
 ## Numbers
 
@@ -112,6 +138,4 @@ and goes a part of the way there.
 
 ## Not included
 
-Walls, pushing each other apart, the dash, flying, guarding and attacks, and
-the skills that change speeds. The model searches a level floor; a stage can be
-given to it as a function.
+The dash, flying, guarding and attacks, and the skills that change speeds.
