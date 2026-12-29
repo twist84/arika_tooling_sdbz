@@ -121,21 +121,29 @@ direction it had when the action began or last turned. When the action is over,
 the last step repeats until the next action.
 
 Most fighters have their own class for some kinds, with strings of blows. A
-string waits for buttons in an order (`0x2D3730`) and looks at a certain frame
-how many of them came. Only Goku's light blow (`0x3194C0`) is played so far:
+string waits for buttons in an order (`0x2D3730`) and looks during certain
+frames how many of them came. `arika_fighter_strings.py` has them as a table:
+after a light blow of 2-5, 9-12, 22-24, 26-28 and 30, after a heavy one of 3-5,
+10, 12, 22, 23, 26, 27 and 30, and Goku's (`0x3194C0`) after a light one. 25 and
+29 have none. 11 has those of 9, 30 those of 3, and 27 the light one of 5 and
+the heavy one of 12.
 
-- light, heavy, heavy;
-- light, light, then heavy;
-- light, light, then up or down and heavy, and heavy again;
-- light, light, ahead and heavy: a leap over the opponent, and heavy again for a
-  kick on the way down.
+Some do more than follow the table (`arika_fighter_attacks.py`):
 
-During that leap the game also turns the whole body over (`0x31A390`), which is
-not drawn yet.
+- Goku leaps over the opponent (`0x31A1D8`), and with heavy kicks on the way
+  down. The game also turns his body over (`0x31A390`), as in the leap of 26;
+  that is not drawn yet.
+- 9 and 11 appear 30 further on (light, heavy, heavy; `0x2D7858`), and their
+  heavy blow after a dash waits while heavy is held (`0x2D7CB0`).
+- 12 leaps at the opponent, up to 30 degrees aside, up or down (`0x2EA210`), and
+  with 27 goes round the opponent with up or down (`0x2E9198`).
+- 22 holds the third heavy blow as long as heavy is held, up to frame 56, or
+  calls it off with guard (`0x2EEA84`).
+- 26 leaps with jump (`0x35CB64`) and may strike, dash or hover on the way down.
+- 3 and 30 cannot hover right after a blow in the air (`0x31F020`).
 
-The others strike once where they have a string: 0 and 1 of 3, 4, 5, 10, 12, 22,
-23, 26, 27, 30, also 0 of 2, 9, 11, 24, 28, and several lunges, dash and air
-blows, whose own classes may move otherwise.
+Fighter 4 may go on from its heavy string into state 54 (`0x321574`) with light;
+that state is not played yet.
 
 ## The floor
 
