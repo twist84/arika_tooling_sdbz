@@ -13,13 +13,11 @@ from arika_actions import resolve_hands, sample_hands
 from arika_face_bake import resolve_faces
 from arika_fight import c_eyes, fighter_file, stage_files
 from arika_models import build_gltf, local_matrix, parse_model
-from arika_pose import c_native_pose
 from arika_stage_background import STAGE_CLASS_RGB
 from arika_stages import build_stage_gltf, parse_stg
 from arika_wish_view import (
     c_actor, c_renderer, camera_matrix, place_matrix, shown_parts)
 
-FEET = 5.8                              # below the middle of a body (0x1CED30)
 HEAD = 'Head'
 # What is on a head, and would hang before one's own eyes.
 ON_HEAD = ('MeshHair', 'LMeshTentacle', 'RMeshTentacle', 'MeshTentacle',
@@ -29,7 +27,7 @@ ON_HEAD = ('MeshHair', 'LMeshTentacle', 'RMeshTentacle', 'MeshTentacle',
 class c_body:
     """The model of a fighter and the pose it is in."""
 
-    def __init__(self, renderer, files, number, motions, color='a'):
+    def __init__(self, renderer, files, number, skeleton, color='a'):
         name = fighter_file(number) + color
         model = parse_model(files[name + '.mdl'])
         with tempfile.TemporaryDirectory() as folder:
@@ -38,7 +36,8 @@ class c_body:
             document = build_gltf(model, texture_path=path,
                                   clamp_skin_weights=True)
         self.m_actor = c_actor(renderer, document.to_document())
-        self.m_motions = motions
+        self.m_skeleton = skeleton
+        self.m_motions = skeleton.m_motions
         self.m_hands, self.m_open = resolve_hands(model), (0, 0)
         self.m_shown = shown_parts(self.m_actor.names(), number)
         face = resolve_faces(model)[0]
@@ -73,40 +72,25 @@ class c_body:
         return np.array(local_matrix(place), float)
 
     def restart(self):
-        rest = {name: {key: list(value) for key, value in
-                       self.m_rest[index].items()}
-                for name, index in self.m_names.items() if name}
-        self.m_pose = c_native_pose(rest, {
-            name: flags for name, flags in self.m_motions.m_bones.items()
-            if name in rest and name != 'Trans'})
-        self.m_playing = None
+        self.m_open = 0, 0
 
     def step(self, fighter):
-        """Follow the action of the fighter by one frame."""
+        """Follow the action of the fighter by one frame, with the hands."""
         action = fighter.m_action
-        segment = action.m_segments[action.m_index]
-        record, state = segment['record'], action.m_state
+        record = action.m_segments[action.m_index]['record']
         motion = self.m_motions.m_motions[
             record['motion_id'], record['variant']]
-        blends = state['blend_remaining'] > 0 and self.m_playing is not None
-        self.m_pose.apply(motion, state['sample_time'],
-                          state['blend_weight'] if blends else 1.0, blends)
-        self.m_playing = motion
-        hands = sample_hands(motion, [state['sample_time']],
+        hands = sample_hands(motion, [action.m_state['sample_time']],
                              initial=self.m_open)[0]
         self.m_open = hands['left'], hands['right']
 
     def place(self, fighter):
         """Where the bones are in the world; returns the matrix of the head."""
-        x, y, z = fighter.m_position
-        size = fighter.m_moves.m_size
-        half = fighter.m_angle / 2
-        self.m_world = place_matrix(
-            (x, y - FEET + fighter.m_bob, z),
-            (0, math.sin(half), 0, math.cos(half)), (size,) * 3)
+        self.m_world = self.m_skeleton.world(fighter)
         moved = {self.m_names[name]: self._matrix(place)
-                 for name, place in self.m_pose.m_pose.items()
-                 if self.m_motions.m_bones.get(name, 0) & 7}
+                 for name, place in self.m_skeleton.m_pose.m_pose.items()
+                 if name in self.m_names and (
+                     self.m_motions.m_bones.get(name, 0) & 7)}
         worlds = {}
         for index in self.m_order:
             local = moved.get(index)
@@ -146,10 +130,11 @@ class c_fight_view:
         self.m_sky = [value / 255 for value in STAGE_CLASS_RGB[
             'CStage%02d' % fight.m_stage][0]]
         self.m_bodies = [
-            c_body(render, files, number, fight.m_motions[number],
+            c_body(render, files, number, skeleton,
                    color if fighter_file(number) + color + '.mdl' in files
                    else 'a')
-            for number, color in zip(fight.m_numbers, colors)]
+            for number, skeleton, color in zip(
+                fight.m_numbers, fight.m_skeletons, colors)]
         self.m_eyes, self.m_seen = c_eyes(), fight.m_camera.camera()
         self.restart()
 

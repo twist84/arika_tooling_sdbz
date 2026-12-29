@@ -1,0 +1,109 @@
+"""The bones of a fighter in a match, and the spheres that hang on them.
+
+The pose follows the action frame by frame, each motion flowing into the next.
+Blows and bodies meet by it, and `arika_fight_view.py` draws it.
+"""
+import math
+
+import numpy as np
+
+from arika_hits import ALWAYS, BODY, BONES
+from arika_models import local_matrix, parse_model
+from arika_pose import c_native_pose
+
+FEET = 5.8                              # below the middle of a body (0x1CED30)
+
+
+def turned(place):
+    return np.array(local_matrix(place), float)
+
+
+class c_skeleton:
+    def __init__(self, nodes, motions):
+        self.m_nodes, self.m_motions = nodes, motions
+        self.m_index = {node['name']: index for index, node in enumerate(
+            nodes)}
+        self.m_still = [turned(node) for node in nodes]
+        self.restart()
+
+    @classmethod
+    def of(cls, model, motions):
+        return cls(parse_model(model)['nodes'], motions)
+
+    def restart(self):
+        rest = {node['name']: {key: list(node[key]) for key in (
+            'translation', 'rotation', 'scale')} for node in self.m_nodes}
+        self.m_pose = c_native_pose(rest, {
+            name: flags for name, flags in self.m_motions.m_bones.items()
+            if name in rest and name != 'Trans'})
+        self.m_playing, self.m_action, self.m_time = None, None, None
+
+    def step(self, fighter):
+        """Follow the action of the fighter by one frame."""
+        action = fighter.m_action
+        record = action.m_segments[action.m_index]['record']
+        state, motion = action.m_state, self.m_motions.m_motions[
+            record['motion_id'], record['variant']]
+        time = state['sample_time'], state['blend_remaining']
+        if action is self.m_action and time == self.m_time:
+            return                                  # it stands still
+        self.m_action, self.m_time = action, time
+        blends = state['blend_remaining'] > 0 and self.m_playing is not None
+        self.m_pose.apply(motion, state['sample_time'],
+                          state['blend_weight'] if blends else 1.0, blends)
+        self.m_playing = motion
+
+    def world(self, fighter):
+        """The matrix of the whole fighter: its place, turn and size."""
+        x, y, z = fighter.m_position
+        size, half = fighter.m_moves.m_size, fighter.m_angle / 2
+        return turned(dict(
+            translation=(x, y - FEET + fighter.m_bob, z),
+            rotation=(0, math.sin(half), 0, math.cos(half)),
+            scale=(size,) * 3))
+
+    def bone(self, name, known):
+        """A bone in the model; `known` keeps what was worked out."""
+        if name not in known:
+            index = self.m_index[name]
+            node, pose = self.m_nodes[index], self.m_pose.m_pose.get(name)
+            local = turned(pose) if pose is not None and (
+                self.m_motions.m_bones.get(name, 0) & 7) else (
+                    self.m_still[index])
+            parent = node['parent']
+            known[name] = local if parent < 0 else (
+                self.bone(self.m_nodes[parent]['name'], known) @ local)
+        return known[name]
+
+    def spheres(self, fighter, wanted):
+        """Middle and radius in the world of (x, y, z, radius, bone name)."""
+        world, known, out = self.world(fighter), {}, []
+        for x, y, z, radius, name in wanted:
+            if name in self.m_index:
+                bone = world @ self.bone(name, known)
+                out.append(((bone @ (x, y, z, 1.0))[:3],
+                            radius * fighter.m_moves.m_size))
+        return out
+
+    def blow(self, fighter, hit):
+        return self.spheres(fighter, [
+            (*sphere[:4], BONES[sphere[4]]) for sphere in hit.m_spheres
+            if sphere[4] < len(BONES)])
+
+    def body(self, fighter, hits):
+        """0x1CF410, 0x1CF8A0, 0x1CFF30: what of it can be hit now."""
+        record = fighter.m_action.m_records[max(0, min(
+            fighter.m_action.m_index, len(fighter.m_action.m_records) - 1))]
+        key, frame = (record['motion_id'], record['variant']), (
+            fighter.m_action.frame)
+        resting = 0
+        for mask, first, last in hits.m_rests.get(key, ()):
+            if first <= frame <= last:
+                resting |= mask
+        wanted = [(*sphere, BODY[part][0]) for part, *sphere in hits.m_body
+                  if not resting >> part & 1]
+        for first, last, more in hits.m_more.get(key, ()):
+            if (first, last) == ALWAYS or first <= frame <= last:
+                wanted += [(*sphere[:4], BONES[sphere[4]]) for sphere in more
+                           if sphere[4] < len(BONES)]
+        return self.spheres(fighter, wanted)
