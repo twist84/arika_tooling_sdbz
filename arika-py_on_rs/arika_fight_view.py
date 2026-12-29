@@ -212,25 +212,38 @@ class c_fight_view:
                 self.m_renderer.draw(batch, matrix, (
                     1, 1, 1, streak.m_strength / FULL), 'light', 0.0)
 
+    @staticmethod
+    def _aimed(matrix, one):
+        """Along its flight: turned about, then up or down."""
+        half, lean = one.m_yaw / 2, one.m_pitch / 2
+        return matrix @ place_matrix(one.m_place, (
+            0, math.sin(half), 0, math.cos(half))) @ place_matrix(
+            (0, 0, 0), (math.sin(lean), 0, 0, math.cos(lean)))
+
     def _draw_blasts(self, matrix):
+        """The blasts, and the flashes at the hands that threw them."""
         for blast in self.m_fight.m_blasts.m_blasts:
             ball = self.m_balls[blast.m_number, blast.m_kind]
             spin = OWN_SPIN.get(blast.m_number, SPIN) * blast.m_age / 2
-            half, lean = blast.m_yaw / 2, blast.m_pitch / 2
-            place = matrix @ place_matrix(blast.m_place, (
-                0, math.sin(half), 0, math.cos(half))) @ place_matrix(
-                (0, 0, 0), (math.sin(lean), 0, 0, math.cos(lean)))
-            core = place @ place_matrix(
+            core = self._aimed(matrix, blast) @ place_matrix(
                 (0, 0, 4.0 if blast.m_number == 10 else 0),
                 (0, 0, math.sin(spin), math.cos(spin)),
                 (1, 1, 1 + SWELL * (blast.m_age % SWELLS)))
             color = 1, 1, 1, max(0.0, blast.m_shown)
-            for light in (False, True):
-                for batch in ball.m_batches:
-                    if batch['name'].startswith('Fi') == light:
-                        self.m_renderer.draw(
-                            batch, (place if light else core) @ ball.m_worlds[
-                                batch['node']], color, 'light', 0.0)
+            for batch in ball.m_batches:
+                if not batch['name'].startswith('Fi'):
+                    self.m_renderer.draw(batch, core @ ball.m_worlds[
+                        batch['node']], color, 'light', 0.0)
+        for flash in self.m_fight.m_blasts.m_flashes:
+            ball = self.m_balls[flash.m_number, flash.m_kind]
+            place = self._aimed(matrix, flash)
+            for batch in ball.m_batches:
+                if batch['name'].startswith('Fi'):
+                    ahead, turn, size = flash.part(batch['name'])
+                    self.m_renderer.draw(batch, place @ place_matrix(
+                        (0, 0, ahead), (0, 0, math.sin(turn / 2),
+                                        math.cos(turn / 2)), size),
+                        (1, 1, 1, flash.m_shown), 'light', 0.0)
 
     @staticmethod
     def _as_new(document, layout):
