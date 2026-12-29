@@ -21,6 +21,7 @@ from arika_fight_camera import c_fight_camera, row
 from arika_fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, TURN, TURN_STEP, UP,
     c_fighter, c_moves, flat_floor, step_match)
+from arika_native_hit_data import WEIGHT
 from stage_break_oracle import c_break_oracle
 
 CLASS, STATES, WORLD, ENGINE = 0x4E4460, 0x49C8B0, 0x4FE4F8, 0x4FE500
@@ -35,8 +36,9 @@ OWN_TABLES = {
     26: (0x35BE90,), 27: (0x361A00,), 28: (0x35D580,), 30: (0x360230,)}
 ATTACKS, GLOBALS = 0x49CA00, 0x4FF370
 MOVES, BODIES, HOVER, KI = 0x49FBF0, 0x49FDF0, 0x49FCF0, 0x49FE70
-KEYS = 'state', 'position', 'angle', 'speed', 'stance', 'ground', \
-    'action', 'ki'
+REACTIONS = 0x49CA50
+KEYS = 'state', 'health', 'combo', 'stop', 'position', 'angle', 'speed', \
+    'stance', 'ground', 'action', 'ki'
 
 
 def signed(value):
@@ -60,7 +62,7 @@ class c_native_fighter:
         write(at + 0x24, 0x40000, 4)
         write(at + 0x528, number, 4)
         write(at + 0x1890, -1, 4)                   # no state is ordered
-        for state in range(76):
+        for state in range(83):
             write(at + 0x54C + 4 * state, ee.word(STATES + 4 * state), 4)
         for kind in range(20):
             write(at + 0x75C + 4 * kind, ee.word(ATTACKS + 4 * kind), 4)
@@ -95,6 +97,12 @@ class c_native_fighter:
         for offset in (0x10, 0x14):
             ee.write_float(gauge + offset, 20.0 * moves.m_bars)
         write(gauge + 0x18, moves.m_bars, 4)
+        write(gauge + 12, 250, 4)
+        for kind in range(24):
+            write(at + 0x6A0 + 4 * kind, ee.word(REACTIONS + 4 * kind), 4)
+        write(self.m_body + 0x24, moves.m_number and WEIGHT.get(
+            moves.m_number, 1), 4)
+        self.m_record = allocate(0x40)
         nodes = ee.word(at + 0x7B0)
         for offset in (24, 28, 32, 48, 124):
             write(nodes + offset, allocate(0x200), 4)
@@ -138,7 +146,9 @@ class c_native_fighter:
 
     def _advance(self, *_):
         old = self.m_action.m_index
-        self.m_action.step(1 / 60)
+        # Rounded, as else a loop may end a frame earlier on one side.
+        self.m_action.step(round(number_of(
+            self.m_ee.m_floats[12]), 5) / 60)
         self.m_ended = self.m_action.m_finished or old != self.m_action.m_index
         self._show()
 
@@ -155,6 +165,16 @@ class c_native_fighter:
         self.m_ee.call(READ, self.m_pad, self.m_at, 0, buttons)
         self.m_ee.call(FRAME, self.m_at)
 
+    def take(self, hit, one, angle):
+        """Queue a hit like 0x2FFB20, and work through the queue."""
+        ee, entry = self.m_ee, self.m_at + 0x3B0
+        ee.write(self.m_record, hit.m_data[:36])
+        ee.write(entry, struct.pack(
+            '<4I4f', one.m_at, self.m_record, 0, 0, 0, angle, 0, 1))
+        ee.write_int(self.m_at + 0x3A0, 1, 4)
+        ee.call(0x1CC220, self.m_at)
+        ee.write_int(self.m_at + 0x3A0, 0, 4)
+
     def look(self):
         self._remember()                            # 0x300C60
         x, y, z = self._floats(0x30, 3)             # 0x19D340: its matrix
@@ -162,6 +182,13 @@ class c_native_fighter:
         c, s = math.cos(angle), math.sin(angle)
         self.m_ee.write(self.m_at + 0xF0, struct.pack(
             '<16f', c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, x, y, z, 1))
+        state = self.m_ee.word(self.m_at + 0x54C + 4 * self.m_ee.word(
+            self.m_at + 0x538))                     # 0x1CEBB0
+        self.m_ee.call(self.m_ee.word(self.m_ee.word(state) + 40),
+                       state, self.m_at)
+        if not self.m_ee.word(self.m_at + 0x520) & 0x200:
+            self.m_ee.call(0x1D2DB0, self.m_ee.word(self.m_at + 0x1844),
+                           self.m_ee.word(self.m_at + 0x1864))
         self.m_ee.call(LOOK, self.m_at)
 
     def state(self):
@@ -171,6 +198,8 @@ class c_native_fighter:
             angle=self._floats(0x2C4, 1), speed=self._floats(0x2D0, 3),
             stance=word(self.m_at + 0x540),
             ki=struct.unpack('<f', self.m_ee.read(self.m_gauge + 0x10, 4)),
+            health=word(self.m_gauge + 12), combo=word(self.m_at + 0x1854),
+            stop=word(self.m_at + 0x1850),
             ground=bool(word(self.m_at + 0x340) & 16),
             action=(self.m_slot, self.m_action.m_index, self.m_action.frame))
 
@@ -179,11 +208,13 @@ class c_native_match:
     def __init__(self, elf, moves, positions, floor, wall):
         self.m_ee = ee = c_break_oracle(elf)
         classes = self._constructors()
-        for place in [*(ee.word(STATES + 4 * state) for state in range(76)), *(
-                ee.word(ATTACKS + 4 * kind) for kind in range(20))]:
+        for place in [*(ee.word(STATES + 4 * state) for state in range(83)), *(
+                ee.word(ATTACKS + 4 * kind) for kind in range(20)), *(
+                ee.word(REACTIONS + 4 * kind) for kind in range(24))]:
             if place in classes:
                 ee.write_int(place, classes[place], 4)
         ee.call(0x4DA8D0)               # start-up: the numbers of a side dash
+        ee.call(0x4E0848)               # and of steep hits
         nothing = lambda *_: 0
         world, table, engine = (ee.allocate(size) for size in (16, 256, 1024))
         ee.write_int(engine + 132, ee.allocate(1024), 4)
@@ -201,9 +232,15 @@ class c_native_match:
             0xF40000, 0xF50000, 0x2E78C0, 0x2E7710, 0x2E77C0, 0x2E7A00,
             0x2E79C0, 0x31D060, 0x31D600, 0x31D6E0, 0x35BD00, 0x35BD90,
             0x2D9EA0, 0x2EFFA0, 0x2F0660, 0x1D0150, 0x1D0110, 0x1D1370,
+            0x1E5630, 0x1E5860, 0x2B8A80, 0x30E840, 0x30E8A0, 0x2B0380,
+            0x3899D0, 0x190450, 0x308EC0, 0x308EE0, 0x308F00, 0x308F20,
+            0x308F40, 0x308F60, 0x309010, 0x309060, 0x1EDFB0, 0x1CBA70,
+            0x30DEE0, 0x30E7D0, 0x22CB50, 0x22D0F0, 0x1F1430, 0x1F1420,
+            0x1F1450, 0x1F12B0, 0x1F0480, 0x1F0AC0, 0x1E60D0, 0x1E6440,
+            0x1F10D0, 0x1CA310, 0x1F10F0, 0x1F1150, 0x32A5C0,
             0x1E5780, 0x1E56F0, 0x1BE6E0, 0x1C3FD0, 0x1C4C30, 0x1CC2F0,
             0x1D1BB0,
-            0x1E57F0, 0x1E5500, 0x1F5440, 0x1F0580, 0x1F0600, 0x389B10,
+            0x1E57F0, 0x1E5500, 0x1F0580, 0x1F0600, 0x389B10,
             0x389C60, 0x38A120, 0x38A150, 0x38A180, 0x38A0B0, 0x1D2ED0,
             0x1D2EE0, 0x1F1020, 0x308FF0, 0x309030, 0x18DFB0,
             0x1C9960, 0x1E6550, 0x32A510, 0x32A5E0,
@@ -213,7 +250,7 @@ class c_native_match:
             0x3F5580: lambda *_: 2, 0x1E4A30: lambda *_: -1,
             0x1E0B10: lambda *_: -1, 0x1DB2F0: lambda *_: -1,
             0x1F1490: self._none, 0x1D1800: nothing,
-            0x1D2360: nothing,
+            0x1F1160: self._one,
             # Numbers of 64 bits stay floats here, as their bits.
             0x197C20: lambda *_: ee.m_floats[12],
             0x185DD8: lambda one, two, *_: bits(math.atan2(
@@ -241,6 +278,7 @@ class c_native_match:
         ee.write_int(two.m_at + 0x530, one.m_at, 4)
         for fighter in self.m_fighters:
             ee.write_int(fighter.m_at + 0x340, 16, 4)
+            ee.write_int(fighter.m_at + 0x398, 1 + (fighter is two), 4)
 
     def _of(self, address):
         return next(fighter for fighter in self.m_fighters
@@ -252,6 +290,10 @@ class c_native_match:
 
     def _none(self, *_):
         self.m_ee.m_floats[0] = 0
+        return 0
+
+    def _one(self, *_):
+        self.m_ee.m_floats[0] = bits(1.0)
         return 0
 
     def _to_float(self, value, *_):
@@ -360,6 +402,7 @@ def of_model(fighter):
     return dict(
         state=fighter.m_state, position=fighter.m_position,
         angle=(fighter.m_angle,), speed=fighter.m_speed,
+        health=fighter.m_health, combo=fighter.m_combo, stop=fighter.m_stop,
         stance=fighter.m_stance, ki=(fighter.m_ki,), ground=fighter.m_grounded,
         action=(fighter.m_slot, fighter.m_action.m_index,
                 fighter.m_action.frame))
@@ -438,9 +481,10 @@ def read_attacks(elf, number, slots):
 
 def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
         (-15, 0, 0), (15, 0, 0)), lengths=None, script=None, floor=flat_floor,
-            wall=None, trails=None, steer=None):
+            wall=None, trails=None, steer=None, hits=None,
+            meets=None, pose=None):
     chooser = random.Random(seed)
-    moves = [c_moves(number, lengths, trails) for number in numbers]
+    moves = [c_moves(number, lengths, trails, hits) for number in numbers]
     native = c_native_match(elf, moves, positions, floor, wall)
     fighters = [c_fighter(*pair, floor, wall) for pair in zip(moves, positions)]
     fighters[0].m_other, fighters[1].m_other = fighters[1], fighters[0]
@@ -469,7 +513,12 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
                     (0, AHEAD, BACK)) | chooser.choice(
                         (0, 0, JUMP, GUARD, JUMP | GUARD))
         native.step(held)
-        step_match(fighters, held, camera)
+        for two, hit, one, angle in step_match(
+                fighters, held, camera, meets,
+                pose and (lambda: pose(fighters))):
+            pair = [native.m_fighters[fighters.index(which)]
+                    for which in (two, one)]
+            pair[0].take(hit, pair[1], angle)
         native_camera.step()                # it tells who is mirrored
         for fighter in native.m_fighters:
             fighter.look()
