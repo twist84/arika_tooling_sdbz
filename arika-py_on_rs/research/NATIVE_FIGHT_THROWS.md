@@ -33,6 +33,11 @@ also scale its way by the size of the thrower. Motion 226 is on the ground, 526
 above it. What a wall or the floor takes off the way of one is taken off the
 other too (`0x30D650`). Nobody hits them, and the floor stops only the thrower.
 
+In the throws of 1, 3, 10, 22, 24, 25, 26, 28 and 30 both also turn by as much
+as the bone `Trans` of their motion did (`0x1D1370`). That is how 1 whirls the
+other one round by its legs. The other throws leave the angle alone, even where
+the motion has such turns, as that of 4.
+
 | Fighter | Script | Damage |
 | --- | --- | --- |
 | 1 | swings it round, leaps back and drops it | 14, 28 on the floor |
