@@ -52,7 +52,7 @@ def pair(distance=40.0, floor=flat_floor, wall=None):
                 for x in (-distance / 2, distance / 2)]
     fighters[0].m_other, fighters[1].m_other = fighters[1], fighters[0]
     for fighter in fighters:
-        fighter._enter(fight.STAND)
+        fighter.begin()
     return fighters
 
 

@@ -2,7 +2,8 @@
 
 Every fighter is always in one of 76 numbered states. In a frame the state
 first chooses the next one from the buttons, then moves the fighter, whose
-speed, gravity and floor are applied last. See `research/NATIVE_FIGHT_MOVEMENT.md`.
+speed, gravity and floor are applied last. See
+`research/NATIVE_FIGHT_MOVEMENT.md`.
 """
 import math
 
@@ -161,6 +162,10 @@ class c_fighter:
         self.m_target, self.m_left, self.m_way = 0.0, 0.0, 1
         self.m_slot, self.m_action = None, None
         self._play(101)
+
+    def begin(self):
+        """Stand and look at the opponent, before the first frame."""
+        self._enter(STAND)
 
     # -- a frame ------------------------------------------------------------
 

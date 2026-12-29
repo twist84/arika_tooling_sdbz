@@ -1,0 +1,201 @@
+"""Draws a match of `arika_fight.py` with WebGPU, from any camera.
+
+The stage stands as it is before anything breaks. The fighters hold the pose
+of their motions, one flowing into the next, with the hands these ask for.
+"""
+import math
+from pathlib import Path
+import tempfile
+
+import numpy as np
+
+from arika_actions import resolve_hands, sample_hands
+from arika_face_bake import resolve_faces
+from arika_fight import c_eyes, fighter_file, stage_files
+from arika_models import build_gltf, local_matrix, parse_model
+from arika_pose import c_native_pose
+from arika_stage_background import STAGE_CLASS_RGB
+from arika_stages import build_stage_gltf, parse_stg
+from arika_wish_view import (
+    c_actor, c_renderer, camera_matrix, place_matrix, shown_parts)
+
+FEET = 5.8                              # below the middle of a body (0x1CED30)
+HEAD = 'Head'
+# What is on a head, and would hang before one's own eyes.
+ON_HEAD = ('MeshHair', 'LMeshTentacle', 'RMeshTentacle', 'MeshTentacle',
+           'MeshLEarring', 'MeshREarring', 'MeshPotara')
+
+
+class c_body:
+    """The model of a fighter and the pose it is in."""
+
+    def __init__(self, renderer, files, number, motions, color='a'):
+        name = fighter_file(number) + color
+        model = parse_model(files[name + '.mdl'])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'model.pix'       # it wants a file
+            path.write_bytes(files[name + '.pix'])
+            document = build_gltf(model, texture_path=path,
+                                  clamp_skin_weights=True)
+        self.m_actor = c_actor(renderer, document.to_document())
+        self.m_motions = motions
+        self.m_hands, self.m_open = resolve_hands(model), (0, 0)
+        self.m_shown = shown_parts(self.m_actor.names(), number)
+        face = resolve_faces(model)[0]
+        self.m_face = face['mesh']['name']
+        for batch in self.m_actor.m_batches:
+            if batch['name'] == self.m_face:
+                batch['texture'] = self.m_actor.m_pictures[
+                    face['materials'][0]]
+        self.m_parents, self.m_order, nodes = {}, [], (
+            self.m_actor.m_document['nodes'])
+        for index, node in enumerate(nodes):
+            for child in node.get('children', ()):
+                self.m_parents[child] = index
+        self.m_order = list(self.m_actor.m_order)
+        self.m_rest = {}
+        for index, node in enumerate(nodes):
+            self.m_rest[index] = dict(
+                translation=node.get('translation', (0, 0, 0)),
+                rotation=node.get('rotation', (0, 0, 0, 1)),
+                scale=node.get('scale', (1, 1, 1)))
+        self.m_names = {node.get('name'): index
+                        for index, node in enumerate(nodes)}
+        self.m_still = {index: self._matrix(self.m_rest[index])
+                        for index in self.m_rest}
+        # How the bone of the head lies in the model, which looks along z.
+        head = self.m_actor.m_worlds[self.m_names[HEAD]]
+        self.m_upright = np.linalg.inv(head[:3, :3])
+        self.restart()
+
+    @staticmethod
+    def _matrix(place):
+        return np.array(local_matrix(place), float)
+
+    def restart(self):
+        rest = {name: {key: list(value) for key, value in
+                       self.m_rest[index].items()}
+                for name, index in self.m_names.items() if name}
+        self.m_pose = c_native_pose(rest, {
+            name: flags for name, flags in self.m_motions.m_bones.items()
+            if name in rest and name != 'Trans'})
+        self.m_playing = None
+
+    def step(self, fighter):
+        """Follow the action of the fighter by one frame."""
+        action = fighter.m_action
+        segment = action.m_segments[action.m_index]
+        record, state = segment['record'], action.m_state
+        motion = self.m_motions.m_motions[
+            record['motion_id'], record['variant']]
+        blends = state['blend_remaining'] > 0 and self.m_playing is not None
+        self.m_pose.apply(motion, state['sample_time'],
+                          state['blend_weight'] if blends else 1.0, blends)
+        self.m_playing = motion
+        hands = sample_hands(motion, [state['sample_time']],
+                             initial=self.m_open)[0]
+        self.m_open = hands['left'], hands['right']
+
+    def place(self, fighter):
+        """Where the bones are in the world; returns the matrix of the head."""
+        x, y, z = fighter.m_position
+        size = fighter.m_moves.m_size
+        half = fighter.m_angle / 2
+        self.m_world = place_matrix(
+            (x, y - FEET, z), (0, math.sin(half), 0, math.cos(half)),
+            (size,) * 3)
+        moved = {self.m_names[name]: self._matrix(place)
+                 for name, place in self.m_pose.m_pose.items()
+                 if self.m_motions.m_bones.get(name, 0) & 7}
+        worlds = {}
+        for index in self.m_order:
+            local = moved.get(index)
+            if local is None:
+                local = self.m_still[index]
+            parent = self.m_parents.get(index)
+            worlds[index] = local if parent is None else (
+                worlds[parent] @ local)
+        self.m_actor.m_worlds = worlds
+        head = self.m_world @ worlds[self.m_names[HEAD]]
+        turn = head[:3, :3] @ self.m_upright
+        head[:3, :3] = turn / np.linalg.norm(turn, axis=0)
+        return head
+
+    def parts(self, headless=False):
+        shown = self.m_shown | {hand['name'] for hand in (
+            self.m_hands['L'][self.m_open[0]],
+            self.m_hands['R'][self.m_open[1]]) if hand}
+        if headless:
+            return shown.difference(ON_HEAD)
+        return shown | {self.m_face}
+
+
+class c_fight_view:
+    """The models of a match; `picture` draws it as it is now."""
+
+    def __init__(self, files, fight, colors='ab', scale=1):
+        self.m_fight = fight
+        self.m_renderer = render = c_renderer(scale)
+        ground, looks = stage_files(fight.m_stage)
+        document, _report = build_stage_gltf(
+            Path(ground + '.stg'), scene=parse_stg(files[ground + '.stg']),
+            model_data=files[looks + '.mdl'], texture_data=files[
+                looks + '.pix'])
+        self.m_stage = c_actor(render, self._as_new(
+            document.to_document(), files[ground + '.stg']), True)
+        self.m_sky = [value / 255 for value in STAGE_CLASS_RGB[
+            'CStage%02d' % fight.m_stage][0]]
+        self.m_bodies = [
+            c_body(render, files, number, fight.m_motions[number],
+                   color if fighter_file(number) + color + '.mdl' in files
+                   else 'a')
+            for number, color in zip(fight.m_numbers, colors)]
+        self.m_eyes, self.m_seen = c_eyes(), fight.m_camera.camera()
+        self.restart()
+
+    @staticmethod
+    def _as_new(document, layout):
+        """Without what only shows after something broke."""
+        hidden = {node['state_control']['secondary_node'] for node in
+                  parse_stg(layout)['nodes'] if node.get('state_control')}
+        nodes = document['nodes']
+        for node in nodes:
+            if 'children' in node:
+                node['children'] = [child for child in node['children']
+                                    if child not in hidden]
+        document['scenes'] = document['scenes'][:1]
+        document['scene'] = 0
+        return document
+
+    def restart(self):
+        self.m_eyes.reset()
+        for body in self.m_bodies:
+            body.restart()
+        self.step()
+
+    def step(self):
+        """After each frame of the match: the poses flow along."""
+        for body, fighter in zip(self.m_bodies, self.m_fight.m_fighters):
+            body.step(fighter)
+
+    def picture(self, camera=None, eyes=None):
+        """RGBA bytes, from a camera, a fighter's eyes, or as in the game."""
+        render, fight = self.m_renderer, self.m_fight
+        heads = [body.place(fighter) for body, fighter in zip(
+            self.m_bodies, fight.m_fighters)]
+        if eyes is not None:
+            camera = self.m_eyes.camera(fight.m_fighters[eyes], heads[eyes])
+        self.m_seen = camera or fight.m_camera.camera()
+        matrix = camera_matrix(*self.m_seen)
+        for batch in self.m_stage.m_batches:
+            render.draw(batch, matrix, how='front', limit=0.5)
+        for index, body in enumerate(self.m_bodies):
+            shown = body.parts(index == eyes)
+            body.m_actor.bend(shown)
+            for batch in body.m_actor.m_batches:
+                if batch['name'] in shown:
+                    place = matrix @ body.m_world
+                    if 'bones' not in batch:
+                        place = place @ body.m_actor.m_worlds[batch['node']]
+                    render.draw(batch, place, limit=0.5)
+        return render.finish(self.m_sky)
