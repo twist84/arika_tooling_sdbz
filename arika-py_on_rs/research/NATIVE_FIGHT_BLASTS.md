@@ -53,6 +53,9 @@ rest is 48, from which the next catch asks for no ki.
 ## Not played yet
 
 The swing out of a blow, and from guarding with a skill; blasts of skills
-(records 2 and 3); sparks, trails, bursts and sounds. The model of a blast is
-drawn, without the light that the game adds on it. Things on the stage that
+(records 2 and 3); sparks, trails, bursts and sounds. 
+The whole model of a blast adds its light to what is behind it: `0x19D7C0` sets
+mode 2. That field, `+0x1CC` of a model, is a row of three tables at `0x4630F0`:
+0 solid, 1 transparent, 2 adds, 3 takes away. For the blasts of throws of 3 and
+22 it was not looked up. Things on the stage that
 break do not stop a blast.

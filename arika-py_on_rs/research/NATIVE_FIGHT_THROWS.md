@@ -92,13 +92,24 @@ what virtual 296 returns.
 | 32 | falls 4.5 a frame for 16 frames |
 | 0 | caught: in the hand, until something else is asked for |
 
-In the air it points up, turned like the fighter (`0x2E6FB0`). `0x40` and `0x80`
-begin and end its trail, which is not drawn yet. The throw draws it at frame 9,
+In the air it points up, turned like the fighter (`0x2E6FB0`). The throw draws it at frame 9,
 throws it at 27, calls it at 53, has it by 78 and puts it back at 136; to the
 other side at 9 and 27, then at 2, 32 and 44 of the next motions. The third
 light blow (`0x2E9C90`) has it in the hand up to frame 47. Leaving the state
 puts it back (`0x2EBAD0`, `0x2EA380`). 12 may own three swords (`0x2E6510`);
 only the first is shown.
+
+### Its streak
+
+States `0x40` and `0x80` let a streak come and go, by a tenth a frame: in the
+throw from 78 to 110, to the other side from 32 to 50 of the next motion, and in
+the third light blow from 5 to 30. The game has only this one kind of trail
+(`0x2EC280`); 27 has two, for special moves.
+
+It keeps the last seven places of grip (1.25, 0, 1) and tip, 9 further along the
+blade, and draws 21 edges of a B-spline of order 3 through them, 2/7 apart
+(`0x2EC7A0`, `0x30BB70`). The picture `e12274t02` is clear at the old end; `t01`
+is that of the laser sword.
 
 ## Also found
 

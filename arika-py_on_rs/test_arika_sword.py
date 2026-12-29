@@ -6,8 +6,8 @@ from pathlib import Path
 
 from arika_native_fight_data import FIGHTERS
 from arika_sword import (
-    CALLED, CAUGHT, DRAWN, FALLS, FRAMES, RISES, SHEATHED, SPEED, WAITS,
-    c_sword)
+    CALLED, CAUGHT, DRAWN, FADES, FALLS, FRAMES, FULL, GLOWS, GRIP, KEPT,
+    LENGTH, PIECES, RISES, SHEATHED, SPEED, WAITS, c_streak, c_sword)
 from test_arika_throws import BACK, BOTH, THROWS, UP_THERE, pair, play
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
@@ -40,6 +40,37 @@ class c_sword_tests(unittest.TestCase):
             sword.step(hand(41))
         self.assertEqual((sword.m_state, sword.m_place), (CAUGHT, None))
         self.assertTrue(sword.in_hand())
+
+    def test_the_streak_comes_and_goes(self):
+        sword, blade = c_sword(), [(0.0, 0.0, 0.0), (0.0, 0.0, 9.0)]
+        strengths = []
+        for ask in (DRAWN, *[None] * 3, GLOWS, *[None] * 13, FADES,
+                    *[None] * 12):
+            if ask:
+                sword.ask(ask, hand(0))
+            sword.trail(blade, 0.0, 1.0)
+            strengths.append(sword.m_streak.m_strength)
+        self.assertEqual(strengths, [
+            *[0] * 4, *range(1, FULL + 1), *[FULL] * 4,
+            *range(FULL - 1, -1, -1), *[0] * 3])
+        sword.ask(GLOWS, hand(0))
+        sword.trail(blade, 0.0, 1.0)
+        self.assertTrue(sword.m_streak.seen())
+        sword.ask(SHEATHED, hand(0))
+        self.assertFalse(sword.m_streak.seen())
+
+    def test_the_streak_follows_the_blade(self):
+        streak = c_streak()
+        streak.begin()
+        for step in range(20):
+            streak.step([(float(step), 0, 0), (float(step), 0, 9)], 1)
+        edges = streak.edges()
+        self.assertEqual(len(edges), PIECES)
+        places = [grip[0] for grip, _tip in edges]
+        self.assertEqual(places, sorted(places))
+        self.assertAlmostEqual(places[0], 21 - KEPT)
+        self.assertTrue(18 < places[-1] <= 19)
+        self.assertTrue(all(abs(tip[2] - 9) < 1e-9 for _grip, tip in edges))
 
     def test_nothing_happens_early_or_twice(self):
         sword = c_sword()
@@ -148,6 +179,71 @@ class c_original_tests(unittest.TestCase):
                     scale=(1, 1, 1)))[:3]]
                 for one, two in zip(tip, (0, 1, 0)):
                     self.assertAlmostEqual(one, two, 3, frame)
+
+
+@unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
+class c_original_streak_tests(unittest.TestCase):
+    """0x2EC7A0 beside `c_streak`: all 42 corners of the band."""
+
+    def test_the_band(self):
+        from stage_break_oracle import c_break_oracle
+        ee = c_break_oracle(Path(ELF).read_bytes())
+        at, blade, ground, buffer, table, stream, layout, data = (
+            ee.allocate(size) for size in (
+                0x240, 0x200, 0x200, 0x100, 0x100, 0x40, 0x40, 42 * 32))
+        shown = ee.allocate(0x200)
+        nothing = lambda *_: 0
+
+        def lock(*_):
+            ee.write_int(stream, layout, 4)
+            ee.write_int(layout + 8, 32, 4)
+            # Where place, color and picture of a corner are.
+            for offset, part in ((8, 0), (12, 12), (16, 16)):
+                ee.write_int(stream + offset, data + part, 4)
+            return stream
+        ee.write_int(buffer, table, 4)
+        ee.write_int(table + 52, 0xF10000, 4)
+        ee.write_int(table + 56, 0xF20000, 4)
+        ee.m_stubs.update({
+            0xF10000: lock, 0xF20000: nothing, 0x19EC00: nothing,
+            0x1BE200: nothing})
+        ee.call(0x2EC150, at)
+        for offset, value in ((0x100, buffer), (0x104, shown),
+                              (0x108, ground), (0x10C, blade)):
+            ee.write_int(at + offset, value, 4)
+        for index in range(KEPT + 4):               # 0x2EC6CC
+            ee.write_float(at + 0x1F0 + 4 * index, float(max(0, index - 3)))
+        ee.write(at + 0xF0, struct.pack('<4f', 0, 0, LENGTH, 1))
+        unit = struct.pack('<16f', *(
+            float(row == column) for row in range(4) for column in range(4)))
+        ee.write(ground + 368, unit)
+        ee.write(ground + 112, struct.pack('<4f', 0, 0, 0, 1))
+        ours = c_streak()
+        ours.begin()
+        for frame in range(24):
+            angle, place = frame * 0.3, hand(3 * frame)
+            c, s = math.cos(angle), math.sin(angle)
+            ee.write(blade + 368, struct.pack(
+                '<16f', c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1))
+            ee.write(blade + 112, struct.pack('<4f', *place, 1))
+            if not frame:
+                ee.write(blade + 240, ee.read(blade + 368, 64))
+                ee.call(0x2ED140, at, 1)
+            way = 1 if frame < 14 else -1
+            ee.call(0x2ED550 if way > 0 else 0x2ED600, at)
+            ends = [[place[0] + GRIP[0] * c + z * s, place[1],
+                     place[2] - GRIP[0] * s + z * c]
+                    for z in (GRIP[2], GRIP[2] + LENGTH)]
+            ours.step(ends, way)
+            ee.call(0x2EC7A0, at)
+            strength, = struct.unpack('<f', ee.read(shown + 488, 4))
+            self.assertAlmostEqual(strength, ours.m_strength / FULL, 5)
+            for index, (grip, tip) in enumerate(ours.edges()):
+                for corner, mine in ((2 * index, tip), (2 * index + 1, grip)):
+                    theirs = struct.unpack('<3f', ee.read(
+                        data + 32 * corner, 12))
+                    for one, two in zip(theirs, mine):
+                        self.assertAlmostEqual(one, two, 2, (frame, corner))
 
 
 if __name__ == '__main__':
