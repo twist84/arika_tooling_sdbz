@@ -23,18 +23,21 @@ from arika_models import build_gltf, local_matrix, parse_model, parse_motions
 from arika_stage_background import STAGE_CLASS_RGB
 from arika_stages import build_stage_gltf, parse_stg
 from arika_wish_paths import c_jaw, c_paths
-from arika_wish_stage import DRAGON_MOTIONS, FIGHTER_MOTIONS, NODES, POSE_TIMES
+from arika_wish_stage import (
+    DRAGON_MOTIONS, FIGHTER_MOTIONS, NODES, POSE_TIMES, OOLONG_MOTIONS)
 
 STAGE, DRAGON = 'stg/s11/s11a', 'stg/sgmk36/sgmk36'
 LIGHTS, NIGHT = 'stg/sgmk36/sgmk36eff', 'stg/sgmk43/sgmk43'
 PATHS, LIPS = 'stg/s11/shen.pas', 'stg/s11/shen.ani'
 POSES = 'ply/snr/snr.pmt'
+OOLONG, OOLONG_SIZE = 'stg/sgmk40/sgmk40', 0.4    # 0x29FF80
 FILES = (STAGE + '.stg', STAGE + '.mdl', STAGE + '.pix', DRAGON + '.mdl',
          DRAGON + '.pix', DRAGON + '.pmt', LIGHTS + '.mdl', LIGHTS + '.pix',
          NIGHT + '.mdl', NIGHT + '.pix', PATHS, LIPS,
-         POSES)
+         POSES, OOLONG + '.mdl', OOLONG + '.pix', OOLONG + '.pmt')
 WIDTH, HEIGHT, ASPECT = 512, 448, 4 / 3
 NEAR, FAR = 0.5, 4000.0
+GROUND = '_3flrall'
 GLOW = 'BLBF'                       # what lights up around each ball
 FRAMES = 60.0
 SHADER = '''
@@ -109,9 +112,17 @@ def flare(age):
     return size, strength
 
 
+PRIZE = 'BLAA'                      # the underpants, a flat picture
 # Trunks wears one of three swords (0x2E6510); the rest are effects.
 OTHERS = {'MeshCaseB', 'MeshCaseC', 'MeshSwordB', 'MeshSwordC', 'BdAA', 'HdAA'}
 SWORDSMAN = 27                      # Gohan keeps his weapon on (0x3614C0)
+
+
+def in_turn(names, seconds, first):
+    """(motion, seconds into it) of one motion, or of one and then another."""
+    if len(names) > 1 and seconds >= first:
+        return names[1], seconds - first
+    return names[0], seconds
 
 
 def shown_parts(names, fighter=0):
@@ -290,15 +301,16 @@ class c_renderer:
         layout = device.create_pipeline_layout(
             bind_group_layouts=[self.m_layout])
         self.m_pipelines = {
-            name: self._pipeline(shader, layout, blend, solid)
-            for name, blend, solid in (
+            name: self._pipeline(shader, layout, *kind)
+            for name, *kind in (
                 ('solid', 'one-minus-src-alpha', True),
+                ('front', 'one-minus-src-alpha', True, 'back'),
                 ('clear', 'one-minus-src-alpha', False),
                 ('light', 'one', False))}
         self.m_white = self.texture(Image.new('RGBA', (1, 1), 'white'))
         self.m_uniforms, self.m_draws = [], []
 
-    def _pipeline(self, shader, layout, blend, solid):
+    def _pipeline(self, shader, layout, blend, solid, cull='none'):
         attributes, offset = [], 0
         for location, count in enumerate((3, 2, 4)):
             attributes.append(dict(shader_location=location, offset=offset,
@@ -310,7 +322,7 @@ class c_renderer:
                 module=shader, entry_point='vs', buffers=[dict(
                     array_stride=offset, step_mode='vertex',
                     attributes=attributes)]),
-            primitive=dict(topology='triangle-list', cull_mode='none'),
+            primitive=dict(topology='triangle-list', cull_mode=cull),
             depth_stencil=dict(
                 format='depth24plus', depth_write_enabled=solid,
                 depth_compare='less-equal'),
@@ -415,6 +427,7 @@ class c_wish_view:
             raise ValueError('not in the archive: ' + ', '.join(missing))
         self.m_files = files
         self.m_paths, self.m_jaw = c_paths(files[PATHS]), c_jaw(files[LIPS])
+        self.m_oolong_jaw = c_jaw(files[LIPS], 2)
         self.m_renderer = c_renderer(scale)
         document, _report = build_stage_gltf(
             Path(STAGE + '.stg'), scene=parse_stg(files[STAGE + '.stg']),
@@ -423,8 +436,45 @@ class c_wish_view:
         self.m_stage = c_actor(self.m_renderer, document.to_document(), True)
         self.m_dragon = self._model(DRAGON, files[DRAGON + '.pmt'])
         self.m_lights, self.m_night = self._model(LIGHTS), self._model(NIGHT)
+        self.m_oolong = self._model(OOLONG, files[OOLONG + '.pmt'])
+        self.m_steps = parse_motions(files[OOLONG + '.pmt'])['motions']
+        self.m_floor = self._floor(document.to_document())
         self.m_fighter, self.m_fighter_name = None, None
         self.m_sky = [value / 255 for value in STAGE_CLASS_RGB['CStage11'][0]]
+
+    @staticmethod
+    def _floor(document):
+        """The triangles of the ground, for `ground`."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'stage.gltf'
+            path.write_text(json.dumps(document), encoding='utf-8')
+            reader = c_gltf_reader(path)
+            index = next(index for index, node in enumerate(
+                document['nodes']) if node['name'] == GROUND)
+            world = np.array(reader.world(index), float)
+            parts = []
+            for part in document['meshes'][document['nodes'][index][
+                    'mesh']]['primitives']:
+                points = np.array(reader.accessor(
+                    part['attributes']['POSITION']), float)
+                ids = np.array(reader.accessor(part['indices']), int)
+                parts.append((points @ world[:3, :3].T + world[:3, 3])[
+                    ids.reshape(-1, 3)])
+        return np.concatenate(parts)
+
+    def ground(self, x, z):
+        """How high the ground is at a place; None beside it."""
+        a, b, c = np.moveaxis(self.m_floor, 1, 0)
+        one, two = b - a, c - a
+        area = one[:, 0] * two[:, 2] - two[:, 0] * one[:, 2]
+        flat = np.abs(area) > 1e-9
+        a, one, two, area = a[flat], one[flat], two[flat], area[flat]
+        dx, dz = x - a[:, 0], z - a[:, 2]
+        u = (dx * two[:, 2] - two[:, 0] * dz) / area
+        v = (one[:, 0] * dz - dx * one[:, 2]) / area
+        inside = (u >= 0) & (v >= 0) & (u + v <= 1)
+        heights = (a[:, 1] + u * one[:, 1] + v * two[:, 1])[inside]
+        return float(heights.max()) if len(heights) else None
 
     def _model(self, name, motions=None, model=None):
         with tempfile.TemporaryDirectory() as folder:
@@ -458,17 +508,20 @@ class c_wish_view:
 
     def picture(self, stage):
         """The scene as RGBA bytes, WIDTH x HEIGHT times the scale."""
+        # Night falls on the stage and the sky, not on who is there (0x23A2D0).
         render, light = self.m_renderer, stage.light()
         camera = camera_matrix(*stage.m_view)
         for batch in self.m_stage.m_batches:
-            render.draw(batch, camera, (light, light, light, 1), limit=0.5)
+            render.draw(batch, camera, (light, light, light, 1), 'front', 0.5)
         if stage.m_night > 0:
             for batch in self.m_night.m_batches:
                 render.draw(batch, camera, (1, 1, 1, stage.m_night), 'clear')
         if stage.m_fighter.m_shown and self.m_fighter is not None:
-            self._draw_fighter(stage, camera, light)
+            self._draw_fighter(stage, camera)
         if stage.m_dragon.m_shown:
             self._draw_dragon(stage, camera)
+        if stage.m_oolong.m_shown:
+            self._draw_oolong(stage, camera)
         self._draw_lights(stage, camera)
         # The sky is open between its clouds.
         return render.finish([light * (1 - stage.m_night) * value
@@ -476,23 +529,18 @@ class c_wish_view:
 
     def _draw_dragon(self, stage, camera):
         place, actor = stage.m_dragon, self.m_dragon
-        jaw = -math.pi + self.m_jaw.at(
-            stage.m_line, stage.m_line_age / FRAMES)
         actor.pose(
             DRAGON_MOTIONS[stage.m_motion], stage.m_dragon_age / FRAMES,
-            {'AgoRoot': (0, 0, math.sin(jaw / 2), math.cos(jaw / 2))})
+            self._jaw(self.m_jaw, stage.m_line, stage.m_line_age))
         self._draw_body(actor, None, camera @ place_matrix(
             place.m_position, place.m_rotation or (0, 0, 0, 1)),
             (stage.m_shade,) * 3 + (1,))
 
-    def _draw_fighter(self, stage, camera, light):
+    def _draw_fighter(self, stage, camera):
         names, seconds = FIGHTER_MOTIONS[stage.m_pose], (
             stage.m_pose_age / FRAMES)
-        motion = names[0]
-        first = POSE_TIMES.get(
-            stage.m_pose, self.m_poses[motion]['duration'])
-        if len(names) > 1 and seconds >= first:
-            motion, seconds = names[1], seconds - first
+        motion, seconds = in_turn(names, seconds, POSE_TIMES.get(
+            stage.m_pose, self.m_poses[names[0]]['duration']))
         self.m_fighter.pose(motion, seconds)
         hands = sample_hands(self.m_poses[motion], [seconds],
                              motion.endswith('l'))[0]
@@ -503,9 +551,47 @@ class c_wish_view:
         x, y, z = stage.m_fighter.m_position
         y += stage.m_base[1] - stage.m_middle[1]    # his feet, not his middle
         self._draw_body(self.m_fighter, shown, camera @ place_matrix(
-            (x, y, z)), (light, light, light, 1))
+            (x, y, z), stage.m_fighter.m_rotation or (0, 0, 0, 1)))
 
-    def _draw_body(self, actor, shown, matrix, color):
+    def _draw_oolong(self, stage, camera):
+        place, actor = stage.m_oolong, self.m_oolong
+        names = OOLONG_MOTIONS[stage.m_oolong_motion]
+        actor.pose(*in_turn(names, stage.m_oolong_age / FRAMES, sum(
+            motion['duration'] for motion in self.m_steps
+            if motion['name'] == names[0] + '.mot')), self._jaw(
+                self.m_oolong_jaw, stage.m_oolong_line, stage.m_oolong_line_age)
+            if stage.m_oolong_line else None)
+        self._draw_body(actor, {
+            'MeshBody', 'LMeshHandA', 'RMeshHandA'}, camera @ place_matrix(
+                place.m_position, place.m_rotation or (0, 0, 0, 1),
+                (OOLONG_SIZE,) * 3))
+        if stage.m_prize.m_shown:
+            prize = next(batch for batch in actor.m_batches
+                         if batch['name'] == PRIZE)
+            self.m_renderer.draw(prize, camera @ place_matrix(
+                stage.m_prize.m_position) @ self._facing(stage) @ place_matrix(
+                    (0, 0, 0), scale=stage.m_prize.m_scale or (1, 1, 1)),
+                how='clear')
+
+    @staticmethod
+    def _jaw(lines, line, age):
+        jaw = -math.pi + lines.at(line, age / FRAMES)
+        return {'AgoRoot': (0, 0, math.sin(jaw / 2), math.cos(jaw / 2))}
+
+    @staticmethod
+    def _facing(stage):
+        """The turn that makes a flat picture look at the camera."""
+        eye, target = (np.array(point) for point in stage.m_view[:2])
+        back = eye - target
+        back /= np.linalg.norm(back) or 1.0
+        right = np.cross((0.0, 1.0, 0.0), back)
+        right /= np.linalg.norm(right) or 1.0
+        facing = np.eye(4)
+        facing[:3, 0], facing[:3, 1], facing[:3, 2] = (
+            right, np.cross(back, right), back)
+        return facing
+
+    def _draw_body(self, actor, shown, matrix, color=(1, 1, 1, 1)):
         actor.bend(shown)
         for batch in actor.m_batches:
             if shown and batch['name'] not in shown:
@@ -516,14 +602,7 @@ class c_wish_view:
 
     def _draw_lights(self, stage, camera):
         """The balls look at the camera; rings and glows only add light."""
-        eye, target = (np.array(point) for point in stage.m_view[:2])
-        back = eye - target
-        back /= np.linalg.norm(back) or 1.0
-        right = np.cross((0.0, 1.0, 0.0), back)
-        right /= np.linalg.norm(right) or 1.0
-        facing = np.eye(4)
-        facing[:3, 0], facing[:3, 1], facing[:3, 2] = (
-            right, np.cross(back, right), back)
+        facing = self._facing(stage)
         batches = {batch['name']: batch for batch in self.m_lights.m_batches}
         nodes = self.m_lights.m_document['nodes']
         for name, place in zip(NODES, stage.m_nodes):
