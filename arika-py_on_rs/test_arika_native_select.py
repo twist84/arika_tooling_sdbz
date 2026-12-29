@@ -183,6 +183,13 @@ class c_original_code_tests(unittest.TestCase):
     def test_loading_matches(self):
         self.assertGreater(self._play(77, 450, 0.03)[3], 0)
 
+    def test_both_saves_match(self):
+        self._play(129, 260)
+        self._play(131, 200)
+
+    def test_loading_both_saves_matches(self):
+        self.assertGreater(self._play(196, 420, 0.03)[3], 0)
+
     def test_the_notice_for_two_players_matches(self):
         """Both of them move the one window, at twice the speed."""
         pads = ([((), ())] * 40 + [((), ('left',)), (('confirm',), ())] +

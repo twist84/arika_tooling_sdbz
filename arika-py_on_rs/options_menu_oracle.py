@@ -7,8 +7,7 @@ supplied locally.
 
 Replaced: memory pools, texture handles, the final sprite and glyph drawing,
 sound playback and chip commands, button reading, the C library's
-fmod/memset/sprintf, unlock checks, the memory card dialogs, and the fighter
-gauges of the Layout page.
+fmod/memset/sprintf, unlock checks, and the memory card dialogs.
 """
 import argparse
 import json
@@ -36,12 +35,14 @@ GAME_DEFAULTS, KEY_CONFIGS = 0x48ECC8, 0x5B0E80
 HANDLES = {
     0xE00000: ('window', 128), 0xE00020: ('buttons', 64),
     0xE00040: ('icons', 256), 0xE00060: ('titles_a', 256),
-    0xE00080: ('titles_b', 256)}
+    0xE00080: ('titles_b', 256), 0xE000A0: ('gauges_a', 256),
+    0xE000C0: ('gauges_b', 256), 0xE000E0: ('balls', 64),
+    0xE00100: ('unused', 64)}
 HANDLE_VTABLE, HANDLE_WIDTH, HANDLE_HEIGHT = 0xE01000, 0xE01100, 0xE01110
 STATE, HELD = 0xE02000, 0xE03000
-GAUGE_CODE = (
-    0x308AD0, 0x309140, 0x3090C0, 0x308EE0, 0x308F00, 0x308EC0, 0x308F20,
-    0x308F40, 0x309080, 0x308FE0, 0x309200, 0x3082B0)
+# The fight's gauges: static constructor, set-up, and waiting for their files.
+MAKE_GAUGES, START_GAUGES, LOAD_GAUGES = 0x4DF4C0, 0x307870, 0x307AE0
+GAUGE_FILES = {'dis/d01/d01t0401': 0xE000A0, 'dis/d01/d01t0402': 0xE000C0}
 PAGES = ('list', 'keys', 'game', 'sound', 'monitor', 'position', 'layout',
          'memory_card')
 
@@ -53,7 +54,9 @@ class c_native_options:
         ee = self.m_ee = c_break_oracle(elf)
         self.m_pressed, self.m_out, self.m_sounds = ((), ()), [], []
         self.m_events = []
-        for number in GAUGE_CODE + (0x111020, 0x1BB7B0, 0x34AF80):
+        files = {}
+        for number in (0x111020, 0x1BB7B0, 0x34AF80, 0x2FB860,
+                       0x2C0C70, 0x1BF1B0):
             ee.m_stubs[number] = lambda *_: 0
         ee.m_stubs.update({
             0x1110C0: lambda size, *_: self._allocate(size),
@@ -67,8 +70,17 @@ class c_native_options:
             # Sound chip commands; keep only the setting they remember.
             0x1BB6D0: lambda mode, *_: ee.write_int(SPEAKERS, mode, 1),
             0x1BAD60: lambda mode, *_: ee.write_int(EFFECT_OUTPUT, mode, 1),
-            0x2FB960: lambda handle, *_: handle,
-            0x2CB910: lambda slot, *_: {5: 0xE00020, 6: 0xE00000}[slot],
+            0x2FB960: lambda file, *_: files.get(file, file),
+            0x2FB8C0: lambda *_: 1, 0x2FB9B0: lambda file, *_: file,
+            0x2FB850: lambda file, name, *_: files.update({
+                file: GAUGE_FILES.get(self._string(name).decode(), 0xE00100)}),
+            0x110950: lambda _pool, size, *_: self._allocate(size),
+            0x1915F8: lambda text, *_: len(self._string(text)),
+            0x191398: lambda one, two, *_: int(
+                self._string(one) != self._string(two)),
+            0x3EAC90: lambda *_: 0xFFFFFFFF,    # nobody fights
+            0x2CB910: lambda slot, *_: {
+                2: 0xE000E0, 5: 0xE00020, 6: 0xE00000}.get(slot, 0xE00100),
             0x3725E0: lambda _file, image, *_: 0xE00040 + 0x20 * image,
             HANDLE_WIDTH: lambda handle, *_: HANDLES[handle][1],
             HANDLE_HEIGHT: lambda handle, *_: HANDLES[handle][1],
@@ -102,6 +114,10 @@ class c_native_options:
             ee.call(0x22C530, ee.call(0x22C470, pad))
         ee.call(0x3A2650)
         ee.call(0x3A2240)
+        ee.call(MAKE_GAUGES)
+        ee.call(START_GAUGES)
+        while not ee.call(LOAD_GAUGES):
+            pass
         self.m_title = ee.word(TITLE_POINTER)
         self.m_manager = self._allocate(0x10)
         ee.call(0x333EA0, self.m_manager)

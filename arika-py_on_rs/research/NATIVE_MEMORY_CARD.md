@@ -45,8 +45,6 @@ closes.
 
 - How long the console takes. The waits here are made up.
 - Writing real memory card files.
-- The character select shows the first save only. A save read from slot 2 is
-  listed in Customize.
 - Fighters and other extras that a loaded save unlocks (`0x405610`).
 
 ## How it was checked

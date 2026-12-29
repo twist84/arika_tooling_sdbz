@@ -569,10 +569,13 @@ class c_frame_card(c_card_panel):
     def gone(self):
         return self.m_state == self.HIDDEN
 
-    def show(self, card, number):
-        """Put a card here and bring it in, unless one is here already."""
+    def show(self, card, place):
+        """Put a card here and bring it in, unless one is here already.
+
+        `place` is its number and its save.
+        """
         if self.m_state != self.SHOWN:
-            self.set(card, 0, number)
+            self.set(card, place[1], place[0])
             self.m_index, self.m_age = 0, 0
             self.m_state, self.m_browsing = self.OPENING, False
 
@@ -626,11 +629,12 @@ class c_card_column(c_card_row):
     PLACES = (-88.0, 40.0, 168.0, 296.0, 424.0)
     WITHOUT = 'without'                 # the empty card on top was chosen
 
-    def __init__(self, cards, player, without_card):
+    def __init__(self, saves, player, without_card):
         self.m_player, self.m_without = player, without_card
-        self.m_partner = None           # number of the other player's card
+        self.m_partner = None           # place of the other player's card
         self.m_picked = False           # a card was chosen from this list
-        super().__init__(cards)
+        super().__init__(())
+        self.reset(*saves)
         x = (10.0, 350.0)[player]
         self.m_panels = [c_card_panel(x, 0.0) for _ in self.PLACES]
         for panel in self.m_panels:
@@ -642,16 +646,13 @@ class c_card_column(c_card_row):
         self.m_arrow_age, self.m_bar = 0, 0.0
         self._refresh()
 
-    def reset(self, cards):
-        super().reset(cards)
+    def reset(self, cards, others=(), newest=False):
+        super().reset(cards, others, newest)
         self.m_picked = False
         if self.m_without:
             self.m_cards.insert(0, (EMPTY_CARD, 0, 0))
             self._find()
             self._refresh()
-
-    def number(self):
-        return self.m_cards[self.m_index][1]
 
     def open(self):
         if self.m_state in (self.HIDDEN, self.OPENING, self.CLOSING):
@@ -701,9 +702,9 @@ class c_card_column(c_card_row):
                 self.m_state, self.m_step = self.SCROLLING, step
                 return
         if 'confirm' in pressed:
-            card, number, _save = self.m_cards[self.m_index]
+            card = self.card()
             # An empty place is refused only until the partner has a card.
-            if (number == self.m_partner if self.m_partner
+            if (self.place() == self.m_partner if self.m_partner
                     else not card.valid and not self.m_without):
                 self.m_sounds.append(DENIED)
                 return
@@ -728,7 +729,8 @@ class c_card_column(c_card_row):
             if self.m_state != self.SCROLLING and index in (0, 4):
                 continue
             panel.draw(out, fade)
-            if panel.m_number and panel.m_number == self.m_partner:
+            if panel.m_number and self.m_partner == (
+                    panel.m_number, panel.m_save):
                 panel.shade(out)
         if self.m_state == self.RUNNING:
             load_hint(out, (17.0, 281.0)[self.m_player], 421.0, 14.0)

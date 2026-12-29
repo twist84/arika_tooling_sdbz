@@ -405,9 +405,9 @@ class c_card_driver:
         self.m_player, self.m_screen = player, screen
         self.m_frame = c_card_frame(player)
         self.m_handicap = c_handicap_panel(player)
-        self.m_list = c_card_column(screen.m_cards, player,
+        self.m_list = c_card_column(screen.m_saves, player,
                                     screen.m_mode != Z_SURVIVOR)
-        self.m_card, self.m_number = EMPTY_CARD, 0
+        self.m_card, self.m_number = EMPTY_CARD, (0, 0)
         self.m_step = self.m_flags = 0
         self.m_back = False
         self.m_stage = None
@@ -437,7 +437,7 @@ class c_card_driver:
             if not cards.running():
                 cards.close()
                 self.m_step = 3
-            self.m_card, self.m_number = cards.card(), cards.number()
+            self.m_card, self.m_number = cards.card(), cards.place()
             if self.m_card.valid:
                 cursor.place(self.m_card.fighter)
                 cursor.reset_color(partner is not None, self.m_card.color,
@@ -516,7 +516,7 @@ class c_card_driver:
 
     def drop_card(self, cursor):
         """0x4090D0."""
-        self.m_card, self.m_number = EMPTY_CARD, 0
+        self.m_card, self.m_number = EMPTY_CARD, (0, 0)
         self.m_flags &= ~self.USED
         cursor.m_flags &= ~cursor.CHOSEN
 
@@ -601,8 +601,9 @@ class c_native_select_screen:
     WAIT = 75
 
     def __init__(self, mode=ORIGINAL, cards=(), second=False,
-                 fighters=FIGHTERS - LOCKED, player=0):
-        self.m_mode, self.m_cards = mode, tuple(cards)
+                 fighters=FIGHTERS - LOCKED, player=0, others=()):
+        # The cards of both saves; `others` are those of the second one.
+        self.m_mode, self.m_saves = mode, (tuple(cards), tuple(others))
         self.m_sounds = []
         self.m_cursors = [c_fighter_cursor(index, fighters)
                           for index in range(2)]
@@ -667,7 +668,7 @@ class c_native_select_screen:
             cursor.m_state = 0
 
     def _any_card(self):
-        return any(card.valid for card in self.m_cards)
+        return any(card.valid for held in self.m_saves for card in held)
 
     def _choose(self):
         if not self._players():
@@ -720,14 +721,15 @@ class c_native_select_screen:
             self.m_drivers[player].m_step = 1
             self.m_cursors[player].m_state = 4
 
-    def loaded(self, cards=None):
-        """End the memory card dialog, with the cards it read if any.
+    def loaded(self, cards=None, others=()):
+        """End the memory card dialog, with the cards of both saves if it read
+        one of them.
 
         The dialog belongs to another part of the program, so the screen waits
         for this call after the event ('load', player).
         """
         if cards is not None:
-            self.m_cards = tuple(cards)
+            self.m_saves = tuple(cards), tuple(others)
         self.m_answer = (cards is not None,)
 
     def _after_loading(self, changed, asked):
@@ -737,12 +739,7 @@ class c_native_select_screen:
             cursor.m_state = cursor.m_step = cursor.m_result = 0
             cursor.m_flags &= ~cursor.LOADING
             had_card = driver.m_card.valid
-            if changed:
-                driver.m_list.m_remembered = next(
-                    ((index + 1, 0) for index in reversed(
-                        range(len(self.m_cards)))
-                     if self.m_cards[index].valid), None)
-            driver.m_list.reset(self.m_cards)
+            driver.m_list.reset(*self.m_saves, newest=changed)
             driver.m_list.m_partner = None
             driver.m_flags &= ~(driver.LOAD | driver.USED)
             if changed and player in self._present():

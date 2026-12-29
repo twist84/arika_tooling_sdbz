@@ -1097,7 +1097,7 @@ class c_scene_editor(W.QMainWindow):
         for title,shortcut,callback in [('Undo','Ctrl+Z',lambda:self.history(False)),('Redo','Ctrl+Shift+Z',lambda:self.history(True))]:
             action=edit.addAction(title);action.setShortcut(shortcut);action.triggered.connect(callback)
         window=self.menuBar().addMenu('Window')
-        for dock in (self.m_outliner_dock,self.m_properties_dock,self.m_assets_dock):window.addAction(dock.toggleViewAction())
+        for dock in self.findChildren(W.QDockWidget):window.addAction(dock.toggleViewAction())
         window.addSeparator();window.addAction('Reset layout').triggered.connect(self.reset_layout)
         help_menu=self.menuBar().addMenu('Help');help_menu.addAction('Viewport controls').triggered.connect(lambda:W.QMessageBox.information(self,'Viewport controls',self.m_view.toolTip().replace(' · ','\n')))
 

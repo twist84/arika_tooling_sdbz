@@ -4,6 +4,8 @@
 pictures and the font come from the opened archive; nothing here ships game
 artwork. A fresh save has no character cards, so the bar offers example ones.
 """
+import random
+
 from PySide6 import QtCore as C, QtWidgets as W
 
 from arika_memory_card_preview import (
@@ -17,9 +19,12 @@ from arika_native_select_flow import c_native_select_flow
 from arika_native_skill_tree import train
 from arika_native_stage_select import TEXTURES as STAGE_TEXTURES
 from arika_native_summoning import c_native_summoning_screen
+from arika_native_wish_menu import TEXTURES as WISH_TEXTURES
+from arika_native_wish_scene import c_native_wish_scene
+from arika_native_wishes import c_wish_book
 from arika_options_menu_preview import KEYS, c_options_menu_view
 
-SELECT_APP_ID, SUMMONING_APP_ID, CUSTOMIZE_APP_ID = 10, 44, 45
+SELECT_APP_ID, WISH_APP_ID, SUMMONING_APP_ID, CUSTOMIZE_APP_ID = 10, 43, 44, 45
 SCREENS = {
     SELECT_APP_ID: ('Character select', c_native_select_flow),
     SUMMONING_APP_ID: ('Dragon Summoning', c_native_summoning_screen),
@@ -28,15 +33,16 @@ SCREENS = {
 # The main menu's rows that share the character select, by mode number.
 MODES = {1: 'Original', 2: 'Z Survivor', 3: 'Versus', 4: 'Training'}
 TEXTURES = (CARD_TEXTURES | SELECT_TEXTURES | STAGE_TEXTURES |
-            CUSTOMIZE_TEXTURES)
+            CUSTOMIZE_TEXTURES | WISH_TEXTURES)
 CARD_KEYS = KEYS | {C.Qt.Key.Key_Space: 'start'}
 HELP = 'Arrows, Enter, Escape. Click the picture to use the keys.'
 ENDINGS = {
     'match': 'Everything is chosen. The match itself is not reproduced.',
-    'wish': 'The card was accepted. The wish scene (app 43) is not reproduced.',
 }
-SECOND_SAVE = ('Slot 2 was read. Its cards are listed in Customize only; this '
-               'screen shows the first save.')
+
+
+SHENRON = ('Shenron: Enter goes on. He and the scene around him are 3D and not '
+           'shown.')
 
 
 def example_cards():
@@ -139,9 +145,12 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
         self.drop_dialog()
         if app_id == SELECT_APP_ID:
             title = MODES[mode]
-            self.m_screen = screen(self.cards(), mode)
+            self.m_screen = screen(
+                self.cards(), mode, others=self.saves()[1],
+                fighters=self.m_store.fighters())
         elif app_id == CUSTOMIZE_APP_ID:
-            self.m_screen = screen(*self.saves())
+            self.m_screen = screen(
+                *self.saves(), fighters=self.m_store.fighters())
         else:
             self.m_screen = screen(self.cards())
         for control in (self.m_start, self.m_second):
@@ -166,7 +175,8 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
     def _restart(self, value):
         self.m_store.m_examples = value
         if self.active():
-            self.open(self.m_app_id, self.m_mode)
+            self.open(SUMMONING_APP_ID if self.m_app_id == WISH_APP_ID
+                      else self.m_app_id, self.m_mode)
 
     def _say(self, text):
         self.m_status.setText(text)
@@ -195,10 +205,11 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
         if self.step_dialog(pads[0]):
             pads = (), ()
         if self.m_app_id != SELECT_APP_ID:
-            self.m_screen.step(pads[0])
+            sounds = self.m_screen.step(pads[0])
         else:
-            self.m_screen.step(
+            sounds = self.m_screen.step(
                 *(pads[::-1] if self.m_second.isChecked() else pads))
+        self.m_play(sounds)
         for name, value in self.m_screen.m_events:
             if name == 'load':
                 self._keep_cards()
@@ -213,12 +224,29 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
                     self.m_store.save_all_dialog(
                         [slot for slot in (0, 1) if value >> slot & 1]),
                     self._saved)
-        if self.m_screen.m_state == 'done':
+        if (self.m_screen.m_state == 'done' and
+                self.m_app_id in (SUMMONING_APP_ID, WISH_APP_ID) and
+                self.m_screen.m_result != 'menu' and self.m_dialog is None):
+            self._make_a_wish()
+        elif self.m_screen.m_state == 'done' and self.m_dialog is None:
             self._keep_cards()
             self.m_ending = ENDINGS.get(self.m_screen.m_result, '')
             self.stop()
             self.closed.emit()
         self.changed.emit()
+
+    def _make_a_wish(self):
+        """Shenron comes for the chosen card, then the game saves."""
+        if self.m_app_id == WISH_APP_ID:
+            self.m_screen.m_result = 'menu'
+            self.ask(self.m_store.save_all_dialog((0,)), lambda _read: None)
+            return
+        book = c_wish_book(self.m_screen.card(), self.m_store.m_wishes,
+                           random.randrange)
+        self.m_app_id = WISH_APP_ID
+        self.m_screen = c_native_wish_scene(book, random)
+        self.m_title.setText('Shenron')
+        self._say(SHENRON)
 
     def _keep_cards(self):
         if self.m_app_id == CUSTOMIZE_APP_ID:
@@ -234,9 +262,9 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
             self.m_screen.loaded()
         elif self.m_app_id == CUSTOMIZE_APP_ID:
             self.m_screen.loaded(self.saves())
+        elif self.m_app_id == SELECT_APP_ID:
+            self.m_screen.loaded(*self.saves())
         else:
-            if self.m_store.m_read == 1:
-                self._say(SECOND_SAVE)
             self.m_screen.loaded(self.cards())
 
     def paint(self, painter, smooth=True):

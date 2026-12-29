@@ -20,10 +20,12 @@ from arika_native_stage_select import (
 class c_native_select_flow:
     """The whole of app 10; `m_state` ends as 'done'."""
 
-    def __init__(self, cards=(), mode=ORIGINAL, chooser=random):
+    def __init__(self, cards=(), mode=ORIGINAL, chooser=random,
+                 others=(), fighters=FIGHTERS - LOCKED):
         self.m_mode, self.m_chooser = mode, chooser
         self.m_background = c_card_background()
-        self.m_screen = c_native_select_screen(mode, cards)
+        self.m_screen = c_native_select_screen(
+            mode, cards, others=others, fighters=fighters)
         self.m_events = []
         self.m_state, self.m_result = 'run', None
 
@@ -61,9 +63,9 @@ class c_native_select_flow:
         return c_native_ladder_screen(
             opponents, 0, stage, player=self.m_screen.m_active)
 
-    def loaded(self, cards=None):
-        """End the memory card dialog, with the cards it read if any."""
-        self.m_screen.loaded(cards)
+    def loaded(self, cards=None, others=()):
+        """End the memory card dialog, with both saves' cards if it read one."""
+        self.m_screen.loaded(cards, others)
 
     def fade(self):
         return self.m_screen.fade()

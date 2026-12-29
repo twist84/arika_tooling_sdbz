@@ -14,6 +14,7 @@ gauges behind the Layout page. The dialogs are reported as events.
 """
 import math
 
+from arika_native_fight_gauges import LOWER_FROM, PIECES
 from arika_native_options_data import (
     BAR_CHANGED, BAR_DEFAULT, CHANGED, DISABLED, KEY_ICONS, LAYOUT_TEXT,
     OPTIONS_LABELS, OPTIONS_MESSAGES, PAGES, POSITION_TEXT, TITLES, WHITE)
@@ -842,6 +843,10 @@ class _c_layout_page(_c_adjust_page):
                 'window', 256.0, value + y - 0.5 * height, 18.0,
                 (10, 10, 11, 11), (1.0, 1.0, 1.0, 0.5), (512.0, height),
                 anchor=CENTRE))
+        for texture, x, y, z, source, scale, alpha, anchor in PIECES:
+            out.append(sprite(
+                texture, x, y + self.m_value[y >= LOWER_FROM], z, source,
+                (1.0, 1.0, 1.0, alpha), scale, anchor=anchor))
 
 
 class c_native_options_menu:

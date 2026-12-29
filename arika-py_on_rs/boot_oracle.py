@@ -1,4 +1,4 @@
-"""Compare the boot screens with apps 5, 1, 4 and 3 of the EU-beta ELF."""
+"""Compare the boot screens with apps 5, 1, 4, 7 and 3 of the EU-beta ELF."""
 import argparse
 import random
 import struct
@@ -18,12 +18,13 @@ BLINK = 0x2E4E10
 SKIP_DEMO, FADE_COLOR = 0x3E0B00, 0x2C0C90
 FRAME = 1.0 / 60.0
 APPS = {'video': 0x41ECA0, 'health': 0x3FA9A0, 'logos': 0x41E620,
-        'title': 0x3F7150}
-SIZES = {'video': 0xC0, 'health': 0xB0, 'logos': 0xC0, 'title': 0x180}
+        'movie': 0x3E1BD0, 'title': 0x3F7150}
+SIZES = {'video': 0xC0, 'health': 0xB0, 'logos': 0xC0, 'movie': 0x40,
+         'title': 0x180}
 
 
 class c_native_boot_app(c_native_app):
-    """One of the four apps with its files ready at once."""
+    """One of the apps with its files ready at once."""
 
     EDGES = PRESS_MASKS | DIRECTIONS
 
@@ -31,7 +32,7 @@ class c_native_boot_app(c_native_app):
         super().__init__(elf)
         ee = self.m_ee
         self.m_next, self.m_files, self.m_skipped = None, {}, False
-        self.m_white = False
+        self.m_white = self.m_over = False  # whether the movie has ended
         clock, manager, other = (self.allocate(256, 0) for _ in range(3))
         ee.write(clock + 4, struct.pack('<f', FRAME))
         for thing in (manager, other):
@@ -70,6 +71,14 @@ class c_native_boot_app(c_native_app):
             0x2FC840: lambda bank, number, *_: self.m_sounds.append(
                 (bank, number)),
         })
+        if name == 'movie':
+            ee.m_stubs.update({
+                0x113760: lambda *_: int(self.m_over), 0x113AA0: nothing,
+                0x3EB860: nothing, 0x2FBB50: nothing,
+                0x110A90: nothing, 0x103D00: nothing, 0x113D10: nothing,
+                0x113B70: nothing, 0x1138E0: nothing, 0x1135F0: nothing,
+                0x113560: nothing, 0x2FBA80: nothing, 0x2FBA50: nothing,
+                0x2AFD30: nothing, 0x2AFAD0: lambda pad, *_: 1})
         self.begin(APPS[name], SIZES[name])
 
     def step(self, pressed=(), second=()):
@@ -94,12 +103,17 @@ class c_native_boot_app(c_native_app):
             self.string(name).decode('ascii').strip(), 512, 512)
 
 
-def compare_app(elf, name, presses):
-    """Run one app on both sides; returns (next app, frames)."""
+def compare_app(elf, name, presses, ends=None):
+    """Run one app on both sides; returns (next app, frames).
+
+    The movie is over in frame `ends`.
+    """
     native, model = c_native_boot_app(elf, name), c_native_boot.SCREENS[name]()
     going = over = False                # the title fades while it goes
     for frame, pressed in enumerate(presses):
         where = '%s, frame %d after %s' % (name, frame, sorted(pressed))
+        if frame == ends:
+            native.m_over = model.m_ended = True
         if going:
             over = native.unload()
             sounds = (), model.step()
@@ -139,7 +153,7 @@ def random_presses(chooser, name, frames):
         presses += [()] * chooser.choice((1, 10, 40, 150))
         presses.append((chooser.choice({
             'video': ('up', 'down', 'down', 'confirm'), 'health': ('start',),
-            'logos': ('start', 'confirm'),
+            'logos': ('start', 'confirm'), 'movie': ('start', 'confirm'),
             'title': ('up', 'confirm', 'start')}[name]),))
     return presses[:frames]
 

@@ -17,6 +17,10 @@ the EU beta `SLES_541.61`; `arika_boot_preview.py` shows them.
 The other tabs still show each screen alone. Their tools are behind
 **Details**.
 
+The opening movie is not in GAME.DAT. Keep the disc's `MOVIE` folder beside
+INFO.DAT and it plays after the logos; without it the title follows at once. Qt
+decodes it.
+
 ## The order
 
 | App | Class | Screen | Asks for |
@@ -50,8 +54,8 @@ frames, from)` uncovers or covers.
 
 ## Not reproduced
 
-- The opening movie, and the demo fight after twenty seconds at the title. The
-  title comes back instead.
+- The card demo (app 8) and the demo fight (app 9) after twenty seconds at the
+  title. The title comes back instead.
 - The search for a save on the memory cards before the health warning
   (`0x405AE0`). It draws nothing in the model.
 - Which narrator says the title's line. The model always takes the same one, and
@@ -59,8 +63,18 @@ frames, from)` uncovers or covers.
 
 ## How it was checked
 
-`boot_oracle.py` runs apps 5, 1, 4 and 3 of the original beside the model, alone
+`boot_oracle.py` runs apps 5, 1, 4, 7 and 3 of the original beside the model, alone
 and with random buttons. Sprites, texts, sounds, the fade and its colour, and
 the next app agree in every frame.
 
     python boot_oracle.py path/to/SLES_541.61 --runs 6
+
+## What the demo app runs
+
+App 6 keeps the number of its next part (`+0x29`) and goes on where it stopped:
+logos (4), movie (7), card demo (8), demo fight (9), and from the start
+(`0x3E0864`). The movie and the fight end the round (`0x4FE39C`): after the
+movie comes the title, after the fight app 6 itself. Start in the logos skips
+only the one on show; in the movie it leads to the title. The movie ends after
+83 seconds, when it is over or with Start, in fifteen frames to white
+(`0x3E1DF0`).

@@ -14,6 +14,7 @@ from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 import arika_ffon
 from arika_memory_card_preview import (
     c_card_slots, c_dialog_host, c_save_store)
+from arika_native_fight_gauges import TEXTURES as GAUGE_TEXTURES
 from arika_native_options_data import FONT_FILE, TEXTURES
 from arika_native_options_menu import FONT_CELL, c_native_options_screen
 from arika_native_ranking import TEXTURES as RANKING_TEXTURES
@@ -57,7 +58,8 @@ class c_options_menu_view:
     """Textures and font of these screens, and how to paint their commands."""
 
     def __init__(self, textures=None):
-        self.m_wanted = textures or TEXTURES | RANKING_TEXTURES
+        self.m_wanted = textures or (
+            TEXTURES | RANKING_TEXTURES | GAUGE_TEXTURES)
         self.load_archive_assets({})
 
     def load_archive_assets(self, virtual_files):
@@ -195,6 +197,8 @@ KEYS = {
 }
 HOLD_KEYS = {C.Qt.Key.Key_U: 'upper', C.Qt.Key.Key_L: 'lower'}
 HELP = 'Arrows, Enter, Escape. Click the picture to use the keys.'
+# What each narrator says for the voice volume (0x4A4D10).
+VOICE_SAMPLES = 0, 2, 5, 1, 3, 4
 RANKING_HELP = ('Scores of a fresh save. Escape goes back; hold L to run at '
                 'twice the speed.')
 
@@ -247,7 +251,8 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
         self.m_unlocked = W.QCheckBox('Extras unlocked')
         self.m_unlocked.setToolTip(
             'Offer every wallpaper and narrator, as if the save had them. '
-            'Without them the game greys those rows out.')
+            'Without them the game greys those rows out, but for those that '
+            'Shenron has given.')
         self.m_unlocked.toggled.connect(self._apply_unlocked)
         layout.addWidget(self.m_unlocked)
         self.m_slots = c_card_slots(self.m_store)
@@ -302,10 +307,14 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
     def _apply_unlocked(self, _value=None):
         if self.m_screen is not None:
             menu, everything = self.m_screen.m_menu, self.m_unlocked.isChecked()
-            menu.m_wallpapers = everything
-            menu.m_narrators = tuple(range(1, 6)) if everything else ()
-            if not everything:
+            wished = self.m_store.m_wishes.bits     # 0x5E8470
+            menu.m_wallpapers = everything or bool(wished & 0x200)
+            menu.m_narrators = tuple(
+                index for index in range(1, 6)
+                if everything or wished >> index + 3 & 1)
+            if not menu.m_wallpapers:
                 self.m_settings['wallpaper'] = 0
+            if self.m_settings['narration'] not in (0, *menu.m_narrators):
                 self.m_settings['narration'] = 0
 
     def press(self, name):
@@ -341,10 +350,13 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
             pressed = set()
         state = self.m_screen.m_state
         if self.m_second.isChecked() and self.m_screen.m_menu.reads_second():
-            self.m_screen.step((), pressed)
+            sounds = self.m_screen.step((), pressed)
         else:
-            self.m_screen.step(pressed)
+            sounds = self.m_screen.step(pressed)
+        self.m_play(sounds)
         for name, _value in self.m_screen.m_events:
+            if name == 'voice_sample':
+                self.m_play(((8, VOICE_SAMPLES[self.m_settings['narration']]),))
             if name in ('save', 'load'):
                 self.ask(getattr(self.m_store, name + '_dialog')(),
                          self._dialog_over)

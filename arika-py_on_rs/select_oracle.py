@@ -22,6 +22,7 @@ RESET_PLAYERS, FIRST_PLAYER, SECOND_PLAYER = 0x3EAF70, 0x3EB040, 0x3EB2C0
 SET_OPTIONS, DEFAULT_OPTIONS = 0x2AFDB0, 0x2AFE70
 MODE, UNLOCKED, NO_MODEL = 0x32A5E0, 0x32A680, 0x3EF080
 FIGHTERS_3D, SOUND_BANK = 0x3ECDA0, 0x2E4B30
+SAVE_SIZE = 4924
 RESULTS = {12: 'ladder', 13: 'stage'}
 # The 3D fighters behind the grid, their files and their voices.
 QUIET = (0x3ECF30, 0x3ECF70, 0x3ED110, 0x3ED3F0, 0x3ED440, 0x3ED480, 0x3EF0D0,
@@ -34,7 +35,7 @@ class c_native_select(c_native_app):
     """The original screen in one mode, with the given cards in the save."""
 
     def __init__(self, elf, mode=ORIGINAL, cards=(), second=False,
-                 fighters=FIGHTERS - LOCKED, player=0):
+                 fighters=FIGHTERS - LOCKED, player=0, others=()):
         super().__init__(elf)
         ee = self.m_ee
         self.m_next = None
@@ -51,8 +52,8 @@ class c_native_select(c_native_app):
         ee.call(TEXTS)
         ee.call(NEW_SAVE)
         ee.call(SET_OPTIONS, ee.call(DEFAULT_OPTIONS))
-        for index, card in enumerate(cards):
-            ee.write(CARDS + 4 + CARD_SIZE * index, card.pack())
+        for save, held in enumerate((cards, others)):
+            self._put(save, held)
 
         def before():
             ee.call(RESET_PLAYERS)
@@ -70,13 +71,18 @@ class c_native_select(c_native_app):
         self.m_ee.write_int(answer, int(self.m_changed), 1)
         return 1
 
-    def loaded(self, cards=None):
-        """End the dialog, with other cards in the save if there are any."""
+    def _put(self, save, cards):
+        first = CARDS + 4 + SAVE_SIZE * save
+        self.m_ee.write(first, bytes(CARD_SIZE * CARDS_PER_SAVE))
+        for index, card in enumerate(cards):
+            self.m_ee.write(first + CARD_SIZE * index, card.pack())
+
+    def loaded(self, cards=None, others=()):
+        """End the dialog, with other cards in the saves if there are any."""
         self.m_dialog, self.m_changed = False, cards is not None
         if cards is not None:
-            self.m_ee.write(CARDS + 4, bytes(CARD_SIZE * CARDS_PER_SAVE))
-            for index, card in enumerate(cards):
-                self.m_ee.write(CARDS + 4 + CARD_SIZE * index, card.pack())
+            self._put(0, cards)
+            self._put(1, others)
 
     def result(self):
         return self.m_next or ('menu' if self.m_ended else None)
@@ -136,9 +142,9 @@ def compare_select(elf, pads, reload=(), **options):
             raise AssertionError('ELF divergence in the dialog, ' + where)
         if native.m_dialog:
             dialogs += 1
-            cards = reload.pop(0) if reload else None
-            native.loaded(cards)
-            model.loaded(copy.deepcopy(cards))
+            saves = reload.pop(0) if reload else (None,)
+            native.loaded(*saves)
+            model.loaded(*copy.deepcopy(saves))
         commands += len(lists[0])
     return None, len(pads), commands, dialogs
 
@@ -153,10 +159,14 @@ def random_options(seed):
     if mode == Z_SURVIVOR or seed & 16:
         options['cards'] = [random_card(chooser)
                             for _ in range(chooser.randrange(1, 7))]
+    if seed & 128:
+        options['others'] = [random_card(chooser)
+                             for _ in range(chooser.randrange(1, 5))]
     if seed & 64:                   # Select, with and without other cards
-        options['reload'] = [chooser.choice((None, [
-            random_card(chooser) for _ in range(chooser.randrange(4))]))
-            for _ in range(3)]
+        cards = lambda: [random_card(chooser)
+                         for _ in range(chooser.randrange(4))]
+        options['reload'] = [chooser.choice(((None,), (cards(), cards())))
+                             for _ in range(3)]
         if seed & 32:
             options['cards'] = []
     return chooser, options
