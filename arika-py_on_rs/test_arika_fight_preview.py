@@ -2,6 +2,8 @@
 import os
 import unittest
 
+import numpy as np
+
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 try:
     from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
@@ -10,6 +12,8 @@ except ImportError:
     C = None
 else:
     import arika_fight_preview as preview
+    from arika_fight_overlay import c_overlay
+    from arika_fight_screen import DIGITS, sprite
     from arika_fighter import AHEAD, BACK, GUARD, HEAVY, JUMP, LIGHT, UP
     from arika_menu_editor import c_menu_editor
 
@@ -24,10 +28,18 @@ class c_nothing:
         self.m_camera = self.m_eyes = self.m_renderer = self
         self.m_seen, self.m_steady = self.SEEN, True
         self.m_steps, self.m_drawn = [], []
-        self.m_fighters, self.m_ki, self.m_health = [self, self], 50.0, 99
+        self.m_fighters = [self, self]
+        self.m_rounds = self.m_words = self
 
     def camera(self):
         return self.SEEN
+
+    def sprites(self):
+        return [sprite(DIGITS, 10, 20, 0, 3, 1, (1, 0, -1, 1), (
+            1.0, 0.0, 0.0, 1.0))]
+
+    def dark(self):
+        return 0.0
 
     def step(self, buttons=None):
         if buttons is not None:
@@ -80,8 +92,6 @@ class c_bar_tests(unittest.TestCase):
         for key in ('Key_Right', 'Key_Space', 'Key_J', 'Key_I'):
             QTest.keyPress(self.m_canvas, getattr(C.Qt.Key, key))
         self.assertEqual(self._last(), [AHEAD | JUMP, BACK | UP])
-        self.assertEqual(self.m_bar.m_ki.text(), 
-                         'Health 99, ki 2.5 | Health 99, ki 2.5')
         QTest.keyRelease(self.m_canvas, C.Qt.Key.Key_Space)
         self.assertEqual(self._last(), [AHEAD, BACK | UP])
         QTest.keyPress(self.m_canvas, C.Qt.Key.Key_X)
@@ -92,6 +102,17 @@ class c_bar_tests(unittest.TestCase):
         self.assertEqual(self._last(), [AHEAD | LIGHT, BACK | UP | HEAVY])
         self.m_bar.release()
         self.assertEqual(self._last(), [0, 0])
+
+    def test_sprites_are_painted_over_the_picture(self):
+        overlay, white = c_overlay({}), np.full((1, 2, 4), 255, np.uint8)
+        overlay.m_pictures[DIGITS] = white
+        image = G.QImage(512, 448, G.QImage.Format.Format_RGBA8888)
+        for dark, color in ((0.0, '#ff0000'), (1.0, '#000000')):
+            image.fill(0xFF0000FF)
+            painter = G.QPainter(image)
+            overlay.paint(painter, self.m_bar.m_fight.sprites(), dark)
+            painter.end()
+            self.assertEqual(image.pixelColor(12, 20).name(), color)
 
     def test_dragging_frees_the_camera_and_nothing_else(self):
         self.m_bar.step()

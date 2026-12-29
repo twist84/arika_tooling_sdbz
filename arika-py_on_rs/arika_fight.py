@@ -16,13 +16,13 @@ from arika_fighter import c_fighter, c_moves, step_match
 from arika_hits import c_hits, touch
 from arika_models import parse_motions
 from arika_native_fight_data import HEIGHT, START_APART, STARTS
+from arika_rounds import SECONDS, WINS, c_rounds
 from arika_stage_walls import read_walls
 from arika_stages import parse_hit, parse_stg
 
 COMMON = 'ply/p00/p00x.pmt'                 # motions that all may use
 SAME_GROUND = {8: 1, 9: 2}                  # the night stages
 STAGES = tuple(STARTS)
-DOWN_FOR = 240                              # frames until it begins again
 
 
 def stage_files(stage):
@@ -87,7 +87,8 @@ class c_motions:
 class c_fight:
     """Two fighters on a stage; `step` plays one frame."""
 
-    def __init__(self, files, stage, numbers, start=0):
+    def __init__(self, files, stage, numbers, start=0, seconds=SECONDS,
+                 wins=WINS):
         missing = [name for name in needed(stage, numbers)
                    if name not in files]
         if missing:
@@ -105,11 +106,16 @@ class c_fight:
             for number in numbers]
         starts = STARTS[stage]
         self.m_places = self._places(starts[start % len(starts)])
-        self.m_age = 0
+        self.m_age, self.m_rules = 0, (seconds, wins)
         self.restart()
 
     def restart(self):
-        """Both back to where they began."""
+        """The match from its first round."""
+        self.m_rounds = c_rounds(*self.m_rules)
+        self._begin()
+
+    def _begin(self):
+        """A round: both back to where they began."""
         self.m_fighters = [c_fighter(
             c_moves(number, self.m_motions[number].lengths(),
                     self.m_motions[number].trails(),
@@ -124,7 +130,7 @@ class c_fight:
             skeleton.restart()
         self._pose()
         self.m_camera = c_fight_camera(self.m_fighters)
-        self.m_down = 0
+        self.m_rounds.begin(self.m_fighters)
 
     def _places(self, line):
         """0x23AC90: to both sides of the middle of a line.
@@ -144,14 +150,17 @@ class c_fight:
         return out
 
     def step(self, buttons=(0, 0)):
-        step_match(self.m_fighters, buttons, self.m_camera, self._meets,
-                   self._pose)
+        """One frame; false when the fighters stood still, or began again."""
+        moved = self.m_rounds.moves()
+        if moved:
+            step_match(self.m_fighters, buttons, self.m_camera, self._meets,
+                       self._pose)
+        self.m_rounds.step(moved)
         self.m_age += 1
-        # Rounds are not played yet: who has lost stays down for a while.
-        if not all(fighter.m_health for fighter in self.m_fighters):
-            self.m_down += 1
-            if self.m_down > DOWN_FOR:
-                self.restart()
+        if self.m_rounds.m_next:
+            self._begin()
+            return False
+        return moved
 
     def _pose(self):
         for skeleton, fighter in zip(self.m_skeletons, self.m_fighters):

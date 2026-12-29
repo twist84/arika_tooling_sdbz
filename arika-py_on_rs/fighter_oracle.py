@@ -37,7 +37,7 @@ OWN_TABLES = {
 ATTACKS, GLOBALS = 0x49CA00, 0x4FF370
 MOVES, BODIES, HOVER, KI = 0x49FBF0, 0x49FDF0, 0x49FCF0, 0x49FE70
 REACTIONS = 0x49CA50
-KEYS = 'state', 'health', 'combo', 'stop', 'position', 'angle', 'speed', \
+KEYS = 'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed', \
     'stance', 'ground', 'action', 'ki'
 
 
@@ -198,6 +198,7 @@ class c_native_fighter:
             angle=self._floats(0x2C4, 1), speed=self._floats(0x2D0, 3),
             stance=word(self.m_at + 0x540),
             ki=struct.unpack('<f', self.m_ee.read(self.m_gauge + 0x10, 4)),
+            super=word(self.m_gauge + 0x1C),
             health=word(self.m_gauge + 12), combo=word(self.m_at + 0x1854),
             stop=word(self.m_at + 0x1850),
             ground=bool(word(self.m_at + 0x340) & 16),
@@ -402,7 +403,8 @@ def of_model(fighter):
     return dict(
         state=fighter.m_state, position=fighter.m_position,
         angle=(fighter.m_angle,), speed=fighter.m_speed,
-        health=fighter.m_health, combo=fighter.m_combo, stop=fighter.m_stop,
+        super=fighter.m_super, health=fighter.m_health,
+        combo=fighter.m_combo, stop=fighter.m_stop,
         stance=fighter.m_stance, ki=(fighter.m_ki,), ground=fighter.m_grounded,
         action=(fighter.m_slot, fighter.m_action.m_index,
                 fighter.m_action.frame))
@@ -488,6 +490,8 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
     native = c_native_match(elf, moves, positions, floor, wall)
     fighters = [c_fighter(*pair, floor, wall) for pair in zip(moves, positions)]
     fighters[0].m_other, fighters[1].m_other = fighters[1], fighters[0]
+    for fighter in fighters:
+        fighter.m_first = True              # replaced in the original
     camera, native_camera = c_fight_camera(fighters), c_native_camera(native)
     held, taps, seen = [0, 0], [[], []], set()
     for frame in range(frames):
