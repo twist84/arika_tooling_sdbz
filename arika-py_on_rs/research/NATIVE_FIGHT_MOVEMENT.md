@@ -5,7 +5,7 @@ one frame at a time. `fighter_oracle.py` runs the original code of the EU-beta
 `SLES_541.61` on two fighters beside it and compares the state, the place, the
 angle, the speed and the action in every frame. Matches of 400 frames with all
 18 fighters, buttons held at random, an edge to fall from and fighters who
-start on top of each other are equal in all 30 states they reach. After each
+start on top of each other are equal in all 36 states they reach. After each
 compared frame the model takes over the original's 32-bit numbers, so that
 rounding does not add up.
 
@@ -34,9 +34,18 @@ lists them. The methods of a class:
 | 35 | fall from an edge | `0x4E4920` |
 | 52 | turn around on the spot | `0x4E4CB0` |
 | 55 | recover after landing | `0x4E4C50` |
+| 18, 19 | dash ahead, back | `0x4E48C0` |
+| 20, 21 | dash around the opponent, up or down in the picture | `0x4E48C0` |
+| 32 | begin to hover, then state 0 | `0x4E4770` |
+| 34 | jump down while hovering | `0x4E47A0` |
+| 43 | guard | `0x4E4AD0` |
 
-18-25 (dash), 26, 27 (attacks), 49 (guard), 34, 43 and 53 are asked before a
-walk, but are not played yet.
+22-25 are more dashes. 26 and 27 (attacks), 49 (a grab, with both attack
+buttons `0x40` and `0x100` at once), 53 (attacks in the air) and 46 (back, then
+ahead with guard) are asked before a walk, but are not played yet.
+
+`+0x540` tells whether one stands (0), jumps (1) or hovers (2). Hovering
+fighters use the same states with actions 300 further on.
 
 ## A frame
 
@@ -60,6 +69,33 @@ When both have moved:
 
 The order of 5 to 7 follows from what they need; the order in which the game
 visits these objects was not traced.
+
+## Dash, guard and ki
+
+Guard is `0x80`, jump `0x200`. A dash follows (`0x1DC530`)
+
+- when a direction is pressed twice (`0x1D8380`): let go within 14 frames and
+  pressed again within 14 more, without guard held; or
+- when jump and guard are pressed together, at most a frame apart, or guard
+  while jump is held. The held direction counts; without one it goes ahead.
+
+It costs 20 ki, one bar, and needs as much. Ahead it lasts 18 frames at 1.93 and
+ends within 5 more, back 18 frames at 1.3 and stops at once. To the side one
+circles the place where the opponent was at the start, in 15 frames: by 75
+degrees from 10 away, by 18.75 from 100 away. One may dash from standing,
+walking, guarding, crouching and in the air, not from a dash. An air dash ends
+hovering, or falling when no ki is left.
+
+The guard (`0x1DFA30`) holds as long as its button, and turns to the opponent
+only when it begins. What it does against a hit is not played yet.
+
+In a jump one hovers from the seventh frame on by pressing jump or guard, with
+any ki left. Hovering costs 0.14 ki a frame, walks 1.8 times as fast as the
+table says, bobs by 0.71 while standing still, and ends by jumping down, by
+walking onto a floor or when the ki is gone.
+
+Ki grows by 0.381 a frame again 45 frames after the last cost. Most have four
+bars, Chi-Chi and Videl five, Android 16 three (`0x49FE70`).
 
 ## The floor
 
@@ -168,5 +204,5 @@ original hides such walls was not looked at.
 
 ## Not included
 
-Sound, shadows, blinking, hits, and what breaks on a stage. The dash, flying,
-guarding and attacks, and the skills that change speeds.
+Sound, shadows, blinking, attacks and hits, and what breaks on a stage. The
+skills that change speeds and ki.

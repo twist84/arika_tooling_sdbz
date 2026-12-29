@@ -30,7 +30,13 @@ WIDE, HEIGHT = 3.5, 6.0         # what walls keep away; the middle above ground
 JUMPS = ((2.56, 0.0, -0.147), (2.56, 1.275, -0.147), (2.56, 1.275, -0.147),
          (3.2, 0.0, -0.105), (3.1, 0.85, -0.105), (3.32, 0.85, -0.105))
 SHORT_JUMP = {1: 1.02}          # Goku goes less far
-FALL_PULL = -0.18
+FALL_SPEED, FALL_PULL = -1.0, -0.18
+DASH_SPEED, BACK_DASH_SPEED = 1.93, 1.3
+HOVER_FASTER = 1.8              # than 1.0, where walking has 1.15 (0x49FCF0)
+
+# Ki in the unit of the gauge: 20 for each bar (0x49FE70).
+BARS = {10: 5, 23: 3, 28: 5}    # 4 for the others
+KI_PER_FRAME, KI_WAIT, DASH_KI, HOVER_KI = 0.381, 45, 20.0, 0.14
 
 # Actions: motion, variant, first and last frame, flags (0x49E5C0).
 LOOP, HOLD, NEXT = 0x20000, 0x10000, 0
@@ -41,8 +47,18 @@ ACTIONS = {
     104: ((104, 0, 0.0, -1.0, LOOP),),
     105: ((105, 0, 0.0, -1.0, NEXT), (105, 1, 0.0, -1.0, LOOP)),
     108: ((108, 0, 0.0, -1.0, HOLD),),
+    141: ((141, 0, 0.0, -1.0, LOOP),),
+    401: ((401, 1, 0.0, -1.0, LOOP),),
+    402: ((402, 0, 0.0, -1.0, NEXT), (402, 1, 0.0, -1.0, LOOP)),
+    403: ((403, 0, 0.0, -1.0, NEXT), (403, 1, 0.0, -1.0, LOOP)),
+    404: ((404, 0, 0.0, -1.0, LOOP),),
+    405: ((405, 0, 0.0, -1.0, NEXT), (405, 1, 0.0, -1.0, LOOP)),
+    408: ((408, 0, 0.0, -1.0, HOLD),),
     431: ((431, 0, 0.0, -1.0, HOLD),),
+    441: ((441, 0, 0.0, -1.0, LOOP),),
 }
+for _slot in (110, 111, 112, 113, 410, 411, 412, 413):
+    ACTIONS[_slot] = ((_slot, 0, 0.0, -1.0, HOLD),)
 for _slot in (735, 736, 737):
     ACTIONS[_slot] = ((_slot, 0, 0.0, 4.0, NEXT), (_slot, 0, 5.0, -1.0, NEXT),
                       (_slot, 1, 0.0, -1.0, LOOP), (_slot, 2, 0.0, -1.0, HOLD))

@@ -102,8 +102,8 @@ class c_body:
         size = fighter.m_moves.m_size
         half = fighter.m_angle / 2
         self.m_world = place_matrix(
-            (x, y - FEET, z), (0, math.sin(half), 0, math.cos(half)),
-            (size,) * 3)
+            (x, y - FEET + fighter.m_bob, z),
+            (0, math.sin(half), 0, math.cos(half)), (size,) * 3)
         moved = {self.m_names[name]: self._matrix(place)
                  for name, place in self.m_pose.m_pose.items()
                  if self.m_motions.m_bones.get(name, 0) & 7}
