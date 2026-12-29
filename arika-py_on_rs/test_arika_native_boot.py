@@ -1,0 +1,175 @@
+"""Booting: the model, the original code beside it, and the menu tab."""
+import importlib.util
+import os
+from pathlib import Path
+import random
+import unittest
+
+import boot_oracle as oracle
+from arika_native_boot import (
+    DEMO, HEALTH, MENU, c_native_boot, c_title, c_video_mode)
+
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+ELF = os.environ.get('SDBZ_EU_BETA_ELF')
+HAS_QT = importlib.util.find_spec('PySide6') is not None
+
+
+def run(boot, frames, pressed=()):
+    """Press once, then wait; returns the names of the screens."""
+    names = []
+    for frame in range(frames):
+        boot.step(pressed if frame == 0 else ())
+        if not names or names[-1] != boot.m_name:
+            names.append(boot.m_name)
+        if boot.m_result:
+            break
+    return names
+
+
+class c_model_tests(unittest.TestCase):
+    def test_it_goes_to_the_main_menu_by_itself(self):
+        boot = c_native_boot()
+        self.assertEqual(run(boot, 2000), list(c_native_boot.ORDER))
+        self.assertEqual(boot.m_result, 'menu')
+
+    def test_it_waits_when_told_to(self):
+        boot = c_native_boot(by_itself=False)
+        run(boot, 1000)
+        self.assertEqual(boot.m_name, 'video')
+
+    def test_a_press_takes_the_screen_over(self):
+        boot = c_native_boot()
+        run(boot, 5)
+        run(boot, 1000, ('down',))
+        self.assertEqual((boot.m_name, boot.m_app.m_line), ('video', 1))
+
+    def test_every_screen_can_be_skipped(self):
+        boot, names = c_native_boot(), []
+        while not boot.m_result:
+            names.append(boot.m_name)
+            boot.skip()
+        self.assertEqual(tuple(names), c_native_boot.ORDER)
+
+    def test_the_test_picture_comes_and_goes(self):
+        app = c_video_mode()
+        for name in ('', 'up', 'up', 'confirm'):
+            app.step((name,) if name else ())
+        shown = 0
+        for _ in range(600):
+            app.step()
+            shown += app.draw()[0][0] == 'sprite'
+        self.assertGreater(shown, 300)
+        self.assertEqual((app.m_phase, app.m_next), (app.CHOOSE, None))
+
+    def test_the_title_gives_up_after_twenty_seconds(self):
+        app = c_title()
+        for _ in range(1250):
+            app.step()
+        self.assertEqual(app.m_next, DEMO)
+        boot = c_native_boot('title', by_itself=False)
+        run(boot, 1250)
+        self.assertEqual((boot.m_name, boot.m_idle), ('title', True))
+
+
+@unittest.skipUnless(ELF, 'SDBZ_EU_BETA_ELF not set')
+class c_original_code_tests(unittest.TestCase):
+    def _compare(self, name, expected, frames=1300, seeds=2):
+        elf = Path(ELF).read_bytes()
+        self.assertEqual(
+            oracle.compare_app(elf, name, [()] * frames)[0], expected)
+        for seed in range(seeds):
+            oracle.compare_app(elf, name, oracle.random_presses(
+                random.Random(seed), name, 600))
+
+    def test_the_video_mode_matches(self):
+        self._compare('video', None, 60)
+        self.assertEqual(oracle.compare_app(
+            Path(ELF).read_bytes(), 'video',
+            [(), ('up',), ('confirm',)] + [()] * 100)[0], HEALTH)
+
+    def test_the_health_warning_matches(self):
+        self._compare('health', DEMO, seeds=0)
+
+    def test_the_logos_match(self):
+        self._compare('logos', MENU)
+
+    def test_the_title_matches(self):
+        self._compare('title', DEMO)
+
+
+@unittest.skipUnless(HAS_QT, 'PySide6 required')
+class c_editor_tests(unittest.TestCase):
+    def setUp(self):
+        from PySide6 import QtWidgets as W
+        from arika_menu_editor import c_menu_editor
+        from test_arika_menu_editor_navigation import synthetic_menu_pix
+        from test_arika_native_options_menu import synthetic_archive
+        self.m_app = W.QApplication.instance() or W.QApplication([])
+        self.m_editor = editor = c_menu_editor()
+        self.m_bar = editor.m_boot
+        self.addCleanup(editor.close)
+        self.addCleanup(self.m_bar.stop)
+        editor.load_textures(synthetic_menu_pix())
+        editor.load_submenu_assets(synthetic_archive())
+
+    def _run(self, frames):
+        for _ in range(frames):
+            if self.m_bar.active():
+                self.m_bar.step()
+            else:
+                self.m_editor.step_native()
+
+    def test_the_button_boots_into_the_running_menu(self):
+        self.m_editor.m_boot_button.click()
+        self.assertIs(self.m_editor.submenu(), self.m_bar)
+        self._run(1600)
+        self.assertIsNone(self.m_editor.submenu())
+        self.assertEqual(self.m_editor.m_native_runtime.m_outer_phase, 2)
+
+    def test_cancel_goes_back_to_a_title_that_waits(self):
+        self._run(100)
+        self.m_editor.inspect_route(True)
+        self._run(400)
+        self.assertEqual(self.m_bar.m_screen.m_name, 'title')
+        self.m_editor.inspect_route()               # Enter is Start here
+        self._run(120)
+        self.assertIsNone(self.m_editor.submenu())
+
+    def test_the_shortcuts(self):
+        self.m_editor.boot()
+        self.m_bar.skip()
+        self.assertEqual(self.m_bar.m_screen.m_name, 'health')
+        self.m_bar.restart()
+        self.assertEqual(self.m_bar.m_screen.m_name, 'video')
+        self.m_bar.finish()
+        self.assertIsNone(self.m_editor.submenu())
+
+    def test_the_status_says_what_is_missing(self):
+        self.m_editor.boot('logos')
+        self.assertIn('Enter or Space', self.m_bar.m_status.text())
+        self.m_bar.skip()
+        self.assertIn('movie before the title is not reproduced',
+                      self.m_bar.m_status.text())
+
+    def test_without_files_the_menu_stays(self):
+        self.m_editor.load_submenu_assets({})
+        self.assertFalse(self.m_editor.boot())
+        self.assertIsNone(self.m_editor.submenu())
+        self.assertIn('needs an opened archive',
+                      self.m_editor.m_navigation_status.text())
+
+    def test_white_and_black_fades(self):
+        from PySide6 import QtGui as G
+        self.m_editor.boot('logos')
+        for expected in ((255, 255, 255), (0, 0, 0)):
+            image = G.QImage(512, 448, G.QImage.Format.Format_RGB32)
+            painter = G.QPainter(image)
+            self.m_bar.paint(painter)
+            painter.end()
+            self.assertEqual(
+                image.pixelColor(20, 20).getRgb()[:3], expected)
+            self.m_bar.skip()                       # the title starts black
+
+
+if __name__ == '__main__':
+    unittest.main()

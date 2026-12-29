@@ -82,7 +82,7 @@ class c_options_menu_view:
     def ready(self):
         return not self.m_errors
 
-    def paint(self, painter, commands, fade=0.0, smooth=True):
+    def paint(self, painter, commands, fade=0.0, smooth=True, white=False):
         """Background, sprites from far to near, the fade, then text.
 
         Text is not covered: it fades by its own colour (0x41A2FC).
@@ -97,7 +97,9 @@ class c_options_menu_view:
         for entry in sorted(sprites, key=lambda entry: entry[4]):
             self._sprite(painter, *entry[1:])
         if fade > 0.0:
-            painter.fillRect(SCREEN, G.QColor.fromRgbF(0, 0, 0, min(1.0, fade)))
+            shade = float(white)
+            painter.fillRect(SCREEN, G.QColor.fromRgbF(
+                shade, shade, shade, min(1.0, fade)))
         for entry in commands:
             if entry[0] == 'text':
                 self._text(painter, *entry[1:])

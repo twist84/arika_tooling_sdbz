@@ -24,6 +24,7 @@ from arika_menu_ffon_native import render_native_help_line
 from arika_menu_pcsx2_comparison import s_pcsx2_comparison_settings
 from arika_menu_pcsx2_dialog import c_pcsx2_comparison_dialog
 import arika_ffon
+from arika_boot_preview import c_boot_bar
 from arika_card_screens_preview import SCREENS, c_card_screens_bar
 from arika_native_cards import c_fade
 from arika_options_menu_preview import c_options_menu_bar
@@ -31,7 +32,7 @@ from arika_menu_frame_match import normalize_reference, rank_samples
 from PIL import Image
 
 
-OPTIONS_APP_ID = 46
+TITLE_APP_ID, OPTIONS_APP_ID = 3, 46
 SUBMENU_NAMES = {OPTIONS_APP_ID: 'Options'} | {
     app_id: title for app_id, (title, _screen) in SCREENS.items()}
 
@@ -184,6 +185,11 @@ class c_menu_editor(W.QWidget):
         layout = W.QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
         controls = W.QHBoxLayout()
+        self.m_boot_button = W.QPushButton('Boot game')
+        self.m_boot_button.setToolTip(
+            'Play the game from the video mode to this menu')
+        self.m_boot_button.clicked.connect(lambda _checked=False: self.boot())
+        controls.addWidget(self.m_boot_button)
         self.m_item_combo = W.QComboBox()
         for i, name in enumerate(MENU_ITEM_NAMES):
             self.m_item_combo.addItem('%d %s' % (i, name))
@@ -342,6 +348,10 @@ class c_menu_editor(W.QWidget):
         navigation.addWidget(self.m_navigation_status, 1)
         layout.addLayout(navigation)
 
+        self.m_boot = c_boot_bar()
+        self.m_boot.closed.connect(self.close_boot)
+        layout.addWidget(self.m_boot)
+        self.route_completed.connect(self.follow_route)
         self.m_options = c_options_menu_bar()
         self.m_options.closed.connect(self.close_options)
         layout.addWidget(self.m_options)
@@ -367,6 +377,7 @@ class c_menu_editor(W.QWidget):
             layout.addLayout(row)
 
         self.m_canvas = c_menu_canvas(self)
+        self.m_boot.changed.connect(self.m_canvas.update)
         self.m_options.changed.connect(self.m_canvas.update)
         self.m_card_screens.changed.connect(self.m_canvas.update)
         layout.addWidget(self.m_canvas, 1)
@@ -667,6 +678,7 @@ class c_menu_editor(W.QWidget):
 
     def load_submenu_assets(self, virtual_files):
         """Decode the submenus' pictures and font from an opened archive."""
+        self.m_boot.load_archive_assets(virtual_files)
         missing = (self.m_options.load_archive_assets(virtual_files) +
                    self.m_card_screens.load_archive_assets(virtual_files))
         self.m_canvas.update()
@@ -674,7 +686,8 @@ class c_menu_editor(W.QWidget):
 
     def submenu(self):
         """The submenu that runs in place of the main menu, if any."""
-        return next((bar for bar in (self.m_options, self.m_card_screens)
+        return next((bar for bar in (
+            self.m_boot, self.m_options, self.m_card_screens)
                      if bar.active()), None)
 
     def _submenu_bar(self, app_id):
@@ -699,6 +712,34 @@ class c_menu_editor(W.QWidget):
             return False
         self.m_canvas.setFocus()
         return True
+
+    def boot(self, first='video', by_itself=None):
+        """Play the screens before this menu; false without their files."""
+        self.set_native(True)               # also ends an open submenu
+        if self.m_playing:
+            self.toggle_play()
+        if not self.m_boot.open(first, by_itself):
+            self.update_navigation_status('Booting needs an opened archive')
+            self.m_navigation_status.setToolTip(
+                'Not found: ' + ', '.join(
+                    dict.fromkeys(self.m_boot.m_view.m_errors)))
+            self.resume()
+            return False
+        self.m_canvas.setFocus()
+        return True
+
+    def close_boot(self):
+        """The title is over: the main menu fades in."""
+        self.m_stopped = False
+        self.reset_native()
+        self.resume()
+        self.update_navigation_status()
+        self.m_canvas.setFocus()
+
+    def follow_route(self, route):
+        """Cancelling goes back to the title, app 3 (0x3FE21C)."""
+        if route['next_app_id'] == TITLE_APP_ID:
+            self.boot('title', by_itself=False)
 
     def close_options(self):
         """Back from app 46 to the main menu, app 42."""
@@ -809,8 +850,8 @@ class c_menu_editor(W.QWidget):
 
     def set_lifecycle_mode(self, index):
         native = bool(self.m_lifecycle_combo.itemData(index))
-        self.m_options.stop()
-        self.m_card_screens.stop()
+        for bar in (self.m_boot, self.m_options, self.m_card_screens):
+            bar.stop()
         if self.m_playing:
             self.m_playing = False
             self.m_play_button.setText('Play')

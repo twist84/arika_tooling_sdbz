@@ -164,9 +164,10 @@ def synthetic_font():
 
 def synthetic_archive():
     from arika_card_screens_preview import TEXTURES as CARD_TEXTURES
+    from arika_native_boot import TEXTURES as BOOT_TEXTURES
     sizes = {}
     for path, index in (*TEXTURES.values(), *RANKING_TEXTURES.values(),
-                        *CARD_TEXTURES.values()):
+                        *CARD_TEXTURES.values(), *BOOT_TEXTURES.values()):
         sizes[path] = max(sizes.get(path, 0), index + 1)
     files = {path.upper().replace('/', '\\'): synthetic_pix(
         [512 if 'd03' in path else 256] * count)
