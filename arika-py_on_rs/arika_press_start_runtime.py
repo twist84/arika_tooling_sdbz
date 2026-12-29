@@ -297,7 +297,7 @@ class c_press_start_runtime:
 
         elif self.m_phase == PHASE_START_TRANSITION:
             calls.extend([
-                _call('0x2c0c90', [0]),
+                _call('0x2c0c90', [1]),   # white; set at 0x3F7764
                 _call('0x2c08a0', [0, 0, -1.0, -1.0]),
                 _call('0x2c08a0', [2, 3, 0.0, -1.0]),
             ])

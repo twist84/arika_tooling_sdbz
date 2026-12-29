@@ -37,6 +37,8 @@ START, LOAD, CREATE, UPDATE, UNLOAD, LEAVE, DRAW = (
 class c_native_app:
     """An app object in synthetic memory, with recording stand-ins."""
 
+    # The buttons that an app reads from the pad itself when they go down.
+    EDGES = PRESS_MASKS
     # Image number in dis/custom.pix -> width and height.
     CUSTOM_SIZES = {**{index: (64, 64) for index in range(20)}, 20: (128, 128),
                     21: (128, 128), 22: (64, 64), 23: (128, 128), 24: (64, 64),
@@ -241,7 +243,7 @@ class c_native_app:
                          sum(HELD_MASKS.get(name, 0) | DIRECTIONS.get(name, 0)
                              for name in names), 2)
             ee.write_int(HELD + 0x100 * pad + 0x22,
-                         sum(PRESS_MASKS.get(name, 0) for name in names), 2)
+                         sum(self.EDGES.get(name, 0) for name in names), 2)
         if self.m_running:              # the main loop fades first (0x326F88)
             ee.call(FADE_UPDATE)
         self.m_running = True
