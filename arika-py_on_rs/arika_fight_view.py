@@ -11,7 +11,8 @@ import numpy as np
 
 from arika_actions import resolve_hands, sample_hands
 from arika_face_bake import resolve_faces
-from arika_blasts import OWN_SPIN, SPIN, SWELL, SWELLS, look
+from arika_blasts import OWN_SPIN, SPIN, SWELL, SWELLS, THROWERS, look
+from arika_fight_body import MIDDLE
 from arika_fight import c_eyes, fighter_file, stage_files
 from arika_models import build_gltf, local_matrix, parse_model
 from arika_stage_background import STAGE_CLASS_RGB
@@ -79,7 +80,7 @@ class c_body:
         """Follow the action of the fighter by one frame, with the hands."""
         action = fighter.m_action
         record = action.m_segments[action.m_index]['record']
-        motion = self.m_motions.m_motions[
+        motion = self.m_skeleton.motions(fighter).m_motions[
             record['motion_id'], record['variant']]
         hands = sample_hands(motion, [action.m_state['sample_time']],
                              initial=self.m_open)[0]
@@ -92,6 +93,10 @@ class c_body:
                  for name, place in self.m_skeleton.m_pose.m_pose.items()
                  if name in self.m_names and (
                      self.m_motions.m_bones.get(name, 0) & 7)}
+        middle = self.m_names.get(MIDDLE)
+        if middle is not None:
+            moved[middle] = self.m_skeleton.tumbled(MIDDLE, moved.get(
+                middle, self.m_still.get(middle)))
         worlds = {}
         for index in self.m_order:
             local = moved.get(index)
@@ -136,13 +141,14 @@ class c_fight_view:
                    else 'a')
             for number, skeleton, color in zip(
                 fight.m_numbers, fight.m_skeletons, colors)]
-        self.m_balls = {number: self._ball(files, number)
-                        for number in set(fight.m_numbers)}
+        self.m_balls = {(number, kind): self._ball(files, number, kind)
+                        for number in set(fight.m_numbers)
+                        for kind in {None, THROWERS.get(number)}}
         self.m_eyes, self.m_seen = c_eyes(), fight.m_camera.camera()
         self.restart()
 
-    def _ball(self, files, number):
-        name = look(number)
+    def _ball(self, files, number, kind):
+        name = look(number, kind)
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'model.pix'
             path.write_bytes(files[name + '.pix'])
@@ -152,7 +158,7 @@ class c_fight_view:
 
     def _draw_blasts(self, matrix):
         for blast in self.m_fight.m_blasts.m_blasts:
-            ball = self.m_balls[blast.m_number]
+            ball = self.m_balls[blast.m_number, blast.m_kind]
             spin = OWN_SPIN.get(blast.m_number, SPIN) * blast.m_age / 2
             half, lean = blast.m_yaw / 2, blast.m_pitch / 2
             place = matrix @ place_matrix(blast.m_place, (
