@@ -16,6 +16,7 @@ from pathlib import Path
 import random
 import struct
 
+from arika_actions import c_elf_reader
 from arika_fight_camera import c_fight_camera, row
 from arika_fighter import (
     AHEAD, BACK, DOWN, JUMP, UP, c_fighter, c_moves, flat_floor,
@@ -26,7 +27,7 @@ CLASS, STATES, WORLD, ENGINE = 0x4E4460, 0x49C8B0, 0x4FE4F8, 0x4FE500
 CONSTRUCTORS = range(0x4D8000, 0x4E4400, 4)
 READ, LOOK = 0x1D86A0, 0x1D07F0
 LINE, PUSH, SETTLE = 0x1D4720, 0x2AC440, 0x1D0E60
-STICK, BUTTONS = 0x5AE000, 0x40
+MOVES, BODIES = 0x49FBF0, 0x49FDF0
 KEYS = 'state', 'position', 'angle', 'speed', 'stance', 'ground', 'action'
 
 
@@ -304,11 +305,24 @@ def differs(one, two, tolerance=2e-3):
     return any(abs(a - b) > tolerance for a, b in zip(one, two))
 
 
+def read_numbers(elf, number):
+    """What `arika_native_fight_data.py` says of a fighter, from the ELF."""
+    reader = c_elf_reader(elf)
+
+    def table(address, count):
+        pointer, = struct.unpack('<I', reader.read(address + 4 * number, 4))
+        return struct.unpack('<%df' % count, reader.read(pointer, 4 * count))
+    size, thick, tall, wide, height, *_rest = table(BODIES, 7)
+    moves = table(MOVES, 41)
+    return ((size, thick, tall, wide, height, *moves[:5]),
+            [moves[place:place + 3] for place in range(5, 23, 3)], moves[40])
+
+
 def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
         (-15, 0, 0), (15, 0, 0)), lengths=None, script=None, floor=flat_floor,
             wall=None):
     chooser = random.Random(seed)
-    moves = [c_moves(elf, number, lengths) for number in numbers]
+    moves = [c_moves(number, lengths) for number in numbers]
     native = c_native_match(elf, moves, positions, floor, wall)
     fighters = [c_fighter(*pair, floor, wall) for pair in zip(moves, positions)]
     fighters[0].m_other, fighters[1].m_other = fighters[1], fighters[0]

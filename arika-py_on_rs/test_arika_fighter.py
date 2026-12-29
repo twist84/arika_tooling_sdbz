@@ -5,6 +5,7 @@ from pathlib import Path
 import unittest
 
 import arika_fighter as fight
+import arika_native_fight_data as data
 from arika_fight_camera import c_fight_camera
 from arika_fighter import AHEAD, BACK, JUMP, UP, c_fighter, flat_floor
 
@@ -23,19 +24,14 @@ class c_lengths(dict):
         return self.FRAMES.get(key[0], {0: 59, 1: 12, 2: 14, 3: 20}[key[1]])
 
 
-class c_test_moves:
-    """Round numbers in place of the table of the ELF."""
+class c_test_moves(fight.c_moves):
+    """Round numbers in place of those of the game."""
 
-    m_height, m_thick, m_tall, m_wide = 6.0, 3.7, 7.5, 3.5
-    m_values = [1.0, 0.5, 0.8, 0.9, 0.4, 2.5, 0.0, -0.125, 2.5, 1.0, -0.125,
-                2.5, 1.0, -0.125] + [3.0, 0.0, -0.1] * 3 + [0.0] * 17 + [-0.2]
-
-    def action(self, slot, index=0, blend=0.0):
-        records = [dict(motion_id=slot, variant=variant, speed=1.0,
-                        start_frame=0.0, end_frame=-1.0, flags=flags)
-                   for variant, flags in enumerate(
-                       (0, 0, 0x20000, 0x10000) if index else (0x20000,))]
-        return fight.c_fight_action(records, index, blend, c_lengths())
+    def __init__(self):
+        super().__init__(2, c_lengths())
+        self.m_speeds = [1.0, 0.5, 0.8, 0.9, 0.4]
+        self.m_jumps = [(2.5, 0.0, -0.125), (2.5, 1.0, -0.125),
+                        (2.5, 1.0, -0.125)] + [(3.0, 0.0, -0.1)] * 3
 
 
 def high_floor(start, end):
@@ -191,6 +187,27 @@ class c_fighter_tests(unittest.TestCase):
                 camera.step()
             self.assertEqual(abs(camera.m_yaw) > 0.01, moved)
         self.assertAlmostEqual(abs(camera.m_yaw), math.radians(15), 3)
+
+    @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
+    def test_the_numbers_are_those_of_the_game(self):
+        from arika_actions import common_tables
+        from fighter_oracle import read_numbers
+        elf = Path(ELF).read_bytes()
+        for number in data.FIGHTERS:
+            moves = fight.c_moves(number, c_lengths())
+            body, jumps, fall = read_numbers(elf, number)
+            for one, two in zip(
+                    (moves.m_size, moves.m_thick, moves.m_tall, moves.m_wide,
+                     moves.m_height, *moves.m_speeds, moves.m_fall,
+                     *sum(moves.m_jumps, ())),
+                    (*body, fall, *sum(jumps, ()))):
+                self.assertAlmostEqual(one, two, 5)
+        table = {action['slot']: action['records']
+                 for action in common_tables(elf)['actions']}
+        for slot, records in data.ACTIONS.items():
+            self.assertEqual(list(records), [tuple(record[key] for key in (
+                'motion_id', 'variant', 'start_frame', 'end_frame', 'flags'))
+                for record in table[slot]])
 
     @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
     def test_beside_the_original_code(self):

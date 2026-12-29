@@ -2,15 +2,14 @@
 
 Every fighter is always in one of 76 numbered states. In a frame the state
 first chooses the next one from the buttons, then moves the fighter, whose
-speed, gravity and floor are applied last. The numbers are read from the
-supplied ELF. See `research/NATIVE_FIGHT_MOVEMENT.md`.
+speed, gravity and floor are applied last. See `research/NATIVE_FIGHT_MOVEMENT.md`.
 """
 import math
-import struct
 
 from arika_action_clock import c_action_clock, startup_control
-from arika_actions import c_elf_reader, common_tables
-from arika_models import require
+from arika_native_fight_data import (
+    ACTIONS, BRISK, BRISK_SPEED, FALL_PULL, FIGHTERS, HEIGHT, OWN_STAND,
+    SHORT_JUMP, WIDE, JUMPS as JUMP_TABLE)
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8                  # while facing right
 JUMP = 0x200
@@ -26,10 +25,10 @@ WALK_ACTIONS = {1: 102, 2: 103, 3: 104, 4: 105, 5: 102, 6: 102, 7: 103, 8: 103}
 WALKING = {directions: state for state, (directions, _turn, _speed)
            in WALKS.items()}
 # The state on the ground before a jump: then in the air, landing, its
-# action, where its three numbers are, and which way it goes.
-JUMPS = {9: (10, 11, 735, 8, 1), 12: (13, 14, 737, 11, -1),
-         15: (16, 17, 736, 5, 1), 67: (68, 69, 735, 17, 1),
-         70: (71, 72, 737, 20, -1), 73: (74, 75, 736, 14, 1)}
+# action, which of `m_jumps` it is, and which way it goes.
+JUMPS = {9: (10, 11, 735, 1, 1), 12: (13, 14, 737, 2, -1),
+         15: (16, 17, 736, 0, 1), 67: (68, 69, 735, 4, 1),
+         70: (71, 72, 737, 5, -1), 73: (74, 75, 736, 3, 1)}
 FLIGHTS = {jump[0]: (jump[1], *jump[2:]) for jump in JUMPS.values()}
 LANDINGS = {jump[1]: jump[2] for jump in JUMPS.values()}
 STEERED = 74                    # straight up: may still be moved sideways
@@ -39,27 +38,29 @@ NEAR, FAR, CEILING = 4.0, 100.0, 250.0
 BEHIND, TURN_NEAR, TURN_STEP = 1.745329, 5.0, 0.1221731    # 100 and 7 degrees
 CATCH, CATCH_FALL = 3.5, 0.1    # how close to the floor one comes down to it
 BALL, LOWEST = 1.5, -10.0       # a ball looks for the floor; below is nothing
-MOVES, BODIES = 0x49FBF0, 0x49FDF0
 
 
 class c_moves:
     """The numbers of one fighter and the lengths of its motions."""
 
-    def __init__(self, elf, number, lengths=None):
-        reader = c_elf_reader(elf)
-
-        def table(address, count):
-            pointer, = struct.unpack('<I', reader.read(address + 4 * number, 4))
-            require(pointer, 'nobody has the number %d' % number)
-            return struct.unpack('<%df' % count, reader.read(
-                pointer, 4 * count))
-        self.m_number = number
-        self.m_values = table(MOVES, 41)
-        (_size, self.m_thick, self.m_tall, self.m_wide, self.m_height,
-         *_rest) = table(BODIES, 7)
-        self.m_lengths = lengths            # (motion, variant) to frames
-        self.m_actions = {action['slot']: action['records'] for action in
-                          common_tables(elf)['actions']}
+    def __init__(self, number, lengths):
+        """`lengths` has the frames of each (motion, variant)."""
+        (self.m_size, self.m_thick, self.m_tall,
+         *self.m_speeds) = FIGHTERS[number]
+        self.m_number, self.m_lengths = number, lengths
+        self.m_wide, self.m_height = WIDE, HEIGHT
+        self.m_jumps = [
+            (up, SHORT_JUMP.get(number, along) if place in (1, 2) else along,
+             pull) for place, (up, along, pull) in enumerate(JUMP_TABLE)]
+        self.m_fall = FALL_PULL
+        self.m_actions = {slot: [dict(
+            motion_id=motion, variant=variant, start_frame=start,
+            end_frame=end, flags=flags, speed=BRISK_SPEED if (
+                number in BRISK and 102 <= slot <= 105) else 1.0)
+            for motion, variant, start, end, flags in records]
+            for slot, records in ACTIONS.items()}
+        if number in OWN_STAND:
+            self.m_actions[101][0]['variant'] = 0
 
     def action(self, slot, index=0, blend=0.0):
         return c_fight_action(self.m_actions[slot], index, blend,
@@ -267,7 +268,7 @@ class c_fighter:
             self._play(JUMPS[state][2], blend=0.02)
         elif state in FLIGHTS:
             _land, slot, place, way = FLIGHTS[state]
-            up, along, self.m_pull[1] = self.m_moves.m_values[place:place + 3]
+            up, along, self.m_pull[1] = self.m_moves.m_jumps[place]
             x, _y, z = self._ahead()
             self.m_speed = [way * along * x, up, way * along * z]
             self._play(slot, 1, 0.02)
@@ -278,7 +279,7 @@ class c_fighter:
             self._play(LANDINGS[state], 3)
         elif state == FALL:
             self._play(431, blend=0.17)
-            self.m_pull[1] = self.m_moves.m_values[40]
+            self.m_pull[1] = self.m_moves.m_fall
             self.m_stance = AIR
             self._face()
             self.m_careful = True
@@ -353,7 +354,7 @@ class c_fighter:
         """0x1E4020: the speed of a walk."""
         _directions, turn, which = WALKS[self.m_state]
         angle = self.m_angle + turn
-        speed = self.m_moves.m_values[which] * WALK_FASTER
+        speed = self.m_moves.m_speeds[which] * WALK_FASTER
         self.m_speed = [speed * math.sin(angle), 0.0, speed * math.cos(angle)]
         self.m_pull = [0.0] * 3
 
