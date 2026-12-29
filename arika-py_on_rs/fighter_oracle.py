@@ -4,8 +4,9 @@ The frame of a fighter in the EU-beta ELF (0x1CEED0) with its buttons
 (0x1D86A0), all states, blows and the ki, speed and gravity (0x1CB6E0), the
 floor (0x2FFE90), pushing apart (0x2AC440), the walls (0x1D0E60) and the look
 at the opponent (0x1D07F0) run on two fighters. Compared in every frame are the
-state, the place, the angle, the speed, the stance, whether the fighter stands on the
-floor, and the action; also the camera (0x2B2EC0). The ELF is supplied locally.
+state, the place, the angle, the speed, the stance, whether the fighter stands
+on the floor, and the action; also the camera (0x2B2EC0). The ELF is supplied
+locally.
 Replaced are the engine's drawing, sound and particles, the search in the stage
 (`stage_walls_oracle.py` compares that) and the player of the actions; both
 sides share those.
@@ -23,6 +24,7 @@ from arika_fighter import (
     THROWS, c_fighter, c_moves, flat_floor, step_match)
 from arika_native_hit_data import WEIGHT
 from arika_stage_walls import side_of
+from arika_sword import DRAWN, FADES, GLOWS, RISES, SHEATHED
 from stage_break_oracle import c_break_oracle
 
 CLASS, STATES, WORLD, ENGINE = 0x4E4460, 0x49C8B0, 0x4FE4F8, 0x4FE500
@@ -47,8 +49,9 @@ OWN_TABLES = {
 ATTACKS, GLOBALS = 0x49CA00, 0x4FF370
 MOVES, BODIES, HOVER, KI = 0x49FBF0, 0x49FDF0, 0x49FCF0, 0x49FE70
 REACTIONS = 0x49CA50
-KEYS = 'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed', \
-    'stance', 'ground', 'action', 'ki', 'safe'
+KEYS = (
+    'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
+    'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes')
 
 
 def signed(value):
@@ -66,11 +69,12 @@ def number_of(value):
 class c_native_fighter:
     def __init__(self, ee, moves, position):
         self.m_ee, self.m_moves = ee, moves
+        self.m_drawn = self.m_glows = False         # the sword
         allocate, write, number = ee.allocate, ee.write_int, moves.m_number
         self.m_at = at = allocate(0x1D00)
         own = allocate(0x200)               # with the throw of its class
         ee.write(own, ee.read(ee.m_class, 0x200))
-        for offset in (208, 212, 216, 224, 308):
+        for offset in (208, 212, 216, 224, 296, 308):
             write(own + offset, ee.word(OWN_CLASSES[number] + offset), 4)
         write(at, own, 4)
         write(at + 0x24, 0x40000, 4)
@@ -82,11 +86,11 @@ class c_native_fighter:
         for kind in range(20):
             write(at + 0x75C + 4 * kind, ee.word(ATTACKS + 4 * kind), 4)
         for offset, place in read_own(ee, number).items():
-            if 0x75C <= offset < 0x7AC:
+            if 0x75C <= offset < 0x7AC or offset in (0x5B4, 0x5B8):
                 write(at + offset, place, 4)
                 write(place, ee.m_classes[place], 4)
                 if number in (12, 27):              # what it holds
-                    write(place + 4, ee.m_nothing, 4)
+                    write(place + 4, ee.m_blade, 4)
         self.m_pad = pad = allocate(0x100)
         write(at + 0x534, pad, 4)
         ee.write(pad + 4, b'\1')                    # nothing to set up
@@ -263,7 +267,16 @@ class c_native_fighter:
             stop=word(self.m_at + 0x1850),
             ground=bool(word(self.m_at + 0x340) & 16),
             action=(self.m_slot, self.m_action.m_index, self.m_action.frame),
-            safe=self._timers())
+            safe=self._timers(), sword=(self.m_drawn, self.m_glows),
+            homes=self._homes())
+
+    def _homes(self):
+        """0x1DA8A0: may the blow become a homing attack?"""
+        word = self.m_ee.word
+        return word(self.m_at + 0x538) == 53 and bool(
+            word(0x47BC20) >> word(self.m_at + 0x544) & 1) and not (
+                word(self.m_at + 0x520) & 0x400) and (
+                    word(self.m_at + 0x698) <= 10)
 
     def _timers(self):
         """0x1D2EE0: frames without being hit, grabbed, pushed."""
@@ -300,6 +313,14 @@ class c_native_match:
         ee.write_int(ENGINE, engine, 4)
         for offset in range(0, 0x100, 4):
             ee.write_int(table + offset, 0xF40000, 4)
+        ee.m_blade, kind = ee.allocate(16), ee.allocate(64)
+        ee.write_int(ee.m_blade, kind, 4)
+        for offset in range(0, 64, 4):
+            ee.write_int(kind + offset, 0xF60000 + offset, 4)
+        ee.m_stubs.update({
+            0xF6000C: lambda *_: 0,             # which of two swords
+            0xF60010: self._streak, 0xF60014: self._glow,
+            0xF60018: self._hold, 0x391390: self._cuts})
         ee.m_stubs.update({address: nothing for address in (
             0xF40000, 0xF50000, 0x2E78C0, 0x2E77C0, 0x2E7A00,
             0x2E79C0, 0x31D060, 0x31D600, 0x31D6E0, 0x35BD00, 0x35BD90,
@@ -314,14 +335,14 @@ class c_native_match:
             0x1D1BB0,
             0x1E57F0, 0x1E5500, 0x1F0580, 0x1F0600, 0x389B10,
             0x389C60, 0x38A120, 0x38A150, 0x38A180, 0x38A0B0,
-            0x1F1020, 0x308FF0, 0x309030, 0x18DFB0,
+            0x1F1020, 0x308FF0, 0x309030,
             0x1C9960, 0x1E6550, 0x32A510, 0x32A5E0,
             0x1E5AC0, 0x1F1B70, 0x1C9B00, 0x1D9730, 0x1D9770, 0x1D9800,
             0x1E6130, *THROWN_BLASTS)})
         ee.m_stubs.update({
-            0x18E168: self._fill, 0x1A4B80: self._sweep,
+            0x18E168: self._fill, 0x18DFB0: self._copy,
+            0x1A4B80: self._sweep,
             0x3F5580: lambda *_: 2,
-            0x1E0B10: lambda *_: -1,
             0x1F1490: self._none, 0x1D1800: nothing,
             0x1F1160: self._one, 0x2E7710: self._sword,
             # Numbers of 64 bits stay floats here, as their bits.
@@ -366,6 +387,10 @@ class c_native_match:
         return next(fighter for fighter in self.m_fighters
                     if fighter.m_at == address)
 
+    def _copy(self, place, source, size, *_):
+        self.m_ee.write(place, self.m_ee.read(source, size))
+        return place
+
     def _fill(self, place, value, size, *_):
         self.m_ee.write(place, bytes([value & 0xFF]) * size)
         return place
@@ -378,10 +403,42 @@ class c_native_match:
         self.m_ee.m_floats[0] = bits(1.0)
         return 0
 
-    def _sword(self, at, _which, frame, *_):
-        """0x2E7710: 12 draws it; is the motion that far?"""
+    def _cuts(self, _throw, at, on, *_):
+        """0x391390: the sword of 27 in his throw."""
+        one = self._of(at)
+        if one.m_moves.m_number == 27:
+            one.m_drawn = one.m_glows = bool(on)
+        return 0
+
+    def _reaches(self, at, frame):
         return frame & 0x80000000 != 0 or (
             self._of(at).m_action.frame >= frame)
+
+    def _sword(self, at, which, frame, *_):
+        """0x2E7710: 12 draws it, and so on; is the motion that far?"""
+        one, reaches = self._of(at), self._reaches(at, frame)
+        if reaches and which in (GLOWS, FADES):
+            one.m_glows = which == GLOWS
+        elif reaches and which in (SHEATHED, DRAWN):
+            self._hold(None, at, which == DRAWN, frame)
+        elif reaches and which == RISES:
+            one.m_glows = False
+        return reaches
+
+    def _streak(self, _blade, _at, _on, *_):    # it only draws while it glows
+        return 0
+
+    def _glow(self, _blade, at, on, frame, *_):
+        if self._reaches(at, frame):
+            self._of(at).m_glows = bool(on)
+        return 0
+
+    def _hold(self, _blade, at, on, frame, *_):
+        """0x38AC90: in the hand, or on the back."""
+        one = self._of(at)
+        if self._reaches(at, frame) and one.m_drawn != bool(on):
+            one.m_drawn, one.m_glows = bool(on), False
+        return 0
 
     def _to_float(self, value, *_):
         self.m_ee.m_floats[0] = value
@@ -516,7 +573,10 @@ def of_model(fighter):
         stance=fighter.m_stance, ki=(fighter.m_ki,), ground=fighter.m_grounded,
         action=(fighter.m_slot, fighter.m_action.m_index,
                 fighter.m_action.frame),
-        safe=(fighter.m_safe, fighter.m_ungrabbed, fighter.m_unpushed))
+        safe=(fighter.m_safe, fighter.m_ungrabbed, fighter.m_unpushed),
+        sword=(False, False) if fighter.m_sword is None else (
+            fighter.m_sword.m_state != SHEATHED, fighter.m_sword.m_way > 0),
+        homes=fighter.homes_late())
 
 
 def differs(one, two, tolerance=2e-3):
@@ -651,6 +711,8 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
         for left, right in zip(native.m_fighters, fighters):
             if right.m_caught:              # by a sphere of its motion
                 native.m_ee.call(0x1CB5E0, left.m_at, 0x200000, 1)
+            if right.m_landed:              # 0x2AD54C
+                native.m_ee.call(0x1CB5E0, left.m_at, 0x1000, 1)
         native_camera.step()                # it tells who is mirrored
         for fighter in native.m_fighters:
             fighter.look()
