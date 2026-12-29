@@ -26,7 +26,7 @@ from arika_native_hit_data import (
 from arika_native_stage_break_runtime import quaternion_product
 from arika_pose import sample_native_track
 from arika_stage_walls import LIFTS, SOFT, side_of
-from arika_sword import GRIP, HAND, SHEATHED, SWORDSMAN, TIP, c_sword
+from arika_sword import GRIP, HAND, SHEATHED, SWORDS, TIP, c_sword
 
 LEVEL = 0.0, 0.0, 0.0, 1.0                          # not turned at all
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8                  # while facing right
@@ -403,7 +403,8 @@ class c_fighter:
         self.m_fresh = False                        # the first frame of a blow
         self.m_hidden = False                       # by a scene
         self.m_reach = None                         # tells where a bone is
-        self.m_sword = c_sword() if moves.m_number == SWORDSMAN else None
+        self.m_sword = c_sword(moves.m_number) if (
+            moves.m_number in SWORDS) else None
         self.m_tumble = 0.0                         # turned head over heels
         self.m_super, self.m_first = 0, False       # is the first hit over?
         self.m_counts = True                        # while a round goes on
