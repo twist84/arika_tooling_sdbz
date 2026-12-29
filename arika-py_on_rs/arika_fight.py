@@ -262,6 +262,8 @@ class c_fight:
     def _pose(self):
         for skeleton, fighter in zip(self.m_skeletons, self.m_fighters):
             skeleton.step(fighter)
+        for fighter in self.m_fighters:
+            fighter.carry_sword()
 
     def _meets(self, one, two, hit):
         """0x2ADCE0, 0x2AE460: spheres of a blow on spheres of a body."""

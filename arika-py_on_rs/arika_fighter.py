@@ -25,6 +25,7 @@ from arika_native_hit_data import (
     DAMAGE, DEFENCE, FIRST_ATTACK, HEALTH, MOST_SUPER, STOPS, WEIGHT)
 from arika_native_stage_break_runtime import quaternion_product
 from arika_pose import sample_native_track
+from arika_sword import HAND, SHEATHED, SWORDSMAN, c_sword
 
 LEVEL = 0.0, 0.0, 0.0, 1.0                          # not turned at all
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8                  # while facing right
@@ -397,6 +398,7 @@ class c_fighter:
         self.m_fresh = False                        # the first frame of a blow
         self.m_hidden = False                       # by a scene
         self.m_reach = None                         # tells where a bone is
+        self.m_sword = c_sword() if moves.m_number == SWORDSMAN else None
         self.m_tumble = 0.0                         # turned head over heels
         self.m_super, self.m_first = 0, False       # is the first hit over?
         self.m_counts = True                        # while a round goes on
@@ -642,6 +644,7 @@ class c_fighter:
         elif self.m_state == THROWS and self.m_other.m_state == HELD and (
                 state != RECOVER):
             self.m_other.enter(FALL)                # as nobody holds it now
+        self.sword(SHEATHED)                        # 0x2EA380, 0x2EBAD0
         before, self.m_state, self.m_timer = self.m_state, state, 0
         self.m_phase, self.m_bob = 0, 0.0
         if state == RECOVER and before not in REACTIONS:
@@ -1028,6 +1031,20 @@ class c_fighter:
         self.m_position[0] += x * c + z * s
         self.m_position[1] += y
         self.m_position[2] += z * c - x * s
+
+    def sword(self, what, frame=0):
+        """Draw it, throw it up and so on, once the motion is that far."""
+        if self.m_sword is not None:
+            self.m_sword.ask(what, self._hand_place(),
+                             self.m_action.frame >= frame if frame else True)
+
+    def carry_sword(self):
+        if self.m_sword is not None and self.m_stop <= 0:
+            self.m_sword.step(self._hand_place())
+
+    def _hand_place(self):
+        return self.m_position if self.m_reach is None else self.m_reach(
+            self, HAND, (0.0, 0.0, 0.0))
 
     def spin(self):
         """0x1D1370: turn as the bone `Trans` did; some throws ask for it."""

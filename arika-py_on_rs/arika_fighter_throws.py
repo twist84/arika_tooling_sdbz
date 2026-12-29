@@ -7,6 +7,8 @@ See `research/NATIVE_FIGHT_THROWS.md`.
 """
 import math
 
+from arika_sword import CALLED, DRAWN, RISES, SHEATHED
+
 GROUND, AIR, HOVERING = 0, 1, 2
 FALL, HIT, LIE, GRABS, THROWS, HELD, RECOVER, LIE_BACK = (
     35, 36, 37, 49, 50, 51, 55, 60)
@@ -589,7 +591,10 @@ _PUSHES = (4.0, 3.0, 4.0, 4.0)
 
 
 def trunks(grip):
-    """0x2EAD00, 0x2EB0A0, 0x2EB530: thrown up for four cuts."""
+    """0x2EAD00, 0x2EB0A0, 0x2EB530: strikes while the sword is in the air.
+
+    He throws it up, leaps, catches it and cuts from above.
+    """
     me, it, back = grip.m_me, grip.m_it, grip.m_back
     me.play(grip.m_slot, 0, 0.05)
     it.enter(HELD)
@@ -649,13 +654,16 @@ def trunks(grip):
                 it.m_position = [me.m_position[0] + 8.5 * x, me.m_position[1],
                                  me.m_position[2] + 8.5 * z]
         elif phase == 1:
+            me.sword(DRAWN, 9)
             phase += frame >= 9
         elif phase == 2:
+            me.sword(RISES, 27)
             if frame >= 27:
                 phase, it.m_careful = 3, False
         elif not back:
             if phase == 3:
                 slash()
+                me.sword(CALLED, 53)
                 if frame >= 53:
                     phase, me.m_careful, part = 4, True, part + 1
             elif phase == 4:
@@ -663,12 +671,15 @@ def trunks(grip):
                 if frame >= 63:
                     phase, me.m_still = 5, False
             elif phase == 5:
+                me.sword(DRAWN, 78)
                 if frame >= 78:
                     phase, me.m_careful = 6, False
             elif phase == 6:
                 phase += bool(slash())
-            elif phase == 7 and frame >= 136:
-                phase, me.m_careful, me.m_still = 8, False, False
+            elif phase == 7:
+                me.sword(SHEATHED, 136)
+                if frame >= 136:
+                    phase, me.m_careful, me.m_still = 8, False, False
         elif phase == 3:
             slash()
             if frame >= 63:
@@ -681,6 +692,8 @@ def trunks(grip):
             angle = it.m_angle
             me.turn_round()
         elif phase == 6:
+            me.sword(CALLED, 2)
+            me.sword(DRAWN, 32)
             phase += frame >= 32
         elif phase == 7:
             phase += bool(slash())
@@ -689,8 +702,9 @@ def trunks(grip):
                 phase = 9
                 grip.mine(5, 0.02, False)
                 me.m_careful, me.m_still = False, True
-        elif phase == 9:
+        elif phase >= 9:
             phase, me.m_still = 10, False
+            me.sword(SHEATHED, 44)
         if part == 0:
             part = 1
             grip.its(1, 0.02, False)

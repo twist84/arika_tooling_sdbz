@@ -17,6 +17,7 @@ from arika_fight import c_eyes, fighter_file, stage_files
 from arika_models import build_gltf, local_matrix, parse_model
 from arika_stage_background import STAGE_CLASS_RGB
 from arika_stages import build_stage_gltf, parse_stg
+from arika_sword import BLADE, HAND
 from arika_wish_view import (
     c_actor, c_renderer, camera_matrix, place_matrix, shown_parts)
 
@@ -105,11 +106,29 @@ class c_body:
             parent = self.m_parents.get(index)
             worlds[index] = local if parent is None else (
                 worlds[parent] @ local)
+        if fighter.m_sword is not None:
+            self._place_sword(fighter.m_sword, fighter, worlds)
         self.m_actor.m_worlds = worlds
         head = self.m_world @ worlds[self.m_names[HEAD]]
         turn = head[:3, :3] @ self.m_upright
         head[:3, :3] = turn / np.linalg.norm(turn, axis=0)
         return head
+
+    def _place_sword(self, sword, fighter, worlds):
+        """In the hand, or in the air and then pointing up."""
+        if sword.in_hand():
+            place = worlds[self.m_names[HAND]]
+        elif sword.m_place is not None:
+            half, up = fighter.m_angle / 2, math.sqrt(0.5)
+            place = np.linalg.inv(self.m_world) @ place_matrix(
+                sword.m_place, (0, math.sin(half), 0, math.cos(half)),
+                (fighter.m_moves.m_size,) * 3) @ place_matrix(
+                    (0, 0, 0), (-up, 0, 0, up))
+        else:
+            return
+        for batch in self.m_actor.m_batches:
+            if batch['name'] == BLADE:
+                worlds[batch['node']] = place
 
     def parts(self, headless=False):
         shown = self.m_shown | {hand['name'] for hand in (
