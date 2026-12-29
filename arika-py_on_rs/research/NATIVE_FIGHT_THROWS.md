@@ -1,0 +1,81 @@
+# Grabs and throws
+
+`arika_fighter_throws.py` has the scripts, `arika_native_fight_data.py` the
+motions. `fighter_oracle.py` runs the throws of the EU-beta ELF beside them,
+and `test_arika_throws.py` compares both for all 18 fighters.
+
+## Grabbing
+
+Light and heavy together, at most a frame apart, make a grab (state 49,
+`0x1DB2F0`): from standing, walking, turning, recovering, a guard, and also out
+of a blow in its first frame. Not in the air, but hovering. It plays motion 225
+(525 when hovering) and, if nothing is touched, ends with it.
+
+Its hit has the flag `0x100` and reaches out in frames 9 to 13 (9 to 11 for
+2, 5, 23, 24, 25, 28 and 29). It throws (state 50, `0x1DB290`) unless a blow met the grabbing one in
+the same frame, or the other is in a state outside `0x4A0C80`: whoever
+flinches, flies, lies, gets up or is thrown cannot be grabbed, whoever guards
+or attacks can. There is no way out of a throw.
+
+Four timers of a fighter (`+0x1844`) count frames down, but not while it stands
+still after a hit: without blasts, without grabs, without being pushed apart,
+without blows. Nobody can be grabbed in a crouch or a dash back or aside, 12 frames after
+a jump, after getting up and after a guard, and 11 after a flinch.
+
+Back held at the start of the grab (class virtual 224) makes it a throw to the
+other side.
+
+## Throwing
+
+The class of a fighter has its throw (virtuals 212, 208, 216). The other one is
+in state 51 and plays motions from the table of the thrower (`0x1CD8F0`), which
+also scale its way by the size of the thrower. Motion 226 is on the ground, 526
+above it. What a wall or the floor takes off the way of one is taken off the
+other too (`0x30D650`). Nobody hits them, and the floor stops only the thrower.
+
+| Fighter | Script | Damage |
+| --- | --- | --- |
+| 1 | swings it round, leaps back and drops it | 14, 28 on the floor |
+| 2, 29 | throws it up, a blast after 43 frames | 40, by the blast |
+| 3, 30 | whirls it with a long arm, a blast after 41 frames | 50, the blast |
+| 4 | a kick, a somersault onto its head, a hop off | 12, 28 |
+| 5, 27 | kicks it up, overtakes it, strikes it down | 4, 32 |
+| 9, 11 | four strikes, each from another side, and one down | 4 x 6, 18 |
+| 10 | six slaps and a last one | 6 x 4, 18 |
+| 12 | four cuts of the sword | 3 x 8, 18 |
+| 22 | lifts it and fires through it | 42 |
+| 23 | swings it down | 49 |
+| 24, 25, 28 | over the shoulder | 42, 45, 40 |
+| 26 | holds it up and throws it far | 42 |
+
+The numbers are those of the hits of motion 226, less after hits in a row (up
+to 0.8), but not less for a tough fighter as with blows (`0x30E400`). The blasts
+hit like others. Only 4, 5 and 27 fill their super gauge by the hits.
+
+Whoever is let go is in one of these reactions of state 36:
+
+| Kind | Meaning |
+| --- | --- |
+| 16 | flies in the motion it has, then the kind that was asked for (`0x3157F0`) |
+| 27 | thrown up by the floor, by one of the rows at `0x4A0D90` (`0x315A90`) |
+| 24, 22 | down with a pull of 0.5, and onto its back (`0x317810`, `0x317B70`) |
+
+From its back it gets up out of state 60, with motion 188 instead of 183.
+
+The blasts are records like those of other ones (`0x4A1C20` for 2, `0x4AE030`
+for 3). The first aims anew in each frame; the second leaves 50 degrees upward
+and does not turn. That of 22 (`0x4963A0`) stays at the arm for 20 frames and
+hits nothing, as the throw already did.
+
+4 leaps to where the head of the other one was at frame 44, and turns over three
+times on the way, like 9 before its last strike.
+
+## Also found
+
+25 has the light string and the ki blast of 24. 29 has the light string of 2 and
+the heavy one of 22, with motion 217.
+
+## Not played yet
+
+Being thrown into walls (kind 18) and floors that throw back after blows (19),
+words and sparks of throws, their sounds, and the camera they ask for.
