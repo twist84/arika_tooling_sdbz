@@ -298,6 +298,23 @@ class c_original_tests(unittest.TestCase):
                     self.assertEqual(read(address + 8 * index, '<4h'), (
                         *corner, 46, 46))
 
+    def test_motions(self):
+        """Everybody's, as some fighters have their own."""
+        from fighter_oracle import ACTION_TABLE, read_own
+        for number in NUMBERS:
+            own = read_own(self.m_reader, number)
+            ours = {**data.ACTIONS, **data.OWN_ACTIONS[number]}
+            for slot in (55, 232, 233, 235):
+                place = own.get(0x800 + 4 * slot) or struct.unpack(
+                    '<I', self.m_reader.read(ACTION_TABLE + 4 * slot, 4))[0]
+                for index, one in enumerate(ours[slot]):
+                    motion, part, speed, start, end, flags = struct.unpack(
+                        '<HHfffI', self.m_reader.read(place + 20 * index, 20))
+                    # Fighter 4 has a flag more; what it does is not known.
+                    self.assertEqual(
+                        (motion, part, start, end, flags & ~0x400000, speed),
+                        (*one[:5], 1.0), (number, slot, index))
+
     def test_ways(self):
         """Every opponent, with all that the first draws can bring."""
         from stage_break_oracle import c_break_oracle
