@@ -28,7 +28,6 @@ class c_save_store:
         self.m_examples = True
         self.m_settings = default_settings()
         self.m_cards = c_memory_cards()
-        self.m_read = None              # the slot that was read last
 
     def saves(self):
         return self.m_saves[self.m_examples]
@@ -65,7 +64,6 @@ class c_save_store:
         self.m_settings['auto_save'] = 0 if self.m_cards.m_auto_save else 1
         if not getattr(dialog, 'm_loaded', False):
             return False
-        self.m_read = dialog.m_slot
         saved = self.m_cards.m_saves[dialog.m_slot]
         if saved is not None:
             saved = copy.deepcopy(saved)

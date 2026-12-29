@@ -35,8 +35,6 @@ ENDINGS = {
     'match': 'Everything is chosen. The match itself is not reproduced.',
     'wish': 'The card was accepted. The wish scene (app 43) is not reproduced.',
 }
-SECOND_SAVE = ('Slot 2 was read. Its cards are listed in Customize only; this '
-               'screen shows the first save.')
 
 
 def example_cards():
@@ -139,7 +137,7 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
         self.drop_dialog()
         if app_id == SELECT_APP_ID:
             title = MODES[mode]
-            self.m_screen = screen(self.cards(), mode)
+            self.m_screen = screen(self.cards(), mode, others=self.saves()[1])
         elif app_id == CUSTOMIZE_APP_ID:
             self.m_screen = screen(*self.saves())
         else:
@@ -234,9 +232,9 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
             self.m_screen.loaded()
         elif self.m_app_id == CUSTOMIZE_APP_ID:
             self.m_screen.loaded(self.saves())
+        elif self.m_app_id == SELECT_APP_ID:
+            self.m_screen.loaded(*self.saves())
         else:
-            if self.m_store.m_read == 1:
-                self._say(SECOND_SAVE)
             self.m_screen.loaded(self.cards())
 
     def paint(self, painter, smooth=True):
