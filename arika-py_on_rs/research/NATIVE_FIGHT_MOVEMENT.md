@@ -190,7 +190,8 @@ there was none, off the edges. So one slides along walls.
 `stage_walls_oracle.py` runs the original search on the same polygons. 400
 balls in each of the 12 stages that have these files gave the same result, but
 for 7 at corners, where the last bit of a 32-bit number decides whether two
-faces are touched in one point.
+faces are touched in one point. Which way a wall faces was the same in all, and
+for a floor in 99 of 100; the others are corners again.
 
 ## Numbers
 

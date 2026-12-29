@@ -13,6 +13,9 @@ from arika_models import local_matrix, quaternion
 
 WALL, FLOOR, EVENT = 1, 2, 4
 TINY = 1e-5
+# Of a reference in the `.stg` file: nobody is slammed on it (0x30D8C0), and
+# one is moved up or down by it even when going level (0x1D0BB0).
+SOFT, LIFTS = 0x20, 0x80
 
 
 def sub(a, b):
@@ -57,6 +60,21 @@ def meets(start, end, origin, normal):
     return add(start, sub(end, start), -height / down)
 
 
+class c_stop(list):
+    """Where a ball stops, which way that side faces, and flags of it."""
+
+    def __init__(self, place, normal=(0.0, 1.0, 0.0), flags=0):
+        super().__init__(place)
+        self.m_normal, self.m_flags = tuple(normal), flags
+
+
+def side_of(stop):
+    """Which way something that stopped one faces, and its flags."""
+    return None if stop is None else (
+        getattr(stop, 'm_normal', (0.0, 1.0, 0.0)), getattr(
+            stop, 'm_flags', 0))
+
+
 class c_polygon:
     def __init__(self, points, normal):
         self.m_points, self.m_normal = points, normal
@@ -79,8 +97,8 @@ class c_polygon:
 
 
 class c_hit_object:
-    def __init__(self, name, kind, center, radius, polygons):
-        self.m_name, self.m_kind = name, kind
+    def __init__(self, name, kind, center, radius, polygons, flags=0):
+        self.m_name, self.m_kind, self.m_flags = name, kind, flags
         self.m_center, self.m_radius = center, radius
         self.m_polygons = polygons
 
@@ -90,7 +108,7 @@ class c_hit_object:
 
     def rest(self, start, end, radius):
         """0x1A5FC0 for floors: the ball sits on top, or None."""
-        found = None
+        found = touch = facing = None
         for polygon in self.m_polygons:
             normal, origin = polygon.m_normal, polygon.m_points[0]
             if polygon.height(start) < 0:
@@ -108,16 +126,22 @@ class c_hit_object:
                         (end[0], end[1] - radius, end[2]))
             above = add(spot, (0, 100.0, 0))
             middle = meets(above, spot, add(origin, normal, radius), normal)
-            if middle is None or not polygon.covers(
-                    add(middle, normal, -radius)):
-                middle = self._on_edge(polygon, spot, start, end, above, radius)
+            foot = middle and add(middle, normal, -radius)
+            if middle is None or not polygon.covers(foot):
+                middle, foot = self._on_edge(
+                    polygon, spot, start, end, above, radius)
+                # Two faces that meet there count as one.
+                if middle and touch and dot(
+                        sub(foot, touch), sub(foot, touch)) < TINY:
+                    normal = unit(add(facing, normal))
             if middle is not None:
-                found = end = middle
+                end, touch, facing = middle, foot, normal
+                found = middle, normal
         return found
 
     @staticmethod
     def _on_edge(polygon, spot, start, end, above, radius):
-        """0x1A8A00, then 0x1A86F0: the ball sits on an edge."""
+        """0x1A8A00, then 0x1A86F0: the ball sits on an edge, and where."""
         square, best, first, touch = radius * radius, 1e7, 1e7, None
         for one, two in polygon.edges():
             gap = sub(start, nearest(start, one, two))
@@ -134,14 +158,14 @@ class c_hit_object:
                 first = far
             best, touch = close, point
         if best > square:
-            return None
+            return None, None
         way, back = sub(spot, above), sub(above, touch)
         a, b = dot(way, way), 2 * dot(back, way)
         inside = b * b - 4 * a * (dot(back, back) - square)
         if inside < 0:
-            return None
+            return None, None
         part = (-b - math.sqrt(inside)) / (2 * a)
-        return add(above, way, part) if 0 <= part <= 1 else None
+        return add(above, way, part) if 0 <= part <= 1 else None, touch
 
 
 class c_stage_walls:
@@ -173,8 +197,9 @@ class c_stage_walls:
             if one.near(start, end, radius):
                 stop = one.rest(start, end, radius)
                 if stop is not None:
-                    found = end = stop
-        return list(found) if found else None
+                    end = stop[0]
+                    found = c_stop(*stop, one.m_flags)
+        return found
 
     def wall(self, start, end, radius=3.5):
         """Up to three passes: faces, faces again, then edges alone."""
@@ -182,7 +207,7 @@ class c_stage_walls:
         goal, hit, touch, normal = end, None, end, (0.0, 0.0, 0.0)
         near = [(one, set(range(len(one.m_polygons)))) for one in
                 self._around(WALL, start, end, radius)]
-        edges, corner = [], False
+        edges, corner, flags = [], False, 0
         for turn in range(2):
             for one, left in near:
                 missed = False
@@ -200,6 +225,7 @@ class c_stage_walls:
                         missed = True
                         continue
                     touch, normal = spot, polygon.m_normal
+                    flags = one.m_flags
                     hit = end = add(spot, normal, radius)
                     left.discard(index)
                 if turn == 1 and missed:
@@ -212,13 +238,13 @@ class c_stage_walls:
                 point, end, side = found
                 normal = unit(add(normal, side)) if corner and dot(
                     sub(touch, point), sub(touch, point)) < TINY else side
-                touch, hit, corner = point, end, True
+                touch, hit, corner, flags = point, end, True, one.m_flags
         if corner:
             way = unit(add(unit(sub(goal, start)), normal))
             gap = sub(hit, goal)
             out = add(hit, way, min(radius, math.sqrt(dot(gap, gap))))
             hit = add(touch, unit(sub(out, touch)), radius + 0.1)
-        return list(hit) if hit else None
+        return c_stop(hit, normal, flags) if hit else None
 
     @staticmethod
     def _foot(polygon, start, end, height, radius):
@@ -287,12 +313,12 @@ def read_walls(scene, hit):
         for reference in node['references']:
             one = named.get(reference['name'])
             if one is not None:
-                objects.append(place(one, hit, world))
+                objects.append(place(one, hit, world, reference['flags']))
         waiting += [(child, world) for child in reversed(node['children'])]
     return c_stage_walls(objects)
 
 
-def place(one, hit, world):
+def place(one, hit, world, flags=0):
     def point(vertex):
         return tuple((world[:3, :3] @ vertex[:3] + world[:3, 3]).tolist())
     polygons = []
@@ -305,4 +331,4 @@ def place(one, hit, world):
             unit(tuple((world[:3, :3] @ polygon['normal'][:3]).tolist()))))
     size = float(np.linalg.norm(world[:3, :3], axis=0).max())
     return c_hit_object(one['name'], one['flags'], point(one['vectors'][0]),
-                        one['radius'] * size, polygons)
+                        one['radius'] * size, polygons, flags)

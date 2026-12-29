@@ -61,7 +61,7 @@ class c_native_walls:
         return at
 
     def sweep(self, kind, objects, start, end, radius):
-        """Where the ball stops among these objects, or None."""
+        """Where the ball stops, which way that faces, and on what."""
         ee, link = self.m_ee, self.m_world + 4
         for one in objects:
             at = self._place(one)
@@ -75,10 +75,13 @@ class c_native_walls:
         ee.write_int(STACK, touch, 4)
         ee.write_int(STACK + 8, normal, 4)
         mask, flags = MASKS[kind]
-        if not ee.call(SWEEP, self.m_world, mask, kind, 0, flags, one, two,
-                       stop, floats=(radius,)):
+        met = ee.call(SWEEP, self.m_world, mask, kind, 0, flags, one, two,
+                      stop, floats=(radius,))
+        if not met:
             return None
-        return struct.unpack('<3f', ee.read(stop, 12))
+        return (*(struct.unpack('<3f', ee.read(at, 12))
+                  for at in (stop, normal)), next(
+                      one for one in objects if self._place(one) == met))
 
 
 def compare(elf, walls, count=300, seed=0, tolerance=0.02):
@@ -89,7 +92,7 @@ def compare(elf, walls, count=300, seed=0, tolerance=0.02):
     apart, are counted as `rounding`.
     """
     chooser, native = random.Random(seed), c_native_walls(elf)
-    met = dict(floors=0, walls=0, nothing=0, rounding=0)
+    met = dict(floors=0, walls=0, nothing=0, rounding=0, turned=0)
     for _ in range(count):
         kind = chooser.choice((FLOOR, WALL))
         radius = {FLOOR: 1.5, WALL: 3.5}[kind]
@@ -116,13 +119,16 @@ def compare(elf, walls, count=300, seed=0, tolerance=0.02):
         right = (walls.floor if kind == FLOOR else walls.wall)(
             start, end, radius)
         apart = 0.0 if left is right else math.inf if (
-            left is None or right is None) else math.dist(left, right)
+            left is None or right is None) else math.dist(left[0], right)
         if apart > (1 if kind == WALL else tolerance):
             raise AssertionError('%s from %r to %r: %r, not %r' % (
                 {FLOOR: 'floor', WALL: 'wall'}[kind], start, end, left, right))
         if apart > tolerance:
             met['rounding'] += 1
             continue
+        if left is not None and (left[2].m_flags != right.m_flags or math.dist(
+                left[1], right.m_normal) > tolerance):
+            met['turned'] += 1
         met['nothing' if left is None else
             {FLOOR: 'floors', WALL: 'walls'}[kind]] += 1
     return met
