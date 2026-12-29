@@ -35,8 +35,9 @@ names (`UpscaleMultiplier`, `TextureFiltering`, `TriFilter`,
 ## Using the editor controls
 
 1. Keep the menu's **Standard (4:3)** presentation for the supplied
-   PCSX2 screenshots. Use **Native logical state** if matching the
-   settled native help frame, and advance until the help component is
+   PCSX2 screenshots. Tick **Details** to see these controls. Keep
+   **Native logical state** to match the settled native help frame, and
+   advance until the help component is
    in phase 2.
 2. Choose **PCSX2 graphics…**. Click **Restore screenshot preset** to
    restore every value from the image, check **Use PCSX2 comparison

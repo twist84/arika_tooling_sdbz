@@ -133,7 +133,7 @@ class ScreenFlowWidgetTests(unittest.TestCase):
     def setUp(self):
         self.m_tabs = W.QTabWidget()
         self.m_views = {
-            'main_menu': c_menu_editor(),
+            'main_menu': c_menu_editor(native=False),
             'startup': c_logo_preview(),
             'warning': c_warning_preview(),
             'title': c_title_preview(),

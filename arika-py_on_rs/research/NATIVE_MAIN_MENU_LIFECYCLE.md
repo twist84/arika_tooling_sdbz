@@ -191,6 +191,13 @@ reuses the previously extracted `arika_menu_idle.py` per-part offsets
 for items 0, 1, 2 and 4. Items 3 and 6 use host trigonometry and
 therefore are **not** claimed bitwise-equal to EE libm; item 5 exposes
 only primary motion until secondary-age initialization is traced.
+This native state is what the Main menu tab runs. It plays while the tab can
+be seen, `set_item` walks to an item with the presses the menu understands,
+and `c_fade` answers the fade polls: 15 frames in (`0x3FDFE0`), 15 out after
+confirming, 5 and 15 after cancelling. The diagnostic timeline of 140 authored
+samples is deprecated. It stays behind **Details** because matching a
+screenshot (`arika_menu_frame_match.py`) still needs it.
+
 Unlike the diagnostic timeline, native mode does not start idle at an
 authored sample 23 or transition to exit at authored sample 120.
 

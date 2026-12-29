@@ -186,7 +186,7 @@ class c_editor_tests(unittest.TestCase):
         from arika_menu_editor import c_menu_editor
         from test_arika_menu_editor_navigation import synthetic_menu_pix
         self.m_app = W.QApplication.instance() or W.QApplication([])
-        self.m_editor = c_menu_editor()
+        self.m_editor = c_menu_editor(native=False)
         self.m_editor.load_textures(synthetic_menu_pix())
         self.m_bar = self.m_editor.m_card_screens
         self.addCleanup(self.m_editor.close)

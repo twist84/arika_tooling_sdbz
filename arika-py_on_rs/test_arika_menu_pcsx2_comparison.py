@@ -87,7 +87,7 @@ class Pcsx2ComparisonQtTests(unittest.TestCase):
 
     def setUp(self):
         from arika_menu_editor import c_menu_editor
-        self.m_editor = c_menu_editor()
+        self.m_editor = c_menu_editor(native=False)
 
     def tearDown(self):
         self.m_editor.close()

@@ -57,6 +57,12 @@ def synthetic_menu_pix(count=13):
 
 
 
+def run_native(editor):
+    """The native state without the fade that it opens with."""
+    editor.set_native(True)
+    editor.m_fade.m_value = editor.m_fade.m_step = 0.0
+
+
 @unittest.skipUnless(_HAS_QT, 'PySide6 required for interactive menu preview tests')
 class MenuEditorNavigationTests(unittest.TestCase):
     @classmethod
@@ -66,7 +72,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
 
     def setUp(self):
         from arika_menu_editor import c_menu_editor
-        self.m_editor = c_menu_editor()
+        self.m_editor = c_menu_editor(native=False)
 
     def tearDown(self):
         self.m_editor.close()
@@ -557,7 +563,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
         editor.m_arrows = False
         editor.m_help_panel = False
         editor.m_time = 70.0
-        editor.m_lifecycle_combo.setCurrentIndex(1)
+        run_native(editor)
         for _ in range(100):
             state = editor.step_native()
             if state['outer_phase'] == 2:
@@ -621,7 +627,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
         editor.m_help_panel = False
         editor.m_selection_effect = False
         editor.m_time = 70.0
-        editor.m_lifecycle_combo.setCurrentIndex(1)
+        run_native(editor)
         for _ in range(100):
             state = editor.step_native()
             if state['outer_phase'] == 2:
@@ -665,13 +671,12 @@ class MenuEditorNavigationTests(unittest.TestCase):
         self.assertEqual(editor.m_time, 70.0)
         editor.m_timer.stop()
 
-    def test_opt_in_native_lifecycle_queues_edges_without_authoring_timing(self):
+    def test_native_lifecycle_queues_edges_without_authoring_timing(self):
         editor = self.m_editor
         diagnostic_tick = editor.m_time
-        editor.m_lifecycle_combo.setCurrentIndex(1)
+        run_native(editor)
         self.assertTrue(editor.m_native_mode)
         self.assertFalse(editor.m_time_slider.isEnabled())
-        self.assertFalse(editor.m_item_combo.isEnabled())
         self.assertEqual(editor.m_native_runtime.snapshot()['outer_phase'], 0)
 
         self.assertTrue(editor.navigate(3))
@@ -705,21 +710,23 @@ class MenuEditorNavigationTests(unittest.TestCase):
         self.assertEqual(editor.m_native_runtime.m_outer_phase, 2)
         state = editor.step_native()
         self.assertEqual((state['outer_phase'], state['exit_phase']), (3, 30))
-        for _ in range(30):
+        for _ in range(14):
             state = editor.step_native()
         self.assertEqual((state['outer_phase'], state['exit_phase']), (3, 30),
-                         'no guessed fade timeout allowed')
+                         'the menu waits for the original fade of 15 frames')
+        editor.step_native()
+        self.assertEqual(editor.m_native_runtime.snapshot()['outer_phase'], 0,
+                         'without a submenu the menu starts over')
 
-        editor.m_lifecycle_combo.setCurrentIndex(0)
+        editor.set_native(False)
         self.assertFalse(editor.m_native_mode)
         self.assertTrue(editor.m_time_slider.isEnabled())
-        self.assertTrue(editor.m_item_combo.isEnabled())
         self.assertEqual(editor.m_time, diagnostic_tick)
 
     def test_native_mode_ignores_qt_keyboard_repeat(self):
         from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
         editor = self.m_editor
-        editor.m_lifecycle_combo.setCurrentIndex(1)
+        run_native(editor)
         key = C.Qt.Key.Key_Down
         repeated = G.QKeyEvent(
             C.QEvent.Type.KeyPress, key, C.Qt.KeyboardModifier.NoModifier,
@@ -743,7 +750,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
                          (2, 0))
         previous_age = editor.m_selection_age
 
-        editor.m_lifecycle_combo.setCurrentIndex(1)
+        run_native(editor)
         for _ in range(100):
             state = editor.step_native()
             if state['outer_phase'] == 2:
@@ -752,7 +759,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
         editor.navigate(3)
         self.assertEqual(editor.step_native()['selected'], 1)
 
-        editor.m_lifecycle_combo.setCurrentIndex(0)
+        editor.set_native(False)
         self.assertFalse(editor.m_native_mode)
         self.assertEqual(editor.m_item, 2)
         self.assertEqual(editor.m_item_combo.currentIndex(), 2)
@@ -777,7 +784,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
         editor.m_tint = False
         editor.m_help_panel = False
         editor.m_bounds = False
-        editor.m_lifecycle_combo.setCurrentIndex(1)
+        run_native(editor)
 
         def render():
             image = G.QImage(512, 384, G.QImage.Format.Format_ARGB32)
@@ -811,12 +818,12 @@ class MenuEditorNavigationTests(unittest.TestCase):
         editor = self.m_editor
         self.assertTrue(editor.m_match_button.isEnabled())
         self.assertTrue(editor.m_next_match_button.isEnabled())
-        editor.m_lifecycle_combo.setCurrentIndex(1)
+        run_native(editor)
         self.assertFalse(editor.m_match_button.isEnabled())
         self.assertFalse(editor.m_next_match_button.isEnabled())
-        with self.assertRaisesRegex(ValueError, 'Diagnostic timeline'):
+        with self.assertRaisesRegex(ValueError, 'diagnostic timeline'):
             editor.match_reference_image(None)
-        editor.m_lifecycle_combo.setCurrentIndex(0)
+        editor.set_native(False)
         self.assertTrue(editor.m_match_button.isEnabled())
         self.assertTrue(editor.m_next_match_button.isEnabled())
 
@@ -836,7 +843,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
         editor.m_middle = False
         editor.m_overlay = False
         editor.m_arrows = False
-        editor.m_lifecycle_combo.setCurrentIndex(1)
+        run_native(editor)
         runtime = editor.m_native_runtime
         self.assertIsNotNone(runtime.m_particle_pool)
         self.assertEqual(runtime.snapshot()['particles']['total_random_draws'], 15)
@@ -881,7 +888,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
         self.assertEqual(runtime.snapshot()['particles']['rng_state'],
                          initial_state['particles']['rng_state'])
         # Diagnostic mode has no access to the native simulation.
-        editor.m_lifecycle_combo.setCurrentIndex(0)
+        editor.set_native(False)
         self.assertFalse(editor.m_native_mode)
         self.assertEqual(runtime.snapshot()['particles']['rng_state'],
                          initial_state['particles']['rng_state'])
@@ -905,7 +912,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
         editor.m_overlay = False
         editor.m_arrows = False
         editor.m_help_panel = False
-        editor.m_lifecycle_combo.setCurrentIndex(1)
+        run_native(editor)
         self.assertTrue(editor.m_native_mode)
         runtime = editor.m_native_runtime
 
@@ -942,7 +949,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
         self.assertNotEqual(visible, moved)
         self.assertEqual(runtime.snapshot()['context_rng_state'],
                          state['context_rng_state'])
-        editor.m_lifecycle_combo.setCurrentIndex(0)
+        editor.set_native(False)
         # Native preview now draws independently clocked banner/tiles,
         # so its baseline is not the old diagnostic frame. Instead
         # verify changing the live companion slot cannot change any
@@ -977,7 +984,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
         editor.m_overlay = False
         editor.m_arrows = False
         editor.m_help_panel = False
-        editor.m_lifecycle_combo.setCurrentIndex(1)
+        run_native(editor)
         runtime = editor.m_native_runtime
         self.assertTrue(editor.m_native_mode)
         self.assertIsNotNone(runtime.m_companion_state)
@@ -1021,7 +1028,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
         self.assertEqual(small_pixels, render())
         self.assertEqual(runtime.snapshot(), after,
                          'paint cannot advance native child clocks or RNG')
-        editor.m_lifecycle_combo.setCurrentIndex(0)
+        editor.set_native(False)
         # The diagnostic frame was deliberately cleared and remains the
         # independent source when we switch back.
         self.assertFalse(editor.m_native_mode)
@@ -1044,7 +1051,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
         editor.m_arrows = False
         editor.m_help_panel = False
         editor.m_tint = True
-        editor.m_lifecycle_combo.setCurrentIndex(1)
+        run_native(editor)
 
         def render():
             image = G.QImage(512, 448, G.QImage.Format.Format_ARGB32)
@@ -1077,7 +1084,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
 
         editor = self.m_editor
         editor.m_textures[1] = G.QPixmap(2, 2)
-        editor.m_lifecycle_combo.setCurrentIndex(1)
+        run_native(editor)
         runtime = editor.m_native_runtime
         runtime.m_outer_phase = 2
         runtime.m_pending = 0
@@ -1141,7 +1148,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
                         'small sprite must paint behind the title')
 
         # The diagnostic timeline retains the original depth sort.
-        editor.m_lifecycle_combo.setCurrentIndex(0)
+        editor.set_native(False)
         diagnostic = []
         editor.draw_sprite = lambda painter, entry, geometry, alpha: (
             diagnostic.append((entry, geometry.get('depth', 0))))
@@ -1163,7 +1170,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
 
         editor = self.m_editor
         editor.m_textures[1] = G.QPixmap(2, 2)
-        editor.m_lifecycle_combo.setCurrentIndex(1)
+        run_native(editor)
         runtime = editor.m_native_runtime
         runtime.m_outer_phase = 2
         runtime.m_selected = 3
@@ -1244,7 +1251,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
         editor.m_arrows = False
         editor.m_help_panel = False
         editor.m_presentation = 'raw'
-        editor.m_lifecycle_combo.setCurrentIndex(1)
+        run_native(editor)
 
         runtime = editor.m_native_runtime
         runtime.m_outer_phase = 2

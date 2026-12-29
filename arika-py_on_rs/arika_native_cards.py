@@ -118,7 +118,10 @@ class c_fade:
         self.m_value = 1.0 if covered else 0.0
         self.m_target, self.m_step = self.m_value, 0.0
 
-    def start(self, covered, frames=15):
+    def start(self, covered, frames=15, value=-1.0):
+        """Fade to black or back, from `value` unless that is negative."""
+        if value >= 0.0:
+            self.m_value = value
         self.m_target = 1.0 if covered else 0.0
         self.m_step = _single((self.m_target - self.m_value) / frames)
 

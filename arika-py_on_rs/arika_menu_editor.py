@@ -25,6 +25,7 @@ from arika_menu_pcsx2_comparison import s_pcsx2_comparison_settings
 from arika_menu_pcsx2_dialog import c_pcsx2_comparison_dialog
 import arika_ffon
 from arika_card_screens_preview import SCREENS, c_card_screens_bar
+from arika_native_cards import c_fade
 from arika_options_menu_preview import c_options_menu_bar
 from arika_menu_frame_match import normalize_reference, rank_samples
 from PIL import Image
@@ -117,7 +118,16 @@ class c_menu_canvas(W.QWidget):
 
 
 class c_menu_editor(W.QWidget):
-    def __init__(self, parent=None):
+    """The main menu, run by the recovered menu code.
+
+    `native=False` starts with the deprecated diagnostic timeline instead: 140
+    authored samples, which only the screenshot comparison still needs.
+    """
+
+    # The route of a menu that has faded out: another app than a submenu.
+    route_completed = C.Signal(dict)
+
+    def __init__(self, parent=None, native=True):
         super().__init__(parent)
         self.m_data = None
         self.m_textures = {}
@@ -138,6 +148,9 @@ class c_menu_editor(W.QWidget):
         self.m_native_runtime = c_menu_runtime(
             self.m_menu_report, particle_seed=1)
         self.m_native_input_queue = []
+        self.m_fade = c_fade(False)
+        self.m_goal = None              # the item to walk to
+        self.m_stopped = False          # the user has paused the menu
         self.m_help_font = None
         self.m_help_font_data = None
         self.m_help_lines_pixmaps = {}
@@ -179,7 +192,7 @@ class c_menu_editor(W.QWidget):
         controls.addWidget(self.m_item_combo)
 
         self.m_play_button = W.QPushButton('Play')
-        self.m_play_button.clicked.connect(self.toggle_play)
+        self.m_play_button.clicked.connect(self.press_play)
         controls.addWidget(self.m_play_button)
 
         self.m_rate_combo = W.QComboBox()
@@ -187,7 +200,8 @@ class c_menu_editor(W.QWidget):
             self.m_rate_combo.addItem(rate + 'x', float(rate))
         self.m_rate_combo.setCurrentIndex(2)
         self.m_rate_combo.currentIndexChanged.connect(self.update_timer)
-        controls.addWidget(W.QLabel('Rate'))
+        self.m_rate_label = W.QLabel('Rate')
+        controls.addWidget(self.m_rate_label)
         controls.addWidget(self.m_rate_combo)
 
         # PCSX2-style display choices are presentation only. The active GS
@@ -243,28 +257,38 @@ class c_menu_editor(W.QWidget):
         controls.addWidget(self.m_time_slider, 1)
         self.m_status = W.QLabel('Sample 0')
         controls.addWidget(self.m_status)
+        controls.addStretch()
+        self.m_details = W.QCheckBox('Details')
+        self.m_details.setToolTip(
+            'Show the tools for looking inside: the state of the menu, single '
+            'steps, the comparison with PCSX2 and the deprecated timeline')
+        self.m_details.toggled.connect(self.update_details)
+        controls.addWidget(self.m_details)
         layout.addLayout(controls)
 
-        native = W.QHBoxLayout()
-        native.addWidget(W.QLabel('Lifecycle'))
+        self.m_lifecycle_row = W.QWidget()
+        native_row = W.QHBoxLayout(self.m_lifecycle_row)
+        native_row.setContentsMargins(0, 0, 0, 0)
+        native_row.addWidget(W.QLabel('Lifecycle'))
         self.m_lifecycle_combo = W.QComboBox()
-        self.m_lifecycle_combo.addItem('Diagnostic timeline', False)
-        self.m_lifecycle_combo.addItem('Native logical state (experimental)', True)
+        self.m_lifecycle_combo.addItem('Native logical state', True)
+        self.m_lifecycle_combo.addItem('Diagnostic timeline (deprecated)',
+                                       False)
         self.m_lifecycle_combo.setToolTip(
-            'Native state/input ordering from the EU-beta ELF. The displayed '
-            'character pose remains diagnostic until component lifecycles '
-            'are independently validated.')
+            'The native state follows the menu code of the EU beta. The '
+            'timeline is deprecated: 140 authored samples, kept only because '
+            'matching a screenshot needs them.')
         self.m_lifecycle_combo.currentIndexChanged.connect(
             self.set_lifecycle_mode)
-        native.addWidget(self.m_lifecycle_combo)
+        native_row.addWidget(self.m_lifecycle_combo)
         self.m_native_step_button = W.QPushButton('Step update')
         self.m_native_step_button.clicked.connect(self.step_native)
         self.m_native_step_button.setEnabled(False)
-        native.addWidget(self.m_native_step_button)
+        native_row.addWidget(self.m_native_step_button)
         self.m_native_reset_button = W.QPushButton('Reset native')
         self.m_native_reset_button.clicked.connect(self.reset_native)
         self.m_native_reset_button.setEnabled(False)
-        native.addWidget(self.m_native_reset_button)
+        native_row.addWidget(self.m_native_reset_button)
         self.m_native_status = W.QLabel('Diagnostic 140-sample timeline')
         self.m_native_status.setSizePolicy(
             W.QSizePolicy.Policy.Ignored, W.QSizePolicy.Policy.Preferred)
@@ -273,10 +297,12 @@ class c_menu_editor(W.QWidget):
             'Actual native item ages and parent/exit states. The source '
             'layout at sample 70 is a static diagnostic pose, not a '
             'claimed recovered native timestamp.')
-        native.addWidget(self.m_native_status, 1)
-        layout.addLayout(native)
+        native_row.addWidget(self.m_native_status, 1)
+        layout.addWidget(self.m_lifecycle_row)
 
-        comparison = W.QHBoxLayout()
+        self.m_comparison_row = W.QWidget()
+        comparison = W.QHBoxLayout(self.m_comparison_row)
+        comparison.setContentsMargins(0, 0, 0, 0)
         self.m_pcsx2_button = W.QPushButton('PCSX2 graphics...')
         self.m_pcsx2_button.clicked.connect(self.configure_pcsx2_comparison)
         comparison.addWidget(self.m_pcsx2_button)
@@ -290,7 +316,7 @@ class c_menu_editor(W.QWidget):
             'PCSX2 settings can be recorded here, but this Qt preview is '
             'not a GS hardware renderer.')
         comparison.addWidget(self.m_pcsx2_status, 1)
-        layout.addLayout(comparison)
+        layout.addWidget(self.m_comparison_row)
 
         navigation = W.QHBoxLayout()
         navigation.addWidget(W.QLabel('Native graph'))
@@ -355,6 +381,8 @@ class c_menu_editor(W.QWidget):
 
         self.load_data()
         self.update_navigation_status()
+        self.set_native(native)
+        self.update_details()
 
     def configure_pcsx2_comparison(self):
         """Offer screenshot-grounded PCSX2 settings without faking GS support."""
@@ -584,6 +612,9 @@ class c_menu_editor(W.QWidget):
                 self.m_native_runtime.set_particle_texture_dimensions(
                     (particle_texture.width(), particle_texture.height()))
             self.m_texture_status.setText('Menu textures: %d atlases from opened GAME.DAT' % len(decoded))
+            if self.m_native_mode:
+                self.reset_native()
+                self.resume()
             self.m_canvas.update()
             return True
         except (ValueError, RuntimeError, KeyError, TypeError) as error:
@@ -623,7 +654,9 @@ class c_menu_editor(W.QWidget):
 
     def set_item(self, index):
         if self.m_native_mode:
-            # The dropdown is an immediate preview tool, not a native input.
+            # Walk there with the presses that the menu itself understands.
+            if 0 <= index < len(MENU_ITEM_NAMES):
+                self.m_goal = index
             return
         if not self.m_navigation.select(index):
             return
@@ -671,6 +704,7 @@ class c_menu_editor(W.QWidget):
         """Back from app 46 to the main menu, app 42."""
         if self.m_native_mode:
             self.reset_native()
+            self.resume()
         self.update_navigation_status('Options → app 42')
         self.m_canvas.update()
 
@@ -679,6 +713,7 @@ class c_menu_editor(W.QWidget):
         bar = self.m_card_screens
         if self.m_native_mode:
             self.reset_native()
+            self.resume()
         self.update_navigation_status(
             bar.m_ending or '%s → app 42' % bar.m_title.text())
         self.m_canvas.update()
@@ -754,6 +789,24 @@ class c_menu_editor(W.QWidget):
         self.m_status.setText('Sample %s' % (int(self.m_time) if self.m_time == int(self.m_time) else round(self.m_time, 2)))
         self.m_canvas.update()
 
+    def set_native(self, native):
+        """Run the native state, or the deprecated timeline."""
+        index = self.m_lifecycle_combo.findData(bool(native))
+        if index != self.m_lifecycle_combo.currentIndex():
+            self.m_lifecycle_combo.setCurrentIndex(index)
+        else:
+            self.set_lifecycle_mode(index)
+
+    def update_details(self, _checked=None):
+        """Hide what only helps to look inside."""
+        details = self.m_details.isChecked()
+        self.m_lifecycle_row.setVisible(details or not self.m_native_mode)
+        self.m_comparison_row.setVisible(details)
+        for widget in (self.m_rate_label, self.m_rate_combo,
+                       self.m_match_button, self.m_next_match_button,
+                       self.m_match_status, self.m_time_slider, self.m_status):
+            widget.setVisible(not self.m_native_mode)
+
     def set_lifecycle_mode(self, index):
         native = bool(self.m_lifecycle_combo.itemData(index))
         self.m_options.stop()
@@ -770,7 +823,6 @@ class c_menu_editor(W.QWidget):
         self.m_selection_age = None
         self.m_native_mode = native
         self.m_time_slider.setEnabled(not native)
-        self.m_item_combo.setEnabled(not native)
         self.m_rate_combo.setEnabled(not native)
         self.m_native_step_button.setEnabled(native)
         self.m_native_reset_button.setEnabled(native)
@@ -800,11 +852,16 @@ class c_menu_editor(W.QWidget):
             self.update_navigation_status()
             if self.m_selection_age is not None:
                 self.m_timer.start()
+        self.update_details()
+        self.resume()
         self.m_canvas.update()
 
     def reset_native(self):
+        """The menu app starts over, black at first (0x3FDFE0)."""
         self.m_native_runtime.reset()
         self.m_native_input_queue.clear()
+        self.m_goal = None
+        self.m_fade.start(False, 15, 1.0)
         self.update_native_status('Reset')
         self.m_canvas.update()
 
@@ -838,11 +895,16 @@ class c_menu_editor(W.QWidget):
             self.m_navigation_status.setText('Native: ' + action)
 
     def step_native(self):
-        if not self.m_native_mode:
+        if not self.m_native_mode or self.submenu() is not None:
             return None
-        inputs = (self.m_native_input_queue.pop(0)
-                  if self.m_native_input_queue else {})
-        state = self.m_native_runtime.step(**inputs)
+        inputs = self._next_input()
+        self.m_fade.update()
+        state = self.m_native_runtime.step(
+            fade_busy=self.m_fade.busy(), **inputs)
+        for event in self.m_native_runtime.m_last_calls:
+            if event['event'] == 'fade_start':
+                self.m_fade.start(event['mode'] == 2, event['duration'],
+                                  event['x'])
         if state['selected'] >= 0:
             # Synchronize help text/atlas selection from native state; never
             # call c_menu_navigation.select, which would mutate history.
@@ -861,16 +923,50 @@ class c_menu_editor(W.QWidget):
                 self.update_navigation_status()
         self.update_native_status()
         self.m_canvas.update()
-        # All that is left in exit phase 30 is the game-wide fade, which this
-        # runtime cannot observe. The submenus bring their own fade.
-        runtime = self.m_native_runtime
-        route = self.m_navigation.route()
-        submenu = self._submenu_bar(route['next_app_id'])
-        if (state['exit_phase'] == 30 and runtime.m_confirm and
-                submenu is not None and submenu.m_view.ready() and
-                self.submenu() is None):
-            self.open_submenu(route['next_app_id'], route['mode_selector'])
+        if state['outer_phase'] == 4:       # the menu has faded out
+            route = dict(state['completion'])
+            self.reset_native()
+            submenu = self._submenu_bar(route['next_app_id'])
+            if submenu is not None and submenu.m_view.ready():
+                self.open_submenu(route['next_app_id'],
+                                  route['mode_selector'])
+            else:
+                self.route_completed.emit(route)
         return state
+
+    def _next_input(self):
+        """A press of the way to the goal first, then what is queued."""
+        runtime = self.m_native_runtime
+        if self.m_goal is not None:
+            if runtime.m_outer_phase != 2 or runtime.m_pending >= 0:
+                return {}
+            direction = runtime.m_navigation.way_to(self.m_goal)
+            if direction is not None:
+                return {'input_mask': DIRECTION_MASKS[direction]}
+            self.m_goal = None
+        return (self.m_native_input_queue.pop(0)
+                if self.m_native_input_queue else {})
+
+    def press_play(self):
+        """The Play button: a paused menu stays paused when shown again."""
+        self.toggle_play()
+        self.m_stopped = not self.m_playing
+
+    def resume(self):
+        """Let the native menu run while it can be seen."""
+        if (self.m_native_mode and self.m_textures and self.isVisible() and
+                not self.m_stopped and not self.m_playing and
+                self.submenu() is None):
+            self.toggle_play()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.resume()
+
+    def hideEvent(self, event):
+        if self.m_native_mode and self.m_playing:
+            self.toggle_play()
+        super().hideEvent(event)
 
     def toggle_play(self):
         self.m_playing = not self.m_playing
@@ -928,7 +1024,8 @@ class c_menu_editor(W.QWidget):
         """Compare settled samples 23..119 in the 4:3 presentation only."""
         if self.m_native_mode:
             raise ValueError(
-                'Switch to Diagnostic timeline for screenshot matching')
+                'Switch to the deprecated diagnostic timeline for screenshot '
+                'matching')
         if not self.m_data or not self.m_textures:
             raise ValueError('load the main-menu PIX textures first')
         if reference.size != (256, 192):
@@ -1023,6 +1120,16 @@ class c_menu_editor(W.QWidget):
         }.get(self.m_presentation, 448.0)
 
     def render(self, painter, rect):
+        self._render_screen(painter, rect)
+        if (self.m_native_mode and self.m_textures and
+                self.submenu() is None and self.m_fade.m_value > 0.0):
+            painter.save()
+            self.place_screen(painter, rect)
+            painter.fillRect(C.QRectF(0, 0, 512, 448), G.QColor.fromRgbF(
+                0.0, 0.0, 0.0, self.m_fade.m_value))
+            painter.restore()
+
+    def _render_screen(self, painter, rect):
         painter.fillRect(rect, G.QColor('#10151c'))
         submenu = self.submenu()
         if submenu is not None:

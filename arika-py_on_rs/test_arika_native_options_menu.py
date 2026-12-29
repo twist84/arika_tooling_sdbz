@@ -182,7 +182,7 @@ class c_editor_tests(unittest.TestCase):
         from arika_menu_editor import c_menu_editor
         from test_arika_menu_editor_navigation import synthetic_menu_pix
         self.m_app = W.QApplication.instance() or W.QApplication([])
-        self.m_editor = c_menu_editor()
+        self.m_editor = c_menu_editor(native=False)
         self.m_editor.load_textures(synthetic_menu_pix())
         self.m_options = self.m_editor.m_options
         self.addCleanup(self.m_editor.close)
@@ -250,7 +250,7 @@ class c_editor_tests(unittest.TestCase):
     def test_native_mode_hands_over(self):
         editor = self.m_editor
         editor.load_submenu_assets(synthetic_archive())
-        editor.m_lifecycle_combo.setCurrentIndex(1)
+        editor.set_native(True)
         for direction in (0, 3, 3):
             for _ in range(80):
                 editor.step_native()
