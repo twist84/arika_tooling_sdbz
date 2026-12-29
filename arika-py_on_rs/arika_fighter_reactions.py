@@ -1,0 +1,273 @@
+"""What happens to a fighter who is hit, from the EU-beta ELF.
+
+Like the blows in `arika_fighter_attacks.py` these are scripts with a step for
+every frame. `fighter.m_next` tells the state that follows once all hits of the
+frame were dealt.
+"""
+import math
+
+from arika_native_hit_data import (
+    GUARD_PUSHES, GUARD_STUNS, LAUNCHES, PUSHES, STUNS)
+
+GUARD, UP, DOWN, BACK, AHEAD = 0x80, 1, 2, 4, 8
+GROUND, AIR, HOVERING, LYING = 0, 1, 2, 3
+STAND, HOVER, FALL, HIT, LIE, GUARDED, RECOVER = (
+    0, 32, 35, 36, 37, 44, 55)
+FLINCHES, LAUNCHED, BLOWN, LAUNCHED_HIGH, LANDED = range(6), 6, 7, 12, 17
+# How to get up: at once, forward, back, to the sides (0x4C11B0).
+RISES = ((GUARD, 38), (AHEAD, 39), (BACK, 40), (UP, 41), (DOWN, 42))
+ASIDE_FASTER = 1.8
+ESCAPE_TURN = 0.02181661
+# Out of a fall: which way, how fast up, the pull, how fast along, the brake.
+ESCAPES = {79: (0, 1.55, -0.125, 1.0, 0.0), 80: (180, 1.55, -0.115, 1.0, 0.0),
+           81: (80, 1.55, -0.115, 1.0, 0.0), 82: (-80, 1.55, -0.115, 1.0, 0.0)}
+STEEP = 65.0                            # from here repeated hits lift less
+LIFTS = (0.0,) * 5 + (5.0,) * 6 + (7.0,) * 3 + (
+    10.0, 13.0, 15.0, 17.0, 20.0) + tuple(range(25, 31, 5)) + tuple(
+        float(angle) for angle in range(31, 76))
+
+
+def react(fighter, state, argument):
+    """The script of one of the states 36 to 42 and 44."""
+    if state == HIT:
+        kind, hit, angle = argument
+        if kind == LANDED:
+            return land(fighter)
+        if kind in FLINCHES:
+            return flinch(fighter, kind, hit, angle)
+        return fly(fighter, kind, hit, angle)
+    if state == LIE:
+        return lie(fighter)
+    if state == GUARDED:
+        return guarded(fighter, *argument)
+    if state in ESCAPES:
+        return escape(fighter, state)
+    return {38: get_up, 39: roll_ahead, 40: roll_back, 41: roll_aside,
+            42: roll_aside}[state](fighter, state)
+
+
+def pushed(fighter, angle, speed, brake):
+    fighter.halt()
+    x, z = math.sin(angle), math.cos(angle)
+    fighter.m_speed = [speed * x, 0.0, speed * z]
+    fighter.m_drag = [-brake * x, 0.0, -brake * z]
+
+
+def flinch(fighter, kind, hit, angle):
+    """0x318890, 0x318470: still for a while, then a push."""
+    pushed(fighter, angle, *PUSHES[hit.m_push])
+    still = STUNS[hit.m_stun]
+    fighter.play((150 if fighter.m_stance == GROUND else 450) + kind,
+                 blend=0.02)
+    while True:
+        yield
+        fighter.advance()
+        if still <= 0:
+            fighter.drift()
+        if fighter.m_action.m_finished:
+            fighter.m_next = RECOVER
+        elif still > 0:
+            still -= 1
+
+
+def fly(fighter, kind, hit, angle):
+    """0x314530, 0x3141E0, 0x3161F0: off the ground and down again."""
+    rise = float(hit.m_rise)
+    if hit.m_flags & 0x800000:
+        rise /= 2
+    elif rise >= STEEP:
+        rise = max(STEEP, rise - LIFTS[min(fighter.m_combo, 65)])
+    rise, angle = math.radians(rise), angle - math.radians(hit.m_turn)
+    speed, pull = LAUNCHES[hit.m_launch]
+    if hit.m_launch != 3 and hit.m_launch < 16:
+        speed *= 1 - 0.1 * fighter.weight()
+    fighter.halt()
+    fighter.m_speed = [speed * math.cos(rise) * math.sin(angle),
+                       speed * math.sin(rise),
+                       speed * math.cos(rise) * math.cos(angle)]
+    fighter.m_pull = [0.0, pull, 0.0]
+    fighter.m_stance, fighter.m_careful = AIR, True
+    still = STUNS[hit.m_stun]
+    fighter.play(460 if kind == BLOWN else 458, blend=0.02)
+    spin = 3.0 if kind == BLOWN else 1.0
+    while True:
+        yield
+        fighter.advance(spin)
+        if kind == BLOWN:
+            fighter.m_safe = True
+        if still <= 0:
+            fighter.drift()
+            if kind == BLOWN:
+                spin = max(0.5, round(spin - 0.1, 5))
+            if fighter.m_speed[1] <= 0 and fighter.m_grounded:
+                escape = fighter.how_to_escape()
+                fighter.m_next = escape or (HIT, (LANDED, None, 0.0))
+        if still > 0:
+            still -= 1
+
+
+def land(fighter):
+    """0x3137F0, 0x313C60: once up again, then along the floor."""
+    x, y, z = fighter.m_speed
+    speed = [x, min(1.4, -0.5 * y), z]
+    length = math.hypot(*speed) or 1.0
+    fighter.halt()
+    fighter.m_speed = speed
+    fighter.m_drag = [-0.18 * part / length for part in speed]
+    fighter.m_pull = [0.0, -0.11, 0.0]
+    fighter.play(176, blend=0.02)
+    fighter.m_stance, fighter.m_careful = GROUND, True
+    down = False
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        fighter.m_safe = True
+        if not down:
+            if fighter.m_grounded:
+                down, fighter.m_careful = True, False
+        elif fighter.m_action.m_finished:
+            fighter.enter(LIE)
+
+
+def escape(fighter, state):
+    """0x1F4520, 0x1F4CF0: out of a fall with a hop, for a bar of ki."""
+    ahead = state == 79
+    fighter.m_stance = GROUND
+    fighter.face()
+    fighter.halt()
+    fighter.play(114 + state, blend=0.0)
+    fighter.m_careful = True
+    fighter.pay(20.0)
+    hopping = False
+    while True:
+        yield
+        old = fighter.m_action.m_index
+        fighter.advance()
+        fighter.drift()
+        if not ahead or fighter.m_action.frame < 18:
+            fighter.m_safe = True
+        if not hopping:
+            if state > 80:
+                fighter.turn_by(ESCAPE_TURN if state == 82 else -ESCAPE_TURN)
+            if old != fighter.m_action.m_index:
+                turn, up, pull, along, brake = ESCAPES[state]
+                angle = fighter.m_angle + math.radians(turn)
+                x, z = math.sin(angle), math.cos(angle)
+                fighter.m_speed = [along * x, up, along * z]
+                fighter.m_drag = [-brake * x, 0.0, -brake * z]
+                fighter.m_pull = [0.0, pull, 0.0]
+                fighter.m_still = hopping = True
+        elif fighter.m_speed[1] <= 0 and fighter.m_grounded:
+            fighter.play(114 + state, 3, 0.0)
+            fighter.advance()
+            fighter.halt()
+            fighter.enter(RECOVER)
+
+
+def lie(fighter):
+    """0x1DD360, 0x1DCF90, 0x1DD0E0"""
+    fighter.halt()
+    fighter.play(181, blend=0.17)
+    fighter.m_stance, frames = LYING, 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        fighter.m_safe = True
+        if fighter.m_grounded:
+            frames += 1
+            fighter.m_pull = [0.0] * 3
+        else:
+            fighter.m_pull = [0.0, -0.45, 0.0]
+        if frames >= 30 and fighter.m_health > 0:
+            fighter.m_next = fighter.how_to_rise
+
+
+def get_up(fighter, _state):
+    """0x1DDBA0, 0x1DDC60"""
+    fighter.halt()
+    fighter.play(183, blend=0.17)
+    turned = False
+    while True:
+        yield
+        old = fighter.m_action.m_index
+        fighter.advance()
+        fighter.drift()
+        fighter.m_safe = True
+        if not turned:
+            turned = old != fighter.m_action.m_index
+        elif fighter.m_action.frame >= 10:
+            fighter.halt()
+            fighter.enter(RECOVER)
+        elif fighter.m_action.m_finished:
+            fighter.enter(STAND)
+
+
+def roll(fighter, slot, way, safe):
+    """0x1DE250, 0x1DDE30"""
+    fighter.face()
+    fighter.halt()
+    fighter.play(slot, 0, 0.17)
+    x, _y, z = fighter.ahead()
+    fighter.m_speed = [way * x, 0.0, way * z]
+    fighter.play(slot, 1, 0.17)
+    fighter.m_still, up = True, False
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        fighter.m_safe = safe
+        if fighter.m_action.m_finished:
+            if up:
+                fighter.enter(STAND)
+            else:
+                up = True
+                fighter.halt()
+                fighter.play(slot, 2, 0.17)
+
+
+def roll_ahead(fighter, _state):
+    return roll(fighter, 184, 1.05, False)
+
+
+def roll_back(fighter, _state):
+    return roll(fighter, 185, -1.4, True)
+
+
+def roll_aside(fighter, state):
+    """0x1DE640, 0x1DE960: as far as the motion goes."""
+    fighter.face()
+    fighter.halt()
+    slot = 187 if state == 41 else 186
+    fighter.play(slot, 0, 0.17)
+    fighter.play(slot, 1, 0.17)
+    while True:
+        yield
+        fighter.advance(ASIDE_FASTER)
+        fighter.drift()
+        fighter.m_safe = True
+        if fighter.m_action.m_finished:
+            fighter.enter(STAND)
+
+
+def guarded(fighter, hit, angle):
+    """0x1DED80, 0x1DF110: still, and then a push."""
+    pushed(fighter, angle, *GUARD_PUSHES[hit.m_push])
+    still, crushed = GUARD_STUNS[hit.m_block], hit.m_block == 2
+    fighter.play((140 if fighter.m_stance == GROUND else 440) + (
+        2 if crushed else 0), blend=0.02)
+    fighter.face()
+    while True:
+        yield
+        fighter.advance()
+        if still <= 0:
+            fighter.drift()
+        if still > 0:
+            still -= 1
+        if crushed and fighter.m_action.frame >= 30:
+            crushed = False
+        if math.hypot(*fighter.m_speed) <= 0.001 and not crushed:
+            fighter.m_next = STAND
+            if not fighter.m_grounded and fighter.m_stance != HOVERING:
+                fighter.m_next = HOVER if fighter.m_ki > 0 else FALL

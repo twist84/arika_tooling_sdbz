@@ -1,0 +1,73 @@
+# Hits of a match
+
+What happens when a blow meets the opponent, in the EU-beta ELF. The blows
+themselves are in `NATIVE_FIGHT_MOVEMENT.md`. `arika_hits.py` reads the records,
+`arika_fight_body.py` places the spheres, `arika_fighter_reactions.py` plays the
+reactions; `fighter_oracle.py` runs the original beside them.
+
+## Records
+
+The `act.cht` of a fighter has for each motion and variant up to 16 hits (68
+bytes, with up to 8 spheres), up to 8 sets of more spheres to be hit on (36
+bytes), and up to 8 times in which some of the usual ones rest (12 bytes: which
+of nine as bits, a word, first and last frame).
+
+| Byte | Of a hit |
+| --- | --- |
+| 0 | kind of reaction |
+| 1 | 3 breaks a guard |
+| 2 | how long a guard holds still (`0x4A09A0`); 2 plays a longer action |
+| 3 | damage (`0x49B834`) |
+| 5 | speed and pull when flying off (`0x4A0170`) |
+| 7 | push along the floor (`0x4A0690`), against a guard (`0x4A0710`) |
+| 11 | how steep one flies off, in degrees |
+| 12 | how the attacker stands still (`0x4A0910`), such as 6 frames, a step, 3 |
+| 13 | how long the other stands still (`0x4A0960`) |
+| 24 | degrees aside when flying off (16 bits) |
+| 28 | flags; `0xD00` are other kinds of hits, not played yet |
+| 32, 34 | first and last frame |
+
+A sphere is a middle, a radius and a bone. Numbers 0 to 18 are the bones from
+`Head` to `TailDBone`, 19 is `Ground`. The header of the file has 18 spheres in
+nine groups for the body: head, chest, hips, forearms, shins, tail.
+
+## Meeting
+
+After both have moved (`0x2AD160`), the hit whose frames are now is tried
+(`0x2ADCE0`): it meets when one of its spheres overlaps one of the opponent's
+(`0x2AE460`). Radii grow with the size of the fighter. Each hit strikes once; a
+later one of the same motion may strike again. That the bones are those of the
+same frame is an assumption.
+
+## Reactions
+
+`0x1CC220` goes through the hits. A guard (state 43 while turned within 120
+degrees to the attacker, or 44) keeps all damage off. Else the damage is taken
+off 250, less a part for the fighter (`0x49FD70`), and from the third hit in a
+row on less by 5 % for each, up to 65 %, later 80 %.
+
+| Kind | Reaction |
+| --- | --- |
+| 0-5 | a flinch and a push; in the air, or without health, 6 instead |
+| 6 | flies off; may be hit again |
+| 7 | is blown away, spinning; cannot be hit |
+| 12 | like 6, but like 7 the second time before one is down |
+| 17 | lands, once more up with half the speed, and slides |
+
+Then one lies (37) for at least 30 frames of floor. Guard or nothing gets up at
+once (38), a direction rolls ahead, back or aside (39 to 42). With a direction,
+guard or jump held while coming down, one escapes with a hop for 20 ki (79 to
+82). Others hit in the meantime have no effect, except in 6, 12 and while
+rolling ahead.
+
+While the attacker stands still only its action stops; it can be hit.
+
+A few blows (light of 5, 27 and 28, light and heavy of Goku and 12) count for
+more when the last button comes just in time (`+0x1814` picks another hit), and
+the held heavy blow of 22 grows with the time.
+
+## Not played yet
+
+Walls (kind 18) and floors that throw back (19), what skills change, ki blasts
+(kinds 4 and 5 of the blows), grabs, special moves, sparks and sounds. Rounds:
+who has lost lies for four seconds, then the match begins again.

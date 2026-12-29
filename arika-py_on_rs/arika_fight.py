@@ -10,8 +10,10 @@ import math
 import numpy as np
 
 from arika_cht import parse_cht
+from arika_fight_body import c_skeleton
 from arika_fight_camera import c_fight_camera, turn
 from arika_fighter import c_fighter, c_moves, step_match
+from arika_hits import c_hits, touch
 from arika_models import parse_motions
 from arika_native_fight_data import HEIGHT, START_APART, STARTS
 from arika_stage_walls import read_walls
@@ -20,6 +22,7 @@ from arika_stages import parse_hit, parse_stg
 COMMON = 'ply/p00/p00x.pmt'                 # motions that all may use
 SAME_GROUND = {8: 1, 9: 2}                  # the night stages
 STAGES = tuple(STARTS)
+DOWN_FOR = 240                              # frames until it begins again
 
 
 def stage_files(stage):
@@ -95,6 +98,11 @@ class c_fight:
                                   parse_hit(files[ground + '.hit']))
         self.m_motions = {number: c_motions(files, number)
                           for number in set(numbers)}
+        self.m_hits = {number: c_hits(files[fighter_file(number) + 'act.cht'])
+                       for number in set(numbers)}
+        self.m_skeletons = [c_skeleton.of(
+            files[fighter_file(number) + 'a.mdl'], self.m_motions[number])
+            for number in numbers]
         starts = STARTS[stage]
         self.m_places = self._places(starts[start % len(starts)])
         self.m_age = 0
@@ -104,14 +112,19 @@ class c_fight:
         """Both back to where they began."""
         self.m_fighters = [c_fighter(
             c_moves(number, self.m_motions[number].lengths(),
-                    self.m_motions[number].trails()), place,
+                    self.m_motions[number].trails(),
+                    self.m_hits[number].m_hits), place,
             self.m_walls.floor, self.m_walls.wall)
             for number, place in zip(self.m_numbers, self.m_places)]
         one, two = self.m_fighters
         one.m_other, two.m_other = two, one
         for fighter in self.m_fighters:
             fighter.begin()
+        for skeleton in self.m_skeletons:
+            skeleton.restart()
+        self._pose()
         self.m_camera = c_fight_camera(self.m_fighters)
+        self.m_down = 0
 
     def _places(self, line):
         """0x23AC90: to both sides of the middle of a line.
@@ -131,8 +144,25 @@ class c_fight:
         return out
 
     def step(self, buttons=(0, 0)):
-        step_match(self.m_fighters, buttons, self.m_camera)
+        step_match(self.m_fighters, buttons, self.m_camera, self._meets,
+                   self._pose)
         self.m_age += 1
+        # Rounds are not played yet: who has lost stays down for a while.
+        if not all(fighter.m_health for fighter in self.m_fighters):
+            self.m_down += 1
+            if self.m_down > DOWN_FOR:
+                self.restart()
+
+    def _pose(self):
+        for skeleton, fighter in zip(self.m_skeletons, self.m_fighters):
+            skeleton.step(fighter)
+
+    def _meets(self, one, two, hit):
+        """0x2ADCE0, 0x2AE460: spheres of a blow on spheres of a body."""
+        first, second = (self.m_skeletons[self.m_fighters.index(fighter)]
+                         for fighter in (one, two))
+        return touch(first.blow(one, hit), second.body(
+            two, self.m_hits[two.m_moves.m_number]))
 
 
 class c_free_camera:

@@ -107,7 +107,7 @@ bars, Chi-Chi and Videl five, Android 16 three (`0x49FE70`).
 | Kind | When | Action |
 | --- | --- | --- |
 | 0, 1 | light, heavy | 200, 201 |
-| 4, 5 | ahead has been held for 1 to 10 frames, and nothing else | 210, 211 |
+| 4, 5 | a ki blast: ahead has been held for 1 to 10 frames, and nothing else | 210, 211 |
 | 6, 7 | during a dash; goes on with its speed, turning 2 degrees a frame | 205, 206 |
 | 8-15 | the same eight while hovering | 300 more |
 | 16, 17 | in a jump; lands into state 11 | 800, 801 |
@@ -252,5 +252,5 @@ original hides such walls was not looked at.
 
 ## Not included
 
-Sound, shadows, blinking, what blows do to the opponent, and what breaks on a stage. The
+Sound, shadows, blinking, ki blasts that fly, and what breaks on a stage. The
 skills that change speeds and ki.

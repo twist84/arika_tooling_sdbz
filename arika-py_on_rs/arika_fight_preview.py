@@ -94,7 +94,9 @@ class c_fight_bar(W.QWidget):
             layout.addWidget(widget)
         self.m_ki = W.QLabel('')
         self.m_ki.setToolTip(
-            'Bars of ki. A dash takes one, hovering a little all the time.')
+            'Health is 250 at first. Ki is in bars: a dash takes one, hovering '
+            'a little all the time. Who has lost stays down for a while, then '
+            'the match begins again.')
         layout.addWidget(self.m_ki)
         self.m_status = W.QLabel('')
         self.m_status.setSizePolicy(
@@ -323,9 +325,9 @@ class c_fight_bar(W.QWidget):
         self.changed.emit()
 
     def _show_ki(self):
-        text = 'Ki %s' % ' | '.join(
-            '%.1f' % (fighter.m_ki / 20) for fighter in
-            self.m_fight.m_fighters)
+        text = ' | '.join('Health %d, ki %.1f' % (
+            fighter.m_health, fighter.m_ki / 20)
+            for fighter in self.m_fight.m_fighters)
         if text != self.m_ki.text():
             self.m_ki.setText(text)
 
