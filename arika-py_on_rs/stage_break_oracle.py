@@ -71,6 +71,11 @@ class c_break_oracle(c_stage_damage_oracle):
             else:
                 self.write(address, struct.pack('<4f', *self.m_vectors[rt]))
             return
+        if op == 0x27:  # lwu
+            r[rt] = self.read_int(
+                r[rs] + signed(word & 0xFFFF, 16) & 0xFFFFFFFF, 4)
+            r[0] = 0
+            return
         if op == 0 and fn in (0x18, 0x19, 0x1A, 0x1B, 0x10, 0x12):
             if fn == 0x10:
                 r[rd] = self.m_high
