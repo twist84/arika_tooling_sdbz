@@ -184,6 +184,18 @@ class c_editor_tests(unittest.TestCase):
             self.assertEqual(self.m_bar.m_screen.m_name, 'title')
             self.assertIsNone(self.m_bar.m_movie)
 
+    def test_without_qt_multimedia_the_movie_is_skipped(self):
+        import sys
+        from unittest import mock
+        self.m_bar.m_movie_path = Path('movie.sfd')
+        with mock.patch.dict(sys.modules, {'PySide6.QtMultimedia': None}):
+            self.m_editor.boot('logos')
+            self.m_bar.skip()
+            self.assertEqual(self.m_bar.m_screen.m_name, 'movie')
+            self.m_bar.hide(), self.m_bar.show()
+            self._run(40)
+        self.assertEqual(self.m_bar.m_screen.m_name, 'title')
+
     def test_without_files_the_menu_stays(self):
         self.m_editor.load_submenu_assets({})
         self.assertFalse(self.m_editor.boot())

@@ -38,13 +38,21 @@ def find_movie(info_path):
 
 
 class c_movie_player:
-    """Lets Qt decode the movie and keeps its last picture."""
+    """Lets Qt decode the movie and keeps its last picture.
+
+    Where Qt cannot play anything, the movie is over at once.
+    """
 
     VOLUME = 0.65                       # 0x3E1D70
 
     def __init__(self, path, volume):
-        from PySide6 import QtMultimedia as M
         self.m_picture, self.m_over = None, False
+        self.m_player = None
+        try:
+            from PySide6 import QtMultimedia as M
+        except ImportError:             # a system without its libraries
+            self.m_over = True
+            return
         self.m_player, self.m_frames = M.QMediaPlayer(), M.QVideoSink()
         self.m_speaker = M.QAudioOutput()
         self.m_speaker.setVolume(self.VOLUME * volume)
@@ -67,10 +75,12 @@ class c_movie_player:
         self.m_over = True
 
     def pause(self, paused):
-        (self.m_player.pause if paused else self.m_player.play)()
+        if self.m_player is not None:
+            (self.m_player.pause if paused else self.m_player.play)()
 
     def stop(self):
-        self.m_player.stop()
+        if self.m_player is not None:
+            self.m_player.stop()
 
     def paint(self, painter):
         painter.fillRect(SCREEN, C.Qt.GlobalColor.black)
