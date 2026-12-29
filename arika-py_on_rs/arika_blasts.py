@@ -18,6 +18,7 @@ FRAMES, SECOND = {22: 14, 23: 12}, {4: 20, 9: 19, 11: 19}
 # Where it starts: a bone, and a place on it in the size of the fighter.
 HANDS = {10: ('Ground', (0.0, 10.0, 8.0)), 22: ('LForearm', (2.0, 0.5, -0.5)),
          23: ('LForearm', (0.0, 0.0, 0.0)), 24: ('LForearm', (3.5, 0.0, 0.0)),
+         25: ('LForearm', (3.5, 0.0, 0.0)),
          26: ('RHand', (3.0, 0.0, 0.0)), 28: ('LForearm', (3.5, 0.0, 0.0))}
 ONLY_LEFT = {4, 9, 11, 12}                          # others: heavy, the right
 # In radians: up or down at first, a frame, and what it does not follow.
@@ -31,6 +32,18 @@ LOOKS = {9: 'e09210', 10: 'e10210', 11: 'e09210', 22: 'e09210',
          24: 'e09210', 25: 'e09210', 26: 'e09210'}
 LOOK, SPIN, OWN_SPIN, SWELL, SWELLS = (
     'e01210', math.radians(5), {10: math.radians(40)}, 0.02, 10)
+# Those of throws: speed, life, which hit, how thick for bodies and for the
+# stage, how far they turn in a frame, the steepest aim, where they start and
+# what they look like (0x4A1C20, 0x4AE030, 0x4963A0).
+THROWN = {
+    'vegeta': (3.0, 60, 0, 3.0, 4.0, math.pi / 2, math.pi / 2,
+               ('RForearm', (5.0, 0.0, 0.0)), 'e02245'),
+    'piccolo': (3.0, 60, 1, 4.0, 1.65, 0.0, None,
+                ('Head', (0.0, 0.0, 0.0)), 'e03252'),
+    'cell': (0.0, 20, None, 0.0, 0.0, 0.0, None,
+             ('RForearm', (2.0, 0.0, 0.5)), 'e03253')}
+THROWERS = {2: 'vegeta', 29: 'vegeta', 3: 'piccolo', 30: 'piccolo', 22: 'cell'}
+UPWARD = math.radians(-50)              # how that of 3 leaves
 SENDS_BACK, BREAKS = 0x2000000, 0x2010000           # flags of a hit
 MOST = 16
 
@@ -43,9 +56,9 @@ def hand(number, heavy):
             (0.0, 0.0, 0.0))
 
 
-def look(number):
-    """The model without its ending (0x49FF70)."""
-    name = LOOKS.get(number, LOOK)
+def look(number, kind=None):
+    """The model without its ending (0x49FF70), also of a throw."""
+    name = THROWN[kind][-1] if kind else LOOKS.get(number, LOOK)
     return 'eff/%s/%s' % (name[:3], name)
 
 
@@ -83,9 +96,17 @@ class c_blast:
     def __init__(self, owner, heavy, place, hits):
         number = owner.m_moves.m_number
         self.m_owner, self.m_target = owner, owner.m_other
+        self.m_kind = kind = heavy if heavy in THROWN else None
+        heavy = 0 if kind else heavy
         self.m_heavy, self.m_number, self.m_hits = heavy, number, hits
         self.m_speed = OWN_SPEEDS.get(number, SPEEDS)[heavy]
         self.m_life, self.m_level, self.m_back = LIVES[heavy], 1, 0
+        self.m_radius, self.m_wide = RADIUS, WIDE
+        self.m_turn, self.m_cone = TURN, CONE
+        if kind:
+            (self.m_speed, self.m_life, self.m_level, self.m_radius,
+             self.m_wide, self.m_turn, self.m_cone) = THROWN[kind][:7]
+        self.m_lasts = self.m_life
         self.m_faster, self.m_state, self.m_shown = 1.0, FLIES, 1.0
         self.m_age = self.m_wait = 0
         self.m_place = np.array(place, float)
@@ -93,6 +114,8 @@ class c_blast:
         x, _y, z = owner.m_position
         self.m_from = np.array((x, place[1], z), float)
         self.m_pitch, self.m_yaw = 0.0, owner.m_angle
+        if kind == 'piccolo':
+            self.m_pitch = UPWARD
 
     def _way(self, start):
         x, y, z = self.m_target.m_position
@@ -101,9 +124,11 @@ class c_blast:
 
     def _aim(self):
         """0x3D1280: up or down only, as seen from the thrower's middle."""
+        if self.m_cone is None:
+            return
         x, _y, z = self.m_owner.m_position
         x, y, z = self._way((x, self.m_place[1], z))
-        self.m_pitch = max(-CONE, min(CONE, math.atan2(
+        self.m_pitch = max(-self.m_cone, min(self.m_cone, math.atan2(
             -y, max(5.0, math.hypot(x, z)))))
 
     def ahead(self):
@@ -120,10 +145,11 @@ class c_blast:
             if self.m_age == 1:
                 self._aim()
             x, y, z = self._way(self.m_place)
-            if math.hypot(x, z) >= NEAR:
+            if math.hypot(x, z) >= NEAR and self.m_turn:
                 self.m_pitch = follow(self.m_pitch, math.atan2(
-                    -y, math.hypot(x, z)), TURN, WIDEST)
-                self.m_yaw = follow(self.m_yaw, math.atan2(x, z), TURN, WIDEST)
+                    -y, math.hypot(x, z)), self.m_turn, WIDEST)
+                self.m_yaw = follow(self.m_yaw, math.atan2(x, z), self.m_turn,
+                                    WIDEST)
             if self.m_age > 1:
                 self.m_from = self.m_place
             self.m_place = self.m_place + self.ahead() * (
@@ -141,7 +167,7 @@ class c_blast:
 
     def hit(self):
         """What it does to somebody; None when its numbers are missing."""
-        return self.m_hits[self.m_level] if (
+        return self.m_hits[self.m_level] if self.m_level is not None and (
             self.m_level < len(self.m_hits)) else None
 
     def send_back(self):
@@ -154,7 +180,7 @@ class c_blast:
             self.m_faster = FASTER[self.m_back]
         self.m_back += 1
         self.m_owner, self.m_target = self.m_target, self.m_owner
-        self.m_life = LIVES[self.m_heavy]
+        self.m_life = self.m_lasts
         self.m_yaw = math.remainder(self.m_yaw + math.pi, math.tau)
         self._aim()
         self.m_state, self.m_wait = WAITS, 0
@@ -182,7 +208,9 @@ class c_blasts:
                 if mine < MOST and fighter.m_other is not None:
                     self.m_blasts.append(c_blast(
                         fighter, heavy, self.m_place(
-                            fighter, *hand(fighter.m_moves.m_number, heavy)),
+                            fighter, *(THROWN[heavy][7] if heavy in THROWN
+                                       else hand(fighter.m_moves.m_number,
+                                                 heavy))),
                         hits))
         for blast in self.m_blasts:
             blast.step()
@@ -213,7 +241,7 @@ class c_blasts:
             for two in flying[index + 1:]:
                 if one.m_owner is not two.m_owner and apart(
                         one.m_from, one.m_place, two.m_from,
-                        two.m_place) < 2 * RADIUS:
+                        two.m_place) < one.m_radius + two.m_radius:
                     one.m_state = two.m_state = GONE
         for blast in self.flying():
             fighter, hit = blast.m_target, blast.hit()
@@ -229,12 +257,12 @@ class c_blasts:
     @staticmethod
     def _touches(blast, spheres):
         return any(apart(blast.m_from, blast.m_place, middle, middle) < (
-            RADIUS + radius) for middle, radius in spheres)
+            blast.m_radius + radius) for middle, radius in spheres)
 
     def _on_stage(self, blast):
         start, end = blast.m_from, blast.m_place
         if end[1] < start[1] and self.m_floor and self.m_floor(
-                tuple(start), (end[0], end[1] - WIDE, end[2])):
+                tuple(start), (end[0], end[1] - blast.m_wide, end[2])):
             return True
         return bool(self.m_wall and self.m_wall(
-            tuple(start), tuple(end), WIDE))
+            tuple(start), tuple(end), blast.m_wide))
