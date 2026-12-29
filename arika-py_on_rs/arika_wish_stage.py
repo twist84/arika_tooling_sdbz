@@ -2,11 +2,13 @@
 
 `c_wish_stage` follows the parts of the cutscenes: the arrival (0x401430), the
 call (0x3FE350), the rise (0x3FFE20, 0x4003B0), "Select one" (0x4007B0), "Very
-well" (0x4153F0) and the farewell (0x4018A0, 0x4021D0). It says where the
+well" (0x4153F0) and the farewell (0x4018A0, 0x4021D0). One wish has a scene of
+its own in between and after (0x414760, 0x4152A0). It says where the
 camera, the dragon, the seven balls, the six rings of light and the fighter are;
 nothing here draws. `wish_stage_oracle.py` runs the original code beside it.
 """
 import math
+import random
 
 PLACE, CENTRE = (-170.0, 29.0, 12.0), 0.2       # 0x4010D0
 # The parts of stg/sgmk36/sgmk36eff in the order of the game (0x48E100).
@@ -28,6 +30,14 @@ WAIT_FOR, RISES, LOOKS, LOWERS, TALKS = range(5)
 DRAGON_MOTIONS = {WAIT_FOR: 'msgmk3601l', RISES: 'msgmk3602',
                   LOOKS: 'msgmk3603l', LOWERS: 'msgmk3601l',
                   TALKS: 'msgmk3603l'}
+# Oolong, stg/sgmk40, by the order of 0x48E4D0 (0x2A0160).
+OOLONG_MOTIONS = (('msgmk4001l',), ('msgmk4001l',),
+                 ('msgmk4002a', 'msgmk4002l'), ('msgmk4003',),
+                 ('msgmk4004l',))
+OOLONG_BANK, OOLONG_LINE = 15, 5                  # snd/srngal
+# The game means to pick one of 9 to 12, but asks for the first or for memory
+# behind the list (0x414090).
+OUTRAGED = 9
 FIGHTER_BANK = 10               # and his number: ply/pXX/pXXsrn
 # The poses of ply/snr by number, from the table at 0x49E5C0.
 FIGHTER_MOTIONS = {
@@ -66,7 +76,10 @@ class c_place:
 class c_wish_stage:
     """`play` starts a scene, `step` moves it on; `done` once it is over."""
 
-    def __init__(self, paths, fighter=1, height=6.55):
+    def __init__(self, paths, fighter=1, height=6.55, chooser=random,
+                 ground=None):
+        """`ground` gives the height of the floor at an x and z, or None."""
+        self.m_chooser, self.m_ground = chooser, ground
         self.m_paths, self.m_speech = paths, SPEECHES.get(fighter, 0)
         x, y, z = PLACE
         self.m_base = (x, y - (height - CENTRE), z)
@@ -74,6 +87,9 @@ class c_wish_stage:
         self.m_dragon = c_place()
         self.m_nodes = [c_place() for _ in NODES]
         self.m_fighter = c_place(PLACE, True)
+        self.m_oolong, self.m_prize = c_place(), c_place()
+        self.m_oolong_motion, self.m_oolong_age = 0, 0
+        self.m_oolong_line, self.m_oolong_line_age = 0, 0
         self.m_night, self.m_shade = 0.0, 1.0
         self.m_motion, self.m_dragon_age = WAIT_FOR, 0
         self.m_pose, self.m_pose_age = 10, 0
@@ -92,14 +108,21 @@ class c_wish_stage:
             'summon': [self._arrive, self._call, self._rise, self._lower,
                        self._ask],
             'answer': [self._ask],
-            'leave': [self._leave, self._morning]}[scene])
+            'popular': [self._meet, self._shout, self._wonder, self._agree,
+                        self._steal],
+            'leave': [self._leave, self._morning],
+            'alone': [self._alone]}[scene])
         self.m_summons, self.m_frame = scene == 'summon', 0
 
     def done(self):
         return not self.m_parts
 
     def skip(self):
-        """Start ends the summoning at once (0x400C40)."""
+        """Start ends a scene at once (0x400C40, 0x4158F0, 0x4148E4)."""
+        if not self.m_summons:
+            self.m_parts, self.m_line = [], 0
+            self.m_oolong.m_shown = self.m_prize.m_shown = False
+            return
         self.m_parts, self.m_motion, self.m_dragon_age = [], TALKS, 0
         self.m_line = 0
         self.m_camera = 6
@@ -117,6 +140,8 @@ class c_wish_stage:
         self.m_dragon_age += 1
         self.m_pose_age += 1
         self.m_line_age += 1
+        self.m_oolong_age += 1
+        self.m_oolong_line_age += 1
         self.m_flare += self.m_flare > 0
         self.m_flash -= self.m_flash > 0
         if self.m_parts and not self.m_parts[0](self.m_frame):
@@ -148,9 +173,9 @@ class c_wish_stage:
     def _turn(self, index, frame):
         self.m_dragon.follow(self.m_paths, index, frame, self.m_base)
 
-    def _stand(self, index, frame, pose=None):
+    def _stand(self, index, frame, pose=None, turn=(0,)):
         self.m_fighter.follow(
-            self.m_paths, index, frame, self.m_middle, (0,))
+            self.m_paths, index, frame, self.m_middle, turn)
         if pose is not None:
             self.m_pose, self.m_pose_age = pose, 0
 
@@ -171,6 +196,21 @@ class c_wish_stage:
 
     def _play(self, *numbers):
         self.m_sounds.extend((7, number) for number in numbers)
+
+    def _walk(self, index, frame, turn=True):
+        """Move Oolong; his feet stay on the ground (0x1A4B80)."""
+        self.m_oolong.follow(self.m_paths, index, frame, self.m_base,
+                            (0, 1) if turn else (0,))
+        x, _y, z = self.m_oolong.m_position
+        floor = self.m_ground(x, z) if self.m_ground else None
+        if floor is not None:
+            self.m_oolong.m_position = x, floor, z
+
+    def _act(self, motion):
+        self.m_oolong_motion, self.m_oolong_age = motion, 0
+
+    def _say(self, *numbers):
+        self.m_sounds.append((OOLONG_BANK, self.m_chooser.choice(numbers)))
 
     # The parts, by frame; false when there is nothing left to do.
 
@@ -280,3 +320,93 @@ class c_wish_stage:
     def _morning(self, frame):
         self.m_night = max(0.0, 1.0 - (frame + 1) / 30.0)
         return frame < 90
+
+    # "I want to be popular": a scene instead of the usual answer.
+
+    def _meet(self, frame):
+        if not self._follow(7, frame):
+            return False
+        if frame == 0:
+            self.m_dragon.m_shown = False
+            self.m_oolong.m_shown = True
+            self._stand(44, 0, 13)
+            self._act(0)
+            self._say(0, 1)
+        elif frame == 108:
+            self._act(1)
+        self._stand(44, frame)
+        self._walk(46, frame)
+        return True
+
+    def _shout(self, frame):
+        if not self._follow(8, frame):
+            return False
+        if frame == 11:
+            self._act(2)
+            self.m_oolong_line, self.m_oolong_line_age = OOLONG_LINE, 0
+            self._say(8)
+        self._stand(44, frame)
+        self._walk(46, frame + 152, False)
+        return True
+
+    def _wonder(self, frame):
+        if not self._follow(9, frame):
+            return False
+        if frame == 0:
+            self.m_dragon.m_shown = True
+        elif frame == 12:
+            self.m_pose, self.m_pose_age = 14, 0
+            self._say(2, 4)
+        self._stand(44, frame)
+        self._walk(47, frame, False)
+        self._turn(49, frame)
+        return True
+
+    def _agree(self, frame):
+        if not self._follow(10, frame):
+            return False
+        if frame == 0:
+            self._speak(2)
+        self.m_dragon.m_shown = True
+        self._turn(42, frame)
+        return True
+
+    def _steal(self, frame):
+        if not self._follow(11, frame):
+            self.m_oolong.m_shown = self.m_prize.m_shown = False
+            return False
+        if frame == 0:
+            self._act(3)
+            self._stand(45, 0, 15)
+            self.m_dragon.m_shown = False
+        elif frame == 10:
+            self._say(3)
+        elif frame == 47:
+            self._say(13)
+        elif frame == 92:
+            self.m_prize.m_shown = True
+        elif frame == 187:
+            self._say(14)
+        elif frame == 196:
+            self.m_pose, self.m_pose_age = 16, 0
+            self._say(OUTRAGED)
+        elif frame == 200:
+            self._act(4)
+            self._say(15)
+        self._stand(45, frame)
+        self._walk(48, frame)
+        self.m_prize.follow(self.m_paths, 43, frame, self.m_base, (0, 2))
+        return True
+
+    def _alone(self, frame):
+        if not self._follow(13, frame):
+            return False
+        if frame == 0:
+            self._show(BALLS, False)
+            self.m_pose, self.m_pose_age = 17, 0
+        elif frame == 100:
+            self._say(5, 7)
+        elif frame == 230:
+            self._play(22)
+        self._stand(58, frame, turn=(0, 1))
+        return True

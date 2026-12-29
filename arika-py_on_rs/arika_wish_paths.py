@@ -5,8 +5,9 @@ frames, then four offsets. 0x3A1A70 gives a record to the camera as eye, target,
 roll and field of view; 0x3A1A80 gives the first three to an object as position,
 rotation in degrees and scale. Every path is a list of keys: a frame number and
 its values, ended by frame -100. Between two keys the values move in a straight
-line (0x29AE60); before the first and after the last they stay. The camera's eye and target
-have a key for nearly every frame, and bend through the gaps (0x1C1030).
+line (0x29AE60); before the first and after the last they stay. The camera's
+eye and target have a key for nearly every frame, and bend through the gaps
+(0x1C1030).
 """
 import bisect
 import struct
@@ -78,15 +79,16 @@ WIDEST, LAST = 0.2356195, 0x1000
 
 
 class c_jaw:
-    """How Shenron moves his jaw to a line, from `stg/s11/shen.ani`.
+    """How a jaw moves to a line, from `stg/s11/shen.ani`.
 
-    Its second track holds a list of cues for each line: a time, how wide, and
-    a flag at the end. 0x29B840 opens the jaw at a cue and closes it again
-    before the next one; without the time for that it stays open.
+    Track 1 is Shenron's, track 2 Oolong's. Each holds a list of cues for
+    every line: a time, how wide, and a flag at the end. 0x29B840 opens the jaw
+    at a cue and closes it again before the next one; without the time for that
+    it stays open.
     """
 
-    def __init__(self, data):
-        count, start = struct.unpack_from('<2I', data, 0x18)
+    def __init__(self, data, track=1):
+        count, start = struct.unpack_from('<2I', data, 0x10 + 8 * track)
         self.m_lines = []
         for line in range(count):
             offset, = struct.unpack_from('<I', data, start + 4 * line)

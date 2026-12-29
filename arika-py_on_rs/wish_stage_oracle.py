@@ -15,11 +15,13 @@ import struct
 
 from arika_wish_paths import c_paths
 from arika_wish_stage import (
-    DRAGON_MOTIONS, FIGHTER_BANK, NODES, PLACE, c_wish_stage, quaternion)
+    DRAGON_MOTIONS, FIGHTER_BANK, NODES, OOLONG_BANK, PLACE, c_wish_stage,
+    quaternion)
 from stage_break_oracle import c_break_oracle
 
 ENGINE, PADS, TICK = 0x4FE500, 0x4FE4D8, 0x4FCAC0
 START, SUMMON, ANSWER, LEAVE = 0x4010D0, 0x401260, 0x4153F0, 0x4023D0
+MEET, ALONE_START, ALONE = 0x414760, 0x415180, 0x4152A0
 CAMERA_STEP = 0x1C5A70
 HIDDEN = 0xF00
 # 0x48E0B0: what 0x29B230 asks the dragon to do.
@@ -82,7 +84,7 @@ class c_native_wish_stage:
             0x300E10, 0x301130, 0x300FA0, 0x1CB5E0, 0x1CC1A0, 0x1CD980,
             0x1E60A0, 0x28FC10, 0x3899D0, 0x38A120, 0x38A0B0,
             0x38A0A0, 0x38A0C0, 0x36FF40, 0x370490, 0x370500, 0x3EACC0,
-            0x1BE6E0, 0x1C4B80, 0x2C0C90, 0x2FCB30, 0x2FCBA0, 0x2FC320)})
+            0x1BE6E0, 0x1C4B80, 0x2C0C90, 0x2FCB30, 0x2FCBA0)})
         ee.m_stubs.update({
             0x1D3D70: lambda *_: self.m_fighter,
             0x185C78: lambda *_: self._trigonometry(math.sin),
@@ -94,6 +96,29 @@ class c_native_wish_stage:
             0x1BE200: self._visit})
         self.m_part = allocate(0x20)
         self.m_run = None
+        # Oolong (0x414680): his node, the underpants and where he is on paths.
+        self.m_oolong = self._object()
+        self.m_oolong_node, self.m_prize = allocate(0x200), allocate(0x200)
+        data = ee.word(self.m_oolong + 0x1B0)
+        ee.write_int(data + 8, self.m_oolong_node, 4)
+        ee.write_int(data + 4, self.m_prize, 4)
+        self.m_steps = allocate(0x100)
+        ee.write_int(self.m_steps, self.m_oolong, 4)
+        self.m_turn = None
+        world = allocate(0x10)
+        ee.write_int(0x4FE4F8, world, 4)
+        ee.write_int(world, vtable, 4)
+        ee.m_stubs[method + 0x70] = self._fighter_turn
+        ee.m_stubs.update({0x1A4B80: nothing, 0x2C9120: nothing,
+                           0x2FC840: self._sound,
+                           0x2FC320: self._loop})
+
+    def _loop(self, bank, _channel, number, *_):
+        if bank == OOLONG_BANK:              # Shenron's hum is left out
+            self.m_sounds.append((bank, number))
+
+    def _fighter_turn(self, _fighter, angles, *_):
+        self.m_turn = self._floats(angles, 3)
 
     def _object(self):
         address, data = self.m_ee.allocate(0x200), self.m_ee.allocate(0x100)
@@ -135,7 +160,8 @@ class c_native_wish_stage:
         return 0
 
     def _sound(self, bank, number, *_):
-        self.m_sounds.append((bank, number))
+        if bank != 8:           # `arika_native_wish_scene.py` says his words
+            self.m_sounds.append((bank, number))
 
     def _cover(self, *_):
         self.m_flash = True
@@ -163,12 +189,18 @@ class c_native_wish_stage:
         ee = self.m_ee
         ee.write_int(self.m_part, self.m_scene, 4)
         ee.write_int(self.m_part + 8, self.m_scene, 4)
-        if scene == 'summon':
+        if not ee.word(self.m_scene + 0xD4):    # nobody there yet
             ee.call(START, self.m_part, self.m_scene)
         ee.write_int(self.m_scene + 4, 1, 2)
         ee.write_int(self.m_scene + 0x7C, 0, 4)
-        self.m_run = {'summon': SUMMON, 'answer': ANSWER, 'leave': LEAVE}[scene]
-        # 0x4153F0 answers 1 while it runs, the other two once they are over.
+        if scene == 'popular':
+            ee.write_int(self.m_scene + 0xA4, self.m_steps, 4)
+        elif scene == 'alone':
+            ee.write_int(self.m_part + 4, self.m_scene, 4)
+            ee.call(ALONE_START, self.m_part, self.m_scene)
+        self.m_run = {'summon': SUMMON, 'answer': ANSWER, 'leave': LEAVE,
+                      'popular': MEET, 'alone': ALONE}[scene]
+        # 0x4153F0 answers 1 while it runs, the others once they are over.
         self.m_over = 0 if scene == 'answer' else 1
 
     def step(self):
@@ -191,10 +223,30 @@ class c_native_wish_stage:
                 math.degrees(self.m_ee.read_float(view + 0x1C8)))
 
 
-def compare_stage(elf, data, fighter, height, frames=None):
-    """Play all three scenes on both sides; returns the number of frames."""
+class c_echo:
+    """Draws the same lots as the original has just drawn."""
+
+    def __init__(self, native):
+        self.m_native = native
+
+    def choice(self, numbers):
+        said = [number for bank, number in self.m_native.m_sounds
+                if bank == OOLONG_BANK]
+        if len(numbers) > 1 and said[0] not in numbers:
+            raise AssertionError('%r is not among %r' % (said, numbers))
+        return said[0]          # for a single one see `OUTRAGED`
+
+
+SCENES = 'summon', 'answer', 'leave'
+POPULAR = 'summon', 'popular', 'leave', 'alone'
+
+
+def compare_stage(elf, data, fighter, height, scenes=SCENES, seed=0):
+    """Play the scenes on both sides; returns the number of frames."""
     native = c_native_wish_stage(elf, data, fighter, height)
-    model = c_wish_stage(c_paths(data), fighter, height)
+    native.m_ee.write_int(native.m_scene + 0xA0, seed, 4)
+    model = c_wish_stage(
+        c_paths(data), fighter, height, c_echo(native))
     total = 0
 
     def same(what, one, two, limit=2e-3):
@@ -205,10 +257,10 @@ def compare_stage(elf, data, fighter, height, frames=None):
             raise AssertionError('%s, frame %d of %s: original %r, model %r' % (
                 what, frame, scene, one, two))
 
-    for scene in ('summon', 'answer', 'leave'):
+    for scene in scenes:
         native.play(scene)
         model.play(scene)
-        for frame in range(frames or 5000):
+        for frame in range(5000):
             over = native.step()
             sounds = model.step()
             if over or model.done():
@@ -228,6 +280,10 @@ def compare_stage(elf, data, fighter, height, frames=None):
             if native.m_pose is not None:       # not during the arrival
                 same('fighter', native.m_place, model.m_fighter.m_position)
                 same('pose', native.m_pose, model.m_pose)
+            if native.m_turn is not None:
+                same('fighter turn', quaternion(map(
+                    math.degrees, native.m_turn)),
+                    model.m_fighter.m_rotation or (0, 0, 0, 1))
             same('flash', int(native.m_flash and scene == 'leave'),
                  int(model.m_flash == 15))
             flags = native.m_ee.word(native.m_dragon_node + 0x28)
@@ -243,8 +299,16 @@ def compare_stage(elf, data, fighter, height, frames=None):
             things = [('dragon', native.m_dragon_node, model.m_dragon)] + [
                 (name, node, place) for name, node, place in zip(
                     NODES, native.m_nodes, model.m_nodes)]
+            if model.m_oolong.m_shown:
+                order = native.m_ee.word(
+                    native.m_ee.word(native.m_oolong + 0x1B0) + 24)
+                same('oolong does', ORDERS[order], model.m_oolong_motion)
+                same('prize shown', int(bool(native.m_ee.word(
+                    native.m_prize + 0x28) & 2)), int(model.m_prize.m_shown))
+                things += [('oolong', native.m_oolong_node, model.m_oolong),
+                           ('prize', native.m_prize, model.m_prize)]
             for name, node, place in things:
-                if node != native.m_dragon_node:
+                if node in native.m_nodes:
                     same(name + ' shown', int(not native.m_ee.word(
                         node + 0x28) & HIDDEN), int(place.m_shown))
                 if not place.m_shown:
@@ -265,9 +329,10 @@ def main():
     arguments = parser.parse_args()
     elf = Path(arguments.elf).read_bytes()
     data = Path(arguments.paths).read_bytes()
-    for fighter, height in ((28, 6.0), (4, 6.55), (1, 7.5)):
+    for fighter, height, scenes in (
+            (28, 6.0, SCENES), (4, 6.55, POPULAR), (1, 7.5, SCENES)):
         print('fighter %d: %d frames agree' % (
-            fighter, compare_stage(elf, data, fighter, height)))
+            fighter, compare_stage(elf, data, fighter, height, scenes)))
 
 
 if __name__ == '__main__':
