@@ -44,7 +44,7 @@ ENDINGS = {
 }
 
 
-SHENRON = "Start (Space) skips Shenron's arrival, Enter goes on."
+SHENRON = "Start (Space) skips a part of Shenron's scene, Enter goes on."
 NO_SHENRON = 'Enter goes on. Shenron himself is not shown: '
 
 
@@ -274,7 +274,8 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
             view.set_fighter(card.fighter, card.color) or (
                 view.set_fighter(card.fighter))
             self._say(SHENRON)
-            return c_wish_stage(view.m_paths, card.fighter)
+            return c_wish_stage(
+                view.m_paths, card.fighter, ground=view.ground)
         except Exception as error:      # no such files, or no graphics card
             self.m_wish_view = None
             self._say(NO_SHENRON + str(error))

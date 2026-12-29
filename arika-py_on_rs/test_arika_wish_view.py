@@ -95,6 +95,18 @@ class c_real_file_tests(unittest.TestCase):
         red, green, blue = np.moveaxis(dragon, -1, 0)
         self.assertGreater(((green > red + 20) & (green > blue + 40)).mean(),
                            0.2)
+        # Krillin's spot, and Oolong in his pose there.
+        self.assertAlmostEqual(scene.ground(-170, 12), 22.65, 1)
+        self.assertIsNone(scene.ground(1e6, 0))
+        stage = c_wish_stage(scene.m_paths, 28, ground=scene.ground)
+        stage.play('popular')
+        for _ in range(200):
+            stage.step()
+        with_him = scene.picture(stage)
+        stage.m_oolong.m_shown = False
+        changed = np.frombuffer(with_him, 'u1') != np.frombuffer(
+            scene.picture(stage), 'u1')
+        self.assertGreater(changed.mean(), 0.1)
 
 
 if __name__ == '__main__':

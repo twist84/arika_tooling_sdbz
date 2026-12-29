@@ -61,26 +61,39 @@ saves, if Auto-Save is on.
 | "Select one", "Very well" | `0x4007B0`, `0x4153F0` | 6 | the menu lies over the last picture |
 | farewell | `0x4018A0`, `0x4021D0` | 12 | he turns black from frame 240, is gone in a white flash at 321, the balls scatter, and it gets light again |
 
+Krillin's wish to be popular with the ladies (13 of the card) has a scene in
+place of the answer window. Oolong runs up (camera 7), shouts his own wish
+(8), both look up (9), Shenron says "Very well" (10), and a pair of underpants
+floats down to Oolong, who runs off with them (11). After the farewell Krillin
+sinks to his knees (13). The code is at `0x414760` and `0x4152A0`; Oolong is
+`stg/sgmk40/sgmk40`, at 0.4 of the model's size.
+
 - `stg/s11/shen.pas` has the paths: 59 records of 32 bytes from `0x10`, each a
   length and up to four lists of keys. For a camera they are eye, target, roll
   and angle from top to bottom; for an object position, rotation and scale.
   Keys are joined by straight lines. The camera has one for nearly every frame
   and bends through the gaps (`0x1C1030`).
-- `stg/s11/shen.ani` moves Shenron's jaw (`0x29B840`), one list for each line.
+- `stg/s11/shen.ani` moves the jaws of Shenron and Oolong (`0x29B840`), one list for each
+  line.
 - He is `stg/sgmk36/sgmk36`; the balls, their glow and the rings of light are in
   `sgmk36eff`; the night sky is `stg/sgmk43/sgmk43`. The fighter's poses are in
   `ply/snr`, the same for all.
 - Some fighters call him longer (`0x4B38A0`): all after frame 44 waits one or
   two seconds.
-- Start skips the arrival.
+- Start skips the arrival, "Very well", Oolong's scene and the farewell.
+- Night falls on the stage and the sky only (`0x23A2D0`); who stands there stays
+  bright.
+- Surfaces of the stage are not drawn from behind: one of the cameras is a bit
+  below the ground.
+- When Oolong has his wish, the game means to play one of four sounds of Krillin
+  but masks the random number with 4 instead of 3 (`0x414090`): it gets the
+  first, or whatever lies behind the list. The model always plays the first.
 
 `arika_wish_stage.py` says where everything is and `arika_wish_view.py` draws
 it. Without the `wgpu` package or a graphics driver the menu runs on black.
 
 ## Not reproduced
 
-- The longer scene for "I want to be popular" (`0x414760`), in which someone
-  else appears. The usual one is shown in its place.
 - The particles, the 26 small things in the sky, the moving water, the wind in
   Shenron's whiskers and the sounds that loop.
 - The fighter's mouth and eyes stay at rest, and capes and skirts are stiff.
@@ -98,7 +111,7 @@ granted wish.
 `wish_stage_oracle.py` runs the cutscenes the same way, with the original camera
 player. For a fighter of each speech length the camera, the dragon, the balls,
 the rings, the fighter, the light and the sounds agree in every frame, 7,334 in
-all. The drawing itself was only looked at.
+all, and so does Oolong's scene, 1,935 frames, with several random draws. The drawing itself was only looked at.
 
     python wish_stage_oracle.py path/to/SLES_541.61 path/to/shen.pas
 

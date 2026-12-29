@@ -24,7 +24,7 @@ MUSIC = {'menu': ('sqm/menu_in', 'sqm/menu_lp', 0.46),
          'new wish': ('sqm/me01', None, 0.70),
          'granted': ('sqm/s_ngai', None, 0.90)}
 # The banks of the wish scene (0x402820).
-WISH_BANKS = {7: 'snd/srnse', 8: 'snd/srnvoi'}
+WISH_BANKS = {7: 'snd/srnse', 8: 'snd/srnvoi', 15: 'snd/srngal'}
 SIDE = 0.5                          # a centred sound on each side (0x1BA990)
 EFFECT_PLACES = 4                   # the fifth effect ends the first
 CHUNK = 0x1000                      # ADPCM bytes of music decoded at a time

@@ -10,6 +10,7 @@ from arika_native_wish_menu import (
     BLUE_FRAME, IDLE, _c_frame, _c_text_page, c_native_wish_menu)
 
 ASKS, AGREES, LEAVES = range(3)
+POPULAR = False, 13             # Krillin's wish, which Oolong spoils
 WORDS = ((0, 0, 432, 53), (0, 58, 384, 82), (0, 145, 432, 198))
 VOICE = 8
 # Dark letters over a blue and a red shadow that tremble.
@@ -143,14 +144,30 @@ class c_native_wish_scene:
         for event in self.m_menu.m_events:
             self.m_music = 'new wish' if event == 'jingle' else None
         if self.m_menu.done():
-            self._go(self._agree)
+            wish = self.m_menu.m_wish
+            self._go(self._spoil if self.m_stage is not None and (
+                wish.m_shared, wish.m_number) == POPULAR else self._agree)
 
-    def _agree(self, _pressed):
+    def _spoil(self, pressed):
+        """The scene in place of the answer window (0x41E548)."""
+        if self.m_age == 1:
+            self.m_stage.play('popular')
+        elif self._over(0, pressed):
+            self.m_words.say(None)
+            self.m_book.grant(self.m_menu.m_wish)
+            self._go(self._leave)
+        elif self.m_stage.m_camera == 10:
+            if self.m_words.m_line is None:
+                self._speak(AGREES)
+        else:
+            self.m_words.say(None)
+
+    def _agree(self, pressed):
         if self.m_age == 1:
             self._speak(AGREES)
             if self.m_stage is not None:
                 self.m_stage.play('answer')
-        elif self._over(self.AGREEING):
+        elif self._over(self.AGREEING, pressed):
             self.m_words.say(None)
             self.m_flash = self.COVER
             self.m_answer = _c_answer(self)
@@ -165,22 +182,35 @@ class c_native_wish_scene:
             self.m_music = None
             self._go(self._leave)
 
-    def _leave(self, _pressed):
+    def _leave(self, pressed):
         if self.m_age == 1:
             self._speak(LEAVES, self.FAREWELL)
             if self.m_stage is not None:
                 self.m_stage.play('leave')
-        elif self._over(self.FAREWELL):
+        elif self._over(self.FAREWELL, pressed):
+            wish = self.m_menu.m_wish
+            self._go(self._regret if self.m_stage is not None and (
+                wish.m_shared, wish.m_number) == POPULAR else self._close)
+
+    def _regret(self, pressed):
+        """Krillin is left with his wish."""
+        if self.m_age == 1:
+            self.m_words.say(None)
+            self.m_stage.play('alone')
+        elif self._over(0, pressed):
             self._go(self._close)
 
     def _close(self, _pressed):
         if self.m_stage is None or self.m_age > self.COVER:
             self.m_state, self.m_result = 'done', 'granted'
 
-    def _over(self, frames):
+    def _over(self, frames, pressed):
         """Whether the 3D scene has ended, or this many frames have."""
-        return self.m_age > frames if self.m_stage is None else (
-            self.m_stage.done())
+        if self.m_stage is None:
+            return self.m_age > frames
+        if 'start' in pressed:
+            self.m_stage.skip()
+        return self.m_stage.done()
 
     def draw(self):
         out = []

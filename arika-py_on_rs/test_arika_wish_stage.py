@@ -14,7 +14,8 @@ from arika_wish_paths import CAMERAS, OPEN, WIDEST, c_jaw, c_path, c_paths
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 ARCHIVE = os.environ.get('SDBZ_EU_BETA_DATA')       # folder of INFO.DAT
-LENGTHS = {0: 90, 1: 853, 2: 913, 3: 972, 4: 100, 5: 250, 6: 180, 12: 635}
+LENGTHS = {0: 90, 1: 853, 2: 913, 3: 972, 4: 100, 5: 250, 6: 180, 7: 160,
+           8: 138, 9: 90, 10: 160, 11: 340, 12: 635, 13: 315}
 
 
 def keys(rows):
@@ -112,6 +113,7 @@ class c_stage_tests(unittest.TestCase):
 
     def test_he_leaves_in_a_flash_and_the_day_returns(self):
         model = stage.c_wish_stage(c_paths(made_up_paths()))
+        model.play('summon')
         model.skip()
         self.assertTrue(model.m_dragon.m_shown)
         self.assertEqual(model.m_night, 1.0)
@@ -146,6 +148,38 @@ class c_stage_tests(unittest.TestCase):
         self.assertEqual(voices[0][0], 1 + 91 + 854 + 101 + 251)
         self.assertEqual(fades[-1][0], 1.0)
         self.assertEqual(sum(flash == 1.0 for _fade, flash in fades), 2)
+
+    def test_oolong_spoils_the_popular_wish(self):
+        from arika_native_cards import c_card
+        from wish_menu_oracle import c_guide
+        card = c_card('K', 4, 1, balls=0x7F, marks=0x40)
+        shenron = stage.c_wish_stage(
+            c_paths(made_up_paths()), 4, ground=lambda _x, _z: 20.5)
+        scene = c_native_wish_scene(c_wish_book(
+            card, c_wish_save(), random.Random(1).randrange),
+            random.Random(1), shenron)
+        row = [wish.m_number for wish in scene.m_book.m_genres[2]].index(13)
+        guide, said, seen = c_guide(0, 2, row), [], set()
+        for frame in range(6000):
+            sounds = scene.step(
+                guide(scene.m_menu) if scene.m_step == scene._choose else
+                ('start',) if scene.m_step == scene._ask else ())
+            said += [sound for sound in sounds if sound[0] in (8, 15)]
+            if shenron.m_oolong.m_shown:
+                seen.add('oolong')
+                self.assertEqual(shenron.m_oolong.m_position[1], 20.5)
+            if shenron.m_prize.m_shown:
+                seen.add('prize')
+            if scene.m_state == 'done':
+                break
+        self.assertEqual(scene.m_result, 'granted')
+        self.assertEqual((card.balls, card.wishes[13]), (0, 1))
+        self.assertIsNone(scene.m_answer)       # no window this time
+        self.assertEqual(seen, {'oolong', 'prize'})
+        self.assertFalse(shenron.m_oolong.m_shown)
+        self.assertEqual([sound[1] for sound in said if sound[0] == 8],
+                         [1, 2])
+        self.assertIn(said[-1], ((15, 5), (15, 7)))
 
     def test_start_skips_the_arrival(self):
         shenron = stage.c_wish_stage(c_paths(made_up_paths()), 28)
@@ -183,9 +217,10 @@ class c_stage_tests(unittest.TestCase):
 
 
 def _compare(arguments):
-    from wish_stage_oracle import compare_stage
-    elf, data, fighter, height = arguments
-    return compare_stage(elf, data, fighter, height)
+    from wish_stage_oracle import POPULAR, SCENES, compare_stage
+    elf, data, fighter, height, popular, seed = arguments
+    return compare_stage(elf, data, fighter, height,
+                         POPULAR[1:] if popular else SCENES, seed)
 
 
 @unittest.skipUnless(ELF and ARCHIVE, 'SDBZ_EU_BETA_ELF or _DATA not set')
@@ -201,8 +236,10 @@ class c_original_code_tests(unittest.TestCase):
         elf = Path(ELF).read_bytes()
         with ProcessPoolExecutor(3) as pool:
             frames = list(pool.map(_compare, [
-                (elf, data, fighter, 6.55) for fighter in (28, 4, 1)]))
-        self.assertEqual(frames, [2385, 2445, 2504])
+                (elf, data, fighter, 6.55, False, 0)
+                for fighter in (28, 4, 1)] + [
+                (elf, data, 4, 6.55, True, seed) for seed in (0, 12345)]))
+        self.assertEqual(frames, [2385, 2445, 2504, 1935, 1935])
 
 
 if __name__ == '__main__':
