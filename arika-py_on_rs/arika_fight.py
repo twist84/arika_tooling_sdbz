@@ -9,6 +9,7 @@ import math
 
 import numpy as np
 
+from arika_blasts import c_blasts, look
 from arika_cht import parse_cht
 from arika_fight_body import c_skeleton
 from arika_fight_camera import c_fight_camera, turn
@@ -44,7 +45,8 @@ def needed(stage, numbers):
     for number in numbers:
         name = fighter_file(number)
         names += [name + 'act.cht', name + 'act.pmt', name + 'a.mdl',
-                  name + 'a.pix']
+                  name + 'a.pix', look(number) + '.mdl',
+                  look(number) + '.pix']
     return names
 
 
@@ -129,6 +131,9 @@ class c_fight:
         for skeleton in self.m_skeletons:
             skeleton.restart()
         self._pose()
+        self.m_blasts = c_blasts(
+            self.m_fighters, self._hand, self._body, self._blow,
+            self.m_walls.floor, self.m_walls.wall)
         self.m_camera = c_fight_camera(self.m_fighters)
         self.m_rounds.begin(self.m_fighters)
 
@@ -154,7 +159,7 @@ class c_fight:
         moved = self.m_rounds.moves()
         if moved:
             step_match(self.m_fighters, buttons, self.m_camera, self._meets,
-                       self._pose)
+                       self._pose, self.m_blasts)
         self.m_rounds.step(moved)
         self.m_age += 1
         if self.m_rounds.m_next:
@@ -168,10 +173,20 @@ class c_fight:
 
     def _meets(self, one, two, hit):
         """0x2ADCE0, 0x2AE460: spheres of a blow on spheres of a body."""
-        first, second = (self.m_skeletons[self.m_fighters.index(fighter)]
-                         for fighter in (one, two))
-        return touch(first.blow(one, hit), second.body(
-            two, self.m_hits[two.m_moves.m_number]))
+        return touch(self._blow(one, hit), self._body(two))
+
+    def _skeleton(self, fighter):
+        return self.m_skeletons[self.m_fighters.index(fighter)]
+
+    def _blow(self, fighter, hit):
+        return self._skeleton(fighter).blow(fighter, hit)
+
+    def _body(self, fighter):
+        return self._skeleton(fighter).body(
+            fighter, self.m_hits[fighter.m_moves.m_number])
+
+    def _hand(self, fighter, bone, offset):
+        return self._skeleton(fighter).point(fighter, bone, offset)
 
 
 class c_free_camera:

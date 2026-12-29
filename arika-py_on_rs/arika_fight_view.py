@@ -11,6 +11,7 @@ import numpy as np
 
 from arika_actions import resolve_hands, sample_hands
 from arika_face_bake import resolve_faces
+from arika_blasts import OWN_SPIN, SPIN, SWELL, SWELLS, look
 from arika_fight import c_eyes, fighter_file, stage_files
 from arika_models import build_gltf, local_matrix, parse_model
 from arika_stage_background import STAGE_CLASS_RGB
@@ -135,8 +136,40 @@ class c_fight_view:
                    else 'a')
             for number, skeleton, color in zip(
                 fight.m_numbers, fight.m_skeletons, colors)]
+        self.m_balls = {number: self._ball(files, number)
+                        for number in set(fight.m_numbers)}
         self.m_eyes, self.m_seen = c_eyes(), fight.m_camera.camera()
         self.restart()
+
+    def _ball(self, files, number):
+        name = look(number)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'model.pix'
+            path.write_bytes(files[name + '.pix'])
+            document = build_gltf(parse_model(files[name + '.mdl']),
+                                  texture_path=path)
+        return c_actor(self.m_renderer, document.to_document())
+
+    def _draw_blasts(self, matrix):
+        for blast in self.m_fight.m_blasts.m_blasts:
+            ball = self.m_balls[blast.m_number]
+            spin = OWN_SPIN.get(blast.m_number, SPIN) * blast.m_age / 2
+            half, lean = blast.m_yaw / 2, blast.m_pitch / 2
+            place = matrix @ place_matrix(blast.m_place, (
+                0, math.sin(half), 0, math.cos(half))) @ place_matrix(
+                (0, 0, 0), (math.sin(lean), 0, 0, math.cos(lean)))
+            core = place @ place_matrix(
+                (0, 0, 4.0 if blast.m_number == 10 else 0),
+                (0, 0, math.sin(spin), math.cos(spin)),
+                (1, 1, 1 + SWELL * (blast.m_age % SWELLS)))
+            color = 1, 1, 1, max(0.0, blast.m_shown)
+            for light in (False, True):
+                for batch in ball.m_batches:
+                    if batch['name'].startswith('Fi') == light:
+                        self.m_renderer.draw(
+                            batch, (place if light else core) @ ball.m_worlds[
+                                batch['node']], color,
+                            'light' if light else 'clear', 0.0)
 
     @staticmethod
     def _as_new(document, layout):
@@ -183,4 +216,5 @@ class c_fight_view:
                     if 'bones' not in batch:
                         place = place @ body.m_actor.m_worlds[batch['node']]
                     render.draw(batch, place, limit=0.5)
+        self._draw_blasts(matrix)
         return render.finish(self.m_sky)

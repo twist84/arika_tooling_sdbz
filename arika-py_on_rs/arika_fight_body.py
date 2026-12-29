@@ -85,6 +85,11 @@ class c_skeleton:
                             radius * fighter.m_moves.m_size))
         return out
 
+    def point(self, fighter, name, offset=(0.0, 0.0, 0.0)):
+        """A place on a bone, in the world."""
+        return (self.world(fighter) @ self.bone(name, {}) @ (
+            *offset, 1.0))[:3]
+
     def blow(self, fighter, hit):
         return self.spheres(fighter, [
             (*sphere[:4], BONES[sphere[4]]) for sphere in hit.m_spheres
