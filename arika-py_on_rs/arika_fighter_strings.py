@@ -116,5 +116,5 @@ STRINGS = {
     (26, False): _string((HH, HL), _C26_LIGHT, early=True),
     (28, False): _string((LHH, LL, HH), _C28, late=True, either=True)}
 for _number, _heavy, _of in ((11, False, 9), (27, False, 5), (30, False, 3),
-                             (30, True, 3)):
+                             (30, True, 3), (25, False, 24), (29, False, 2)):
     STRINGS[_number, _heavy] = STRINGS[_of, _heavy]

@@ -362,8 +362,9 @@ def go_round(fighter, down, hovers):
 # -- 22 -----------------------------------------------------------------------
 
 def heavy_of_22(fighter):
-    """0x2EE7B0: the third blow waits as long as heavy is held."""
-    slot = start(fighter, 101) + 116
+    """0x2EE7B0: the third blow waits as long as heavy is held; also of 29."""
+    slot = start(fighter, 101) + (
+        117 if fighter.m_moves.m_number == 29 else 116)
     presses, = fighter.expect((HEAVY, HEAVY))
     while True:
         yield
@@ -594,4 +595,5 @@ def goku_leap(fighter, slot, way):
 OWN = {(1, False): goku_light, (4, False): light_of_4,
        (12, False): light_of_12, (12, True): heavy_of_12,
        (27, True): heavy_of_12, (22, True): heavy_of_22,
+       (29, True): heavy_of_22,
        (26, True): heavy_of_26}
