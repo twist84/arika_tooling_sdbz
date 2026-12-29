@@ -12,7 +12,7 @@ from arika_action_clock import c_action_clock, startup_control
 from arika_fighter_attacks import begin_attack
 from arika_fighter_reactions import (
     CATCHES, ENDS, ESCAPES, FLINCHES, GUARDED, HIT, KEEPS, LAUNCHED,
-    LAUNCHED_HIGH, BLOWN, LIE, LIE_BACK, RISES, react)
+    LAUNCHED_HIGH, BLOWN, LIE, LIE_FACE, RISES, react)
 from arika_fighter_throws import (
     GRABBED, GRABS, HELD, MAY_GRAB, THROWS, grab, throw)
 from arika_hits import FOR_THROWS, GRABBING, HOLDS_NOTHING
@@ -59,7 +59,7 @@ TAP_FRAMES, TAPPED_FRAMES = 14, 3       # to press a direction again
 HANG_FRAMES = 6                         # in the air before one may hover
 STILL_HOVERING = {*range(9), 43, 45, 52, 55}    # 0x4A0C70
 REACTIONS = {*range(HIT, 43), GUARDED, *ESCAPES, CATCHES, KEEPS, ENDS, HELD,
-             LIE_BACK}
+             LIE_FACE}
 MOST_DAMAGE_LESS = 0.8
 JUMP_SAFE = 12                          # frames in which nobody grabs one
 # From which one may bat blasts back (0x4A0C50); blows need a cancel.
@@ -669,7 +669,7 @@ class c_fighter:
             self.m_stance = HOVERING
             self.enter(STAND)
             return
-        if before in (LIE, LIE_BACK):
+        if before in (LIE, LIE_FACE):
             self.m_stance = GROUND
         elif before == HIT:
             self.m_careful = self.m_still = False

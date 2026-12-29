@@ -10,7 +10,7 @@ import math
 from arika_sword import CALLED, DRAWN, FADES, GLOWS, RISES, SHEATHED
 
 GROUND, AIR, HOVERING = 0, 1, 2
-FALL, HIT, LIE, GRABS, THROWS, HELD, RECOVER, LIE_BACK = (
+FALL, HIT, LIE, GRABS, THROWS, HELD, RECOVER, LIE_FACE = (
     35, 36, 37, 49, 50, 51, 55, 60)
 # From where one may grab (0x4A0C60), and whom (0x4A0C80).
 MAY_GRAB = {*range(9), 43, 45, 52, 53, 55, 76, 77, 78}
@@ -304,7 +304,7 @@ def krillin(grip):
         me.m_still = False
         rest(grip)
         if it.m_state == HELD:
-            it.enter(LIE_BACK)
+            it.enter(LIE_FACE)
 
     def end():
         """What follows once it stands on its feet again."""
@@ -724,7 +724,7 @@ def trunks(grip):
         if grip.over() and phase >= (10 if back else 7):
             rest(grip)
             if not sent:
-                it.enter(LIE_BACK)
+                it.enter(LIE_FACE)
         me.m_shown = frame
 
 

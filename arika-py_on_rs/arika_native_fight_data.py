@@ -98,7 +98,7 @@ for _slot in (100, 400, 700):               # on a wall, and off the floor
 for _slot in (193, 194, 195, 196):
     ACTIONS[_slot] = ((_slot, 0, 0.0, 8.0, NEXT), (_slot, 0, 9.0, -1.0, NEXT),
                       (_slot, 1, 0.0, -1.0, LOOP), (_slot, 2, 0.0, -1.0, HOLD))
-for _up in (183, 188):                      # with the face down, and up
+for _up in (183, 188):                      # from the back, and the face
     for _slot, _count in enumerate((3, 3, 2, 2), _up + 1):
         ACTIONS[_slot] = ((_up, 0, 0.0, -1.0, HOLD), (
             _slot, 0, 0.0, -1.0, HOLD), (_up, 1, 0.0, -1.0, HOLD))[:_count]

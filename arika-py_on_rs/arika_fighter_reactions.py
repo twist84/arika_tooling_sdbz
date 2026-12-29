@@ -14,7 +14,7 @@ from arika_stage_walls import SOFT, side_of
 
 GUARD, UP, DOWN, BACK, AHEAD = 0x80, 1, 2, 4, 8
 GROUND, AIR, HOVERING, LYING = 0, 1, 2, 3
-STAND, HOVER, FALL, HIT, LIE, GUARDED, RECOVER, LIE_BACK = (
+STAND, HOVER, FALL, HIT, LIE, GUARDED, RECOVER, LIE_FACE = (
     0, 32, 35, 36, 37, 44, 55, 60)
 FLINCHES, LAUNCHED, BLOWN, LAUNCHED_HIGH, LANDED = range(6), 6, 7, 12, 17
 ON_WALL, OFF_FLOOR = 18, 19
@@ -68,7 +68,7 @@ def react(fighter, state, argument):
         if kind in FLINCHES:
             return flinch(fighter, kind, hit, angle)
         return fly(fighter, kind, hit, angle)
-    if state in (LIE, LIE_BACK):
+    if state in (LIE, LIE_FACE):
         return lie(fighter, 181 if state == LIE else 180)
     if state == GUARDED:
         return guarded(fighter, *argument)
@@ -308,7 +308,7 @@ def sent_down(fighter, then):
 
 
 def floored(fighter):
-    """0x317B70, 0x313C60: onto its back, and a bit further."""
+    """0x317B70, 0x313C60: onto its face, and a bit further."""
     x, _y, z = fighter.m_speed
     length = math.hypot(x, z) or 1.0
     fighter.halt()
@@ -323,7 +323,7 @@ def floored(fighter):
         fighter.drift()
         fighter.keep_safe()
         if fighter.m_action.m_finished:
-            fighter.enter(LIE_BACK)
+            fighter.enter(LIE_FACE)
 
 
 def escape(fighter, state):
@@ -442,7 +442,7 @@ def end(fighter):
 
 
 def lie(fighter, slot):
-    """0x1DD360, 0x1DCF90, 0x1DD0E0: with its face down, or up."""
+    """0x1DD360, 0x1DCF90, 0x1DD0E0: on its back, or its face (180)."""
     fighter.halt()
     fighter.play(slot, blend=0.17)
     fighter.m_stance, frames = LYING, 0
@@ -507,9 +507,9 @@ def roll(fighter, slot, way, safe):
                 fighter.play(slot, 2, 0.17)
 
 
-def lying(slot, face_down):
-    """Who lies on the back, in slot 180, has its own motions."""
-    return face_down + (5 if slot == 180 else 0)
+def lying(slot, on_back):
+    """Who lies on the face, in slot 180, has its own motions."""
+    return on_back + (5 if slot == 180 else 0)
 
 
 def roll_ahead(fighter, _state, slot):

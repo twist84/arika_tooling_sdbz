@@ -84,7 +84,7 @@ gives every wall and floor a word of flags; those with `0x20` never slam.
 
 On a wall (`0x317D80`) one faces away from it for 120 frames after the first
 motion, and can be hit. Three presses take 4 frames off and make the motion 4
-times as fast for a frame. Then one drops and lies on the back. The floor
+times as fast for a frame. Then one drops and lies on the face. The floor
 (`0x3151C0`) throws up at 85 degrees with speed and pull of launch 2.
 
 Who flinches or guards with a wall behind stays, and the attacker is pushed away
