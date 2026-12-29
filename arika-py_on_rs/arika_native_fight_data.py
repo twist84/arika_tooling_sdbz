@@ -88,6 +88,16 @@ for _slot in (193, 194, 195, 196):
 for _slot in (184, 185, 186, 187):
     ACTIONS[_slot] = ((183, 0, 0.0, -1.0, HOLD), (_slot, 0, 0.0, -1.0, HOLD),
                       (183, 1, 0.0, -1.0, HOLD))[:3 if _slot < 186 else 2]
+# Grabbing, and what one plays who was thrown.
+for _slot in (175, 225, 525):
+    ACTIONS[_slot] = ((_slot, 0, 0.0, -1.0, HOLD),)
+ACTIONS.update({
+    158: ((158, 0, 0.0, -1.0, NEXT), (158, 1, 0.0, -1.0, LOOP)),
+    161: ((161, 0, 0.0, -1.0, NEXT), (161, 1, 0.0, -1.0, LOOP)),
+    177: ((177, 0, 0.0, -1.0, LOOP), (177, 1, 0.0, -1.0, NEXT),
+          (177, 2, 0.0, -1.0, LOOP)),
+    180: ((180, 0, 0.0, -1.0, LOOP),),
+    188: ((188, 0, 0.0, -1.0, NEXT), (188, 1, 0.0, -1.0, HOLD))})
 # Some classes put their own actions in the table (from 0x2DC5F0).
 OWN_STAND = frozenset((3, 12, 23, 24, 25, 27, 28, 30))      # variant 0
 BRISK, BRISK_SPEED = frozenset((10, 24, 25, 28)), 1.2       # how they walk
@@ -106,7 +116,7 @@ def _air(first, slow, speed):
 
 AGAIN = 0x800000                # where `Trans` begins at 0 once more
 OWN_ACTIONS = {number: {800: _air(7.0, 17.0, 0.5)}
-               for number in (1, 2, 9, 11, 22, 24, 28)}
+               for number in (1, 2, 9, 11, 22, 24, 25, 28, 29)}
 OWN_ACTIONS.update({number: {800: _air(7.0, 20.0, 0.65)}
                     for number in (4, 5, 12, 27)})
 OWN_ACTIONS.update({
@@ -166,6 +176,8 @@ _PARTS = {
     (28, 215): _whole(0, 1, 2, 3, 4)}
 for _new, _old in (((11, 215), (9, 215)), ((11, 216), (9, 216)),
                    ((11, 206), (9, 206)),
+                   ((25, 215), (24, 215)), ((25, 216), (24, 216)),
+                   ((29, 217), (22, 216)),
                    ((30, 215), (3, 215)), ((27, 215), (12, 215)),
                    ((27, 216), (5, 216))):
     _PARTS[_new] = _PARTS[_old]
@@ -173,6 +185,40 @@ for (_number, _slot), _records in _PARTS.items():
     for _add in (0, 300):
         OWN_ACTIONS.setdefault(_number, {})[_slot + _add] = tuple(
             (_slot + _add, *_record) for _record in _records)
+
+# Throws: motions of both, by the action of the thrower. `526` is in the air.
+def _throws(motion, *variants, **own):
+    return tuple(own.get('_%d' % place, (motion, variant, 0.0, -1.0, HOLD))
+                 for place, variant in enumerate(variants))
+
+
+_HOP = {'_3': (226, 3, 0.0, 10.0, HOLD), '_4': (226, 4, 0.0, 2.0, HOLD, 0.1),
+        '_5': (226, 4, 3.0, -1.0, HOLD)}
+_FLOWS = {'_3': (226, 3, 0.0, -1.0, NEXT), '_8': (226, 8, 0.0, -1.0, NEXT)}
+_STAYS = {'_6': (226, 2, 0.0, 0.0, HOLD)}         # only its first frame
+_THROWS = {
+    1: (_throws(226, *range(7)), _throws(526, *range(7))),
+    2: (_throws(226, *range(6)),) * 2, 3: (_throws(226, *range(6)),) * 2,
+    4: (_throws(226, *range(4)),) * 2,
+    5: (_throws(226, *range(6), **_HOP),) * 2,
+    9: (_throws(226, *range(12), **_FLOWS),) * 2,
+    10: (_throws(226, *range(4)), _throws(526, *range(4))),
+    12: (_throws(226, 0, 1, 2, 3, 4, 0, 5, 6, 7,
+                 _5=(201, 0, 23.0, -1.0, HOLD)),) * 2,
+    22: (_throws(226, 0, 1, 2, 3, 4, 1, 5, 3),) * 2,
+    23: (_throws(226, *range(6)), (
+        *_throws(526, *range(6)), (526, 6, 0.0, -1.0, LOOP))),
+    24: (_throws(226, 0, 0, 1, 3, 3, 4, 2, 2, **_STAYS), _throws(
+        526, 0, 5, 1, 3, 7, 4, 2, 6, _0=(526, 0, 0.0, 63.0, NEXT),
+        _3=(526, 3, 0.0, 60.0, NEXT)))}
+for _new, _old in ((11, 9), (25, 24), (26, 22), (27, 5), (28, 24), (29, 2),
+                   (30, 3)):
+    _THROWS[_new] = _THROWS[_old]
+for _number, _records in _THROWS.items():
+    OWN_ACTIONS.setdefault(_number, {}).update(zip((226, 526), _records))
+for _slot in (225, 525):
+    OWN_ACTIONS[10][_slot] = ((_slot, 0, 0.0, 15.0, NEXT),
+                              (_slot, 0, 16.0, -1.0, HOLD, 0.5517))
 
 # After which frame a blow is over (0x49FC70): light, heavy, two against a
 # guard, light and heavy ki blast, blows after a dash, in the air, one more.
