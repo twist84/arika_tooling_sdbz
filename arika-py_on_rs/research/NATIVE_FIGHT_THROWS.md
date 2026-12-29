@@ -70,7 +70,8 @@ From its back it gets up out of state 60, with motion 188 instead of 183.
 The blasts are records like those of other ones (`0x4A1C20` for 2, `0x4AE030`
 for 3). The first aims anew in each frame; the second leaves 50 degrees upward
 and does not turn. That of 22 (`0x4963A0`) stays at the arm for 20 frames and
-hits nothing, as the throw already did.
+hits nothing, as the throw already did. Blasts start where the hand was in the
+last picture, which matters when 22 turns round in the same frame.
 
 4 leaps to where the head of the other one was at frame 44, and turns over three
 times on the way, like 9 before its last strike.

@@ -6,9 +6,9 @@ from pathlib import Path
 
 from arika_native_fight_data import FIGHTERS
 from arika_sword import (
-    CALLED, CAUGHT, DRAWN, FALLS, FRAMES, RISES, SHEATHED, SPEED, WAITS, c_sword)
-from test_arika_throws import (
-    BACK, BOTH, THROWS, UP_THERE, pair, play)
+    CALLED, CAUGHT, DRAWN, FALLS, FRAMES, RISES, SHEATHED, SPEED, WAITS,
+    c_sword)
+from test_arika_throws import BACK, BOTH, THROWS, UP_THERE, pair, play
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 
