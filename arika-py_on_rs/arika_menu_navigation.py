@@ -89,6 +89,25 @@ class c_menu_navigation:
             return False
         return self.select(next_index)
 
+    def way_to(self, index):
+        """The first press on the shortest way to an item, or None."""
+        start = self.m_selected, self.m_previous
+        seen, ways = {start}, [(start, None)]
+        try:
+            for (selected, previous), first in ways:
+                if selected == index:
+                    return first
+                for direction in range(4):
+                    self.m_selected, self.m_previous = selected, previous
+                    state = self.neighbor(direction), selected
+                    if state[0] >= 0 and state not in seen:
+                        seen.add(state)
+                        ways.append(
+                            (state, direction if first is None else first))
+        finally:
+            self.m_selected, self.m_previous = start
+        return None
+
     def available_directions(self):
         return {DIRECTION_NAMES[index]: self.neighbor(index) for index in range(4)}
 

@@ -92,7 +92,7 @@ Pause boundaries:
   editor closure.
 
 Explicit `Main menu cancel` uses the existing menu's verified cancel
-graph; when its experimental native lifecycle is active, it only queues
+graph; when its native lifecycle is active, the default, it only queues
 the native cancel input and **does not** immediately assume a completed
 app request.
 

@@ -248,10 +248,10 @@ class c_demo_main_preview(W.QWidget):
     def redraw(self):
         snapshot = self.m_bootstrap.snapshot()
         self.m_route.setText(
-            ('Title Screen (ID 2) requested CAppDemoMain (ID 6); '
+            ('Sofdec logo (ID 2) requested CAppDemoMain (ID 6); '
              'factory dispatch is diagnostic only.'
              if snapshot['handoff_requested'] else
-             'No title handoff yet. Finish Title Screen and choose '
+             'No title handoff yet. Finish the Sofdec logo and choose '
              '"Inspect destination (ID 6)", or inspect the loader directly.'))
         self.m_status.setText(
             'Loader phase %d | steps %d | %s | last native callbacks: %s' %

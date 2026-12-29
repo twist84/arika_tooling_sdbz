@@ -12,9 +12,10 @@ from PIL import Image
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
 import arika_ffon
+from arika_memory_card_preview import (
+    c_card_slots, c_dialog_host, c_save_store)
 from arika_native_options_data import FONT_FILE, TEXTURES
-from arika_native_options_menu import (
-    FONT_CELL, c_native_options_screen, default_settings)
+from arika_native_options_menu import FONT_CELL, c_native_options_screen
 from arika_native_ranking import TEXTURES as RANKING_TEXTURES
 
 # Where each anchor sits in a sprite, as fractions of its size (0x49A7C0).
@@ -45,21 +46,29 @@ def _glyph(font, character):
     return font.char_map[slot] if slot < len(font.char_map) else 0
 
 
+# The skill tree rolls behind two strips that repeat the edge of its panel. The
+# original draws them first and all but transparent, so that only their depth
+# counts and the edge stays as it was. Drawn from far to near, they have to
+# paint that edge again.
+MASK = 'custom45', 0.03
+
+
 class c_options_menu_view:
     """Textures and font of these screens, and how to paint their commands."""
 
-    def __init__(self):
+    def __init__(self, textures=None):
+        self.m_wanted = textures or TEXTURES | RANKING_TEXTURES
         self.load_archive_assets({})
 
     def load_archive_assets(self, virtual_files):
-        """Take this menu's files from an archive; return what is missing."""
+        """Take these screens' files from an archive; return what is missing."""
         files = {name.replace('\\', '/').lower().lstrip('/'): data
                  for name, data in virtual_files.items()
                  if name.lower().endswith(('.pix', '.fon'))}
         self.m_textures, self.m_tints, self.m_words = {}, {}, {}
         self.m_font = self.m_font_data = None
         self.m_errors = []
-        for slot, (path, index) in (TEXTURES | RANKING_TEXTURES).items():
+        for slot, (path, index) in self.m_wanted.items():
             try:
                 self.m_textures[slot] = _decode(files[path], index)
             except (KeyError, IndexError, ValueError, RuntimeError):
@@ -74,10 +83,12 @@ class c_options_menu_view:
     def ready(self):
         return not self.m_errors
 
-    def paint(self, painter, commands, fade=0.0, smooth=True):
+    def paint(self, painter, commands, fade=0.0, smooth=True, white=False,
+              above=()):
         """Background, sprites from far to near, the fade, then text.
 
-        Text is not covered: it fades by its own colour (0x41A2FC).
+        Text is not covered: it fades by its own colour (0x41A2FC). `above` are
+        the commands of a dialog, which lies above the fade.
         """
         painter.save()
         painter.setRenderHint(
@@ -89,10 +100,16 @@ class c_options_menu_view:
         for entry in sorted(sprites, key=lambda entry: entry[4]):
             self._sprite(painter, *entry[1:])
         if fade > 0.0:
-            painter.fillRect(SCREEN, G.QColor.fromRgbF(0, 0, 0, min(1.0, fade)))
+            shade = float(white)
+            painter.fillRect(SCREEN, G.QColor.fromRgbF(
+                shade, shade, shade, min(1.0, fade)))
         for entry in commands:
             if entry[0] == 'text':
                 self._text(painter, *entry[1:])
+        for entry in sorted(above, key=lambda entry: (
+                entry[0] == 'text', entry[4] if entry[0] == 'sprite' else 0)):
+            (self._sprite if entry[0] == 'sprite' else self._text)(
+                painter, *entry[1:])
         painter.restore()
 
     def _tinted(self, key, pixmap, color):
@@ -132,7 +149,7 @@ class c_options_menu_view:
             flip_x, flip_y = right < left, bottom < top
             painter.translate(width * flip_x, height * flip_y)
             painter.scale(-1 if flip_x else 1, -1 if flip_y else 1)
-        painter.setOpacity(color[3])
+        painter.setOpacity(1.0 if (texture, color[3]) == MASK else color[3])
         painter.drawPixmap(
             C.QRectF(0, 0, width, height), self._tinted(texture, pixmap, color),
             C.QRectF(min(left, right), min(top, bottom), width, height))
@@ -180,27 +197,24 @@ HOLD_KEYS = {C.Qt.Key.Key_U: 'upper', C.Qt.Key.Key_L: 'lower'}
 HELP = 'Arrows, Enter, Escape. Click the picture to use the keys.'
 RANKING_HELP = ('Scores of a fresh save. Escape goes back; hold L to run at '
                 'twice the speed.')
-NOT_REPRODUCED = {
-    'save': 'Save closes the page; the memory card dialog is not reproduced.',
-    'load': 'Load closes the page; the memory card dialog is not reproduced.',
-}
 
 
-class c_options_menu_bar(W.QWidget):
+class c_options_menu_bar(c_dialog_host, W.QWidget):
     """Runs the options screen at 60 frames a second while it is open.
 
-    Settings are kept until another archive is opened and are never written
-    to a memory card or save file.
+    Settings are kept until another archive is opened. Saving puts them on a
+    made-up memory card, never into a file.
     """
 
     changed = C.Signal()
     closed = C.Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, store=None):
         super().__init__(parent)
         self.m_view = c_options_menu_view()
         self.m_screen = None
-        self.m_settings = default_settings()
+        self.m_store = store or c_save_store()
+        self.m_left = False
         self.m_queue = []
         self.m_timer = C.QTimer(self)
         self.m_timer.setInterval(1000 // 60)
@@ -236,6 +250,8 @@ class c_options_menu_bar(W.QWidget):
             'Without them the game greys those rows out.')
         self.m_unlocked.toggled.connect(self._apply_unlocked)
         layout.addWidget(self.m_unlocked)
+        self.m_slots = c_card_slots(self.m_store)
+        layout.addWidget(self.m_slots)
         self.m_status = W.QLabel('')
         self.m_status.setSizePolicy(
             W.QSizePolicy.Policy.Ignored, W.QSizePolicy.Policy.Preferred)
@@ -245,8 +261,12 @@ class c_options_menu_bar(W.QWidget):
     def load_archive_assets(self, virtual_files):
         """Use another archive; an open menu closes and settings start over."""
         self.stop()
-        self.m_settings = default_settings()
+        self.m_store.reset_settings()
         return self.m_view.load_archive_assets(virtual_files)
+
+    @property
+    def m_settings(self):
+        return self.m_store.m_settings
 
     def active(self):
         return self.m_screen is not None
@@ -256,6 +276,7 @@ class c_options_menu_bar(W.QWidget):
         if not self.m_view.ready():
             return False
         self.m_screen = c_native_options_screen(self.m_settings)
+        self.m_screen.m_menu.m_waits, self.m_left = True, False
         self.m_queue.clear()
         self._apply_unlocked()
         self._say(HELP)
@@ -268,6 +289,7 @@ class c_options_menu_bar(W.QWidget):
         """Close at once, without the fade and without a `closed` signal."""
         self.m_timer.stop()
         self.m_screen = None
+        self.drop_dialog()
         self.m_queue.clear()
         for button in self.m_holds.values():
             button.setChecked(False)
@@ -315,26 +337,38 @@ class c_options_menu_bar(W.QWidget):
                    if button.isChecked()}
         if self.m_queue:
             pressed.add(self.m_queue.pop(0))
+        if self.step_dialog(pressed):
+            pressed = set()
         state = self.m_screen.m_state
         if self.m_second.isChecked() and self.m_screen.m_menu.reads_second():
             self.m_screen.step((), pressed)
         else:
             self.m_screen.step(pressed)
         for name, _value in self.m_screen.m_events:
-            if name in NOT_REPRODUCED:
-                self._say(NOT_REPRODUCED[name])
+            if name in ('save', 'load'):
+                self.ask(getattr(self.m_store, name + '_dialog')(),
+                         self._dialog_over)
+        if (self.m_screen.m_state == 'fade_out' and not self.m_left and
+                self.m_screen.m_menu.m_result != 'ranking'):
+            self.m_left = True          # Auto-Save on the way out (0x419414)
+            self.ask(self.m_store.save_all_dialog((0,)), lambda _read: None)
         if self.m_screen.m_state != state and 'ranking' in (
                 state, self.m_screen.m_state):
             self._say(HELP if state == 'ranking' else RANKING_HELP)
-        if self.m_screen.m_state == 'done':
+        if self.m_screen.m_state == 'done' and self.m_dialog is None:
             self.stop()
             self.closed.emit()
         self.changed.emit()
 
+    def _dialog_over(self, _read):
+        self.m_screen.m_menu.answered()
+        self._say(HELP)
+
     def paint(self, painter, smooth=True):
         if self.m_screen is not None:
             self.m_view.paint(painter, self.m_screen.draw(),
-                              self.m_screen.fade(), smooth)
+                              self.m_screen.fade(), smooth,
+                              above=self.dialog_commands())
 
     def hideEvent(self, event):
         self.m_timer.stop()

@@ -163,8 +163,11 @@ def synthetic_font():
 
 
 def synthetic_archive():
+    from arika_card_screens_preview import TEXTURES as CARD_TEXTURES
+    from arika_native_boot import TEXTURES as BOOT_TEXTURES
     sizes = {}
-    for path, index in (TEXTURES | RANKING_TEXTURES).values():
+    for path, index in (*TEXTURES.values(), *RANKING_TEXTURES.values(),
+                        *CARD_TEXTURES.values(), *BOOT_TEXTURES.values()):
         sizes[path] = max(sizes.get(path, 0), index + 1)
     files = {path.upper().replace('/', '\\'): synthetic_pix(
         [512 if 'd03' in path else 256] * count)
@@ -180,7 +183,7 @@ class c_editor_tests(unittest.TestCase):
         from arika_menu_editor import c_menu_editor
         from test_arika_menu_editor_navigation import synthetic_menu_pix
         self.m_app = W.QApplication.instance() or W.QApplication([])
-        self.m_editor = c_menu_editor()
+        self.m_editor = c_menu_editor(native=False)
         self.m_editor.load_textures(synthetic_menu_pix())
         self.m_options = self.m_editor.m_options
         self.addCleanup(self.m_editor.close)
@@ -248,7 +251,7 @@ class c_editor_tests(unittest.TestCase):
     def test_native_mode_hands_over(self):
         editor = self.m_editor
         editor.load_submenu_assets(synthetic_archive())
-        editor.m_lifecycle_combo.setCurrentIndex(1)
+        editor.set_native(True)
         for direction in (0, 3, 3):
             for _ in range(80):
                 editor.step_native()

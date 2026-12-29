@@ -133,7 +133,7 @@ class ScreenFlowWidgetTests(unittest.TestCase):
     def setUp(self):
         self.m_tabs = W.QTabWidget()
         self.m_views = {
-            'main_menu': c_menu_editor(),
+            'main_menu': c_menu_editor(native=False),
             'startup': c_logo_preview(),
             'warning': c_warning_preview(),
             'title': c_title_preview(),
@@ -158,6 +158,20 @@ class ScreenFlowWidgetTests(unittest.TestCase):
         if shiboken6.isValid(self.m_flow):
             shiboken6.delete(self.m_flow)
         self.m_app.processEvents()
+
+    def test_one_button_and_one_switch_for_all_screens(self):
+        flow, menu = self.m_flow, self.m_views['main_menu']
+        self.assertTrue(menu.m_boot_button.isHidden())
+        self.assertTrue(menu.m_details.isHidden())
+        self.assertTrue(flow.m_tools.isHidden())
+        flow.m_details.setChecked(True)
+        self.assertFalse(flow.m_tools.isHidden())
+        self.assertFalse(menu.m_comparison_row.isHidden())
+        self.m_tabs.setCurrentWidget(self.m_views['title'])
+        flow.m_boot.click()                 # no archive: only the tab changes
+        self.assertIs(self.m_tabs.currentWidget(), menu)
+        self.assertIn('needs an opened archive',
+                      menu.m_navigation_status.text())
 
     def test_import_original_ee_trace_does_not_switch_or_run_previews(self):
         flow = self.m_flow
@@ -260,7 +274,7 @@ class ScreenFlowWidgetTests(unittest.TestCase):
         self.assertFalse(self.m_views['demo'].m_bootstrap.snapshot()
                          ['constructor_executed'])
         self.assertIn('native app ID 6', flow.m_status.text())
-        self.assertIn('Press Start', flow.m_status.text())
+        self.assertIn('Title', flow.m_status.text())
         self.assertIn('NOT executed', flow.m_status.text())
         self.assertFalse(flow.m_runner_timer.isActive())
         self.assertTrue(title.m_runtime.snapshot()['finished'])
@@ -338,7 +352,7 @@ class ScreenFlowWidgetTests(unittest.TestCase):
         self.assertTrue(logo.m_runtime.snapshot()['finished'])
         self.assertEqual(flow.active_screen(), 'title')
         self.assertIn('Observed', flow.m_status.text())
-        self.assertIn('Title Screen', flow.m_status.text())
+        self.assertIn('Sofdec logo', flow.m_status.text())
 
     def test_standalone_screen_buttons_route_completed_native_callbacks(self):
         flow = self.m_flow
