@@ -12,6 +12,8 @@ from arika_memory_card_preview import (
     c_card_slots, c_dialog_host, c_save_store)
 from arika_native_card_data import ALL_BALLS, TEXTURES as CARD_TEXTURES
 from arika_native_cards import c_card
+from arika_loading_preview import c_loading
+from arika_native_loading import SHENRON as SHENRON_PICTURE, SHENRON_STAGE
 from arika_native_customize import (
     TEXTURES as CUSTOMIZE_TEXTURES, c_native_customize_screen)
 from arika_native_select_data import TEXTURES as SELECT_TEXTURES
@@ -40,6 +42,7 @@ TEXTURES = (CARD_TEXTURES | SELECT_TEXTURES | STAGE_TEXTURES |
 CARD_KEYS = KEYS | {C.Qt.Key.Key_Space: 'start'}
 HELP = 'Arrows, Enter, Escape. Click the picture to use the keys.'
 SHENRON = "Start (Space) skips a part of Shenron's scene, Enter goes on."
+LOADING = 'Loading. A button goes on as soon as it is done.'
 NO_SHENRON = 'Enter goes on. Shenron himself is not shown: '
 
 
@@ -79,6 +82,7 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
         self.m_ending, self.m_match = '', None
         self.m_queue = []
         self.m_wish_files, self.m_wish_view = {}, None
+        self.m_loading, self.m_loading_files = None, {}
         self.m_picture = None               # the 3D scene behind the screen
         self.m_timer = C.QTimer(self)
         self.m_timer.setInterval(1000 // 60)
@@ -122,6 +126,10 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
         """Use another archive; an open screen closes."""
         self.stop()
         self.m_wish_view = None
+        self.m_loading_files = {
+            name: data for name, data in virtual_files.items()
+            if name.replace('\\', '/').lower().lstrip('/').startswith(
+                ('dis/d03/', 'font/'))}
         self.m_wish_files = {
             name: data for name, data in (
                 (name.replace('\\', '/').lower().lstrip('/'), data)
@@ -149,6 +157,7 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
             return False
         title, screen = SCREENS[app_id]
         self.m_app_id, self.m_mode, self.m_ending = app_id, mode, ''
+        self.m_loading = None
         self.m_match = None
         self.drop_dialog()
         if app_id == SELECT_APP_ID:
@@ -175,7 +184,7 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
     def stop(self):
         """Close at once, without the fade and without a `closed` signal."""
         self.m_timer.stop()
-        self.m_screen = self.m_picture = None
+        self.m_screen = self.m_picture = self.m_loading = None
         self.drop_dialog()
         self.m_queue.clear()
         self.setVisible(False)
@@ -192,7 +201,9 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
 
     def press(self, name):
         """Queue one button press; each frame takes one."""
-        if self.active() and len(self.m_queue) < 8:
+        if self.m_loading is not None:
+            self.m_loading.press()
+        elif self.active() and len(self.m_queue) < 8:
             self.m_queue.append(name)
 
     def key(self, event, down):
@@ -200,6 +211,10 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
         name = CARD_KEYS.get(event.key())
         if name is None:
             return False
+        if self.m_loading is not None:
+            if down:
+                self.press(name)
+            return True
         if down and (not event.isAutoRepeat() or
                      name in ('up', 'down', 'left', 'right')):
             self.press(name)
@@ -208,6 +223,13 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
     def step(self):
         """One game frame."""
         if self.m_screen is None:
+            return
+        if self.m_loading is not None:
+            loading = self.m_loading
+            if loading.step():
+                self.m_loading = None
+                self._begin_wish(loading.m_result, loading.m_error)
+            self.changed.emit()
             return
         pads = (self.m_queue.pop(0),) if self.m_queue else (), ()
         if self.step_dialog(pads[0]):
@@ -236,7 +258,8 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
                 self.m_app_id in (SUMMONING_APP_ID, WISH_APP_ID) and
                 self.m_screen.m_result != 'menu' and self.m_dialog is None):
             self._make_a_wish()
-            self.m_timer.start()            # loading took a while
+            if self.m_loading is None:
+                self.m_timer.start()        # loading took a while
         elif self.m_screen.m_state == 'done' and self.m_dialog is None:
             self._keep_cards()
             self.m_ending = ''
@@ -254,33 +277,45 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
             self.m_screen.m_result = 'menu'
             self.ask(self.m_store.save_all_dialog((0,)), lambda _read: None)
             return
+        make = self._stage_maker(self.m_screen.card())
+        self.m_loading = c_loading.of(
+            self.m_loading_files, SHENRON_STAGE, SHENRON_PICTURE, make, False)
+        if self.m_loading is not None:
+            self.m_title.setText('Shenron')
+            self._say(LOADING)
+            return
+        W.QApplication.setOverrideCursor(C.Qt.CursorShape.WaitCursor)
+        try:
+            made, error = make(), None
+        except Exception as wrong:      # no such files, or no graphics card
+            made, error = None, wrong
+        finally:
+            W.QApplication.restoreOverrideCursor()
+        self._begin_wish(made, error)
+
+    def _begin_wish(self, made, error):
+        """The scene, without its 3D part where that cannot be drawn."""
         book = c_wish_book(self.m_screen.card(), self.m_store.m_wishes,
                            random.randrange)
+        self.m_wish_view, stage = made or (None, None)
+        self._say(SHENRON if error is None else NO_SHENRON + str(error))
         self.m_app_id = WISH_APP_ID
-        stage = self._load_stage(self.m_screen.card())
         self.m_screen = c_native_wish_scene(book, random, stage)
         self.m_title.setText('Shenron')
         self.m_start.setVisible(stage is not None)
 
-    def _load_stage(self, card):
-        """The 3D scene for a card's fighter; None where it cannot be drawn."""
-        W.QApplication.setOverrideCursor(C.Qt.CursorShape.WaitCursor)
-        try:
-            if self.m_wish_view is None:
-                self.m_wish_view = c_wish_view(self.m_wish_files)
-            view = self.m_wish_view
+    def _stage_maker(self, card):
+        """What reads the 3D scene for a card's fighter, in any thread."""
+        files, known = self.m_wish_files, self.m_wish_view
+
+        def make():
+            view = known or c_wish_view(files)
             view.set_fighter(card.fighter, card.color) or (
                 view.set_fighter(card.fighter))
-            self._say(SHENRON)
-            return c_wish_stage(
+            return view, c_wish_stage(
                 view.m_paths, card.fighter, ground=view.ground,
-                lips=self.m_wish_files[LIPS], effects=view.m_effects)
-        except Exception as error:      # no such files, or no graphics card
-            self.m_wish_view = None
-            self._say(NO_SHENRON + str(error))
-            return None
-        finally:
-            W.QApplication.restoreOverrideCursor()
+                lips=files[LIPS], effects=view.m_effects)
+        return make
 
     def _draw_stage(self):
         """The 3D scene as it is in this frame."""
@@ -311,6 +346,9 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
 
     def paint(self, painter, smooth=True):
         if self.m_screen is None:
+            return
+        if self.m_loading is not None:
+            self.m_loading.paint(painter, smooth)
             return
         fade, white = self.m_screen.fade(), False
         if self.m_app_id == WISH_APP_ID and self.m_screen.flash() > 0:

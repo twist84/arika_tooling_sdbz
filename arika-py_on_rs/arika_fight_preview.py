@@ -10,8 +10,10 @@ from arika_fight import (
 from arika_fight_overlay import c_overlay
 from arika_fight_view import c_fight_view
 from arika_fighter import AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP
+from arika_loading_preview import c_loading
 from arika_native_card_data import FIGHTERS
 from arika_native_fight_data import STARTS
+from arika_native_loading import NEXT_STAGE, VERSUS, shown_fighter
 from arika_options_menu_preview import SCREEN
 from arika_wish_view import HEIGHT
 
@@ -38,6 +40,7 @@ HELP = ('Player 1: arrows, Space jumps, X guards, Z and V '
         'hold back to throw behind you. C changes the camera. Free '
         'camera: drag to turn, Shift drag to move, wheel to zoom, '
         'W A S D Q E to fly. P pauses, Escape leaves.')
+LOADING = 'Loading. A button goes on as soon as it is done, Escape leaves.'
 NIGHT = {8: 1, 9: 2}
 
 
@@ -58,7 +61,8 @@ class c_fight_bar(W.QWidget):
         self.m_files, self.m_fight, self.m_view = {}, None, None
         self.m_picture, self.m_failed, self.m_overlay = None, '', None
         self.m_free, self.m_held, self.m_drag = c_free_camera(), set(), None
-        self.m_colors, self.m_busy = 'ab', False
+        self.m_colors, self.m_busy, self.m_loading = 'ab', False, None
+        self.m_mode = VERSUS
         self.m_timer = C.QTimer(self)
         self.m_timer.setTimerType(C.Qt.TimerType.PreciseTimer)
         self.m_timer.setInterval(1000 // 60)
@@ -126,7 +130,8 @@ class c_fight_bar(W.QWidget):
             name: data for name, data in (
                 (name.replace('\\', '/').lower().lstrip('/'), data)
                 for name, data in virtual_files.items())
-            if name.startswith(('ply/p', 'stg/s', 'dis/d01/', 'eff/e'))}
+            if name.startswith((
+                'ply/p', 'stg/s', 'dis/d01/', 'dis/d03/', 'eff/e', 'font/'))}
         self.m_overlay = None
 
     def ready(self):
@@ -135,38 +140,73 @@ class c_fight_bar(W.QWidget):
             self.m_stage.currentData(), self.numbers()))
 
     def active(self):
+        """Is a match shown, or the screen before it?"""
+        return self.playing() or self.m_loading is not None
+
+    def playing(self):
         return self.m_fight is not None
 
     def numbers(self):
         return [box.currentData() for box in self.m_who]
 
-    def open(self, stage=None, fighters=None, colors='ab'):
-        """Start a match; false when it cannot be shown."""
+    def open(self, stage=None, fighters=None, colors='ab', mode=VERSUS):
+        """Load a match behind its screen; false when it cannot be shown.
+
+        `mode` is the choice in the main menu, which the screen depends on.
+        """
         if fighters is not None:
             for box, fighter in zip(self.m_who, fighters):
                 box.setCurrentIndex(max(0, box.findData(fighter)))
         if stage is not None:
             self.m_stage.setCurrentIndex(max(0, self.m_stage.findData(stage)))
             self.m_place.setCurrentIndex(0)
-        self.m_colors = colors
-        return self._load()
+        self.m_colors, self.m_mode = colors, mode
+        self.stop()
+        self.m_loading = c_loading.of(
+            self.m_files, self.m_stage.currentData(),
+            shown_fighter(mode, self.numbers()), self._maker(),
+            mode in NEXT_STAGE) if self.ready() else None
+        if self.m_loading is None:
+            return self._load()
+        self.m_failed = ''
+        self._say(LOADING)
+        self.setVisible(True)
+        self.m_timer.start()
+        self.changed.emit()
+        return True
+
+    def _maker(self):
+        """What reads the match that is set up now, in any thread."""
+        files, stage, numbers, place, colors, scale = (
+            self.m_files, self.m_stage.currentData(), self.numbers(),
+            self.m_place.currentIndex(), self.m_colors,
+            2 if self.m_sharp.isChecked() else 1)
+
+        def make():
+            fight = c_fight(files, stage, numbers, place)
+            return fight, c_fight_view(files, fight, colors, scale)
+        return make
 
     def _load(self):
+        """At once, without a screen."""
         self.m_timer.stop()
         self.m_held.clear()
         W.QApplication.setOverrideCursor(C.Qt.CursorShape.WaitCursor)
         try:
-            fight = c_fight(self.m_files, self.m_stage.currentData(),
-                            self.numbers(), self.m_place.currentIndex())
-            view = c_fight_view(self.m_files, fight, self.m_colors,
-                                2 if self.m_sharp.isChecked() else 1)
+            made = self._maker()()
         except Exception as error:      # no such files, or no graphics card
-            self.m_failed = 'The match cannot be shown: %s' % error
-            self._say(self.m_failed)
-            self.stop()
-            return False
+            return self._fail(error)
         finally:
             W.QApplication.restoreOverrideCursor()
+        return self._begin(*made)
+
+    def _fail(self, error):
+        self.m_failed = 'The match cannot be shown: %s' % error
+        self._say(self.m_failed)
+        self.stop()
+        return False
+
+    def _begin(self, fight, view):
         self.m_fight, self.m_view, self.m_failed = fight, view, ''
         if self.m_overlay is None:
             self.m_overlay = c_overlay(self.m_files)
@@ -181,11 +221,13 @@ class c_fight_bar(W.QWidget):
         return True
 
     def _reload(self, _index=0):
-        if self.active() and not self._load():
+        if self.m_loading is not None:
+            self.open(colors=self.m_colors, mode=self.m_mode)
+        elif self.playing() and not self._load():
             self.closed.emit()
 
     def restart(self):
-        if self.active():
+        if self.playing():
             self.m_fight.restart()
             self.m_view.restart()
             self.m_held.clear()
@@ -196,6 +238,7 @@ class c_fight_bar(W.QWidget):
         """Close at once, without a `closed` signal."""
         self.m_timer.stop()
         self.m_fight = self.m_view = self.m_picture = None
+        self.m_loading = None               # its thread ends by itself
         self.m_held.clear()
         self.setVisible(False)
 
@@ -214,7 +257,7 @@ class c_fight_bar(W.QWidget):
     def _new_camera(self, _index=0):
         kind, _who = self.m_camera.currentData()
         self.m_steady.setVisible(kind == EYES)
-        if self.active():
+        if self.playing():
             self.m_view.m_eyes.reset()
             self._draw()
             self.changed.emit()
@@ -225,12 +268,12 @@ class c_fight_bar(W.QWidget):
                 self.m_camera.setCurrentIndex(index)
 
     def _set_steady(self, steady):
-        if self.active():
+        if self.playing():
             self.m_view.m_eyes.m_steady = steady
             self.m_view.m_eyes.reset()
 
     def _set_sharp(self, sharp):
-        if self.active():
+        if self.playing():
             self.m_view.m_renderer.set_scale(2 if sharp else 1)
             self._draw()
             self.changed.emit()
@@ -243,7 +286,7 @@ class c_fight_bar(W.QWidget):
 
     def drag(self, dx, dy, shift=False, control=False, height=HEIGHT):
         """Move the free camera, which begins where the picture is now."""
-        if not self.active():
+        if not self.playing():
             return
         if self.m_camera.currentData()[0] != FREE:
             self.m_free.take(self.m_view.m_seen)
@@ -282,10 +325,14 @@ class c_fight_bar(W.QWidget):
         if name == 'cancel':
             self.stop()
             self.closed.emit()
+        elif self.m_loading is not None:
+            self.m_loading.press()
 
     def key(self, event, down):
         """Handle a key; false when it means nothing here."""
         key = event.key()
+        if self.m_loading is not None and down and key != Key.Key_Escape:
+            self.m_loading.press()
         if any(key in keys for keys in KEYS) or key in FLY:
             if not event.isAutoRepeat():
                 (self.m_held.add if down else self.m_held.discard)(key)
@@ -316,6 +363,9 @@ class c_fight_bar(W.QWidget):
         """One game frame."""
         if not self.active() or self.m_busy:
             return
+        if self.m_loading is not None:
+            self._step_loading()
+            return
         self.m_busy = True
         try:
             if not self.m_pause.isChecked():
@@ -334,6 +384,18 @@ class c_fight_bar(W.QWidget):
             self.m_busy = False
         self.changed.emit()
 
+    def _step_loading(self):
+        """One frame of the screen; the match follows out of its black."""
+        loading = self.m_loading
+        if loading.step():
+            self.m_loading = None
+            if loading.m_error is not None:
+                self._fail(loading.m_error)
+                self.closed.emit()
+                return
+            self._begin(*loading.m_result)
+        self.changed.emit()
+
     def _draw(self):
         width, height, _one = self.m_view.m_renderer.m_size
         self.m_picture = G.QImage(
@@ -341,11 +403,13 @@ class c_fight_bar(W.QWidget):
             G.QImage.Format.Format_RGBX8888).copy()
 
     def paint(self, painter, smooth=True):
-        if self.m_picture is not None:
+        if self.m_loading is not None:
+            self.m_loading.paint(painter, smooth)
+        elif self.m_picture is not None:
             painter.setRenderHint(
                 G.QPainter.RenderHint.SmoothPixmapTransform, smooth)
             painter.drawImage(SCREEN, self.m_picture)
-            if self.m_overlay is not None and self.active():
+            if self.m_overlay is not None and self.playing():
                 rounds = self.m_fight.m_rounds
                 self.m_overlay.paint(
                     painter, rounds.sprites() if self.m_bars.isChecked()
