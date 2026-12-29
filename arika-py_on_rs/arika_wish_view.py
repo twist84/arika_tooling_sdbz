@@ -1,0 +1,531 @@
+"""Draws the 3D wish scene of `arika_wish_stage.py` with WebGPU.
+
+The stage, the dragon, the night sky, the balls and the fighter come from the
+opened archive. Colours are blended as they are stored, like the console does.
+The stage never moves, so its thousands of pieces become a few big ones.
+"""
+import base64
+import io
+import json
+import math
+from pathlib import Path
+import tempfile
+
+import numpy as np
+from PIL import Image
+
+import arika_webgpu
+from arika_actions import resolve_hands, sample_hands
+from arika_animation_preview import c_animation_preview
+from arika_face_bake import resolve_faces
+from arika_import import c_gltf_reader
+from arika_models import build_gltf, local_matrix, parse_model, parse_motions
+from arika_stage_background import STAGE_CLASS_RGB
+from arika_stages import build_stage_gltf, parse_stg
+from arika_wish_paths import c_jaw, c_paths
+from arika_wish_stage import DRAGON_MOTIONS, FIGHTER_MOTIONS, NODES
+
+STAGE, DRAGON = 'stg/s11/s11a', 'stg/sgmk36/sgmk36'
+LIGHTS, NIGHT = 'stg/sgmk36/sgmk36eff', 'stg/sgmk43/sgmk43'
+PATHS, LIPS = 'stg/s11/shen.pas', 'stg/s11/shen.ani'
+POSES = 'ply/snr/snr.pmt'
+FILES = (STAGE + '.stg', STAGE + '.mdl', STAGE + '.pix', DRAGON + '.mdl',
+         DRAGON + '.pix', DRAGON + '.pmt', LIGHTS + '.mdl', LIGHTS + '.pix',
+         NIGHT + '.mdl', NIGHT + '.pix', PATHS, LIPS,
+         POSES)
+WIDTH, HEIGHT, ASPECT = 512, 448, 4 / 3
+NEAR, FAR = 0.5, 4000.0
+GLOW = 'BLBF'                       # what lights up around each ball
+FRAMES = 60.0
+SHADER = '''
+struct Thing { matrix: mat4x4<f32>, color: vec4<f32>, limit: vec4<f32> };
+@group(0) @binding(0) var<uniform> thing: Thing;
+@group(0) @binding(1) var smooth_sampler: sampler;
+@group(0) @binding(2) var picture: texture_2d<f32>;
+struct Out {
+ @builtin(position) position: vec4<f32>,
+ @location(0) uv: vec2<f32>, @location(1) color: vec4<f32> };
+@vertex fn vs(@location(0) position: vec3<f32>, @location(1) uv: vec2<f32>,
+              @location(2) color: vec4<f32>) -> Out {
+ var out: Out;
+ out.position = thing.matrix * vec4(position, 1.0);
+ out.uv = uv; out.color = color;
+ return out;
+}
+@fragment fn fs(in: Out) -> @location(0) vec4<f32> {
+ let color = in.color * textureSample(picture, smooth_sampler, in.uv);
+ if color.a < thing.limit.x { discard; }
+ return color * thing.color;
+}
+'''
+
+
+def camera_matrix(eye, target, roll, view):
+    """World to clip space; the angles in degrees, `view` from top to bottom."""
+    eye = np.asarray(eye, float)
+    back = eye - np.asarray(target, float)
+    back /= np.linalg.norm(back) or 1.0
+    right = np.cross((0.0, 1.0, 0.0), back)
+    right /= np.linalg.norm(right) or 1.0
+    up = np.cross(back, right)
+    c, s = math.cos(math.radians(roll)), math.sin(math.radians(roll))
+    turn = np.eye(4)
+    turn[:3, :3] = (c * right + s * up, c * up - s * right, back)
+    turn[:3, 3] = -turn[:3, :3] @ eye
+    lens = np.zeros((4, 4))
+    lens[1, 1] = 1 / math.tan(math.radians(view) / 2)
+    lens[0, 0] = lens[1, 1] / ASPECT
+    lens[2, 2] = FAR / (NEAR - FAR)
+    lens[2, 3], lens[3, 2] = FAR * NEAR / (NEAR - FAR), -1
+    return lens @ turn
+
+
+def place_matrix(position, rotation=(0, 0, 0, 1), scale=(1, 1, 1)):
+    return np.array(local_matrix(dict(
+        translation=position, rotation=rotation, scale=scale)), float)
+
+
+def flare(age):
+    """(size, strength) of the glow around the balls (0x29C670)."""
+    size, strength = 4.0, 64 / 255
+    rising = True
+    for frame in range(age):
+        if frame < 40:
+            size += 0.4
+        elif frame < 80:
+            size -= 0.65 if frame < 60 else 0.15
+        elif rising:
+            size += 0.15
+            if size >= 7:
+                size, rising = 7.0, False
+        else:
+            size -= 0.15
+            if size <= 4:
+                size, rising = 4.0, True
+        if 30 <= frame < 41:
+            strength = min(1.0, strength + 0.07490196)
+        elif frame >= 41:
+            strength = max(0.5, strength - 0.08333)
+    return size, strength
+
+
+def shown_parts(names):
+    """A fighter's meshes without the other hands and faces."""
+    face = next((name for name in ('ShapeHeadAB', 'MeshHead')
+                 if name in names), None)
+    return {name for name in names if name == face or not name.startswith((
+        'HeadTex', 'ShapeHead', 'MeshHead', 'MeshLHand', 'MeshRHand',
+        'MeshHairS'))}
+
+
+def wear_face(model):
+    """Give each half of the head its picture of the resting face."""
+    face = resolve_faces(model)[0]
+    for part, material in zip(face['mesh']['primitives'], face['materials']):
+        part['material'] = material
+
+
+class c_actor:
+    """One model: its document, its meshes, and maybe its motions."""
+
+    def __init__(self, renderer, document, flat=False):
+        self.m_document, self.m_renderer = document, renderer
+        self.m_batches, self.m_worlds, self.m_skins = [], {}, []
+        self.m_motions = {}
+        for index, animation in enumerate(document.get('animations', ())):
+            self.m_motions[animation['name'].removesuffix('.mot')] = index
+        self.m_previews = {}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'model.gltf'
+            path.write_text(json.dumps(document), encoding='utf-8')
+            self.m_reader = c_gltf_reader(path)
+            self._read(flat)
+
+    def _array(self, index, kind='f4'):
+        return np.asarray(self.m_reader.accessor(index), dtype=kind)
+
+    def _read(self, flat):
+        document = self.m_document
+        pictures = [self.m_renderer.texture(Image.open(io.BytesIO(
+            base64.b64decode(document['images'][entry['source']]['uri']
+                             .split(',', 1)[1]))))
+            for entry in document.get('textures', ())]
+        self.pose()
+        merged = {}
+        for index in self.m_order:
+            node = document['nodes'][index]
+            if 'mesh' not in node:
+                continue
+            for part in document['meshes'][node['mesh']]['primitives']:
+                if part.get('mode', 4) != 4:
+                    continue
+                names = part['attributes']
+                positions = self._array(names['POSITION'])
+                count = len(positions)
+                uvs = self._array(names['TEXCOORD_0']) if (
+                    'TEXCOORD_0' in names) else np.zeros((count, 2), 'f4')
+                colors = self._array(names['COLOR_0']) if (
+                    flat and 'COLOR_0' in names) else np.ones((count, 4), 'f4')
+                if colors.shape[1] == 3:
+                    colors = np.hstack((colors, np.ones((count, 1), 'f4')))
+                ids = self._array(part['indices'], 'u4').reshape(-1)
+                material = document['materials'][part['material']]
+                picture = material['pbrMetallicRoughness'].get(
+                    'baseColorTexture', {}).get('index', -1)
+                texture = pictures[picture] if picture >= 0 else None
+                if flat:
+                    world = self.m_worlds[index]
+                    positions = positions @ world[:3, :3].T + world[:3, 3]
+                    merged.setdefault(picture, (texture, []))[1].append(
+                        (positions, uvs, colors, ids))
+                    continue
+                batch = self.m_renderer.batch(
+                    positions, uvs, colors, ids, texture)
+                batch.update(node=index, name=document['meshes'][
+                    node['mesh']]['name'])
+                if 'skin' in node and 'JOINTS_0' in names:
+                    skin = document['skins'][node['skin']]
+                    batch.update(
+                        joints=self._array(names['JOINTS_0'], 'i4'),
+                        weights=self._array(names['WEIGHTS_0']),
+                        positions=positions, uvs=uvs, colors=colors,
+                        bones=skin['joints'], binds=[
+                            np.reshape(matrix, (4, 4)).T for matrix in
+                            self.m_reader.accessor(
+                                skin['inverseBindMatrices'])])
+                self.m_batches.append(batch)
+        for texture, parts in merged.values():
+            starts = np.cumsum([0] + [len(part[0]) for part in parts])
+            self.m_batches.append(self.m_renderer.batch(
+                *(np.vstack([part[k] for part in parts]) for k in range(3)),
+                np.concatenate([part[3] + start for part, start in zip(
+                    parts, starts)]), texture))
+
+    def names(self):
+        return {batch['name'] for batch in self.m_batches}
+
+    def pose(self, motion=None, seconds=0.0, turns=None):
+        """Place the nodes as the motion has them at a time.
+
+        `turns` are rotations by name that replace the motion's own.
+        """
+        nodes = self.m_document['nodes']
+        if motion in self.m_motions:
+            if motion not in self.m_previews:
+                self.m_previews[motion] = c_animation_preview(
+                    self.m_document, self.m_motions[motion])
+            preview = self.m_previews[motion]
+            length = preview.m_duration + 1 / FRAMES
+            loops = motion.endswith('l')
+            preview.seek(seconds % length if loops else seconds)
+            nodes = preview.m_document['nodes']
+        self.m_worlds, self.m_order = {}, []
+
+        def walk(index, parent):
+            node = nodes[index]
+            world = self.m_worlds[index] = parent @ place_matrix(
+                node.get('translation', (0, 0, 0)),
+                (turns or {}).get(
+                    node.get('name'), node.get('rotation', (0, 0, 0, 1))),
+                node.get('scale', (1, 1, 1)))
+            self.m_order.append(index)
+            for child in node.get('children', ()):
+                walk(child, world)
+        document = self.m_document
+        for root in document['scenes'][document.get('scene', 0)]['nodes']:
+            walk(root, np.eye(4))
+
+    def bend(self, shown):
+        """Move the skinned meshes along with their bones."""
+        for batch in self.m_batches:
+            if 'bones' not in batch or shown and batch['name'] not in shown:
+                continue
+            bones = np.stack([self.m_worlds[bone] @ bind for bone, bind in zip(
+                batch['bones'], batch['binds'])])
+            self.m_renderer.write(batch, arika_webgpu.skin_vertices(
+                batch['positions'], batch['joints'], batch['weights'], bones))
+
+
+class c_renderer:
+    """The few WebGPU calls that the scene needs."""
+
+    def __init__(self, scale=1):
+        wgpu = self.m_wgpu = arika_webgpu.wgpu
+        if wgpu is None:
+            raise RuntimeError('the wish scene needs the wgpu package')
+        adapter = wgpu.gpu.request_adapter_sync(
+            power_preference='high-performance')
+        self.m_device = device = adapter.request_device_sync()
+        self.m_size = WIDTH * scale, HEIGHT * scale, 1
+        usage = wgpu.TextureUsage
+        self.m_target = device.create_texture(
+            size=self.m_size, format='rgba8unorm',
+            usage=usage.RENDER_ATTACHMENT | usage.COPY_SRC)
+        self.m_depth = device.create_texture(
+            size=self.m_size, format='depth24plus',
+            usage=usage.RENDER_ATTACHMENT)
+        stages = wgpu.ShaderStage
+        self.m_layout = device.create_bind_group_layout(entries=[
+            dict(binding=0, visibility=stages.VERTEX | stages.FRAGMENT,
+                 buffer=dict(type='uniform')),
+            dict(binding=1, visibility=stages.FRAGMENT,
+                 sampler=dict(type='filtering')),
+            dict(binding=2, visibility=stages.FRAGMENT, texture=dict(
+                sample_type='float', view_dimension='2d',
+                multisampled=False))])
+        self.m_sampler = device.create_sampler(
+            address_mode_u='repeat', address_mode_v='repeat',
+            mag_filter='linear', min_filter='linear', mipmap_filter='linear')
+        shader = device.create_shader_module(code=SHADER)
+        layout = device.create_pipeline_layout(
+            bind_group_layouts=[self.m_layout])
+        self.m_pipelines = {
+            name: self._pipeline(shader, layout, blend, solid)
+            for name, blend, solid in (
+                ('solid', 'one-minus-src-alpha', True),
+                ('clear', 'one-minus-src-alpha', False),
+                ('light', 'one', False))}
+        self.m_white = self.texture(Image.new('RGBA', (1, 1), 'white'))
+        self.m_uniforms, self.m_draws = [], []
+
+    def _pipeline(self, shader, layout, blend, solid):
+        attributes, offset = [], 0
+        for location, count in enumerate((3, 2, 4)):
+            attributes.append(dict(shader_location=location, offset=offset,
+                                   format='float32x%d' % count))
+            offset += 4 * count
+        mix = dict(src_factor='src-alpha', dst_factor=blend, operation='add')
+        return self.m_device.create_render_pipeline(
+            layout=layout, vertex=dict(
+                module=shader, entry_point='vs', buffers=[dict(
+                    array_stride=offset, step_mode='vertex',
+                    attributes=attributes)]),
+            primitive=dict(topology='triangle-list', cull_mode='none'),
+            depth_stencil=dict(
+                format='depth24plus', depth_write_enabled=solid,
+                depth_compare='less-equal'),
+            fragment=dict(module=shader, entry_point='fs', targets=[dict(
+                format='rgba8unorm', blend=dict(color=mix, alpha=dict(
+                    src_factor='one', dst_factor='one',
+                    operation='add')))]))
+
+    def texture(self, image):
+        usage, image = self.m_wgpu.TextureUsage, image.convert('RGBA')
+        width, height = image.size
+        levels = int(math.log2(max(width, height))) + 1
+        texture = self.m_device.create_texture(
+            size=(width, height, 1), format='rgba8unorm',
+            mip_level_count=levels,
+            usage=usage.TEXTURE_BINDING | usage.COPY_DST)
+        for level in range(levels):
+            part = image.resize((max(1, width >> level),
+                                 max(1, height >> level)),
+                                Image.Resampling.BILINEAR)
+            self.m_device.queue.write_texture(
+                dict(texture=texture, mip_level=level), part.tobytes(),
+                dict(bytes_per_row=part.width * 4,
+                     rows_per_image=part.height),
+                (part.width, part.height, 1))
+        return texture
+
+    def batch(self, positions, uvs, colors, ids, texture):
+        usage = self.m_wgpu.BufferUsage
+        data = np.hstack((positions, uvs, colors)).astype('f4')
+        return dict(
+            name='', node=None, texture=texture, count=len(ids),
+            vertices=self.m_device.create_buffer_with_data(
+                data=data, usage=usage.VERTEX | usage.COPY_DST),
+            indices=self.m_device.create_buffer_with_data(
+                data=ids.astype('u4'), usage=usage.INDEX))
+
+    def write(self, batch, positions):
+        data = np.hstack((positions, batch['uvs'], batch['colors']))
+        self.m_device.queue.write_buffer(
+            batch['vertices'], 0, data.astype('f4').tobytes())
+
+    def draw(self, batch, matrix, color=(1, 1, 1, 1), how='solid',
+             limit=0.02):
+        """Note one thing to draw in this frame."""
+        self.m_draws.append((batch, matrix, color, how, limit))
+
+    def _uniform(self, index):
+        while len(self.m_uniforms) <= index:
+            usage = self.m_wgpu.BufferUsage
+            self.m_uniforms.append((self.m_device.create_buffer(
+                size=96, usage=usage.UNIFORM | usage.COPY_DST), {}))
+        return self.m_uniforms[index]
+
+    def finish(self, behind=(0, 0, 0)):
+        """Draw everything noted; returns the RGBA bytes of the picture."""
+        device, draws, self.m_draws = self.m_device, self.m_draws, []
+        encoder = device.create_command_encoder()
+        render = encoder.begin_render_pass(color_attachments=[dict(
+            view=self.m_target.create_view(), resolve_target=None,
+            clear_value=(*behind, 1), load_op='clear', store_op='store')],
+            depth_stencil_attachment=dict(
+                view=self.m_depth.create_view(), depth_clear_value=1,
+                depth_load_op='clear', depth_store_op='store'))
+        for index, (batch, matrix, color, how, limit) in enumerate(draws):
+            uniform, groups = self._uniform(index)
+            device.queue.write_buffer(uniform, 0, np.concatenate((
+                matrix.T.reshape(-1), color, (limit, 0, 0, 0))).astype(
+                    'f4').tobytes())
+            texture = batch['texture'] or self.m_white
+            if id(texture) not in groups:
+                groups[id(texture)] = device.create_bind_group(
+                    layout=self.m_layout, entries=[
+                        dict(binding=0, resource=dict(buffer=uniform)),
+                        dict(binding=1, resource=self.m_sampler),
+                        dict(binding=2, resource=texture.create_view())])
+            render.set_pipeline(self.m_pipelines[how])
+            render.set_bind_group(0, groups[id(texture)])
+            render.set_vertex_buffer(0, batch['vertices'])
+            render.set_index_buffer(batch['indices'], 'uint32')
+            render.draw_indexed(batch['count'])
+        render.end()
+        device.queue.submit([encoder.finish()])
+        width, height, _one = self.m_size
+        return bytes(device.queue.read_texture(
+            dict(texture=self.m_target),
+            dict(bytes_per_row=4 * width, rows_per_image=height),
+            self.m_size))
+
+
+class c_wish_view:
+    """The models of the scene; `picture` draws one state of the stage."""
+
+    def __init__(self, files, scale=1):
+        missing = [name for name in FILES if name not in files]
+        if missing:
+            raise ValueError('not in the archive: ' + ', '.join(missing))
+        self.m_files = files
+        self.m_paths, self.m_jaw = c_paths(files[PATHS]), c_jaw(files[LIPS])
+        self.m_renderer = c_renderer(scale)
+        document, _report = build_stage_gltf(
+            Path(STAGE + '.stg'), scene=parse_stg(files[STAGE + '.stg']),
+            model_data=files[STAGE + '.mdl'],
+            texture_data=files[STAGE + '.pix'])
+        self.m_stage = c_actor(self.m_renderer, document.to_document(), True)
+        self.m_dragon = self._model(DRAGON, files[DRAGON + '.pmt'])
+        self.m_lights, self.m_night = self._model(LIGHTS), self._model(NIGHT)
+        self.m_fighter, self.m_fighter_name = None, None
+        self.m_sky = [value / 255 for value in STAGE_CLASS_RGB['CStage11'][0]]
+
+    def _model(self, name, motions=None, model=None):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'model.pix'       # it wants a file
+            path.write_bytes(self.m_files[name + '.pix'])
+            document = build_gltf(
+                model or parse_model(self.m_files[name + '.mdl']),
+                motions=parse_motions(motions)['motions'] if motions else (),
+                texture_path=path, clamp_skin_weights=True)
+        return c_actor(self.m_renderer, document.to_document())
+
+    def set_fighter(self, number, color=0):
+        """Load a fighter; false, and nobody there, without the files."""
+        name = 'ply/p%02d/p%02d%s' % (number, number, chr(ord('a') + color))
+        if name == self.m_fighter_name:
+            return True
+        self.m_fighter = self.m_fighter_name = None
+        if not all(name + kind in self.m_files for kind in ('.mdl', '.pix')):
+            return False
+        model = parse_model(self.m_files[name + '.mdl'])
+        wear_face(model)
+        self.m_fighter = self._model(name, self.m_files[POSES], model)
+        self.m_hands = resolve_hands(model)
+        self.m_poses = {
+            motion['name'].removesuffix('.mot'): motion for motion in
+            parse_motions(self.m_files[POSES])['motions']}
+        self.m_body = shown_parts(self.m_fighter.names())
+        self.m_fighter_name = name
+        return True
+
+    def picture(self, stage):
+        """The scene as RGBA bytes, WIDTH x HEIGHT times the scale."""
+        render, light = self.m_renderer, stage.light()
+        camera = camera_matrix(*stage.m_view)
+        for batch in self.m_stage.m_batches:
+            render.draw(batch, camera, (light, light, light, 1), limit=0.5)
+        if stage.m_night > 0:
+            for batch in self.m_night.m_batches:
+                render.draw(batch, camera, (1, 1, 1, stage.m_night), 'clear')
+        if stage.m_fighter.m_shown and self.m_fighter is not None:
+            self._draw_fighter(stage, camera, light)
+        if stage.m_dragon.m_shown:
+            self._draw_dragon(stage, camera)
+        self._draw_lights(stage, camera)
+        # The sky is open between its clouds.
+        return render.finish([light * (1 - stage.m_night) * value
+                              for value in self.m_sky])
+
+    def _draw_dragon(self, stage, camera):
+        place, actor = stage.m_dragon, self.m_dragon
+        jaw = -math.pi + self.m_jaw.at(
+            stage.m_line, stage.m_line_age / FRAMES)
+        actor.pose(
+            DRAGON_MOTIONS[stage.m_motion], stage.m_dragon_age / FRAMES,
+            {'AgoRoot': (0, 0, math.sin(jaw / 2), math.cos(jaw / 2))})
+        self._draw_body(actor, None, camera @ place_matrix(
+            place.m_position, place.m_rotation or (0, 0, 0, 1)),
+            (stage.m_shade,) * 3 + (1,))
+
+    def _draw_fighter(self, stage, camera, light):
+        names, seconds = FIGHTER_MOTIONS[stage.m_pose], (
+            stage.m_pose_age / FRAMES)
+        motion = names[0]
+        if len(names) > 1 and seconds >= self.m_poses[motion]['duration']:
+            seconds -= self.m_poses[motion]['duration']
+            motion = names[1]
+        self.m_fighter.pose(motion, seconds)
+        hands = sample_hands(self.m_poses[motion], [seconds],
+                             motion.endswith('l'))[0]
+        shown = self.m_body | {
+            hand['name'] for hand in (self.m_hands['L'][hands['left']],
+                                      self.m_hands['R'][hands['right']])
+            if hand}
+        x, y, z = stage.m_fighter.m_position
+        y += stage.m_base[1] - stage.m_middle[1]    # his feet, not his middle
+        self._draw_body(self.m_fighter, shown, camera @ place_matrix(
+            (x, y, z)), (light, light, light, 1))
+
+    def _draw_body(self, actor, shown, matrix, color):
+        actor.bend(shown)
+        for batch in actor.m_batches:
+            if shown and batch['name'] not in shown:
+                continue
+            self.m_renderer.draw(
+                batch, matrix if 'bones' in batch else
+                matrix @ actor.m_worlds[batch['node']], color, limit=0.5)
+
+    def _draw_lights(self, stage, camera):
+        """The balls look at the camera; rings and glows only add light."""
+        eye, target = (np.array(point) for point in stage.m_view[:2])
+        back = eye - target
+        back /= np.linalg.norm(back) or 1.0
+        right = np.cross((0.0, 1.0, 0.0), back)
+        right /= np.linalg.norm(right) or 1.0
+        facing = np.eye(4)
+        facing[:3, 0], facing[:3, 1], facing[:3, 2] = (
+            right, np.cross(back, right), back)
+        batches = {batch['name']: batch for batch in self.m_lights.m_batches}
+        nodes = self.m_lights.m_document['nodes']
+        for name, place in zip(NODES, stage.m_nodes):
+            if not place.m_shown:
+                continue
+            name = name.split()[0]
+            own = next(node for node in nodes if node['name'] == name)
+            matrix = place_matrix(place.m_position)
+            if name.startswith('BL'):
+                matrix = camera @ matrix @ facing @ place_matrix(
+                    (0, 0, 0), scale=own['scale'])
+                self.m_renderer.draw(batches[name], matrix, how='clear')
+                if stage.m_flare:
+                    size, strength = flare(stage.m_flare)
+                    self.m_renderer.draw(
+                        batches[GLOW], matrix @ place_matrix(
+                            (0, 0, 0), scale=(size,) * 3),
+                        (1, 1, 1, strength), 'light')
+            else:
+                self.m_renderer.draw(batches[name], camera @ place_matrix(
+                    place.m_position, place.m_rotation or own['rotation'],
+                    place.m_scale or own['scale']), how='light')
