@@ -32,6 +32,7 @@ class c_boot_bar(W.QWidget):
         self.m_view = c_options_menu_view(TEXTURES)
         self.m_screen, self.m_queue, self.m_said = None, [], None
         self.m_came_from_logos = False
+        self.m_play = lambda _sounds: None  # called with each frame's sounds
         self.m_timer = C.QTimer(self)
         self.m_timer.setTimerType(C.Qt.TimerType.PreciseTimer)
         self.m_timer.setInterval(1000 // 60)
@@ -147,7 +148,8 @@ class c_boot_bar(W.QWidget):
         """One game frame."""
         if self.m_screen is None:
             return
-        self.m_screen.step((self.m_queue.pop(0),) if self.m_queue else ())
+        self.m_play(self.m_screen.step(
+            (self.m_queue.pop(0),) if self.m_queue else ()))
         self._after()
 
     def _after(self):

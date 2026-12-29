@@ -111,6 +111,7 @@ class c_dialog_host:
     """Lets a bar run one dialog on top of its screen."""
 
     m_dialog = m_answered = None
+    m_play = staticmethod(lambda _sounds: None)     # gets each frame's sounds
 
     def ask(self, dialog, answered):
         """Run a dialog, then call `answered(whether a save was read)`."""
@@ -120,7 +121,7 @@ class c_dialog_host:
         """One frame; true while the dialog takes the buttons."""
         if self.m_dialog is None:
             return False
-        self.m_dialog.step(pressed)
+        self.m_play(self.m_dialog.step(pressed))
         self.m_slots.refresh()
         if self.m_slots.isHidden() and not self.m_dialog.m_window.is_closed():
             self.m_slots.setVisible(True)

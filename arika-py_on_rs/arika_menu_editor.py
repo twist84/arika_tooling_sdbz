@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
 from arika_memory_card_preview import c_save_store
+from arika_menu_sound import MENU_VOICES, OPTION_VOICES, c_menu_sound
 from arika_menu_navigation import c_menu_navigation, MENU_ITEM_NAMES, DIRECTION_NAMES, DIRECTION_MASKS
 from arika_menu_selection_effect import EMPHASIS_DURATION, emphasis_geometry, emphasis_sample
 from arika_menu_arrow_preview import arrow_parts, bobbed_arrow_geometry
@@ -27,7 +28,7 @@ from arika_menu_pcsx2_dialog import c_pcsx2_comparison_dialog
 import arika_ffon
 from arika_boot_preview import c_boot_bar
 from arika_card_screens_preview import (
-    SCREENS, c_card_screens_bar, example_cards)
+    SCREENS, SELECT_APP_ID, c_card_screens_bar, example_cards)
 from arika_native_cards import c_fade
 from arika_options_menu_preview import c_options_menu_bar
 from arika_menu_frame_match import normalize_reference, rank_samples
@@ -240,6 +241,16 @@ class c_menu_editor(W.QWidget):
         controls.addWidget(W.QLabel('Display'))
         controls.addWidget(self.m_presentation_combo)
         controls.addWidget(self.m_scan_combo)
+        self.m_sound = c_menu_sound()
+        for text, tip, action in (
+                ('Sound', 'Play the sounds and voices of these screens',
+                 self.m_sound.enable),
+                ('Music', 'Play the music too', self.m_sound.enable_music)):
+            box = W.QCheckBox(text)
+            box.setToolTip(tip)
+            box.setChecked(True)
+            box.toggled.connect(action)
+            controls.addWidget(box)
 
         self.m_match_button = W.QPushButton('Match pose...')
         self.m_match_button.setToolTip(
@@ -361,6 +372,13 @@ class c_menu_editor(W.QWidget):
         self.m_card_screens = c_card_screens_bar(store=store)
         self.m_card_screens.closed.connect(self.close_card_screen)
         layout.addWidget(self.m_card_screens)
+        self.m_store = store
+        self.m_boot.m_play = lambda sounds: self.play_sounds(sounds, None)
+        self.m_options.m_play = lambda sounds: self.play_sounds(
+            sounds, 'menu', OPTION_VOICES)
+        self.m_card_screens.m_play = lambda sounds: self.play_sounds(
+            sounds, 'select' if self.m_card_screens.m_app_id == SELECT_APP_ID
+            else 'menu')
 
         # Two rows, so that every toggle fits beside the docks at the default width.
         layer_rows = (W.QHBoxLayout(), W.QHBoxLayout())
@@ -681,6 +699,7 @@ class c_menu_editor(W.QWidget):
 
     def load_submenu_assets(self, virtual_files):
         """Decode the submenus' pictures and font from an opened archive."""
+        self.m_sound.load(virtual_files)
         self.m_boot.load_archive_assets(virtual_files)
         missing = (self.m_options.load_archive_assets(virtual_files) +
                    self.m_card_screens.load_archive_assets(virtual_files))
@@ -938,13 +957,41 @@ class c_menu_editor(W.QWidget):
         if action:
             self.m_navigation_status.setText('Native: ' + action)
 
+    def play_sounds(self, sounds, music, voices=None):
+        """The sounds of one frame of the screen on show, and its music."""
+        if self.m_sound.start():
+            self.m_sound.settings(self.m_store.m_settings)
+            self.m_sound.music(music)
+            self.m_sound.play(sounds, voices)
+
+    def _native_sounds(self, events):
+        """The sounds of the main menu's own events (0x379C80)."""
+        sounds = []
+        for event in events:
+            name = event['event']
+            if name == 'entry_sound':           # "Main menu" (0x37A120)
+                sounds.append((8, 0))
+            elif name == 'start_new_item' and event['previous'] >= 0:
+                sounds.append((7, 14))          # 0x37A100
+            elif name == 'selection_sound_ready':
+                sounds.append((8, (event['index'] + 1) % 8))    # 0x4A9FC0
+            elif name == 'begin_exit':          # 0x333E40, 0x333E60
+                sounds.append((0, 2 if event['confirmed'] else 3))
+            if name in ('selection_sound', 'begin_exit'):
+                self.m_sound.hush()             # 0x37A1C0
+        return sounds
+
     def step_native(self):
         if not self.m_native_mode or self.submenu() is not None:
             return None
         inputs = self._next_input()
         self.m_fade.update()
         state = self.m_native_runtime.step(
-            fade_busy=self.m_fade.busy(), **inputs)
+            fade_busy=self.m_fade.busy(),
+            sound_busy=self.m_sound.speaking(), **inputs)
+        self.play_sounds(
+            self._native_sounds(self.m_native_runtime.m_last_calls),
+            'menu', MENU_VOICES)
         for event in self.m_native_runtime.m_last_calls:
             if event['event'] == 'fade_start':
                 self.m_fade.start(event['mode'] == 2, event['duration'],
@@ -995,6 +1042,8 @@ class c_menu_editor(W.QWidget):
         """The Play button: a paused menu stays paused when shown again."""
         self.toggle_play()
         self.m_stopped = not self.m_playing
+        if self.m_stopped:
+            self.m_sound.stop()
 
     def resume(self):
         """Let the native menu run while it can be seen."""
@@ -1010,6 +1059,7 @@ class c_menu_editor(W.QWidget):
     def hideEvent(self, event):
         if self.m_native_mode and self.m_playing:
             self.toggle_play()
+        self.m_sound.stop()
         super().hideEvent(event)
 
     def toggle_play(self):

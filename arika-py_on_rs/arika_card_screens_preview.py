@@ -193,10 +193,11 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
         if self.step_dialog(pads[0]):
             pads = (), ()
         if self.m_app_id != SELECT_APP_ID:
-            self.m_screen.step(pads[0])
+            sounds = self.m_screen.step(pads[0])
         else:
-            self.m_screen.step(
+            sounds = self.m_screen.step(
                 *(pads[::-1] if self.m_second.isChecked() else pads))
+        self.m_play(sounds)
         for name, value in self.m_screen.m_events:
             if name == 'load':
                 self._keep_cards()

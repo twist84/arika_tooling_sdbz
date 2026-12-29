@@ -195,6 +195,8 @@ KEYS = {
 }
 HOLD_KEYS = {C.Qt.Key.Key_U: 'upper', C.Qt.Key.Key_L: 'lower'}
 HELP = 'Arrows, Enter, Escape. Click the picture to use the keys.'
+# What each narrator says for the voice volume (0x4A4D10).
+VOICE_SAMPLES = 0, 2, 5, 1, 3, 4
 RANKING_HELP = ('Scores of a fresh save. Escape goes back; hold L to run at '
                 'twice the speed.')
 
@@ -341,10 +343,13 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
             pressed = set()
         state = self.m_screen.m_state
         if self.m_second.isChecked() and self.m_screen.m_menu.reads_second():
-            self.m_screen.step((), pressed)
+            sounds = self.m_screen.step((), pressed)
         else:
-            self.m_screen.step(pressed)
+            sounds = self.m_screen.step(pressed)
+        self.m_play(sounds)
         for name, _value in self.m_screen.m_events:
+            if name == 'voice_sample':
+                self.m_play(((8, VOICE_SAMPLES[self.m_settings['narration']]),))
             if name in ('save', 'load'):
                 self.ask(getattr(self.m_store, name + '_dialog')(),
                          self._dialog_over)
