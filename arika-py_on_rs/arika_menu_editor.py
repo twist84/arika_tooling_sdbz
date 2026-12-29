@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
+from arika_memory_card_preview import c_save_store
 from arika_menu_navigation import c_menu_navigation, MENU_ITEM_NAMES, DIRECTION_NAMES, DIRECTION_MASKS
 from arika_menu_selection_effect import EMPHASIS_DURATION, emphasis_geometry, emphasis_sample
 from arika_menu_arrow_preview import arrow_parts, bobbed_arrow_geometry
@@ -25,7 +26,8 @@ from arika_menu_pcsx2_comparison import s_pcsx2_comparison_settings
 from arika_menu_pcsx2_dialog import c_pcsx2_comparison_dialog
 import arika_ffon
 from arika_boot_preview import c_boot_bar
-from arika_card_screens_preview import SCREENS, c_card_screens_bar
+from arika_card_screens_preview import (
+    SCREENS, c_card_screens_bar, example_cards)
 from arika_native_cards import c_fade
 from arika_options_menu_preview import c_options_menu_bar
 from arika_menu_frame_match import normalize_reference, rank_samples
@@ -352,10 +354,11 @@ class c_menu_editor(W.QWidget):
         self.m_boot.closed.connect(self.close_boot)
         layout.addWidget(self.m_boot)
         self.route_completed.connect(self.follow_route)
-        self.m_options = c_options_menu_bar()
+        store = c_save_store(example_cards())
+        self.m_options = c_options_menu_bar(store=store)
         self.m_options.closed.connect(self.close_options)
         layout.addWidget(self.m_options)
-        self.m_card_screens = c_card_screens_bar()
+        self.m_card_screens = c_card_screens_bar(store=store)
         self.m_card_screens.closed.connect(self.close_card_screen)
         layout.addWidget(self.m_card_screens)
 

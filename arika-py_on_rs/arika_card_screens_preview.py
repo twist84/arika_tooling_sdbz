@@ -6,6 +6,8 @@ artwork. A fresh save has no character cards, so the bar offers example ones.
 """
 from PySide6 import QtCore as C, QtWidgets as W
 
+from arika_memory_card_preview import (
+    c_card_slots, c_dialog_host, c_save_store)
 from arika_native_card_data import ALL_BALLS, TEXTURES as CARD_TEXTURES
 from arika_native_cards import c_card
 from arika_native_customize import (
@@ -33,8 +35,8 @@ ENDINGS = {
     'match': 'Everything is chosen. The match itself is not reproduced.',
     'wish': 'The card was accepted. The wish scene (app 43) is not reproduced.',
 }
-LOAD_MISSING = 'The memory card dialog is not reproduced.'
-KEPT = LOAD_MISSING + ' The cards stay until the editor closes.'
+SECOND_SAVE = ('Slot 2 was read. Its cards are listed in Customize only; this '
+               'screen shows the first save.')
 
 
 def example_cards():
@@ -58,20 +60,19 @@ def example_cards():
     return cards
 
 
-class c_card_screens_bar(W.QWidget):
+class c_card_screens_bar(c_dialog_host, W.QWidget):
     """Runs one card screen at 60 frames a second while it is open."""
 
     changed = C.Signal()
     closed = C.Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, store=None):
         super().__init__(parent)
         self.m_view = c_options_menu_view(TEXTURES)
+        self.m_store = store or c_save_store(example_cards())
         self.m_screen = None
         self.m_app_id = self.m_mode = None
         self.m_ending = ''
-        # The two saves, with and without example cards. Customize changes them.
-        self.m_saves = {True: [example_cards(), []], False: [[], []]}
         self.m_queue = []
         self.m_timer = C.QTimer(self)
         self.m_timer.setInterval(1000 // 60)
@@ -103,6 +104,8 @@ class c_card_screens_bar(W.QWidget):
             'which has none.')
         self.m_examples.toggled.connect(self._restart)
         layout.addWidget(self.m_examples)
+        self.m_slots = c_card_slots(self.m_store)
+        layout.addWidget(self.m_slots)
         self.m_status = W.QLabel('')
         self.m_status.setSizePolicy(
             W.QSizePolicy.Policy.Ignored, W.QSizePolicy.Policy.Preferred)
@@ -122,7 +125,7 @@ class c_card_screens_bar(W.QWidget):
         return self.saves()[0]
 
     def saves(self):
-        return self.m_saves[self.m_examples.isChecked()]
+        return self.m_store.saves()
 
     def open(self, app_id, mode=None):
         """Start a screen; false when its files are not loaded.
@@ -133,6 +136,7 @@ class c_card_screens_bar(W.QWidget):
             return False
         title, screen = SCREENS[app_id]
         self.m_app_id, self.m_mode, self.m_ending = app_id, mode, ''
+        self.drop_dialog()
         if app_id == SELECT_APP_ID:
             title = MODES[mode]
             self.m_screen = screen(self.cards(), mode)
@@ -155,10 +159,12 @@ class c_card_screens_bar(W.QWidget):
         """Close at once, without the fade and without a `closed` signal."""
         self.m_timer.stop()
         self.m_screen = None
+        self.drop_dialog()
         self.m_queue.clear()
         self.setVisible(False)
 
-    def _restart(self, _value=None):
+    def _restart(self, value):
+        self.m_store.m_examples = value
         if self.active():
             self.open(self.m_app_id, self.m_mode)
 
@@ -186,6 +192,8 @@ class c_card_screens_bar(W.QWidget):
         if self.m_screen is None:
             return
         pads = (self.m_queue.pop(0),) if self.m_queue else (), ()
+        if self.step_dialog(pads[0]):
+            pads = (), ()
         if self.m_app_id != SELECT_APP_ID:
             self.m_screen.step(pads[0])
         else:
@@ -193,27 +201,49 @@ class c_card_screens_bar(W.QWidget):
                 *(pads[::-1] if self.m_second.isChecked() else pads))
         for name, value in self.m_screen.m_events:
             if name == 'load':
-                self._say(LOAD_MISSING)
-                self.m_screen.loaded()
-            elif name == 'save':
-                self._say(KEPT)
-                self.m_screen.saved()
-            elif name == 'save all':
-                if value:               # one bit for each save that changed
-                    self._say(KEPT)
-                self.m_screen.saved()
+                self._keep_cards()
+                # Dragon Summoning reads the first slot only (0x41DBE4).
+                self.ask(self.m_store.load_dialog(
+                    (1,) if self.m_app_id == SUMMONING_APP_ID else ()),
+                    self._loaded)
+            elif name in ('save', 'save all'):
+                self._keep_cards()
+                self.ask(
+                    self.m_store.save_dialog(value) if name == 'save' else
+                    self.m_store.save_all_dialog(
+                        [slot for slot in (0, 1) if value >> slot & 1]),
+                    self._saved)
         if self.m_screen.m_state == 'done':
-            if self.m_app_id == CUSTOMIZE_APP_ID:
-                self.saves()[:] = self.m_screen.saves()
+            self._keep_cards()
             self.m_ending = ENDINGS.get(self.m_screen.m_result, '')
             self.stop()
             self.closed.emit()
         self.changed.emit()
 
+    def _keep_cards(self):
+        if self.m_app_id == CUSTOMIZE_APP_ID:
+            self.saves()[:] = self.m_screen.saves()
+
+    def _saved(self, _read):
+        self._say(HELP)
+        self.m_screen.saved()
+
+    def _loaded(self, read):
+        self._say(HELP)
+        if not read:
+            self.m_screen.loaded()
+        elif self.m_app_id == CUSTOMIZE_APP_ID:
+            self.m_screen.loaded(self.saves())
+        else:
+            if self.m_store.m_read == 1:
+                self._say(SECOND_SAVE)
+            self.m_screen.loaded(self.cards())
+
     def paint(self, painter, smooth=True):
         if self.m_screen is not None:
             self.m_view.paint(painter, self.m_screen.draw(),
-                              self.m_screen.fade(), smooth)
+                              self.m_screen.fade(), smooth,
+                              above=self.dialog_commands())
 
     def hideEvent(self, event):
         self.m_timer.stop()

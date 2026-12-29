@@ -182,7 +182,14 @@ class c_editor_tests(unittest.TestCase):
         self._press('confirm')
         self._press('confirm', 200)             # erased; "Is that all?"
         self._press('confirm', 200)
-        self.assertIn('not reproduced', self.m_bar.m_status.text())
+        self.assertIn('Create game save data',
+                      self.m_bar.m_dialog.m_window.m_lines[0])
+        self._press('up')
+        self._press('confirm', 200)
+        self._press('confirm', 90)
+        self.assertIsNone(self.m_bar.m_dialog)
+        saved = self.m_bar.m_store.m_cards.m_saves[0]
+        self.assertEqual(len(saved['cards']), before - 1)
         self._press('cancel', 90)
         self.assertIsNone(self.m_editor.submenu())
         self.assertEqual(len(self.m_bar.cards()), before - 1)

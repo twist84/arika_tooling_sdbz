@@ -595,9 +595,18 @@ class _c_monitor_page(_c_settings_page):
 class _c_memory_card_page(_c_settings_page):
     def leave(self):
         _c_page.leave(self)  # the heading stays until the list replaces it
-        action = self.m_rows[self.m_row].get('action')
-        if action and not self.m_cancelled:
-            self.m_menu.m_events.append((action, None))
+        self.m_action = None if self.m_cancelled else (
+            self.m_rows[self.m_row].get('action'))
+
+    def is_closed(self):
+        """The dialog comes once the window has gone (0x358BD0, 0x358CE0)."""
+        if not super().is_closed():
+            return False
+        if self.m_action:
+            self.m_menu.m_events.append((self.m_action, None))
+            self.m_menu.m_waiting = self.m_menu.m_waits
+            self.m_action = None
+        return not self.m_menu.m_waiting
 
     def cancel(self):
         self.m_cancelled = True
@@ -605,7 +614,7 @@ class _c_memory_card_page(_c_settings_page):
 
     def begin(self):
         super().begin()
-        self.m_cancelled = False
+        self.m_cancelled, self.m_action = False, None
 
     def value_color(self, row, _value):
         return DISABLED if self.disabled(row) else WHITE
@@ -844,6 +853,9 @@ class c_native_options_menu:
         self.m_narrators = tuple(narrators)
         self.m_second = frozenset()
         self.m_result = None
+        # Whether someone answers the events 'save' and 'load'. The page then
+        # waits for `answered()`; without it, it goes on at once.
+        self.m_waits, self.m_waiting = False, False
         self.m_sounds, self.m_events = [], []
         self.m_title = _c_title()
         self.m_pages = {
@@ -862,6 +874,10 @@ class c_native_options_menu:
     def start(self):
         """Open the list, as after the screen has faded in."""
         self.m_manager.start(self.m_list, 32.0, 96.0)  # 0x419384
+
+    def answered(self):
+        """The memory card dialog is over."""
+        self.m_waiting = False
 
     def available(self, row):
         """Stored values of a choice row that the player may pick."""

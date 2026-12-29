@@ -253,7 +253,7 @@ class c_editor_tests(unittest.TestCase):
         self.assertEqual(bar.m_screen.saves()[0][0].color, 1)
         wait(TYPING)
         press('cancel', frames=100)
-        self.assertIn('not reproduced', bar.m_status.text())
+        self.assertIsNone(bar.m_dialog)         # Auto-Save is off
         press('cancel', 'cancel', frames=100)
         self.assertIsNone(editor.submenu())
         self.assertEqual(bar.cards()[0].color, 1)

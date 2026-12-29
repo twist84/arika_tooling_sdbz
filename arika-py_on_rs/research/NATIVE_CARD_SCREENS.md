@@ -44,8 +44,8 @@ what a fresh save shows. Nothing is written to a save.
 - "Yes" fades out to app 43 (`0x402550`), the wish scene. That one is a 3D
   stage with Shenron and is **not reproduced**: the preview says so and returns
   to the main menu.
-- Select closes the window and opens the memory card dialog, which is not
-  reproduced here either.
+- Select closes the window and opens the memory card dialog
+  (`NATIVE_MEMORY_CARD.md`).
 
 ## Character select (app 10, `0x3F5620`, and app 11, `0x3FAEF0`)
 
@@ -104,8 +104,8 @@ in `dis/custom.pix`.
   lines. What changed is offered for saving on the way out.
 
 The large sheet that slides in with a card is `0x3559D0`. The editor keeps the
-created and erased cards until it closes. The memory card dialogs and the 3D
-fighter beside the sheet are not reproduced.
+created and erased cards until it closes. The dialogs that follow are in
+`NATIVE_MEMORY_CARD.md`. The 3D fighter beside the sheet is not reproduced.
 
 ### Changing a card
 
