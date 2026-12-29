@@ -1,5 +1,6 @@
 """Numbers of hits from the EU-beta ELF; `test_arika_hits.py` compares them."""
 HEALTH = 250
+MOST_SUPER, FIRST_ATTACK = 240, 30         # 0x1D2730, 0x4F97A4
 # By the number in a hit: damage at the usual setting (0x49B834, column 4).
 DAMAGE = (1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 50, 60, 70,
           80, 90, 100, 36, 42, 45)

@@ -19,8 +19,8 @@ from arika_native_fight_data import (
     DASH_KI, DASH_SPEED, FALL_PULL, FALL_SPEED, FIGHTERS, HEIGHT,
     HOVER_FASTER, HOVER_KI, KI_PER_FRAME, KI_WAIT, OWN_ACTIONS, OWN_STAND,
     SHORT_JUMP, WIDE, JUMPS as JUMP_TABLE)
-
-from arika_native_hit_data import DAMAGE, DEFENCE, HEALTH, STOPS, WEIGHT
+from arika_native_hit_data import (
+    DAMAGE, DEFENCE, FIRST_ATTACK, HEALTH, MOST_SUPER, STOPS, WEIGHT)
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8                  # while facing right
 HEAVY, GUARD, LIGHT, JUMP = 0x40, 0x80, 0x100, 0x200
@@ -218,6 +218,9 @@ def exchange(fighters, meets):
     for two, hit, one, angle in sorted(
             met, key=lambda entry: entry[0] is not fighters[0]):
         two.take(hit, one, angle)
+    if any(fighter.m_first for fighter in fighters):    # 0x2AD860
+        for fighter in fighters:
+            fighter.m_first = True
     return met
 
 
@@ -317,6 +320,10 @@ class c_fighter:
         self.m_forward = 0                          # frames of only ahead
         self.m_health, self.m_combo = HEALTH, 0
         self.m_safe = False                         # from being hit
+        self.m_super, self.m_first = 0, False       # is the first hit over?
+        self.m_counts = True                        # while a round goes on
+        self.m_held = False                         # its buttons do nothing
+        self.m_news = []                            # of a frame, for gauges
         self.m_next = None                          # what follows a reaction
         self.m_blown = False                        # up twice in a row
         self.m_stop, self.m_stops = 0, []           # still after a hit
@@ -343,13 +350,13 @@ class c_fighter:
 
     def step(self, buttons):
         """0x1CEED0: read the buttons, choose, move."""
-        self.m_safe, moves = False, True
+        self.m_safe, moves, self.m_news = False, True, []
         if self.m_stop > 0:                         # after a hit
             self.m_stop -= 1
             moves = self.m_stop <= 0
             if moves and self.m_stops:
                 self.m_stop = self.m_stops.pop(0)
-        self._read(buttons)
+        self._read(0 if self.m_held else buttons)
         fell = False
         if self.m_stance == HOVERING:
             self.pay(HOVER_KI)
@@ -362,7 +369,7 @@ class c_fighter:
             self._update()
         if self.m_wait > 0:                         # 0x1D2950
             self.m_wait -= 1
-        else:
+        elif self.m_counts:
             self.m_ki = min(self.m_most_ki, self.m_ki + KI_PER_FRAME)
         if self.m_stance != AIR:
             self.m_standing = self.m_position[1]
@@ -377,8 +384,9 @@ class c_fighter:
         self.m_away = (ahead < 0) != self.m_mirrored
 
     def pay(self, ki):
-        """0x1D2680"""
-        self.m_ki, self.m_wait = max(0.0, self.m_ki - ki), KI_WAIT
+        """0x1D0490, 0x1D2680"""
+        if self.m_counts:
+            self.m_ki, self.m_wait = max(0.0, self.m_ki - ki), KI_WAIT
 
     @staticmethod
     def _view(buttons, flipped, vertical=False):
@@ -551,8 +559,12 @@ class c_fighter:
             self.m_careful = False
         elif before in REACTIONS:
             self.m_careful = self.m_still = False
-        if state not in (HIT, 51):
+        if state not in (HIT, 51):                  # 0x47B940
+            if self.m_combo > 1:
+                self.m_news.append(('combo', self.m_combo))
             self.m_combo = 0
+        if state not in (HIT, GUARDED, 51):         # 0x47B950
+            self.m_news.append(('free',))
         self.m_stop, self.m_stops = 0, []
         if state in (RECOVER, LIE, *ESCAPES):
             self.m_blown = False
@@ -778,12 +790,16 @@ class c_fighter:
         guarded = hit.m_breaks != 3 and (self.m_state == GUARDED or (
             self.m_state == BLOCK and abs(wrap(
                 self._bearing() - self.m_angle)) <= math.radians(120)))
-        if not guarded:
+        if not guarded and self.m_counts:
+            self.m_news.append(('hurt', self.m_health, hit.m_flags))
             self.m_health = max(0, self.m_health - self._damage(hit))
         if guarded:
             self.enter(GUARDED, (hit, angle))
+            one.gain(hit.m_reward * 0.5)
         else:
             self.m_combo += 1
+            if self.m_combo > 1:
+                self.m_news.append(('hits', self.m_combo))
             kind = hit.m_kind
             if kind in FLINCHES and (
                     self.m_stance == AIR or not self.m_health):
@@ -794,8 +810,19 @@ class c_fighter:
             self.enter(HIT, (kind, hit, angle))
             if kind == LAUNCHED_HIGH:
                 self.m_blown = True
+            self.gain(hit.m_reward * 0.25)
+            if not one.m_first:                     # 0x30DEE0
+                one.m_first = True
+                one.m_news.append(('first', FIRST_ATTACK))
+                one.gain(FIRST_ATTACK)
+            one.gain(hit.m_reward)
         if one.m_state not in (HIT, LIE):           # 0x47B960
             one.stop(hit.m_stop)
+
+    def gain(self, amount):
+        """0x1D0600: fill the super gauge."""
+        if amount > 0 and self.m_counts:
+            self.m_super = min(MOST_SUPER, self.m_super + max(1, int(amount)))
 
     def _damage(self, hit):
         """0x1CCAD0: less for a tough one, and after three hits in a row."""
