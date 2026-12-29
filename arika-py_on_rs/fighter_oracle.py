@@ -22,6 +22,7 @@ from arika_fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, TURN, TURN_STEP, UP,
     THROWS, c_fighter, c_moves, flat_floor, step_match)
 from arika_native_hit_data import WEIGHT
+from arika_stage_walls import side_of
 from stage_break_oracle import c_break_oracle
 
 CLASS, STATES, WORLD, ENGINE = 0x4E4460, 0x49C8B0, 0x4FE4F8, 0x4FE500
@@ -337,6 +338,9 @@ class c_native_match:
                 at, *rest, moves=self._of(one).m_moves),
             0x1CD980: lambda at, *_: self._of(at)._advance()})
         self.m_floor, self.m_wall, self.m_thrown = floor, wall, []
+        self.m_met = {kind: ee.allocate(0x100) for kind in (1, 2)}
+        for met in self.m_met.values():
+            ee.write_int(met + 184, ee.allocate(0x10), 4)
         ee.m_stubs[0x1CD6D0] = self._leaves
         self.m_blast = ee.allocate(0xA00)           # for those of throws
         ee.write_int(self.m_blast, 0x4F50A0, 4)
@@ -415,9 +419,15 @@ class c_native_match:
                       for index in (9, 10))
         stop = (self.m_floor(start, end) if ee.m_registers[6] == 2 else
                 self.m_wall and self.m_wall(start, end, 3.5))
-        if stop:
-            ee.write(ee.m_registers[11], struct.pack('<4f', *stop, 1))
-        return bool(stop)
+        if not stop:
+            return 0
+        normal, flags = side_of(stop)
+        ee.write(ee.m_registers[11], struct.pack('<4f', *stop, 1))
+        ee.write(ee.read_int(ee.m_registers[29] + 8, 4), struct.pack(
+            '<4f', *normal, 1))
+        met = self.m_met[ee.m_registers[6]]
+        ee.write_int(ee.word(met + 184) + 8, flags, 4)
+        return met
 
     def bones(self):
         """Where 4 leaps from, and to: the middle, and five below a head."""
@@ -654,6 +664,10 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
             right = of_model(fighter)
             seen.add(left['state'])
             for key in KEYS:
+                if key == 'angle':
+                    right[key] = tuple(
+                        one + math.remainder(two - one, math.tau)
+                        for one, two in zip(left[key], right[key]))
                 if differs(left[key], right[key]):
                     raise AssertionError(
                         'frame %d, fighter %d, buttons %#x: %s is %r, not %r'
