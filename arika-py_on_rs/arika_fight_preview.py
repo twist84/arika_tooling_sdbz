@@ -34,9 +34,10 @@ HELP = ('Player 1: arrows, Space jumps, X guards, Z and V '
         ' A direction twice, or jump and guard together, dashes; '
         'jump or guard in the air hovers. Both need ki. Ahead and attack '
         'together throws a ki blast; while guarding, back and then ahead '
-        'bats one back. C changes '
-        'the camera. Free camera: drag to turn, Shift drag to move, wheel to '
-        'zoom, W A S D Q E to fly. P pauses, Escape leaves.')
+        'bats one back. Both attacks together, close to the other, throw; '
+        'hold back to throw behind you. C changes the camera. Free '
+        'camera: drag to turn, Shift drag to move, wheel to zoom, '
+        'W A S D Q E to fly. P pauses, Escape leaves.')
 NIGHT = {8: 1, 9: 2}
 
 
