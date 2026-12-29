@@ -109,13 +109,23 @@ def flare(age):
     return size, strength
 
 
-def shown_parts(names):
-    """A fighter's meshes without the other hands and faces."""
+# Trunks wears one of three swords (0x2E6510); the rest are effects.
+OTHERS = {'MeshCaseB', 'MeshCaseC', 'MeshSwordB', 'MeshSwordC', 'BdAA', 'HdAA'}
+SWORDSMAN = 27                      # Gohan keeps his weapon on (0x3614C0)
+
+
+def shown_parts(names, fighter=0):
+    """A fighter's meshes without the other hands and faces.
+
+    The weapons of the others come off (0x2D92B0, 0x2F1060) or have to be
+    learned first (0x32B6A0).
+    """
     face = next((name for name in ('ShapeHeadAB', 'MeshHead')
                  if name in names), None)
-    return {name for name in names if name == face or not name.startswith((
-        'HeadTex', 'ShapeHead', 'MeshHead', 'MeshLHand', 'MeshRHand',
-        'MeshHairS'))}
+    return {name for name in names if name == face or not (
+        name in OTHERS or 'Weapon' in name and fighter != SWORDSMAN or
+        name.startswith(('HeadTex', 'ShapeHead', 'MeshHead', 'MeshLHand',
+                         'MeshRHand', 'MeshHairS')))}
 
 
 def wear_face(model):
@@ -355,6 +365,11 @@ class c_renderer:
                 size=96, usage=usage.UNIFORM | usage.COPY_DST), {}))
         return self.m_uniforms[index]
 
+    def forget(self):
+        """Let go of the pictures of models that are gone."""
+        for _uniform, groups in self.m_uniforms:
+            groups.clear()
+
     def finish(self, behind=(0, 0, 0)):
         """Draw everything noted; returns the RGBA bytes of the picture."""
         device, draws, self.m_draws = self.m_device, self.m_draws, []
@@ -371,14 +386,14 @@ class c_renderer:
                 matrix.T.reshape(-1), color, (limit, 0, 0, 0))).astype(
                     'f4').tobytes())
             texture = batch['texture'] or self.m_white
-            if id(texture) not in groups:
-                groups[id(texture)] = device.create_bind_group(
+            if id(texture) not in groups:       # held, so its id stays taken
+                groups[id(texture)] = texture, device.create_bind_group(
                     layout=self.m_layout, entries=[
                         dict(binding=0, resource=dict(buffer=uniform)),
                         dict(binding=1, resource=self.m_sampler),
                         dict(binding=2, resource=texture.create_view())])
             render.set_pipeline(self.m_pipelines[how])
-            render.set_bind_group(0, groups[id(texture)])
+            render.set_bind_group(0, groups[id(texture)][1])
             render.set_vertex_buffer(0, batch['vertices'])
             render.set_index_buffer(batch['indices'], 'uint32')
             render.draw_indexed(batch['count'])
@@ -427,6 +442,7 @@ class c_wish_view:
         if name == self.m_fighter_name:
             return True
         self.m_fighter = self.m_fighter_name = None
+        self.m_renderer.forget()
         if not all(name + kind in self.m_files for kind in ('.mdl', '.pix')):
             return False
         model = parse_model(self.m_files[name + '.mdl'])
@@ -436,7 +452,7 @@ class c_wish_view:
         self.m_poses = {
             motion['name'].removesuffix('.mot'): motion for motion in
             parse_motions(self.m_files[POSES])['motions']}
-        self.m_body = shown_parts(self.m_fighter.names())
+        self.m_body = shown_parts(self.m_fighter.names(), number)
         self.m_fighter_name = name
         return True
 

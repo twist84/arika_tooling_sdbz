@@ -83,7 +83,7 @@ it. Without the `wgpu` package or a graphics driver the menu runs on black.
   else appears. The usual one is shown in its place.
 - The particles, the 26 small things in the sky, the moving water, the wind in
   Shenron's whiskers and the sounds that loop.
-- The fighter's mouth and eyes stay at rest.
+- The fighter's mouth and eyes stay at rest, and capes and skirts are stiff.
 - What the granted skills and items do in a match.
 
 ## How it was checked

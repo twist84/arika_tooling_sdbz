@@ -48,6 +48,9 @@ class c_picture_tests(unittest.TestCase):
             'MeshBody', 'MeshHair', 'MeshHairS', 'MeshBelt', 'MeshLHandA',
             'HeadTexAB', 'ShapeHeadAB', 'ShapeHeadBD'}),
             {'MeshBody', 'MeshHair', 'MeshBelt', 'ShapeHeadAB'})
+        parts = {'MeshBody', 'MeshWeaponA', 'MeshSwordA', 'MeshSwordB'}
+        self.assertEqual(view.shown_parts(parts), {'MeshBody', 'MeshSwordA'})
+        self.assertIn('MeshWeaponA', view.shown_parts(parts, 27))
 
     def test_missing_files_are_named(self):
         with self.assertRaisesRegex(ValueError, 's11a.stg'):
@@ -62,15 +65,23 @@ class c_real_file_tests(unittest.TestCase):
         archive = Archive(ARCHIVE + '/INFO.DAT', ARCHIVE + '/GAME.DAT')
         with open(ARCHIVE + '/GAME.DAT', 'rb') as data:
             for entry in archive.entries:
-                if entry.name in view.FILES or (
-                        entry.name.startswith('ply/p28/p28a.')):
+                if entry.name in view.FILES or entry.name.startswith(
+                        ('ply/p28/p28a.', 'ply/p28/p28b.')):
                     data.seek(entry.offset)
                     files[entry.name] = data.read(entry.size)
         scene = view.c_wish_view(files)
         self.assertTrue(scene.set_fighter(28))
         self.assertFalse(scene.set_fighter(5))
-        scene.set_fighter(28)
         stage = c_wish_stage(scene.m_paths, 28)
+        stage.m_camera = 1
+        stage._look(0)
+        costumes = []
+        for color in (0, 1, 0, 1):
+            self.assertTrue(scene.set_fighter(28, color))
+            costumes.append(scene.picture(stage))
+        self.assertEqual(costumes[:2], costumes[2:])
+        self.assertNotEqual(costumes[0], costumes[1])
+        scene.set_fighter(28)
         stage.play('summon')
         pictures = {}
         for frame in range(1450):
