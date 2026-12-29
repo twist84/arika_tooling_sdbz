@@ -82,14 +82,6 @@ class c_model_tests(unittest.TestCase):
         run(screen, 200, ('confirm',))
         self.assertEqual(len(screen.saves()[0]), 3)
 
-    def test_the_first_line_is_missing_and_comes_back(self):
-        screen = c_native_customize_screen(cards(1))
-        run(screen, 40)
-        self.assertEqual(run(screen, 60, ('confirm',))[1], [('missing', 0)])
-        self.assertEqual(screen.m_state, 'run')
-        run(screen, 60, ('cancel',))
-        self.assertEqual((screen.m_state, screen.m_result), ('done', 'menu'))
-
     def test_a_name_has_fourteen_letters_and_some_are_refused(self):
         entry = c_name_entry()
         entry.m_fighter = 1
@@ -196,12 +188,6 @@ class c_editor_tests(unittest.TestCase):
         self.assertEqual(len(self.m_bar.cards()), before - 1)
         self._open()
         self.assertEqual(len(self.m_bar.m_screen.saves()[0]), before - 1)
-
-    def test_changing_a_card_says_that_it_is_missing(self):
-        self._press('confirm', 90)
-        self.assertIn('not reproduced', self.m_bar.m_status.text())
-        self.assertTrue(self.m_bar.active())
-        self.assertIn('Character Customization', texts(self.m_bar.m_screen))
 
 
 if __name__ == '__main__':

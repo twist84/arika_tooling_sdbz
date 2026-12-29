@@ -8,25 +8,10 @@ from arika_native_card_data import (
     OTHER_ICONS, OWN_ICONS, SECOND_ICONS, THIRD_ICONS, YOUNG_LEVEL)
 from arika_native_cards import c_card
 from arika_native_skill_tree import (
-    NONE, OTHER, OWN, SECOND, THIRD, TITLE, c_skill_tree, c_tree_panel, learn)
+    NONE, OTHER, OWN, SECOND, THIRD, TITLE, c_skill_tree, c_tree_panel, train)
 from arika_native_skill_tree_data import BRANCHES, TREES
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
-
-
-def train(card, choose=0):
-    """Learn one skill; returns it, or nothing at the end of the tree."""
-    tree = c_skill_tree(card.fighter, card.path)
-    tree.advance(1800, card.extra, 0)
-    if not tree.m_options:
-        return None
-    if len(tree.m_options) > 1:
-        for _ in range(choose):
-            tree.choose(1)
-        tree.take()
-    card.path = bytes(tree.m_path)
-    learn(card, tree.option())
-    return tree.option()
 
 
 class c_rule_tests(unittest.TestCase):

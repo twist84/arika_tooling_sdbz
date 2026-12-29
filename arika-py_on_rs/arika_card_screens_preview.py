@@ -12,6 +12,7 @@ from arika_native_customize import (
     TEXTURES as CUSTOMIZE_TEXTURES, c_native_customize_screen)
 from arika_native_select_data import TEXTURES as SELECT_TEXTURES
 from arika_native_select_flow import c_native_select_flow
+from arika_native_skill_tree import train
 from arika_native_stage_select import TEXTURES as STAGE_TEXTURES
 from arika_native_summoning import c_native_summoning_screen
 from arika_options_menu_preview import KEYS, c_options_menu_view
@@ -33,21 +34,28 @@ ENDINGS = {
     'wish': 'The card was accepted. The wish scene (app 43) is not reproduced.',
 }
 LOAD_MISSING = 'The memory card dialog is not reproduced.'
-CHANGE_MISSING = 'Customizing a card is not reproduced yet.'
+KEPT = LOAD_MISSING + ' The cards stay until the editor closes.'
 
 
 def example_cards():
     """Cards to look at; made up for the preview, not from a save."""
-    return [
-        c_card('\uff27\uff2f\uff2b\uff35', 1, 6, 640, 3, power=530000,
-               balls=ALL_BALLS, own_skills=0x05, first_skills=1 << 2,
-               second_skills=1 << 1),
-        c_card('\uff36\uff25\uff27\uff25\uff34\uff21', 2, 4, 900, 2,
-               power=18000, balls=0x15, own_skills=0x02),
-        c_card('\uff30\uff29\uff23\uff23\uff2f\uff2c\uff2f', 3, 2, 300, 1,
-               power=3500, balls=ALL_BALLS, third_skills=1 << 4),
-        c_card('\uff36\uff29\uff24\uff25\uff2c', 28, 0, 0, 0, power=600),
+    cards = [
+        c_card('\uff27\uff2f\uff2b\uff35', 1, 1, power=530000,
+               balls=ALL_BALLS, colors=0x1F, wins=120, losses=14,
+               record=True),
+        c_card('\uff36\uff25\uff27\uff25\uff34\uff21', 2, 1, power=18000,
+               balls=0x15, wins=60, losses=33, record=True),
+        c_card('\uff30\uff29\uff23\uff23\uff2f\uff2c\uff2f', 3, 1,
+               power=3500, balls=ALL_BALLS),
+        c_card('\uff36\uff29\uff24\uff25\uff2c', 28, 1, power=600),
     ]
+    # Goku and Piccolo are grown up and can inherit; Vegeta can train.
+    for card, skills, points, rank in zip(
+            cards, (8, 3, 8, 0), (640, 900, 1800, 300), (3, 2, 0, 0)):
+        for index in range(skills):
+            train(card, index % 3)
+        card.points, card.rank = points, rank
+    return cards
 
 
 class c_card_screens_bar(W.QWidget):
@@ -183,16 +191,17 @@ class c_card_screens_bar(W.QWidget):
         else:
             self.m_screen.step(
                 *(pads[::-1] if self.m_second.isChecked() else pads))
-        for name, _value in self.m_screen.m_events:
+        for name, value in self.m_screen.m_events:
             if name == 'load':
                 self._say(LOAD_MISSING)
                 self.m_screen.loaded()
             elif name == 'save':
-                self._say(LOAD_MISSING + ' The cards stay until the editor '
-                          'closes.')
+                self._say(KEPT)
                 self.m_screen.saved()
-            elif name == 'missing':
-                self._say(CHANGE_MISSING)
+            elif name == 'save all':
+                if value:               # one bit for each save that changed
+                    self._say(KEPT)
+                self.m_screen.saved()
         if self.m_screen.m_state == 'done':
             if self.m_app_id == CUSTOMIZE_APP_ID:
                 self.saves()[:] = self.m_screen.saves()

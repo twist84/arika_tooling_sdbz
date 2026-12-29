@@ -17,7 +17,7 @@ from arika_native_select_data import FIGHTERS, LOCKED
 
 
 TEXTURES = {'custom%d' % index: ('dis/custom.pix', index)
-            for index in (26, 28, 30, 41, 44, 47)}
+            for index in (26, 28, 29, 30, 32, 33, 41, 44, 45, 46, 47)}
 
 
 class c_choice_list:

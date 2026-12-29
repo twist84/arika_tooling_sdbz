@@ -100,12 +100,33 @@ in `dis/custom.pix`.
   says so.
 - **Erase Character Card** (`0x41C2B0`): choose a card from either save and
   confirm. The save dialog follows for each save that lost a card.
-- **Character Customization** (`0x416040`) is **not reproduced yet**: the skill
-  tree, learning and inheriting skills, colours and renaming.
+- **Character Customization** (`0x416040`): choose a card, then one of six
+  lines. What changed is offered for saving on the way out.
 
 The large sheet that slides in with a card is `0x3559D0`. The editor keeps the
 created and erased cards until it closes. The memory card dialogs and the 3D
 fighter beside the sheet are not reproduced.
+
+### Changing a card
+
+- **Skill Tree** (`0x3669E0`): rolls through the fighter's tree. Skills that
+  are not known yet stay question marks.
+- **Train New Skill** (`0x417550`): only for cards below level 5, for a full
+  gauge or a rank. A fork in the tree lets the player choose; else the next
+  skill arrives by itself. At level 5 the tree is done.
+- **Skill Inheritance** (`0x417C60`): only for cards of level 5 and up. Another
+  grown card, of another fighter, passes on its fighter's one technique or the
+  last of its system skills. Each kind has one place, so a second one replaces
+  the first. Two system skills, 7 and 10, are never passed on.
+- **Special Skills**, **Change Color**, **Player Name**: the description of each
+  skill, the costumes the card has, and the keyboard with the old name.
+
+Quirks of the original that the model keeps: replacing the inherited skill
+number 0 does not ask first, a card with nine skills draws the ninth at the
+corner of the others, and an odd last letter is missing on the small card.
+
+`arika_native_skill_tree_data.py` has the trees and the lines between their
+rows, read out by running `0x368430` for each kind of branch.
 
 ## How it was checked
 
@@ -117,8 +138,11 @@ every frame must agree, and so must the screen that follows.
     python summoning_oracle.py path/to/SLES_541.61 --runs 8
     python select_oracle.py path/to/SLES_541.61 --runs 8
     python select_stage_oracle.py path/to/SLES_541.61 --runs 8
+    python skill_tree_oracle.py path/to/SLES_541.61
+    python customize_oracle.py path/to/SLES_541.61 --guided --runs 8
     python customize_oracle.py path/to/SLES_541.61 --line 1 --runs 8
     python customize_oracle.py path/to/SLES_541.61 --line 2 --runs 8
 
-The checks cover the drawing commands. How the console blends them is not
+`--guided` looks at the model to walk through the menu of a card; both sides
+get the same buttons. The checks cover the drawing commands. How the console blends them is not
 part of them.

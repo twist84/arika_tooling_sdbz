@@ -213,6 +213,24 @@ def learn(card, skill):
         card.rank = 0
 
 
+def train(card, choose=0):
+    """Learn the next skill of the tree; nothing when there is none left.
+
+    `choose` is the place among the skills of a choice.
+    """
+    tree = c_skill_tree(card.fighter, card.path)
+    tree.advance(RANK_POINTS, card.extra, 0)
+    if not tree.m_options:
+        return None
+    if len(tree.m_options) > 1:
+        for _ in range(choose):
+            tree.choose(1)
+        tree.take()
+    card.path = bytes(tree.m_path)
+    learn(card, tree.option())
+    return tree.option()
+
+
 class c_tree_panel:
     """0x366B40."""
 

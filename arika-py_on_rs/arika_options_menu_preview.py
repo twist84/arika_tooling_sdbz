@@ -45,6 +45,13 @@ def _glyph(font, character):
     return font.char_map[slot] if slot < len(font.char_map) else 0
 
 
+# The skill tree rolls behind two strips that repeat the edge of its panel. The
+# original draws them first and all but transparent, so that only their depth
+# counts and the edge stays as it was. Drawn from far to near, they have to
+# paint that edge again.
+MASK = 'custom45', 0.03
+
+
 class c_options_menu_view:
     """Textures and font of these screens, and how to paint their commands."""
 
@@ -133,7 +140,7 @@ class c_options_menu_view:
             flip_x, flip_y = right < left, bottom < top
             painter.translate(width * flip_x, height * flip_y)
             painter.scale(-1 if flip_x else 1, -1 if flip_y else 1)
-        painter.setOpacity(color[3])
+        painter.setOpacity(1.0 if (texture, color[3]) == MASK else color[3])
         painter.drawPixmap(
             C.QRectF(0, 0, width, height), self._tinted(texture, pixmap, color),
             C.QRectF(min(left, right), min(top, bottom), width, height))
