@@ -88,12 +88,20 @@ ACTIONS.update({
     183: ((183, 0, 0.0, -1.0, NEXT), (183, 1, 0.0, -1.0, HOLD)),
     458: ((458, 0, 0.0, -1.0, HOLD), (458, 1, 0.0, -1.0, HOLD)),
     460: ((460, 0, 0.0, -1.0, NEXT), (460, 0, 2.0, -1.0, LOOP))})
+for _slot in (100, 400, 700):               # on a wall, and off the floor
+    ACTIONS.update({
+        _slot + 63: ((_slot + 63, 0, 0.0, -1.0, HOLD),),
+        _slot + 64: ((_slot + 64, 0, 0.0, -1.0, HOLD),),
+        _slot + 65: ((_slot + 65, 0, 0.0, -1.0, LOOP),),
+        _slot + 67: ((_slot + 67, 0, 0.0, -1.0, HOLD),
+                     (_slot + 67, 1, 0.0, -1.0, HOLD))})
 for _slot in (193, 194, 195, 196):
     ACTIONS[_slot] = ((_slot, 0, 0.0, 8.0, NEXT), (_slot, 0, 9.0, -1.0, NEXT),
                       (_slot, 1, 0.0, -1.0, LOOP), (_slot, 2, 0.0, -1.0, HOLD))
-for _slot in (184, 185, 186, 187):
-    ACTIONS[_slot] = ((183, 0, 0.0, -1.0, HOLD), (_slot, 0, 0.0, -1.0, HOLD),
-                      (183, 1, 0.0, -1.0, HOLD))[:3 if _slot < 186 else 2]
+for _up in (183, 188):                      # from the back, and the face
+    for _slot, _count in enumerate((3, 3, 2, 2), _up + 1):
+        ACTIONS[_slot] = ((_up, 0, 0.0, -1.0, HOLD), (
+            _slot, 0, 0.0, -1.0, HOLD), (_up, 1, 0.0, -1.0, HOLD))[:_count]
 # Grabbing, and what one plays who was thrown.
 for _slot in (175, 225, 525):
     ACTIONS[_slot] = ((_slot, 0, 0.0, -1.0, HOLD),)

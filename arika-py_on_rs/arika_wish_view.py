@@ -166,8 +166,10 @@ def shown_parts(names, fighter=0):
 class c_actor:
     """One model: its document, its meshes, and maybe its motions."""
 
-    def __init__(self, renderer, document, flat=False):
+    def __init__(self, renderer, document, flat=False, part=None):
+        """`part` tells of a node what must stay apart when `flat`."""
         self.m_document, self.m_renderer = document, renderer
+        self.m_part = part or (lambda _index: None)
         self.m_batches, self.m_worlds, self.m_skins = [], {}, []
         self.m_motions = {}
         for index, animation in enumerate(document.get('animations', ())):
@@ -221,8 +223,10 @@ class c_actor:
                     positions = positions @ world[:3, :3].T + world[:3, 3]
                     name = document['meshes'][node['mesh']]['name']
                     name = name if name in MOVING else ''
-                    merged.setdefault((name, picture), (texture, []))[1].append(
-                        (positions, uvs, colors, ids))
+                    merged.setdefault(
+                        (name, picture, self.m_part(index)),
+                        (texture, []))[1].append(
+                            (positions, uvs, colors, ids))
                     continue
                 batch = self.m_renderer.batch(
                     positions, uvs, colors, ids, texture)
@@ -243,13 +247,13 @@ class c_actor:
                             self.m_reader.accessor(
                                 skin['inverseBindMatrices'])])
                 self.m_batches.append(batch)
-        for (name, _picture), (texture, parts) in merged.items():
+        for (name, _picture, part), (texture, parts) in merged.items():
             starts = np.cumsum([0] + [len(part[0]) for part in parts])
             self.m_batches.append(self.m_renderer.batch(
                 *(np.vstack([part[k] for part in parts]) for k in range(3)),
                 np.concatenate([part[3] + start for part, start in zip(
                     parts, starts)]), texture))
-            self.m_batches[-1]['name'] = name
+            self.m_batches[-1].update(name=name, part=part)
 
     def names(self):
         return {batch['name'] for batch in self.m_batches}

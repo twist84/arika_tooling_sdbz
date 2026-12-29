@@ -63,7 +63,7 @@ Whoever is let go is in one of these reactions of state 36:
 | --- | --- |
 | 16 | flies in the motion it has, then the kind that was asked for (`0x3157F0`) |
 | 27 | thrown up by the floor, by one of the rows at `0x4A0D90` (`0x315A90`) |
-| 24, 22 | down with a pull of 0.5, and onto its back (`0x317810`, `0x317B70`) |
+| 24, 22 | down with a pull of 0.5, and onto its face (`0x317810`, `0x317B70`) |
 
 From its back it gets up out of state 60, with motion 188 instead of 183.
 
@@ -118,5 +118,4 @@ the heavy one of 22, with motion 217.
 
 ## Not played yet
 
-Being thrown into walls (kind 18) and floors that throw back after blows (19),
-words and sparks of throws, their sounds, and the camera they ask for.
+Words and sparks of throws, their sounds, and the camera they ask for.

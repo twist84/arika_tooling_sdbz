@@ -22,6 +22,7 @@ from arika_rounds import CHEER, SECONDS, WINS, c_rounds
 from arika_scenes import (
     LOSER, c_after_a_match, c_before_a_match, entrance_script, stage_script,
     winner_script)
+from arika_planet import STAGE as PLANET, c_planet
 from arika_stage_walls import read_walls
 from arika_stages import parse_hit, parse_stg
 
@@ -118,6 +119,7 @@ class c_fight:
         self.m_stage, self.m_numbers = stage, tuple(numbers)
         self.m_walls = read_walls(parse_stg(files[ground + '.stg']),
                                   parse_hit(files[ground + '.hit']))
+        self.m_planet = c_planet() if stage == PLANET else None
         self.m_motions = {number: c_motions(files, number)
                           for number in set(numbers)}
         self.m_hits = {number: c_hits(files[fighter_file(number) + 'act.cht'])
@@ -152,9 +154,12 @@ class c_fight:
         self.m_after = None
         self._set_up(self.m_places)
         self.m_camera = c_fight_camera(self.m_fighters)
+        if self.m_planet is not None:
+            self.m_planet.reset(self.m_camera.m_target)
         self.m_rounds.begin(self.m_fighters)
 
     def _set_up(self, places):
+        self.m_walls.move({})
         self.m_fighters = [c_fighter(
             c_moves(number, self.m_motions[number].lengths(),
                     self.m_motions[number].trails(),
@@ -177,6 +182,9 @@ class c_fight:
     def _end(self):
         """0x3E5160: the winner's scene has a place of its own."""
         shown = self.m_rounds.shown()
+        self.m_walls.move({})
+        if self.m_planet is not None:
+            self.m_planet.reset((0.0, 0.0, 0.0))
         self._set_up([self._ground(*CHEERS[self.m_stage][index != shown])
                       for index in range(2)])
         self.m_after = c_after_a_match(
@@ -224,6 +232,9 @@ class c_fight:
         if moved:
             step_match(self.m_fighters, buttons, self.m_camera, self._meets,
                        self._pose, self.m_blasts)
+            if self.m_planet is not None:
+                self.m_planet.step(self.m_camera.m_target)
+                self.m_walls.move(self.m_planet.parts())
         self.m_rounds.step(moved)
         self.m_age += 1
         if self.m_rounds.m_next:

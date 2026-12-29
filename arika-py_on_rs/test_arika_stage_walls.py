@@ -35,6 +35,7 @@ class c_wall_tests(unittest.TestCase):
         stop = room().wall((5, 6, 0), (9, 6, 3))
         for left, right in zip(stop, (6.5, 6, 3)):
             self.assertAlmostEqual(left, right)
+        self.assertEqual((stop.m_normal, stop.m_flags), ((-1, 0, 0), 0))
         self.assertIsNone(room().wall((0, 6, 0), (3, 6, 0)))
 
     def test_what_is_gone_stops_nobody(self):
@@ -60,6 +61,7 @@ class c_wall_tests(unittest.TestCase):
             met = compare(Path(ELF).read_bytes(), walls, 120)
             self.assertGreater(min(met['floors'], met['walls']), 15)
             self.assertLess(met['rounding'], 4)
+            self.assertLess(met['turned'], 3)
 
 
 if __name__ == '__main__':

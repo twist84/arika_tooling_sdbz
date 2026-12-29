@@ -10,12 +10,14 @@ from arika_native_hit_data import (
     GUARD_PUSHES, GUARD_STUNS, LAUNCHES, PUSHES, STUNS)
 from arika_fighter_throws import (
     BOUNCES as BOUNCED, FLOORED, HELD, SENT_DOWN, THROWN, held)
+from arika_stage_walls import SOFT, side_of
 
 GUARD, UP, DOWN, BACK, AHEAD = 0x80, 1, 2, 4, 8
 GROUND, AIR, HOVERING, LYING = 0, 1, 2, 3
-STAND, HOVER, FALL, HIT, LIE, GUARDED, RECOVER, LIE_BACK = (
+STAND, HOVER, FALL, HIT, LIE, GUARDED, RECOVER, LIE_FACE = (
     0, 32, 35, 36, 37, 44, 55, 60)
 FLINCHES, LAUNCHED, BLOWN, LAUNCHED_HIGH, LANDED = range(6), 6, 7, 12, 17
+ON_WALL, OFF_FLOOR = 18, 19
 # How to get up: at once, forward, back, to the sides (0x4C11B0).
 RISES = ((GUARD, 38), (AHEAD, 39), (BACK, 40), (UP, 41), (DOWN, 42))
 ASIDE_FASTER = 1.8
@@ -35,6 +37,11 @@ LIFTS = (0.0,) * 5 + (5.0,) * 6 + (7.0,) * 3 + (
 # 0x4A0D90: how a slam on the floor throws one up again: along, up, the pull.
 BOUNCES = ((0.12, 4.0, -0.11), (0.15, 3.5, -0.11), (0.5, 3.0, -0.11),
            (0.15, 2.2, -0.11))
+# On a wall: frames on it, what three presses add, and how fast it goes then
+# (0x4F9850); then down: the speed and the pull.
+STUCK, PRESSES, HURRY, DROP = 120, 3, 4, (-0.5, -0.135)
+BOUNCE_FRAMES, STEEP_UP = 30, 1.48353   # 0x4F97F4; 85 degrees
+EXPOSED = 12                            # when blown away, 0x4F9810
 RISE_SAFE, FLINCH_SAFE = 12, 11         # then nobody grabs one for a while
 
 
@@ -46,6 +53,10 @@ def react(fighter, state, argument):
         kind, hit, angle = argument
         if kind == LANDED:
             return land(fighter)
+        if kind == ON_WALL:
+            return on_wall(fighter)
+        if kind == OFF_FLOOR:
+            return off_floor(fighter)
         if kind == THROWN:
             return thrown(fighter, hit, angle)
         if kind == BOUNCED:
@@ -57,7 +68,7 @@ def react(fighter, state, argument):
         if kind in FLINCHES:
             return flinch(fighter, kind, hit, angle)
         return fly(fighter, kind, hit, angle)
-    if state in (LIE, LIE_BACK):
+    if state in (LIE, LIE_FACE):
         return lie(fighter, 181 if state == LIE else 180)
     if state == GUARDED:
         return guarded(fighter, *argument)
@@ -76,19 +87,33 @@ def pushed(fighter, angle, speed, brake):
     fighter.m_drag = [-brake * x, 0.0, -brake * z]
 
 
+def yield_to(fighter, hit, walled):
+    """0x318470, 0x1DF110: who has a wall behind pushes the other away."""
+    if not walled or hit.m_flags & 0x80 or fighter.m_other is None:
+        return fighter.drift()
+    before, other = list(fighter.m_position), fighter.m_other
+    fighter.drift(False)
+    for axis in (0, 2):
+        other.m_position[axis] += before[axis] - fighter.m_position[axis]
+    fighter.m_position = before
+    other.settle()
+
+
 def flinch(fighter, kind, hit, angle):
     """0x318890, 0x318470: still for a while, then a push."""
     pushed(fighter, angle, *PUSHES[hit.m_push])
     still = STUNS[hit.m_stun]
     fighter.play((150 if fighter.m_stance == GROUND else 450) + kind,
                  blend=0.02)
+    walled = False
     while True:
         yield
+        walled = walled or fighter.m_walled
         fighter.advance()
         if still <= 0:
-            fighter.drift()
+            yield_to(fighter, hit, walled)
         if fighter.m_action.m_finished:
-            fighter.m_next, fighter.m_ungrabbed = RECOVER, FLINCH_SAFE
+            fighter.m_next, fighter.m_after = RECOVER, FLINCH_SAFE
         elif still > 0:
             still -= 1
 
@@ -112,21 +137,90 @@ def fly(fighter, kind, hit, angle):
     fighter.m_stance, fighter.m_careful = AIR, True
     still = STUNS[hit.m_stun]
     fighter.play(460 if kind == BLOWN else 458, blend=0.02)
-    spin = 3.0 if kind == BLOWN else 1.0
+    spin, bounces = 3.0 if kind == BLOWN else 1.0, BOUNCE_FRAMES
+    exposed = EXPOSED
     while True:
         yield
         fighter.advance(spin)
-        if kind == BLOWN:
+        if kind == BLOWN and exposed <= 0:
             fighter.keep_safe()
         if still <= 0:
             fighter.drift()
             if kind == BLOWN:
                 spin = max(0.5, round(spin - 0.1, 5))
-            if fighter.m_speed[1] <= 0 and fighter.m_grounded:
-                escape = fighter.how_to_escape()
-                fighter.m_next = escape or (HIT, (LANDED, None, 0.0))
+            if fighter.m_walled:
+                side = side_of(fighter.m_side)
+                if side and side[1] & SOFT:
+                    fighter.m_slams[0] = False
+            if fighter.m_walled and fighter.slams(0, fighter.m_side):
+                fighter.m_next = HIT, (ON_WALL, None, 0.0)
+            elif fighter.m_speed[1] <= 0 and fighter.m_grounded:
+                if kind != BLOWN and bounces > 0 and fighter.slams(
+                        1, fighter.m_ground):
+                    fighter.m_next = HIT, (OFF_FLOOR, None, 0.0)
+                else:
+                    escape = fighter.how_to_escape()
+                    fighter.m_next = escape or (HIT, (LANDED, None, 0.0))
+        bounces -= 1
+        exposed -= 1
         if still > 0:
             still -= 1
+
+
+def on_wall(fighter):
+    """0x317D80, 0x317FA0: stuck on it for a while, then it slides down."""
+    slot = {GROUND: 163, AIR: 763, HOVERING: 463}[fighter.m_stance]
+    fighter.halt()
+    fighter.play(slot, blend=0.02)
+    normal, _flags = side_of(fighter.m_side)
+    fighter.m_angle = math.atan2(normal[0], normal[2])
+    fighter.m_slammed, fighter.m_mashed = True, 0
+    phase, frames = 0, 0
+    while True:
+        yield
+        speed = 1.0
+        if phase == 1 and fighter.m_mashed >= PRESSES:
+            fighter.m_mashed -= PRESSES
+            frames, speed = frames + HURRY, float(HURRY)
+        fighter.advance(speed)
+        fighter.drift()
+        if phase == 0 and fighter.m_action.m_finished:
+            phase = 1
+            fighter.play(slot + 2, blend=0.17)
+        elif phase == 1:
+            frames += 1
+            if frames >= STUCK:
+                phase = 2
+                fighter.play(slot + 1, blend=0.17)
+        elif phase == 2 and fighter.m_action.frame >= 10:
+            phase = 3
+            fighter.m_speed = [0.0, DROP[0], 0.0]
+            fighter.m_pull = [0.0, DROP[1], 0.0]
+        elif phase == 3 and fighter.m_action.m_finished and (
+                fighter.m_grounded):
+            fighter.halt()
+            fighter.m_next = HIT, (FLOORED, None, 0.0)
+
+
+def off_floor(fighter):
+    """0x3151C0, 0x3153C0: the floor throws it nearly straight up."""
+    x, _y, z = fighter.m_speed
+    angle, (speed, pull) = math.atan2(x, z), LAUNCHES[2]
+    speed *= 1 - 0.1 * fighter.weight()
+    fighter.halt()
+    flat = speed * math.cos(STEEP_UP)
+    fighter.m_speed = [flat * math.sin(angle), speed * math.sin(STEEP_UP),
+                       flat * math.cos(angle)]
+    fighter.m_pull = [0.0, pull, 0.0]
+    fighter.play({GROUND: 167, AIR: 767, HOVERING: 467}[fighter.m_stance],
+                 blend=0.02)
+    fighter.m_careful = fighter.m_slammed = True
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        if fighter.m_grounded:
+            fighter.m_next = HIT, (LANDED, None, 0.0)
 
 
 def land(fighter):
@@ -214,7 +308,7 @@ def sent_down(fighter, then):
 
 
 def floored(fighter):
-    """0x317B70, 0x313C60: onto its back, and a bit further."""
+    """0x317B70, 0x313C60: onto its face, and a bit further."""
     x, _y, z = fighter.m_speed
     length = math.hypot(x, z) or 1.0
     fighter.halt()
@@ -229,7 +323,7 @@ def floored(fighter):
         fighter.drift()
         fighter.keep_safe()
         if fighter.m_action.m_finished:
-            fighter.enter(LIE_BACK)
+            fighter.enter(LIE_FACE)
 
 
 def escape(fighter, state):
@@ -348,7 +442,7 @@ def end(fighter):
 
 
 def lie(fighter, slot):
-    """0x1DD360, 0x1DCF90, 0x1DD0E0: with its face down, or up."""
+    """0x1DD360, 0x1DCF90, 0x1DD0E0: on its back, or its face (180)."""
     fighter.halt()
     fighter.play(slot, blend=0.17)
     fighter.m_stance, frames = LYING, 0
@@ -413,19 +507,24 @@ def roll(fighter, slot, way, safe):
                 fighter.play(slot, 2, 0.17)
 
 
-def roll_ahead(fighter, _state, _slot):
-    return roll(fighter, 184, 1.05, False)
+def lying(slot, on_back):
+    """Who lies on the face, in slot 180, has its own motions."""
+    return on_back + (5 if slot == 180 else 0)
 
 
-def roll_back(fighter, _state, _slot):
-    return roll(fighter, 185, -1.4, True)
+def roll_ahead(fighter, _state, slot):
+    return roll(fighter, lying(slot, 184), 1.05, False)
 
 
-def roll_aside(fighter, state, _slot):
+def roll_back(fighter, _state, slot):
+    return roll(fighter, lying(slot, 185), -1.4, True)
+
+
+def roll_aside(fighter, state, slot):
     """0x1DE640, 0x1DE960: as far as the motion goes."""
     fighter.face()
     fighter.halt()
-    slot = 187 if state == 41 else 186
+    slot = lying(slot, 187 if state == 41 else 186)
     fighter.play(slot, 0, 0.17)
     fighter.play(slot, 1, 0.17)
     while True:
@@ -445,16 +544,18 @@ def guarded(fighter, hit, angle):
     fighter.play((140 if fighter.m_stance == GROUND else 440) + (
         2 if crushed else 0), blend=0.02)
     fighter.face()
+    walled = False
     while True:
         yield
+        walled = walled or fighter.m_walled
         fighter.advance()
         if still <= 0:
-            fighter.drift()
+            yield_to(fighter, hit, walled)
         if still > 0:
             still -= 1
         if crushed and fighter.m_action.frame >= 30:
             crushed = False
         if math.hypot(*fighter.m_speed) <= 0.001 and not crushed:
-            fighter.m_next, fighter.m_ungrabbed = STAND, RISE_SAFE
+            fighter.m_next, fighter.m_after = STAND, RISE_SAFE
             if not fighter.m_grounded and fighter.m_stance != HOVERING:
                 fighter.m_next = HOVER if fighter.m_ki > 0 else FALL

@@ -5,6 +5,7 @@ from pathlib import Path
 import random
 import struct
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -13,6 +14,7 @@ import arika_native_hit_data as data
 from arika_fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves)
 from arika_hits import c_hit, c_hits, touch
+from arika_stage_walls import c_stop
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 
@@ -20,8 +22,22 @@ ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 def a_hit(kind=0, block=0, damage=4, launch=0, push=1, rise=45, stop=3, stun=2,
           turn=0, flags=0x200, first=2, last=6, breaks=0):
     return c_hit(bytes((kind, breaks, block, damage, 0, launch, 1, push, 0, 0,
-                        0, rise, stop, stun, 5, 0)) + bytes(8) + struct.pack(
-        '<hhIHH', turn, 0, flags, first, last), [(0, 0, 0, 1, 0)])
+                        0, rise & 255, stop, stun, 5, 0)) + bytes(8) +
+                 struct.pack('<hhIHH', turn, 0, flags, first, last),
+                 [(0, 0, 0, 1, 0)])
+
+
+def room(half, flags=0):
+    """Four walls that face inwards, all with the same flags."""
+    def wall(_start, end, radius):
+        place, normal = list(end), None
+        for axis in (0, 2):
+            if abs(place[axis]) > half - radius:
+                side = math.copysign(1.0, place[axis])
+                place[axis], normal = side * (half - radius), [0.0] * 3
+                normal[axis] = -side
+        return c_stop(place, normal, flags) if normal else None
+    return wall
 
 
 class c_lengths(dict):
@@ -57,9 +73,10 @@ def near(one, two, _hit):
     return math.hypot(x, z) < 26 and abs(y) < 16
 
 
-def pair(hit, apart=20, numbers=(25, 29)):
+def pair(hit, apart=20, numbers=(25, 29), wall=None):
     fighters = [c_fighter(
-        c_moves(number, c_lengths(), None, c_blows(lambda: hit)), (x, 0, 0))
+        c_moves(number, c_lengths(), None, c_blows(lambda: hit)), (x, 0, 0),
+        wall=wall)
         for number, x in zip(numbers, (-apart / 2, apart / 2))]
     fighters[0].m_other, fighters[1].m_other = fighters[::-1]
     for fighter in fighters:
@@ -183,6 +200,65 @@ class c_reaction_tests(unittest.TestCase):
             self.assertEqual(seen[-1], fight.STAND)
             self.assertAlmostEqual(two.m_position[1], 6)
 
+    def _kinds(self, fighters, frames):
+        """The reactions the second one goes through."""
+        seen = []
+        for _frame in range(frames):
+            react = fighters[1].m_attack
+            if fighters[1].m_state == fight.HIT and (
+                    not seen or seen[-1] != react.__name__):
+                seen.append(react.__name__)
+            play(fighters)
+        return seen
+
+    def test_slammed_on_a_wall(self):
+        hit = a_hit(6, launch=3, rise=30, flags=0x80200)
+        fighters = pair(hit, wall=room(60))
+        strike(fighters)
+        self.assertEqual(self._kinds(fighters, 330), [
+            'fly', 'on_wall', 'floored'])
+        self.assertAlmostEqual(fighters[1].m_position[0], 56.5)
+        self.assertAlmostEqual(fighters[1].m_angle, -math.pi / 2)
+        for flags, wall in ((0x200, 0), (0x80200, 0x20)):
+            fighters = pair(a_hit(6, launch=3, rise=30, flags=flags),
+                            wall=room(60, wall))
+            strike(fighters)
+            self.assertNotIn('on_wall', self._kinds(fighters, 60))
+
+    def test_pressing_buttons_leaves_the_wall_sooner(self):
+        frames = []
+        for presses in (False, True):
+            fighters = pair(a_hit(6, launch=3, rise=30, flags=0x80200),
+                            wall=room(60))
+            strike(fighters)
+            count = 0
+            while self._kinds(fighters, 1) != ['floored']:
+                play(fighters, (0, LIGHT if presses and count % 2 else 0))
+                count += 1
+            frames.append(count)
+        self.assertLess(frames[1], frames[0] - 15)
+
+    def test_thrown_back_by_the_floor(self):
+        fighters = pair(a_hit(6, launch=16, rise=-70, flags=0x80200))
+        fighters[1].m_position[1] = 30.0
+        fighters[1].enter(fight.FALL)
+        fighters[1].take(fighters[0].m_moves.m_hits.get((206, 0))[0],
+                         fighters[0], 0.0)
+        self.assertEqual(self._kinds(fighters, 110), [
+            'fly', 'off_floor', 'land'])
+
+    def test_a_wall_behind_pushes_the_other(self):
+        places = []
+        for wall in (None, lambda start, end, radius: (
+                end[0] > 0 and room(13.4)(start, end, radius)) or None):
+            fighters = pair(a_hit(3, push=2), apart=20, wall=wall)
+            play(fighters)
+            strike(fighters)
+            before = fighters[0].m_position[0]
+            play(fighters, frames=20)
+            places.append(fighters[0].m_position[0] - before)
+        self.assertLess(places[1], places[0] - 3)
+
     def test_out_of_a_fall_for_ki(self):
         for held, state in ((AHEAD, 79), (BACK, 80), (UP, 81), (DOWN, 82),
                             (JUMP, 80)):
@@ -240,6 +316,42 @@ class c_reaction_tests(unittest.TestCase):
             hits=c_blows(lambda: a_hit(0, tick[0] % 3, push=tick[0] % 4)),
             meets=near, steer=guarding)
         self.assertIn(fight.GUARDED, seen)
+
+    @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
+    def test_walls_beside_the_original_code(self):
+        from fighter_oracle import compare
+        import arika_fighter_reactions as reactions
+        elf, seen = Path(ELF).read_bytes(), []
+
+        def noted(name):
+            script = getattr(reactions, name)
+
+            def note(*arguments):
+                if name != 'yield_to' or arguments[-1]:
+                    seen.append(name)
+                return script(*arguments)
+            return note
+        with patch.multiple(reactions, **{name: noted(name) for name in (
+                'on_wall', 'off_floor', 'yield_to')}):
+            for seed, numbers, half, flags in (
+                    (6, (1, 3), 40, 0), (8, (12, 2), 40, 0),
+                    (16, (9, 26), 40, 0x80), (10, (12, 2), 16, 0),
+                    (11, (12, 2), 16, 0)):
+                chance = random.Random(seed)
+
+                def make():
+                    if half < 20:
+                        return a_hit(chance.randint(0, 5), chance.randint(
+                            0, 3), 1, push=chance.randint(0, 6))
+                    return a_hit(
+                        chance.choice((0, 3, 6, 6, 6, 7, 12)), 0, 1,
+                        chance.choice((1, 2, 3, 14, 16)), 1, chance.choice(
+                            (-70, -70, 30, 45, -75)), flags=chance.choice(
+                                (0x80200, 0x80200, 0x200)))
+                compare(elf, numbers, seed, 300, ((-9, 0, 0), (9, 0, 0)),
+                        c_lengths(), hits=c_blows(make), meets=near,
+                        wall=room(half, flags))
+        self.assertEqual(set(seen), {'on_wall', 'off_floor', 'yield_to'})
 
     @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
     def test_the_numbers_of_the_game(self):

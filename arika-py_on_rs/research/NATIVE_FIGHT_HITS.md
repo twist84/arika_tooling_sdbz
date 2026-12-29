@@ -50,9 +50,11 @@ row on less by 5 % for each, up to 65 %, later 80 %.
 | --- | --- |
 | 0-5 | a flinch and a push; in the air, or without health, 6 instead |
 | 6 | flies off; may be hit again |
-| 7 | is blown away, spinning; cannot be hit |
+| 7 | is blown away, spinning; cannot be hit after 12 frames |
 | 12 | like 6, but like 7 the second time before one is down |
 | 17 | lands, once more up with half the speed, and slides |
+| 18 | is stuck on a wall, then falls down |
+| 19 | is thrown up by the floor, then 17 |
 
 Then one lies (37) for at least 30 frames of floor. Guard or nothing gets up at
 once (38), a direction rolls ahead, back or aside (39 to 42). With a direction,
@@ -66,9 +68,31 @@ A few blows (light of 5, 27 and 28, light and heavy of Goku and 12) count for
 more when the last button comes just in time (`+0x1814` picks another hit), and
 the held heavy blow of 22 grows with the time.
 
+## Walls and floors
+
+A hit with the flag `0x80000` can slam (`0x1CC9F8`), such as the blow down out of
+the air (motions 206 and 506), 223 and 283. While one flies off, `0x30D8C0` asks
+for a wall and `0x30DAF0`, in the first 30 frames of kinds 6 and 12, for the floor:
+
+| | Speed | Straight on within | Then |
+| --- | --- | --- | --- |
+| wall | 1.3 | 60 degrees | 18 |
+| floor | 4.5 | 30 degrees | 19 |
+
+Not without health, and only once until one is down or up again. The `.stg` file
+gives every wall and floor a word of flags; those with `0x20` never slam.
+
+On a wall (`0x317D80`) one faces away from it for 120 frames after the first
+motion, and can be hit. Three presses take 4 frames off and make the motion 4
+times as fast for a frame. Then one drops and lies on the face. The floor
+(`0x3151C0`) throws up at 85 degrees with speed and pull of launch 2.
+
+Who flinches or guards with a wall behind stays, and the attacker is pushed away
+instead (`0x318470`, `0x1DF110`), unless the hit has the flag `0x80`.
+
 ## Not played yet
 
-Walls (kind 18) and floors that throw back (19), what skills change, special
+What skills change, special
 moves, sparks and sounds. Ki blasts are in `NATIVE_FIGHT_BLASTS.md`, grabs in
 `NATIVE_FIGHT_THROWS.md`. What a match is around the hits stands in
 `NATIVE_FIGHT_ROUNDS.md`.
