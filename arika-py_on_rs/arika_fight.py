@@ -242,6 +242,9 @@ class c_fight:
         return self.m_rounds.sprites() if bars and self.m_after is None else (
             self.m_rounds.m_words.sprites())
 
+    def letters(self):
+        return self.m_before.letters() if self.m_before else []
+
     def dark(self):
         return (self.m_before or self.m_rounds).dark()
 

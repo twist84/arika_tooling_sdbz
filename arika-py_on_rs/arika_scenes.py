@@ -7,6 +7,7 @@ EU beta (0x3F8D00, 0x3E42D0), and of the one after a match (0x3E5160).
 import math
 import random
 
+from arika_native_loading import SKIP, c_letters
 from arika_scene_script import c_machine, c_program, scripts
 
 LEAVES, ARRIVES = 15, 15                # frames to cover and uncover a stage
@@ -347,6 +348,7 @@ class c_before_a_match:
         self.m_fighters, self.m_first = fighters, camera
         self.m_pose, self.m_head = pose, head
         self.m_veil, self.m_stage = c_veil(), stage
+        self.m_letters, self.m_cut = c_letters(SKIP), False
         self.m_scene = self.m_leaves = None
         self.m_age, self.m_over = 0, False
         self.m_coming = [(name, index) for name, index in (
@@ -366,7 +368,7 @@ class c_before_a_match:
         self.m_scene = c_scene(
             scripts(self.m_files[name])[0], c_scene_camera(self.m_first),
             self.m_veil, self.m_fighters, self.m_who or 0, self.m_head)
-        self.m_age, self.m_leaves = 0, False
+        self.m_age, self.m_leaves, self.m_cut = 0, False, False
         for index, fighter in enumerate(self.m_fighters):
             fighter.m_hidden = self.m_who is None
             fighter.halt()
@@ -381,6 +383,7 @@ class c_before_a_match:
             return True
         move(self.m_fighters, self.m_pose)
         over = self.m_scene.step()
+        self.m_letters.step()
         self.m_age += 1
         self.m_veil.step()
         if self.m_leaves:
@@ -388,6 +391,7 @@ class c_before_a_match:
                 self.m_scene.m_machine.stop()
                 self._next()
         elif self.m_who is None:
+            self.m_cut = pressed
             if pressed or over or self.m_age > LASTS[self.m_stage] - LEAVES:
                 self._leave(LEAVES)
         elif pressed or over:
@@ -397,6 +401,13 @@ class c_before_a_match:
     def _leave(self, frames):
         self.m_leaves = True
         self.m_veil.start(True, frames)
+
+    def letters(self):
+        """SKIP, over the stage until somebody does (0x3F8F04)."""
+        out = []
+        if self.m_who is None and self.m_scene and not self.m_cut:
+            self.m_letters.draw(out)
+        return out
 
     def camera(self):
         return self.m_scene.m_camera.camera() if self.m_scene else self.m_first

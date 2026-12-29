@@ -23,7 +23,8 @@ class c_native_scene:
     whether a motion is over and whether the picture still fades.
     """
 
-    def __init__(self, elf, script, fighters, mine, camera, played, busy):
+    def __init__(self, elf, script, fighters, mine, camera, played, busy,
+                 flags=()):
         self.m_ee = ee = c_break_oracle(elf)
         self.m_log, self.m_heap = [], ee
         self.m_people = [self._person(*one) for one in fighters]
@@ -32,6 +33,9 @@ class c_native_scene:
         ee.write_int(ENGINE, engine, 4)
         ee.write_int(engine + 140, self.m_camera, 4)
         ee.write_int(engine + 108, engine, 4)
+        clock = ee.allocate(16)
+        ee.write_int(engine + 0x94, clock, 4)
+        ee.write_float(clock + 8, 1.0)          # frames that went by
         ee.m_stubs.update({address: nothing for address in (
             0x171CF0, 0x110820, 0x111020, 0x2D4B50, 0x2D4BA0, 0x2B3130,
             0x18F9D8, 0x2B0380, 0x2FCC00, 0x190450, 0x2C0C90, 0x1C4550)})
@@ -39,6 +43,9 @@ class c_native_scene:
             0x110950: lambda _heap, size, *_: ee.allocate(max(16, size)),
             0x1110C0: lambda size, *_: ee.allocate(max(16, size)),
             0x2F41D0: lambda size, *_: ee.allocate(max(16, size)),
+            0x2E1240: lambda _all, who, *_: self._say(
+                'carry', self._text(who)),
+            0x2E0EC0: nothing,                      # no button is held
             0x18E168: self._fill, 0x18DFB0: self._copy,
             0x191398: self._compare,
             0x1D3D70: lambda _all, index, *_: self.m_people[index],
@@ -58,6 +65,8 @@ class c_native_scene:
         ee.call(START)                  # makes the functions of the language
         self.m_context = ee.call(CONTEXT)
         ee.write_int(self.m_context + 0x150, mine, 1)
+        ee.write_int(self.m_context + 0x44, sum(
+            1 << flag for flag in flags), 4)
         self.m_data = self.m_camera + 0x10
         eye, target, roll, view = camera
         for offset, values in ((0x150, (*eye, 1)), (0x160, (*target, 1)),

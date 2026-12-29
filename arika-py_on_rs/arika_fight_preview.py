@@ -14,7 +14,7 @@ from arika_loading_preview import c_loading
 from arika_native_card_data import FIGHTERS
 from arika_native_fight_data import STARTS
 from arika_native_loading import NEXT_STAGE, VERSUS, shown_fighter
-from arika_options_menu_preview import SCREEN
+from arika_options_menu_preview import SCREEN, c_options_menu_view
 from arika_wish_view import HEIGHT
 
 GAME, FREE, EYES = 'game', 'free', 'eyes'
@@ -63,7 +63,7 @@ class c_fight_bar(W.QWidget):
         self.m_picture, self.m_failed, self.m_overlay = None, '', None
         self.m_free, self.m_held, self.m_drag = c_free_camera(), set(), None
         self.m_colors, self.m_busy, self.m_loading = 'ab', False, None
-        self.m_mode = VERSUS
+        self.m_mode, self.m_letters = VERSUS, c_options_menu_view({})
         self.m_timer = C.QTimer(self)
         self.m_timer.setTimerType(C.Qt.TimerType.PreciseTimer)
         self.m_timer.setInterval(1000 // 60)
@@ -140,6 +140,7 @@ class c_fight_bar(W.QWidget):
                 'ply/p', 'stg/s', 'dis/d01/', 'dis/d03/', 'eff/e', 'font/',
                 'spt/stg/', 'spt/fgt/'))}
         self.m_overlay = None
+        self.m_letters.load_archive_assets(self.m_files)
 
     def ready(self):
         """Can the match that is set up be shown?"""
@@ -423,6 +424,9 @@ class c_fight_bar(W.QWidget):
                 self.m_overlay.paint(
                     painter, self.m_fight.sprites(self.m_bars.isChecked()),
                     self.m_fight.dark())
+                if self.m_letters.ready():
+                    self.m_letters.paint(
+                        painter, self.m_fight.letters(), smooth=smooth)
 
     def hideEvent(self, event):
         self.m_timer.stop()

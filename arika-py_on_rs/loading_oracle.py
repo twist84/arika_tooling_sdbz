@@ -24,10 +24,11 @@ def file_names(elf, table, count):
 
 
 class c_native_letters:
-    """What 0x41CE70 writes in a frame: x, y, scale, letter, color."""
+    """What 0x41CE70 writes in a frame, with 1 for SKIP: x, y, scale, letter, color."""
 
-    def __init__(self, elf):
-        self.m_ee = ee = c_break_oracle(elf)
+    def __init__(self, elf, mode=0):
+        self.m_ee, self.m_mode = c_break_oracle(elf), mode
+        ee = self.m_ee
         self.m_at, self.m_out = ee.allocate(0x40), []
         ee.m_stubs.update({0x2CDCA0: self._text, 0x185C78: self._sine})
         ee.call(0x41D1D0, self.m_at)
@@ -47,7 +48,7 @@ class c_native_letters:
 
     def step(self):
         self.m_out = []
-        self.m_ee.call(LETTERS, self.m_at, 0)
+        self.m_ee.call(LETTERS, self.m_at, self.m_mode)
         return self.m_out
 
 

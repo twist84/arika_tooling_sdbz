@@ -58,7 +58,7 @@ class c_options_menu_view:
     """Textures and font of these screens, and how to paint their commands."""
 
     def __init__(self, textures=None):
-        self.m_wanted = textures or (
+        self.m_wanted = textures if textures is not None else (
             TEXTURES | RANKING_TEXTURES | GAUGE_TEXTURES)
         self.load_archive_assets({})
 
