@@ -39,10 +39,11 @@ lists them. The methods of a class:
 | 32 | begin to hover, then state 0 | `0x4E4770` |
 | 34 | jump down while hovering | `0x4E47A0` |
 | 43 | guard | `0x4E4AD0` |
+| 53 | strike | `0x4E4710` |
 
-22-25 are more dashes. 26 and 27 (attacks), 49 (a grab, with both attack
-buttons `0x40` and `0x100` at once), 53 (attacks in the air) and 46 (back, then
-ahead with guard) are asked before a walk, but are not played yet.
+22-25 are more dashes. 26 and 27 (guard with an attack button), 49 (a grab, with
+both attack buttons) and 46 (back, then ahead with guard) are asked before a
+walk, but are not played yet.
 
 `+0x540` tells whether one stands (0), jumps (1) or hovers (2). Hovering
 fighters use the same states with actions 300 further on.
@@ -96,6 +97,53 @@ walking onto a floor or when the ki is gone.
 
 Ki grows by 0.381 a frame again 45 frames after the last cost. Most have four
 bars, Chi-Chi and Videl five, Android 16 three (`0x49FE70`).
+
+## Blows
+
+`0x100` strikes light, `0x40` heavy. State 53 asks for one of 20 kinds
+(`0x1CD1B0`); each is an object of its own at `+0x75C`, by default from
+`0x49CA00`.
+
+| Kind | When | Action |
+| --- | --- | --- |
+| 0, 1 | light, heavy | 200, 201 |
+| 4, 5 | ahead has been held for 1 to 10 frames, and nothing else | 210, 211 |
+| 6, 7 | during a dash; goes on with its speed, turning 2 degrees a frame | 205, 206 |
+| 8-15 | the same eight while hovering | 300 more |
+| 16, 17 | in a jump; lands into state 11 | 800, 801 |
+
+2, 3, 10, 11, 18 and 19 seem to follow a blow against a guard. A blow is over at
+a frame that depends on the fighter (`0x49FC70`) or with its action.
+
+A blow moves the fighter by the bone `Trans` of its motion (`0x1D0FA0`): every
+frame by as much as the bone moved, times the size of the fighter, in the
+direction it had when the action began or last turned. When the action is over,
+the last step repeats until the next action.
+
+Most fighters have their own class for some kinds, with strings of blows. A
+string waits for buttons in an order (`0x2D3730`) and looks during certain
+frames how many of them came. `arika_fighter_strings.py` has them as a table:
+after a light blow of 2-5, 9-12, 22-24, 26-28 and 30, after a heavy one of 3-5,
+10, 12, 22, 23, 26, 27 and 30, and Goku's (`0x3194C0`) after a light one. 25 and
+29 have none. 11 has those of 9, 30 those of 3, and 27 the light one of 5 and
+the heavy one of 12.
+
+Some do more than follow the table (`arika_fighter_attacks.py`):
+
+- Goku leaps over the opponent (`0x31A1D8`), and with heavy kicks on the way
+  down. The game also turns his body over (`0x31A390`), as in the leap of 26;
+  that is not drawn yet.
+- 9 and 11 appear 30 further on (light, heavy, heavy; `0x2D7858`), and their
+  heavy blow after a dash waits while heavy is held (`0x2D7CB0`).
+- 12 leaps at the opponent, up to 30 degrees aside, up or down (`0x2EA210`), and
+  with 27 goes round the opponent with up or down (`0x2E9198`).
+- 22 holds the third heavy blow as long as heavy is held, up to frame 56, or
+  calls it off with guard (`0x2EEA84`).
+- 26 leaps with jump (`0x35CB64`) and may strike, dash or hover on the way down.
+- 3 and 30 cannot hover right after a blow in the air (`0x31F020`).
+
+Fighter 4 may go on from its heavy string into state 54 (`0x321574`) with light;
+that state is not played yet.
 
 ## The floor
 
@@ -204,5 +252,5 @@ original hides such walls was not looked at.
 
 ## Not included
 
-Sound, shadows, blinking, attacks and hits, and what breaks on a stage. The
+Sound, shadows, blinking, what blows do to the opponent, and what breaks on a stage. The
 skills that change speeds and ki.

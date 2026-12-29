@@ -69,6 +69,17 @@ class c_motions:
         return {key: motion['frame_count']
                 for key, motion in self.m_motions.items()}
 
+    def trails(self):
+        """The way of the bone `Trans`, by which a motion moves a fighter."""
+        out = {}
+        for key, motion in self.m_motions.items():
+            for node in motion['nodes']:
+                if node.get('name') == 'Trans':
+                    track = node['tracks']['translation']
+                    if any(any(value) for value in track['values']):
+                        out[key] = track['times'], track['values']
+        return out
+
 
 class c_fight:
     """Two fighters on a stage; `step` plays one frame."""
@@ -92,7 +103,8 @@ class c_fight:
     def restart(self):
         """Both back to where they began."""
         self.m_fighters = [c_fighter(
-            c_moves(number, self.m_motions[number].lengths()), place,
+            c_moves(number, self.m_motions[number].lengths(),
+                    self.m_motions[number].trails()), place,
             self.m_walls.floor, self.m_walls.wall)
             for number, place in zip(self.m_numbers, self.m_places)]
         one, two = self.m_fighters

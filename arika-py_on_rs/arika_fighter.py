@@ -5,18 +5,21 @@ first chooses the next one from the buttons, then moves the fighter, whose
 speed, gravity and floor are applied last. See
 `research/NATIVE_FIGHT_MOVEMENT.md`.
 """
+from bisect import bisect_right
 import math
 
 from arika_action_clock import c_action_clock, startup_control
+from arika_fighter_attacks import begin_attack
 from arika_native_fight_data import (
-    ACTIONS, BACK_DASH_SPEED, BARS, BRISK, BRISK_SPEED, DASH_KI, DASH_SPEED,
-    FALL_PULL, FALL_SPEED, FIGHTERS, HEIGHT, HOVER_FASTER, HOVER_KI,
-    KI_PER_FRAME, KI_WAIT, OWN_STAND, SHORT_JUMP, WIDE, JUMPS as JUMP_TABLE)
+    ACTIONS, AGAIN, ATTACK_ENDS, BACK_DASH_SPEED, BARS, BRISK, BRISK_SPEED,
+    DASH_KI, DASH_SPEED, FALL_PULL, FALL_SPEED, FIGHTERS, HEIGHT,
+    HOVER_FASTER, HOVER_KI, KI_PER_FRAME, KI_WAIT, OWN_ACTIONS, OWN_STAND,
+    SHORT_JUMP, WIDE, JUMPS as JUMP_TABLE)
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8                  # while facing right
-GUARD, JUMP = 0x80, 0x200
+HEAVY, GUARD, LIGHT, JUMP = 0x40, 0x80, 0x100, 0x200
 STAND, RECOVER, FALL, TURN = 0, 55, 35, 52
-DESCEND, BLOCK, HOVER = 34, 43, 32
+DESCEND, BLOCK, HOVER, ATTACK = 34, 43, 32, 53
 GROUND, AIR, HOVERING = 0, 1, 2
 # 0x4C12E0: what is walked to, the turn from the opponent, which speed.
 WALKS = {1: (AHEAD, 0.0, 0), 2: (BACK, math.pi, 1),
@@ -54,36 +57,52 @@ BALL, LOWEST = 1.5, -10.0       # a ball looks for the floor; below is nothing
 class c_moves:
     """The numbers of one fighter and the lengths of its motions."""
 
-    def __init__(self, number, lengths):
+    def __init__(self, number, lengths, trails=None):
         """`lengths` has the frames of each (motion, variant)."""
         (self.m_size, self.m_thick, self.m_tall,
          *self.m_speeds) = FIGHTERS[number]
         self.m_number, self.m_lengths = number, lengths
+        self.m_trails = {} if trails is None else trails
+        self.m_ends = ATTACK_ENDS[number]
         self.m_wide, self.m_height = WIDE, HEIGHT
         self.m_jumps = [
             (up, SHORT_JUMP.get(number, along) if place in (1, 2) else along,
              pull) for place, (up, along, pull) in enumerate(JUMP_TABLE)]
         self.m_fall, self.m_bars = FALL_PULL, BARS.get(number, 4)
-        self.m_actions = {slot: [dict(
-            motion_id=motion, variant=variant, start_frame=start,
-            end_frame=end, flags=flags, speed=BRISK_SPEED if (
-                number in BRISK and 102 <= slot <= 105) else 1.0)
-            for motion, variant, start, end, flags in records]
-            for slot, records in ACTIONS.items()}
+        self.m_actions = {
+            slot: [self._record(slot, *record) for record in records]
+            for slot, records in {
+                **ACTIONS, **OWN_ACTIONS.get(number, {})}.items()}
         if number in OWN_STAND:
             for slot in (101, 401):
                 self.m_actions[slot][0]['variant'] = 0
 
-    def action(self, slot, index=0, blend=0.0):
+    def _record(self, slot, motion, variant, start, end, flags, speed=1.0):
+        if self.m_number in BRISK and 102 <= slot <= 105:
+            speed = BRISK_SPEED
+        return dict(motion_id=motion, variant=variant, start_frame=start,
+                    end_frame=end, flags=flags & ~AGAIN, speed=speed,
+                    again=bool(flags & AGAIN))
+
+    def action(self, slot, index=0, blend=0.0, before=None):
         return c_fight_action(self.m_actions[slot], index, blend,
-                              self.m_lengths)
+                              self.m_lengths, self.m_trails, before)
 
 
 class c_fight_action(c_action_clock):
     """An action that may begin with any of its records."""
 
-    def __init__(self, records, index, blend, lengths):
-        self.m_first = index
+    def __init__(self, records, index, blend, lengths, trails=None,
+                 before=None):
+        self.m_first, self.m_records = index, records
+        self.m_trails = {} if trails is None else trails
+        self.m_trail, self.m_moved = (0.0,) * 3, (0.0,) * 3
+        if before is not None:
+            self.m_moved = before.m_moved
+            if before.m_records is records and not before.m_finished and (
+                    before.m_index != index) and self._goes_on(
+                        before.m_index, index):
+                self.m_trail = before.m_trail
         super().__init__({
             place: dict(record=record, control=startup_control(records, place),
                         motion=dict(
@@ -96,6 +115,44 @@ class c_fight_action(c_action_clock):
         if reason == 'initial':
             index = self.m_first
         super().start(index, blend, reason, carry)
+
+    def _goes_on(self, old, new):
+        """0x1D6FE0, 0x1D7120: the same motion, only another part of it."""
+        old, new = self.m_records[old], self.m_records[new]
+        return not new['again'] and all(
+            old[key] == new[key] for key in ('motion_id', 'variant'))
+
+    def step(self, seconds):
+        """Also take the way of the bone `Trans`, which moves the fighter.
+
+        When an action is over, its last bit is repeated (0x1D7870 returns).
+        """
+        if self.m_finished:
+            return super().step(seconds)
+        old = self.m_index
+        out = super().step(seconds)
+        new = old if self.m_finished else self.m_index
+        if new != old and not self._goes_on(old, new):
+            self.m_trail = (0.0,) * 3
+        record = self.m_records[new]
+        place = self._way(self.m_trails.get(
+            (record['motion_id'], record['variant'])))
+        self.m_moved = tuple(a - b for a, b in zip(place, self.m_trail)) if (
+            any(abs(value) > 1e-5 for value in place)) else (0.0,) * 3
+        self.m_trail = place
+        return out
+
+    def _way(self, track):
+        if track is None:
+            return (0.0,) * 3
+        times, values = track
+        time = self.m_state['sample_time']
+        after = bisect_right(times, time + 1e-6)
+        if not after or after == len(times):
+            return tuple(values[max(0, after - 1)])
+        part = (time - times[after - 1]) / (times[after] - times[after - 1])
+        return tuple(a + (b - a) * max(0.0, part) for a, b in zip(
+            values[after - 1], values[after]))
 
     @property
     def frame(self):
@@ -148,6 +205,23 @@ def step_match(fighters, buttons, camera=None):
         fighter.look()
 
 
+class c_presses:
+    """0x2D3730: how many buttons of a list were pressed, in their order.
+
+    Directions count as `HELD` tells: seen from near or from far.
+    """
+
+    def __init__(self, *buttons, far=False):
+        self.m_buttons, self.m_far = buttons, far
+        self.m_count = 0
+
+    def step(self, seen):
+        if self.m_count < len(self.m_buttons) and (
+                seen[0][self.m_far] & ~seen[1][self.m_far] & (
+                    self.m_buttons[self.m_count])):
+            self.m_count += 1
+
+
 class c_double_tap:
     """0x1D8380: a direction, nothing, and the same direction again."""
 
@@ -192,8 +266,8 @@ class c_fighter:
         self.m_position[1] += moves.m_height        # the middle of the body
         self.m_last = list(self.m_position)
         self.m_standing = self.m_position[1]        # not while in the air
-        self.m_angle = 0.0
-        self._halt()
+        self.m_angle = self.m_last_angle = 0.0
+        self.halt()
         self.m_state, self.m_stance, self.m_timer = STAND, GROUND, 0
         self.m_grounded, self.m_rising = True, False
         self.m_careful = False                      # flag 8
@@ -202,17 +276,23 @@ class c_fighter:
         self.m_seen = [(0, 0)] * 3                  # newest first
         self.m_turned = self.m_buttons = 0
         self.m_tap = c_double_tap()
+        self.m_presses = []                         # what a blow waits for
+        self.m_forward = 0                          # frames of only ahead
+        self.m_attack = None                        # a step of it each frame
+        self.m_still = False                        # flag 4: without `Trans`
+        self.m_free = False                         # to break off a blow
+        self.m_heading = 0.0                        # where `Trans` is ahead
         self.m_ki = self.m_most_ki = 20.0 * moves.m_bars
         self.m_wait = 0                             # until the ki grows
         self.m_target, self.m_left, self.m_way = 0.0, 0.0, 1
         self.m_middle, self.m_step = (0.0, 0.0), 0.0
         self.m_phase, self.m_bob = 0, 0.0           # up and down in the air
         self.m_slot, self.m_action = None, None
-        self._play(101)
+        self.play(101)
 
     def begin(self):
         """Stand and look at the opponent, before the first frame."""
-        self._enter(STAND)
+        self.enter(STAND)
 
     # -- a frame ------------------------------------------------------------
 
@@ -224,7 +304,7 @@ class c_fighter:
             self.pay(HOVER_KI)
             fell = self.m_state in STILL_HOVERING and self.m_ki <= 0
         if fell:
-            self._enter(FALL)
+            self.enter(FALL)
         else:
             self._choose()
         self._update()
@@ -237,8 +317,8 @@ class c_fighter:
 
     def look(self):
         """0x1D07F0, when everybody has moved: is the opponent ahead?"""
-        self.m_last = list(self.m_position)
-        ahead = sum(a * b for a, b in zip(self._ahead(), self._distance()))
+        self.m_last, self.m_last_angle = list(self.m_position), self.m_angle
+        ahead = sum(a * b for a, b in zip(self.ahead(), self._distance()))
         self.m_away = (ahead < 0) != self.m_mirrored
 
     def pay(self, ki):
@@ -263,6 +343,10 @@ class c_fighter:
         self.m_buttons = self._view(buttons, self.m_away)
         (_near, held), (_near_before, before) = self.m_seen[:2]
         self.m_tap.step(held & 0xF, held & ~before & 0xF)
+        near = self.m_seen[0][0] & 0xF
+        self.m_forward = self.m_forward + 1 if near == AHEAD else 0
+        for presses in self.m_presses:
+            presses.step(self.m_seen)
 
     def _pressed(self, buttons):
         """Newly pressed of these, as far as left and right go."""
@@ -278,19 +362,20 @@ class c_fighter:
         """Each state asks for others in turn; the first answer wins."""
         state = self.m_state
         if state in (STAND, RECOVER, TURN) or state in WALKS:
-            wanted = self._first(self._dash, self._jump, self._descend,
-                                 self._block, self._walk)
+            wanted = self._first(
+                self._attack, self._dash, self._jump, self._descend,
+                self._block, self._walk)
             if wanted is None and state in (STAND, RECOVER) and (
                     self._is_behind()):
                 wanted = TURN
             if wanted == state:
                 self._stride()
             elif wanted is not None:
-                self._enter(wanted)
+                self.enter(wanted)
             elif state in WALKS and not self.m_seen[0][1] & 0xF:
-                self._enter(STAND)
+                self.enter(STAND)
             elif state == RECOVER and self.m_action.m_finished:
-                self._enter(STAND)
+                self.enter(STAND)
             return
         wanted = None
         if state == BLOCK:                          # 0x1DFA30
@@ -298,18 +383,30 @@ class c_fighter:
                 wanted = self._dash()
             if wanted is None and not self._block():
                 wanted = self._first(
-                    self._dash, self._jump, self._descend, self._walk)
+                    self._attack, self._dash, self._jump, self._descend,
+                    self._walk)
                 if wanted is None:
                     wanted = TURN if self._is_behind() else STAND
         elif state in JUMPS:
             wanted = self._dash()
         elif state in FLIGHTS or state in (FALL, DESCEND):
-            wanted = self._dash()                   # 0x1E21C0
+            wanted = self._first(self._attack, self._dash)      # 0x1E21C0
             if wanted is None and self.m_timer <= 0 and self.m_ki > 0 and (
                     self._pressed(GUARD | JUMP)):
                 wanted = HOVER
+        elif state in DASHES:
+            wanted = self._attack()
+        elif state == ATTACK and self.m_free:       # 0x35CEE0
+            wanted = self._first(self._attack, self._dash)
+            if wanted is None and self.m_ki > 0 and (
+                    self._pressed(GUARD | JUMP)):
+                wanted = HOVER
         if wanted is not None:
-            self._enter(wanted)
+            self.enter(wanted)
+
+    def _attack(self):
+        """0x1DA870"""
+        return ATTACK if self._pressed(LIGHT | HEAVY) else None
 
     @staticmethod
     def _first(*questions):
@@ -367,75 +464,82 @@ class c_fighter:
         x, _y, z = (b - a for a, b in zip(self.m_last, self.m_other.m_last))
         return math.atan2(x, z)
 
-    def _enter(self, state):
+    def enter(self, state):
         """0x1CBD10"""
         if self.m_state in FLIGHTS or self.m_state in (FALL, DESCEND):
             self._rise(False)                       # 0x1E20C0
         elif self.m_state == TURN:
             self.m_angle = self.m_target            # 0x1E3740
-        self.m_state, self.m_timer = state, 0
+        elif self.m_state == ATTACK:
+            self.m_careful = self.m_still = self.m_free = False
+            self.m_presses = []
+        before, self.m_state, self.m_timer = self.m_state, state, 0
         self.m_phase, self.m_bob = 0, 0.0
         if state == RECOVER:
             return
         if state == HOVER:                          # 0x1DAAD0
-            self._halt()
+            self.halt()
             self.m_stance = HOVERING
-            self._enter(STAND)
+            self.enter(STAND)
+            return
+        if state == ATTACK:                         # 0x1DA710
+            self.m_attack = begin_attack(self, before)
+            next(self.m_attack)
             return
         low = self.m_stance == GROUND
         high = 0 if low else 300                    # what the actions add
         if state in WALKS:
-            self._play(WALK_ACTIONS[state] + high, blend=0.17)
-            self._face()
+            self.play(WALK_ACTIONS[state] + high, blend=0.17)
+            self.face()
             self._stride()
             return
         if state != FALL:                           # which keeps its speed
-            self._halt()
+            self.halt()
         if state == STAND:
-            self._play(101 + high, blend=0.17 if low else 1.0)
-            self._face()
+            self.play(101 + high, blend=0.17 if low else 1.0)
+            self.face()
         elif state == TURN:
             self.m_target = self._bearing()
             turn = wrap(self.m_target - self.m_angle)
             if turn > math.pi - 0.01:
                 turn = -math.pi
             self.m_left, self.m_way = abs(turn), math.copysign(1, turn)
-            self._play(108 + high, blend=0.17)
+            self.play(108 + high, blend=0.17)
         elif state == BLOCK:
-            self._play(141 + high, blend=1 / 12)
-            self._face()
+            self.play(141 + high, blend=1 / 12)
+            self.face()
         elif state in DASHES:
             way, slot, _ends = DASHES[state]
             self.m_tap.reset()
-            self._face()
+            self.face()
             if state in (18, 19):
-                x, _y, z = self._ahead()
+                x, _y, z = self.ahead()
                 speed = way * (DASH_SPEED if way > 0 else BACK_DASH_SPEED)
                 self.m_speed = [speed * x, 0.0, speed * z]
                 self.m_timer = DASH_FRAMES
             else:
                 self._begin_circle(way)
-            self._play(slot + high, blend=0.02)
+            self.play(slot + high, blend=0.02)
             self.pay(DASH_KI)
         elif state in JUMPS:
-            self._face()
-            self._play(JUMPS[state][2], blend=0.02)
+            self.face()
+            self.play(JUMPS[state][2], blend=0.02)
         elif state in FLIGHTS:
             _land, slot, place, way = FLIGHTS[state]
             up, along, self.m_pull[1] = self.m_moves.m_jumps[place]
-            x, _y, z = self._ahead()
+            x, _y, z = self.ahead()
             self.m_speed = [way * along * x, up, way * along * z]
-            self._play(slot, 1, 0.02)
+            self.play(slot, 1, 0.02)
             self.m_stance, self.m_timer = AIR, HANG_FRAMES
             self._rise(True)
         elif state in LANDINGS:
             self.m_stance = GROUND
-            self._play(LANDINGS[state], 3)
+            self.play(LANDINGS[state], 3)
         elif state in (FALL, DESCEND):
-            self._play(431, blend=0.17)
+            self.play(431, blend=0.17)
             self.m_pull = [0.0, self.m_moves.m_fall, 0.0]
             self.m_stance = AIR
-            self._face()
+            self.face()
             if state == FALL:
                 self.m_careful = True
             else:
@@ -444,26 +548,29 @@ class c_fighter:
     def _update(self):
         state = self.m_state
         if state in WALKS and math.hypot(*self._distance()[::2]) > NEAR:
-            self._face()
+            self.face()
         if state in (20, 21):
             self._circle()
             return
-        self._advance()
+        if state == ATTACK:
+            next(self.m_attack)
+            return
+        self.advance()
         if state == STEERED:
             self._steer()
-        self._drift()
+        self.drift()
         if state == STAND or state in WALKS:
             if self.m_grounded:
                 if state in WALKS and self.m_stance == HOVERING:
                     self.m_stance = GROUND
             elif self.m_stance != HOVERING:
-                self._enter(FALL)
+                self.enter(FALL)
             if self.m_state == STAND and self.m_stance == HOVERING:
                 self.m_bob = 0.709638 * math.cos(math.tau * self.m_phase / 100)
                 self.m_phase = (self.m_phase + 1) % 100
         elif state == TURN:
             if self.m_left <= TURN_STEP or self.m_action.m_finished:
-                self._enter(STAND)
+                self.enter(STAND)
             else:
                 self.m_angle = wrap(self.m_angle + TURN_STEP * self.m_way)
                 self.m_left -= TURN_STEP
@@ -479,21 +586,21 @@ class c_fighter:
         elif state in JUMPS:
             self.m_timer += 1
             if self.m_timer > CROUCH_FRAMES:
-                self._enter(JUMPS[state][0])
+                self.enter(JUMPS[state][0])
         elif state in FLIGHTS or state in (FALL, DESCEND):
             if self.m_speed[1] <= 0:
                 self._rise(False)
             if self.m_grounded:
-                self._halt()
-                self._enter(FLIGHTS[state][0] if state in FLIGHTS else 17)
+                self.halt()
+                self.enter(FLIGHTS[state][0] if state in FLIGHTS else 17)
             elif self.m_timer > 0:
                 self.m_timer -= 1
         elif state in LANDINGS:
             if self.m_action.frame >= LANDING_FRAMES:
-                self._enter(RECOVER)
+                self.enter(RECOVER)
         elif state == RECOVER:
             if self.m_action.m_finished:
-                self._enter(STAND)
+                self.enter(STAND)
 
     # -- dashes -------------------------------------------------------------
 
@@ -510,7 +617,7 @@ class c_fighter:
         if self.m_other is not None:
             turn, most = wrap(self._bearing() - self.m_angle), 0.1396263
             self.m_angle = wrap(self.m_angle + max(-most, min(most, turn)))
-        self._advance()
+        self.advance()
         x, z = (self.m_position[axis] - middle for axis, middle in zip(
             (0, 2), self.m_middle))
         c, s = math.cos(self.m_step), math.sin(self.m_step)
@@ -519,10 +626,10 @@ class c_fighter:
         done = self.m_timer <= 0
         if done:
             self._brake()
-        self._drift()
+        self.drift()
         self._touch_down()
         if done:
-            self._after_dash()
+            self.come_to_rest()
 
     def _touch_down(self):
         if self.m_grounded and self.m_stance:
@@ -534,15 +641,15 @@ class c_fighter:
 
     def _end_dash(self):
         self._brake()
-        self._after_dash()
+        self.come_to_rest()
 
-    def _after_dash(self):
+    def come_to_rest(self):
         """0x1CC030"""
         if self.m_grounded or self.m_stance == HOVERING:
             self._touch_down()
-            self._enter(RECOVER)
+            self.enter(RECOVER)
         else:
-            self._enter(HOVER if self.m_ki > 0 else FALL)
+            self.enter(HOVER if self.m_ki > 0 else FALL)
 
     # -- movement -----------------------------------------------------------
 
@@ -552,14 +659,94 @@ class c_fighter:
         return [b - a for a, b in zip(self.m_position,
                                       self.m_other.m_position)]
 
-    def _ahead(self):
+    def ahead(self):
         return math.sin(self.m_angle), 0.0, math.cos(self.m_angle)
 
-    def _face(self):
+    def face(self):
         """0x301CC0: turn to the opponent at once."""
         if self.m_other is not None:
             x, _y, z = self._distance()
             self.m_angle = math.atan2(x, z)
+
+    def holds(self, button):
+        return bool(self.m_seen[0][0] & button)
+
+    def follow_motion(self, part, angle):
+        """Move by what the bone `Trans` did, turned like the fighter."""
+        x, y, z = (value * part * self.m_moves.m_size
+                   for value in self.m_action.m_moved)
+        c, s = math.cos(angle), math.sin(angle)
+        self.m_position[0] += x * c + z * s
+        self.m_position[1] += y
+        self.m_position[2] += z * c - x * s
+
+    def toward_opponent(self, widest=None):
+        """0x302670: to where it was a frame ago.
+
+        With a widest angle (0x2EA480) an opponent further aside, above or below
+        gets a blow straight ahead, up or down by that angle.
+        """
+        way = [b - a for a, b in zip(self.m_last, self.m_other.m_last)]
+        length = math.hypot(*way) or 1.0
+        if widest is not None:
+            x, y, z = self._distance()
+            c, s = math.cos(self.m_last_angle), math.sin(self.m_last_angle)
+            ahead = x * s + z * c
+            if max(abs(math.atan2(y, ahead)),
+                   abs(math.atan2(x * c - z * s, ahead))) > widest:
+                rise = math.copysign(widest, y) if y else 0.0
+                return [s * math.cos(rise), math.sin(rise),
+                        c * math.cos(rise)]
+        return [part / length for part in way]
+
+    def jump_ahead(self, far):
+        """From where the last frame left it."""
+        x, y, z = self.m_last
+        angle = self.m_last_angle
+        self.m_position = [x + far * math.sin(angle), y,
+                           z + far * math.cos(angle)]
+        self.settle()
+
+    def aside(self):
+        """How far the opponent is from ahead, by the last frame."""
+        x, _y, z = (b - a for a, b in zip(
+            self.m_last, self.m_other.m_position))
+        return wrap(math.atan2(x, z) - self.m_last_angle)
+
+    def turn_by(self, angle):
+        self.m_angle = wrap(self.m_angle + angle)
+
+    def expect(self, *lists, far=()):
+        """Count these buttons in their order from the next frame on."""
+        self.m_presses = [c_presses(*buttons, far=index in far)
+                          for index, buttons in enumerate(lists)]
+        return self.m_presses
+
+    def turn_round(self):
+        self.m_angle = wrap(self.m_angle + math.pi)
+
+    def lands(self, hovered):
+        """0x31A780: on the floor, or back at the height where one hovered."""
+        if hovered and not self.m_grounded and (
+                self.m_position[1] <= self.m_standing):
+            self.m_position[1] = self.m_standing
+            self.m_stance = HOVERING
+        elif not self.m_grounded:
+            return False
+        self.m_careful = self.m_still = False
+        self.halt()
+        self.play(736, 3, 0.0)
+        self.advance()
+        return True
+
+    def turn(self, most):
+        """0x1D14B0: toward the opponent, unless it is at one's back."""
+        if self.m_other is not None:
+            turn = wrap(self._bearing() - self.m_angle)
+            if abs(turn) < math.pi / 2:
+                self.m_angle = wrap(
+                    self.m_angle + max(-most, min(most, turn)))
+            self.m_heading = self.m_angle
 
     def _stride(self):
         """0x1E4020: the speed of a walk."""
@@ -567,10 +754,10 @@ class c_fighter:
         angle = self.m_angle + turn
         speed = self.m_moves.m_speeds[which] * (
             HOVER_FASTER if self.m_stance == HOVERING else WALK_FASTER)
-        self._halt()
+        self.halt()
         self.m_speed = [speed * math.sin(angle), 0.0, speed * math.cos(angle)]
 
-    def _halt(self):
+    def halt(self):
         self.m_speed, self.m_pull, self.m_drag = (
             [0.0] * 3, [0.0] * 3, [0.0] * 3)
 
@@ -589,7 +776,7 @@ class c_fighter:
     def _rise(self, rising):
         self.m_rising = self.m_careful = rising     # flags 0x28
 
-    def _drift(self):
+    def drift(self):
         """0x1CB6E0: move, pull, stay near the opponent, find the floor."""
         for axis in range(3):
             self.m_position[axis] += self.m_speed[axis]
@@ -597,6 +784,8 @@ class c_fighter:
             if self.m_speed[axis] * self.m_drag[axis] > 0:
                 self.m_speed[axis] = self.m_drag[axis] = 0.0
             self.m_speed[axis] += self.m_pull[axis]
+        if not self.m_still:                        # 0x1D0FA0
+            self.follow_motion(1.0, self.m_heading)
         self.m_position[1] = min(self.m_position[1], CEILING)
         x, _y, z = self._distance()
         far = math.hypot(x, z)
@@ -645,9 +834,11 @@ class c_fighter:
 
     # -- actions ------------------------------------------------------------
 
-    def _play(self, slot, index=0, blend=0.0):
+    def play(self, slot, index=0, blend=0.0):
         self.m_slot = slot
-        self.m_action = self.m_moves.action(slot, index, blend)
+        self.m_action = self.m_moves.action(
+            slot, index, blend, self.m_action)
+        self.m_heading = self.m_angle
 
-    def _advance(self):
+    def advance(self):
         self.m_action.step(1 / 60)

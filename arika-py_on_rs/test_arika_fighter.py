@@ -8,7 +8,7 @@ import arika_fighter as fight
 import arika_native_fight_data as data
 from arika_fight_camera import c_fight_camera
 from arika_fighter import (
-    AHEAD, BACK, DOWN, GUARD, JUMP, UP, c_fighter, flat_floor)
+    AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP, c_fighter, flat_floor)
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 
@@ -16,13 +16,24 @@ ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 class c_lengths(dict):
     """Made-up lengths of the motions, alike in all tests."""
 
-    FRAMES = {101: 130, 102: 40, 103: 42, 141: 30, 401: 100, 404: 44, 441: 30}
+    FRAMES = {101: 130, 102: 40, 103: 42, 141: 30, 401: 100, 404: 44, 441: 30,
+              216: 59}
 
     def __contains__(self, key):
         return True
 
     def __getitem__(self, key):
-        return self.FRAMES.get(key[0], {0: 59, 1: 12, 2: 14, 3: 20}[key[1]])
+        return self.FRAMES.get(key[0], {
+            0: 59, 1: 12, 2: 14, 3: 20}.get(key[1], 30))
+
+
+class c_trails(dict):
+    """Made-up ways of the bone `Trans`: every blow goes 2 ahead in 0.2 s."""
+
+    def get(self, key, default=None):
+        if not 200 <= key[0] < 230 and not 500 <= key[0] < 530:
+            return default
+        return [0.0, 0.2], [[0.0, 0.0, 0.0], [0.0, 0.0, 2.0]]
 
 
 class c_test_moves(fight.c_moves):
@@ -221,6 +232,57 @@ class c_fighter_tests(unittest.TestCase):
         play(fighters, (0, 0), 60)
         self.assertEqual((one.m_stance, one.m_position[1]), (0, 6))
 
+    def _slots(self, fighters, *held):
+        """The actions of the first fighter while it presses these."""
+        seen = []
+        for buttons, frames in held:
+            for _frame in range(frames):
+                play(fighters, (buttons, 0))
+                action = fighters[0].m_slot, fighters[0].m_action.m_index
+                if not seen or seen[-1] != action:
+                    seen.append(action)
+        return seen
+
+    def test_every_way_to_strike(self):
+        for held, slot in (
+                (((LIGHT, 1),), 200), (((HEAVY, 1),), 201),
+                (((AHEAD, 3), (AHEAD | LIGHT, 1)), 210),
+                (((AHEAD, 3), (AHEAD | HEAVY, 1)), 211),
+                (((AHEAD, 30), (AHEAD | HEAVY, 1)), 201),
+                (((JUMP | GUARD, 4), (0, 2), (LIGHT, 1)), 205),
+                (((JUMP | UP, 15), (0, 1), (HEAVY, 1)), 801),
+                (((JUMP | UP, 15), (GUARD, 1), (0, 1), (LIGHT, 1)), 500)):
+            one, _two = fighters = pair(80)
+            self.assertEqual(self._slots(fighters, *held)[-1][0], slot)
+            self.assertEqual(one.m_state, fight.ATTACK)
+            play(fighters, (0, 0), 200)
+            self.assertIn(one.m_state, (0, 52))
+
+    def test_a_blow_moves_by_its_motion(self):
+        one, _two = fighters = pair(80)
+        one.m_moves.m_trails = c_trails()
+        play(fighters, (LIGHT, 0))
+        play(fighters, (0, 0), 40)
+        # The search for the floor takes a little off (0x2FFE90).
+        self.assertAlmostEqual(
+            one.m_position[0], -40 + 2 * one.m_moves.m_size, delta=0.05)
+
+    def test_strings_of_goku(self):
+        one = fight.c_fighter(fight.c_moves(1, c_lengths()), (-40, 0, 0))
+        fighters = [one, pair(80)[1]]
+        one.m_other, fighters[1].m_other = fighters[1], one
+        first = (LIGHT, 1), (0, 8)
+        for after, slots in (
+                (((HEAVY, 1), (0, 8), (HEAVY, 1), (0, 12)),
+                 [(200, 0), (215, 0), (215, 1)]),
+                (((LIGHT, 1), (0, 10), (HEAVY, 1), (0, 9)),
+                 [(200, 0), (216, 0), (216, 4)]),
+                (((LIGHT, 1), (0, 8), (UP, 1), (HEAVY, 1), (0, 6), (HEAVY, 1),
+                  (0, 20)), [(200, 0), (216, 0), (216, 1), (216, 3)])):
+            self.assertEqual(self._slots(fighters, *first, *after), slots)
+            play(fighters, (0, 0), 120)
+            self.assertEqual(one.m_state, fight.STAND)
+
     def test_the_camera_stands_at_the_side(self):
         fighters = pair()
         camera = c_fight_camera(fighters)
@@ -289,7 +351,6 @@ class c_fighter_tests(unittest.TestCase):
                             lengths=c_lengths(), **options)
         self.assertLessEqual({*range(9), 18, 19, 35, 43, 55}, seen)
 
-
     @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
     def test_empty_ki_beside_the_original_code(self):
         from fighter_oracle import compare
@@ -302,6 +363,40 @@ class c_fighter_tests(unittest.TestCase):
         seen = compare(Path(ELF).read_bytes(), script=script, frames=660,
                        lengths=c_lengths())
         self.assertLessEqual({3, 35, 73, 74}, seen)
+
+    @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
+    def test_blows_beside_the_original_code(self):
+        from fighter_oracle import compare
+        strings = ((HEAVY, 0, HEAVY), (LIGHT, UP, UP | HEAVY, 0, HEAVY),
+                   (LIGHT, AHEAD, AHEAD | HEAVY, 0, HEAVY), (LIGHT, 0, HEAVY))
+        held = [0, 0, 0]
+        for string in strings:
+            for button in (LIGHT, 0, 0, *string):
+                held += [button] * 4
+            held += [0] * 75
+        for number in (1, 30):
+            seen = compare(
+                Path(ELF).read_bytes(), (number, 2), frames=len(held),
+                lengths=c_lengths(), trails=c_trails(),
+                script=lambda index, frame: 0 if index else held[frame])
+            self.assertIn(fight.ATTACK, seen)
+
+    @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
+    def test_blows_have_the_numbers_of_the_game(self):
+        from fighter_oracle import read_attacks
+        elf = Path(ELF).read_bytes()
+        for number in data.FIGHTERS:
+            own = data.OWN_ACTIONS.get(number, {})
+            actions = {slot: records for slot, records in {
+                **data.ACTIONS, **own}.items() if 200 <= slot < 230 or (
+                    500 <= slot < 530) or slot in (800, 801)}
+            ends, read = read_attacks(elf, number, {
+                slot: len(records) for slot, records in actions.items()})
+            self.assertEqual(tuple(ends), data.ATTACK_ENDS[number])
+            for slot, records in actions.items():
+                for one, two in zip(records, read[slot]):
+                    self.assertEqual(one[:5], two[:5])
+                    self.assertAlmostEqual((*one, 1.0)[5], two[5], 4)
 
 
 if __name__ == '__main__':

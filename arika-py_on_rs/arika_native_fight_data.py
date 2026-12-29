@@ -62,9 +62,114 @@ for _slot in (110, 111, 112, 113, 410, 411, 412, 413):
 for _slot in (735, 736, 737):
     ACTIONS[_slot] = ((_slot, 0, 0.0, 4.0, NEXT), (_slot, 0, 5.0, -1.0, NEXT),
                       (_slot, 1, 0.0, -1.0, LOOP), (_slot, 2, 0.0, -1.0, HOLD))
+for _slot in (200, 201, 205, 206, 210, 211, 500, 501, 505, 506, 510, 511,
+              800, 801):
+    ACTIONS[_slot] = ((_slot, 0, 0.0, -1.0, HOLD),)
+for _slot, _count in ((215, 2), (216, 5)):
+    for _add in (0, 300):
+        ACTIONS[_slot + _add] = tuple((_slot, _part, 0.0, -1.0, HOLD)
+                                      for _part in range(_count))
 # Some classes put their own actions in the table (from 0x2DC5F0).
 OWN_STAND = frozenset((3, 12, 23, 24, 25, 27, 28, 30))      # variant 0
 BRISK, BRISK_SPEED = frozenset((10, 24, 25, 28)), 1.2       # how they walk
+
+
+def _paced(motion, *parts):
+    """One motion in parts, each to a last frame and with its own speed."""
+    starts = [0.0] + [end + 1 for end, _speed in parts[:-1]]
+    return tuple((motion, 0, start, end, HOLD if end < 0 else NEXT, speed)
+                 for start, (end, speed) in zip(starts, parts))
+
+
+def _air(first, slow, speed):
+    return _paced(800, (first, 1.0), (slow, speed), (-1.0, 1.0))
+
+
+AGAIN = 0x800000                # where `Trans` begins at 0 once more
+OWN_ACTIONS = {number: {800: _air(7.0, 17.0, 0.5)}
+               for number in (1, 2, 9, 11, 22, 24, 28)}
+OWN_ACTIONS.update({number: {800: _air(7.0, 20.0, 0.65)}
+                    for number in (4, 5, 12, 27)})
+OWN_ACTIONS.update({
+    3: {800: _air(12.0, 20.0, 0.4)}, 10: {800: _air(6.0, 13.0, 0.35)},
+    23: {800: _air(7.0, 21.0, 0.7)}, 30: {800: _air(12.0, 20.0, 0.4)}})
+for _slot in (200, 500):
+    OWN_ACTIONS[3][_slot] = _paced(_slot, (7.0, 1.0), (-1.0, 0.7273))
+    OWN_ACTIONS[30][_slot] = _paced(
+        200, (1.0, 0.6667), (7.0, 1.0), (-1.0, 0.7273))
+OWN_ACTIONS[30][500] = (*OWN_ACTIONS[30][200][:2], (
+    500, *OWN_ACTIONS[30][200][2][1:]))
+for _number in (12, 27):
+    for _slot, _flags in ((201, AGAIN), (501, NEXT)):
+        OWN_ACTIONS[_number][_slot] = (
+            (_slot, 0, 0.0, 6.0, _flags, 0.875), (_slot, 0, 7.0, -1.0, HOLD))
+
+
+def _whole(*parts):
+    """Records that play whole motions: their parts, by number."""
+    return tuple((part, 0.0, -1.0, HOLD, 1.0) for part in parts)
+
+
+def _begun(part, end, speed, flags=NEXT):
+    """A motion whose first frames are slower."""
+    return ((part, 0.0, end, flags, speed), (part, end + 1, -1.0, HOLD, 1.0))
+
+
+# The actions of strings: part of the motion, first and last frame, flags,
+# speed. The motion has the number of the action.
+_PARTS = {
+    (1, 216): (*_whole(0, 1, 2, 3, 4, 5), (6, 0.0, -1.0, LOOP, 1.0),
+               *_whole(7)),
+    (3, 215): (*_whole(0), *_begun(1, 6.0, 0.875)),
+    (4, 215): (*_whole(0, 1), *_begun(2, 6.0, 0.875)),
+    (4, 216): _whole(0, 1),
+    (5, 215): (*_whole(0), *_begun(1, 7.0, 0.8889)),
+    (5, 216): (*_whole(0), (1, 2.0, -1.0, HOLD, 1.0)),
+    (9, 215): (*_whole(0, 1), (2, 3.0, -1.0, HOLD, 1.0)),
+    (9, 216): (*_whole(0), (1, 4.0, -1.0, HOLD, 1.0),
+               *_begun(2, 9.0, 0.9091)),
+    (9, 206): (*_whole(0), (0, 38.0, -1.0, HOLD, 1.0)),
+    (10, 215): ((0, 0.0, 13.0, NEXT, 1.0), (0, 14.0, -1.0, HOLD, 0.6364),
+                *_whole(1)),
+    (10, 216): (*_whole(0, 1), (2, 0.0, 28.0, NEXT, 1.0),
+                (2, 29.0, 33.0, NEXT, 0.5), (2, 34.0, -1.0, HOLD, 1.0)),
+    (12, 215): (*_begun(0, 8.0, 0.9), *_begun(1, 8.0, 0.9),
+                *_begun(2, 8.0, 0.9), *_whole(3, 4, 5),
+                (6, 0.0, -1.0, HOLD, 1.3)),
+    (12, 216): _whole(0, 1, 2, 3, 4),
+    (22, 215): (*_begun(0, 4.0, 0.8), *_begun(1, 7.0, 0.8889)),
+    (22, 216): (*_whole(0, 1), (1, 57.0, -1.0, HOLD, 1.0), *_whole(2)),
+    (23, 215): _whole(0, 1), (23, 216): _whole(0),
+    (24, 215): _whole(0, 1, 2, 3, 4), (24, 216): _whole(0, 1, 2, 3),
+    (26, 215): _whole(0, 1, 2),
+    (26, 216): (*_whole(0), (1, 0.0, -1.0, NEXT, 1.0),
+                (2, 0.0, -1.0, LOOP, 1.0)),
+    (28, 215): _whole(0, 1, 2, 3, 4)}
+for _new, _old in (((11, 215), (9, 215)), ((11, 216), (9, 216)),
+                   ((11, 206), (9, 206)),
+                   ((30, 215), (3, 215)), ((27, 215), (12, 215)),
+                   ((27, 216), (5, 216))):
+    _PARTS[_new] = _PARTS[_old]
+for (_number, _slot), _records in _PARTS.items():
+    for _add in (0, 300):
+        OWN_ACTIONS.setdefault(_number, {})[_slot + _add] = tuple(
+            (_slot + _add, *_record) for _record in _records)
+
+# After which frame a blow is over (0x49FC70): light, heavy, two against a
+# guard, light and heavy lunge, the same after a dash, in the air, one more.
+_ENDS = (14, 33, 19, 39, 30, 32, 41, 42, 24, 33)
+ATTACK_ENDS = dict.fromkeys((2, 10, 24, 25, 28, 29), _ENDS)
+ATTACK_ENDS.update(dict.fromkeys((3, 30), (
+    13, 35, 19, 41, 30, 32, 41, 49, 31, 36)))
+ATTACK_ENDS.update(dict.fromkeys((4, 26), (
+    14, 34, 19, 37, 28, 44, 40, 38, 24, 34)))
+ATTACK_ENDS.update(dict.fromkeys((9, 11), (
+    15, 35, 19, 39, 30, 39, 41, 65, 24, 33)))
+ATTACK_ENDS.update(dict.fromkeys((12, 27), (*_ENDS[:7], 54, 24, 33)))
+ATTACK_ENDS.update({
+    1: (13, 30, 19, 39, 30, 32, 42, 51, 27, 36),
+    5: (14, 37, 19, 40, 31, 33, 43, 40, 27, 28), 22: (*_ENDS[:7], 45, 24, 33),
+    23: (17, 41, 19, 39, 37, 39, 43, 57, 26, 37)})
 
 # The lines on which a match may start, x and z of both ends (0x4858F0). The
 # fighters stand 15 to each side of the middle.
