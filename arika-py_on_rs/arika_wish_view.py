@@ -23,7 +23,7 @@ from arika_models import build_gltf, local_matrix, parse_model, parse_motions
 from arika_stage_background import STAGE_CLASS_RGB
 from arika_stages import build_stage_gltf, parse_stg
 from arika_wish_paths import c_jaw, c_paths
-from arika_wish_stage import DRAGON_MOTIONS, FIGHTER_MOTIONS, NODES
+from arika_wish_stage import DRAGON_MOTIONS, FIGHTER_MOTIONS, NODES, POSE_TIMES
 
 STAGE, DRAGON = 'stg/s11/s11a', 'stg/sgmk36/sgmk36'
 LIGHTS, NIGHT = 'stg/sgmk36/sgmk36eff', 'stg/sgmk43/sgmk43'
@@ -489,9 +489,10 @@ class c_wish_view:
         names, seconds = FIGHTER_MOTIONS[stage.m_pose], (
             stage.m_pose_age / FRAMES)
         motion = names[0]
-        if len(names) > 1 and seconds >= self.m_poses[motion]['duration']:
-            seconds -= self.m_poses[motion]['duration']
-            motion = names[1]
+        first = POSE_TIMES.get(
+            stage.m_pose, self.m_poses[motion]['duration'])
+        if len(names) > 1 and seconds >= first:
+            motion, seconds = names[1], seconds - first
         self.m_fighter.pose(motion, seconds)
         hands = sample_hands(self.m_poses[motion], [seconds],
                              motion.endswith('l'))[0]

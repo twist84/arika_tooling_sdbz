@@ -29,8 +29,12 @@ DRAGON_MOTIONS = {WAIT_FOR: 'msgmk3601l', RISES: 'msgmk3602',
                   LOOKS: 'msgmk3603l', LOWERS: 'msgmk3601l',
                   TALKS: 'msgmk3603l'}
 FIGHTER_BANK = 10               # and his number: ply/pXX/pXXsrn
-FIGHTER_MOTIONS = {10: ('msnr0010l',), 11: ('msnr0011',),
-                   12: ('msnr0012a', 'msnr0012l'), 13: ('msnr0013',)}
+# The poses of ply/snr by number, from the table at 0x49E5C0.
+FIGHTER_MOTIONS = {
+    10: ('msnr0001l',), 11: ('msnr0002a', 'msnr0002l'), 12: ('msnr0003l',),
+    13: ('msnr0010l',), 14: ('msnr0011',), 15: ('msnr0012a', 'msnr0012l'),
+    16: ('msnr0013',), 17: ('msnr0014l', 'msnr0014z')}
+POSE_TIMES = {17: 2.0}          # seconds of the first; else it plays once
 
 
 def quaternion(degrees):

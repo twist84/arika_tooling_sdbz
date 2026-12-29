@@ -157,6 +157,22 @@ class c_stage_tests(unittest.TestCase):
         self.assertEqual(scene.m_step, scene._choose)
         self.assertTrue(shenron.m_dragon.m_shown)
 
+    @unittest.skipUnless(ELF, 'SDBZ_EU_BETA_ELF not set')
+    def test_poses_are_those_of_the_game(self):
+        from arika_actions import common_tables
+        numbers = {'msnr0001l': (1, 0), 'msnr0002a': (2, 0),
+                   'msnr0002l': (2, 1), 'msnr0003l': (3, 0),
+                   'msnr0010l': (10, 0), 'msnr0011': (11, 0),
+                   'msnr0012a': (12, 0), 'msnr0012l': (12, 1),
+                   'msnr0013': (13, 0), 'msnr0014l': (14, 0),
+                   'msnr0014z': (14, 1)}
+        actions = {action['slot']: [
+            (record['motion_id'], record['variant']) for record in
+            action['records']] for action in common_tables(
+                Path(ELF).read_bytes())['actions']}
+        for pose, names in stage.FIGHTER_MOTIONS.items():
+            self.assertEqual([numbers[name] for name in names], actions[pose])
+
     def test_quaternions(self):
         turn = stage.quaternion((0, 180, 0))
         for value, wanted in zip(turn, (0, 1, 0, 0)):
