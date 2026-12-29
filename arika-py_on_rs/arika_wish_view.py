@@ -24,17 +24,21 @@ from arika_stage_background import STAGE_CLASS_RGB
 from arika_stages import build_stage_gltf, parse_stg
 from arika_wish_paths import c_jaw, c_paths
 from arika_wish_stage import (
-    DRAGON_MOTIONS, FIGHTER_MOTIONS, NODES, POSE_TIMES, OOLONG_MOTIONS)
+    BURST, DRAGON_MOTIONS, FIGHTER_MOTIONS, NODES, OOLONG_MOTIONS, POSE_TIMES,
+    RUSH)
 
 STAGE, DRAGON = 'stg/s11/s11a', 'stg/sgmk36/sgmk36'
 LIGHTS, NIGHT = 'stg/sgmk36/sgmk36eff', 'stg/sgmk43/sgmk43'
 PATHS, LIPS = 'stg/s11/shen.pas', 'stg/s11/shen.ani'
 POSES = 'ply/snr/snr.pmt'
+BURST_FILE, RUSH_FILE = LIGHTS + '.ebz', 'eff/e00/e00099.ebz'
+RUSH_MODEL = 'eff/e00/e00z'         # with all common effects; one is used
 OOLONG, OOLONG_SIZE = 'stg/sgmk40/sgmk40', 0.4    # 0x29FF80
 FILES = (STAGE + '.stg', STAGE + '.mdl', STAGE + '.pix', DRAGON + '.mdl',
          DRAGON + '.pix', DRAGON + '.pmt', LIGHTS + '.mdl', LIGHTS + '.pix',
          NIGHT + '.mdl', NIGHT + '.pix', PATHS, LIPS,
-         POSES, OOLONG + '.mdl', OOLONG + '.pix', OOLONG + '.pmt')
+         POSES, BURST_FILE, RUSH_FILE, RUSH_MODEL + '.mdl',
+         RUSH_MODEL + '.pix', OOLONG + '.mdl', OOLONG + '.pix', OOLONG + '.pmt')
 WIDTH, HEIGHT, ASPECT = 512, 448, 4 / 3
 NEAR, FAR = 0.5, 4000.0
 GROUND = '_3flrall'
@@ -327,11 +331,14 @@ class c_renderer:
                 ('solid', 'one-minus-src-alpha', True),
                 ('front', 'one-minus-src-alpha', True, 'back'),
                 ('clear', 'one-minus-src-alpha', False),
-                ('light', 'one', False))}
+                ('light', 'one', False),
+                # Effects are not hidden by anything (+0x1CE is 0, not 3).
+                ('over', 'one', False, 'none', 'always'))}
         self.m_white = self.texture(Image.new('RGBA', (1, 1), 'white'))
         self.m_uniforms, self.m_draws = [], []
 
-    def _pipeline(self, shader, layout, blend, solid, cull='none'):
+    def _pipeline(self, shader, layout, blend, solid, cull='none',
+                  test='less-equal'):
         attributes, offset = [], 0
         for location, count in enumerate((3, 2, 4)):
             attributes.append(dict(shader_location=location, offset=offset,
@@ -346,7 +353,7 @@ class c_renderer:
             primitive=dict(topology='triangle-list', cull_mode=cull),
             depth_stencil=dict(
                 format='depth24plus', depth_write_enabled=solid,
-                depth_compare='less-equal'),
+                depth_compare=test),
             fragment=dict(module=shader, entry_point='fs', targets=[dict(
                 format='rgba8unorm', blend=dict(color=mix, alpha=dict(
                     src_factor='one', dst_factor='one',
@@ -457,6 +464,8 @@ class c_wish_view:
         self.m_stage = c_actor(self.m_renderer, document.to_document(), True)
         self.m_dragon = self._model(DRAGON, files[DRAGON + '.pmt'])
         self.m_lights, self.m_night = self._model(LIGHTS), self._model(NIGHT)
+        self.m_rush = self._model(RUSH_MODEL, only=('e00099*',))
+        self.m_effects = {BURST: files[BURST_FILE], RUSH: files[RUSH_FILE]}
         self.m_oolong = self._model(OOLONG, files[OOLONG + '.pmt'])
         self.m_steps = parse_motions(files[OOLONG + '.pmt'])['motions']
         self.m_floor = self._floor(document.to_document())
@@ -497,14 +506,14 @@ class c_wish_view:
         heights = (a[:, 1] + u * one[:, 1] + v * two[:, 1])[inside]
         return float(heights.max()) if len(heights) else None
 
-    def _model(self, name, motions=None, model=None):
+    def _model(self, name, motions=None, model=None, only=()):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'model.pix'       # it wants a file
             path.write_bytes(self.m_files[name + '.pix'])
             document = build_gltf(
                 model or parse_model(self.m_files[name + '.mdl']),
                 motions=parse_motions(motions)['motions'] if motions else (),
-                texture_path=path, clamp_skin_weights=True)
+                texture_path=path, clamp_skin_weights=True, patterns=only)
         return c_actor(self.m_renderer, document.to_document())
 
     def set_fighter(self, number, color=0):
@@ -545,6 +554,7 @@ class c_wish_view:
         if stage.m_oolong.m_shown:
             self._draw_oolong(stage, camera)
         self._draw_lights(stage, camera)
+        self._draw_effects(stage, camera)
         # The sky is open between its clouds.
         return render.finish([light * (1 - stage.m_night) * value
                               for value in self.m_sky])
@@ -640,6 +650,25 @@ class c_wish_view:
                 batch, matrix if 'bones' in batch else
                 matrix @ actor.m_worlds[batch['node']], color, limit=0.5)
 
+    def _draw_effects(self, stage, camera):
+        """The copies of the running effects (0x38F490)."""
+        facing = self._facing(stage)
+        for kind, (effect, position) in stage.m_effects.items():
+            place = place_matrix(position)
+            if effect.m_faces:
+                place = place @ facing
+            batches = (self.m_rush if kind == RUSH
+                       else self.m_lights).m_batches
+            for name, matrix, size, tint, adds, faces in effect.copies():
+                batch = next(batch for batch in batches
+                             if batch['name'].startswith(name))
+                matrix = place @ matrix
+                if faces:
+                    matrix = place_matrix(matrix[:3, 3]) @ facing
+                self.m_renderer.draw(
+                    batch, camera @ matrix @ np.diag((*size, 1.0)),
+                    np.clip(tint, 0, 1), 'over' if adds else 'clear', 0.0)
+
     def _draw_lights(self, stage, camera):
         """The balls look at the camera; rings and glows only add light."""
         facing = self._facing(stage)
@@ -664,4 +693,4 @@ class c_wish_view:
             else:
                 self.m_renderer.draw(batches[name], camera @ place_matrix(
                     place.m_position, place.m_rotation or own['rotation'],
-                    place.m_scale or own['scale']), how='light')
+                    place.m_scale or own['scale']), how='over')

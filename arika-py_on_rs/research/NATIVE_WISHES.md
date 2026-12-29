@@ -92,11 +92,37 @@ sinks to his knees (13). The code is at `0x414760` and `0x4152A0`; Oolong is
 `arika_wish_stage.py` says where everything is and `arika_wish_view.py` draws
 it. Without the `wgpu` package or a graphics driver the menu runs on black.
 
+### Light, water, faces and sounds
+
+- The river's picture slides by 1/1536 of its height in each frame, the sea goes
+  through eight pictures and back, ten frames each, and the sky turns by 0.0024
+  a second (`0x29AB60`).
+- `0x2FC320` starts a sound on a channel and repeats it when its fifth argument
+  is 1; `0x2FCB30` fades it out. Shenron's breath is on channel `0x21`, his roar
+  on `0x22`, the wind on `0x23`, the underpants on `0x24`.
+- The fighter's face follows track 0 of `shen.ani` for the call, one line for
+  each fighter, and track 2 for Krillin's lines (`0x1E60A0`).
+- `sgmk36eff.ebz` is the burst around the balls at frame 466. The rushing lines
+  at 710 and in Oolong's second shot are number 27 of the common effects,
+  `eff/e00/e00099.ebz`, always 200 ahead of the camera.
+- Effects and the rings are drawn over everything: their field `+0x1CE` is 0,
+  while ordinary models have 3. That 0 means "always" was concluded from
+  Oolong's shot, where the lines would be under the ground otherwise.
+
+### Effect files (`.ebz`, `0x38A200`)
+
+A file is a schedule: tracks of 144 bytes from `0x20` with the number of an
+emitter, a mask, a start frame and a matrix. An emitter names a model, how long
+a copy lives, how many come how often, a shape that gives each a direction, and
+seven curves: path, second path, turn, second turn, size, picture and tint.
+A key sets speeds, steps and values, which then add up in every frame
+(`0x38EEA0`). `arika_effects.py` plays the kinds that this scene uses and
+refuses others; `effect_oracle.py` compares the life of each particle.
+
 ## Not reproduced
 
-- The particles, the 26 small things in the sky, the moving water, the wind in
-  Shenron's whiskers and the sounds that loop.
-- The fighter's mouth and eyes stay at rest, and capes and skirts are stiff.
+- The 26 small things in the sky, and the wind in Shenron's whiskers, in capes
+  and in skirts.
 - What the granted skills and items do in a match.
 
 ## How it was checked

@@ -10,6 +10,7 @@ nothing here draws. `wish_stage_oracle.py` runs the original code beside it.
 import math
 import random
 
+from arika_effects import c_effect
 from arika_face_player import c_face_player
 from arika_faces import parse_face
 
@@ -41,6 +42,9 @@ OOLONG_BANK, OOLONG_LINE = 15, 5                  # snd/srngal
 # The game means to pick one of 9 to 12, but asks for the first or for memory
 # behind the list (0x414090).
 OUTRAGED = 9
+# The effects: sgmk36eff.ebz, and number 27 of the common ones.
+BURST, RUSH = 'burst', 'rush'
+CENTRE_OF_BALLS, AHEAD = (0.0, 9.18, 21.62945), 200.0
 # The channels of the looping sounds.
 BREATH, ROAR, WIND, CLOTH = 0x21, 0x22, 0x23, 0x24
 FIGHTER_BANK = 10               # and his number: ply/pXX/pXXsrn
@@ -82,10 +86,11 @@ class c_wish_stage:
     """`play` starts a scene, `step` moves it on; `done` once it is over."""
 
     def __init__(self, paths, fighter=1, height=6.55, chooser=random,
-                 ground=None, lips=None):
+                 ground=None, lips=None, effects=None):
         """`ground` gives the height of the floor at an x and z, or None.
 
         `lips` is stg/s11/shen.ani; without it the fighter's face rests.
+        `effects` are the files of the two effects, BURST and RUSH.
         """
         self.m_number, self.m_programs = fighter, None
         if lips is not None:
@@ -95,6 +100,7 @@ class c_wish_stage:
             self.m_programs = [[programs[offset] for offset in group[
                 'program_offsets']] for group in source['groups']]
             self.m_face = c_face_player(seed=chooser.getrandbits(32))
+        self.m_files, self.m_effects = effects or {}, {}
         self.m_expression = None        # what the face shows in this frame
         self.m_spoken = None            # (track, line) that has just begun
         self.m_chooser, self.m_ground = chooser, ground
@@ -139,6 +145,7 @@ class c_wish_stage:
     def skip(self):
         """Start ends a scene at once (0x400C40, 0x4158F0, 0x4148E4)."""
         self.m_hums = [(None, 0.0)]                     # 0x2FCBA0
+        self.m_effects.pop(RUSH, None)
         if not self.m_summons:
             self.m_parts, self.m_line = [], 0
             self.m_oolong.m_shown = self.m_prize.m_shown = False
@@ -178,6 +185,8 @@ class c_wish_stage:
             if self.m_parts:
                 self.m_parts[0](0)
         self.m_frame += 1
+        self.m_effects = {kind: effect for kind, effect in
+                          self.m_effects.items() if effect[0].step()}
         if self.m_programs is not None:
             self.m_expression = self.m_face.tick()
         return tuple(self.m_sounds)
@@ -211,6 +220,25 @@ class c_wish_stage:
 
     def _move(self, motion):
         self.m_motion, self.m_dragon_age = motion, 0
+
+    def _burst(self):
+        """Light around the balls (0x28FC10)."""
+        if BURST in self.m_files:
+            self.m_effects[BURST] = c_effect(
+                self.m_files[BURST], 1, self.m_chooser), tuple(
+                    map(sum, zip(self.m_base, CENTRE_OF_BALLS)))
+
+    def _rush(self, new=False):
+        """Lines that rush past the camera, always ahead of it."""
+        if new and RUSH in self.m_files:
+            self.m_effects[RUSH] = c_effect(
+                self.m_files[RUSH], 2, self.m_chooser), None
+        if RUSH in self.m_effects:
+            eye, target = self.m_view[:2]
+            way = [b - a for a, b in zip(eye, target)]
+            far = AHEAD / (math.hypot(*way) or 1.0)
+            self.m_effects[RUSH] = self.m_effects[RUSH][0], tuple(
+                a + far * b for a, b in zip(eye, way))
 
     def _speak(self, line):
         self.m_line, self.m_line_age = line, 0
@@ -288,6 +316,7 @@ class c_wish_stage:
             self._play(4)
         elif at == 466:
             self._play(5, 19)
+            self._burst()
         elif at == 573:
             self._show(RINGS)
             self._play(7, 8)
@@ -297,7 +326,10 @@ class c_wish_stage:
             self._play(9)
         elif at in (700, 710):
             self._play(10 if at == 700 else 11)
+            if at == 710:
+                self._rush(True)
         elif at == 780:
+            self.m_effects.pop(RUSH, None)
             self._show(RINGS, False)
             self._hum(BREATH, 13, 0.5)
         if at > 205:
@@ -400,6 +432,7 @@ class c_wish_stage:
             self._act(2)
             self.m_oolong_line, self.m_oolong_line_age = OOLONG_LINE, 0
             self._say(8)
+        self._rush(frame == 30)
         self._stand(44, frame)
         self._walk(46, frame + 152, False)
         return True
@@ -408,6 +441,7 @@ class c_wish_stage:
         if not self._follow(9, frame):
             return False
         if frame == 0:
+            self.m_effects.pop(RUSH, None)
             self.m_dragon.m_shown = True
         elif frame == 12:
             self.m_pose, self.m_pose_age = 14, 0

@@ -276,7 +276,7 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
             self._say(SHENRON)
             return c_wish_stage(
                 view.m_paths, card.fighter, ground=view.ground,
-                lips=self.m_wish_files[LIPS])
+                lips=self.m_wish_files[LIPS], effects=view.m_effects)
         except Exception as error:      # no such files, or no graphics card
             self.m_wish_view = None
             self._say(NO_SHENRON + str(error))
