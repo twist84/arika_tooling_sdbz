@@ -1,0 +1,240 @@
+"""Ki blasts in flight, after the "shells" of the EU-beta ELF.
+
+A blow lets go of one at some frame (0x312E90). It starts at a hand, looks up
+or down to the opponent, flies on while turning a little, and is gone when it
+meets somebody, something or another blast, or after some time. Some blows
+send it back, stronger and faster each time (0x3B7200).
+"""
+import math
+
+import numpy as np
+
+FLIES, WAITS, FADES, GONE = 'flies', 'waits', 'fades', 'gone'
+# Of light and heavy ones: units in a frame, and how many frames (0x4AD910).
+SPEEDS, LIVES = (1.3, 1.5), (140, 110)
+OWN_SPEEDS = {22: (2.3, 3.25)}                      # 0x4ADA30
+# When it leaves; heavy blows of some fighters throw a second one.
+FRAMES, SECOND = {22: 14, 23: 12}, {4: 20, 9: 19, 11: 19}
+# Where it starts: a bone, and a place on it in the size of the fighter.
+HANDS = {10: ('Ground', (0.0, 10.0, 8.0)), 22: ('LForearm', (2.0, 0.5, -0.5)),
+         23: ('LForearm', (0.0, 0.0, 0.0)), 24: ('LForearm', (3.5, 0.0, 0.0)),
+         26: ('RHand', (3.0, 0.0, 0.0)), 28: ('LForearm', (3.5, 0.0, 0.0))}
+ONLY_LEFT = {4, 9, 11, 12}                          # others: heavy, the right
+# In radians: up or down at first, a frame, and what it does not follow.
+CONE, TURN, WIDEST = math.pi / 4, math.pi / 720, math.pi / 4
+NEAR, HIGH = 10.0, 10.0             # no turning so close; aims at that height
+RADIUS, WIDE = 2.0, 4.0             # for bodies and blasts; for the stage
+FASTER = 1.5, 1.7, 2.0, 2.3, 2.6, 3.0               # 0x4AD8A0
+MOST_BACK, WAIT, FADE = 10, 3, 0.1
+# What they look like, and how these turn and swell (0x3B7710, 0x3130C0).
+LOOKS = {9: 'e09210', 10: 'e10210', 11: 'e09210', 22: 'e09210',
+         24: 'e09210', 25: 'e09210', 26: 'e09210'}
+LOOK, SPIN, OWN_SPIN, SWELL, SWELLS = (
+    'e01210', math.radians(5), {10: math.radians(40)}, 0.02, 10)
+SENDS_BACK, BREAKS = 0x2000000, 0x2010000           # flags of a hit
+MOST = 16
+
+
+def hand(number, heavy):
+    """0x3CFDC0: where a blast of a fighter starts."""
+    if number in HANDS:
+        return HANDS[number]
+    return ('RHand' if heavy and number not in ONLY_LEFT else 'LHand',
+            (0.0, 0.0, 0.0))
+
+
+def look(number):
+    """The model without its ending (0x49FF70)."""
+    name = LOOKS.get(number, LOOK)
+    return 'eff/%s/%s' % (name[:3], name)
+
+
+def leaves(number, heavy):
+    """At which frames of the blow."""
+    first = FRAMES.get(number, 10)
+    return (first, SECOND[number]) if heavy and number in SECOND else (first,)
+
+
+def follow(angle, wanted, step, widest):
+    """0x3DC330: the numbers as they are, so not across half a turn."""
+    if abs(wanted - angle) > widest:
+        return angle
+    way = wanted - angle
+    return wanted if abs(way) <= step else angle + math.copysign(step, way)
+
+
+def apart(start, end, one, two):
+    """How close two lines come to each other."""
+    a, b, c = end - start, two - one, start - one
+    aa, bb, ab = a @ a, b @ b, a @ b
+    ac, bc, det = a @ c, b @ c, aa * bb - ab * ab
+    best = math.inf
+    s = max(0.0, min(1.0, (ab * bc - bb * ac) / det)) if det > 1e-9 else 0.0
+    for part in (s, 0.0, 1.0):
+        t = max(0.0, min(1.0, (ab * part + bc) / bb)) if bb > 1e-9 else 0.0
+        part = max(0.0, min(1.0, (ab * t - ac) / aa)) if aa > 1e-9 else 0.0
+        best = min(best, float(np.linalg.norm(c + a * part - b * t)))
+    return best
+
+
+class c_blast:
+    """One of them. `hits` are those of the motion that threw it."""
+
+    def __init__(self, owner, heavy, place, hits):
+        number = owner.m_moves.m_number
+        self.m_owner, self.m_target = owner, owner.m_other
+        self.m_heavy, self.m_number, self.m_hits = heavy, number, hits
+        self.m_speed = OWN_SPEEDS.get(number, SPEEDS)[heavy]
+        self.m_life, self.m_level, self.m_back = LIVES[heavy], 1, 0
+        self.m_faster, self.m_state, self.m_shown = 1.0, FLIES, 1.0
+        self.m_age = self.m_wait = 0
+        self.m_place = np.array(place, float)
+        # Between the fighter and its hand nothing gets away either.
+        x, _y, z = owner.m_position
+        self.m_from = np.array((x, place[1], z), float)
+        self.m_pitch, self.m_yaw = 0.0, owner.m_angle
+
+    def _way(self, start):
+        x, y, z = self.m_target.m_position
+        return np.array((x, y - self.m_target.m_moves.m_height + HIGH,
+                         z)) - start
+
+    def _aim(self):
+        """0x3D1280: up or down only, as seen from the thrower's middle."""
+        x, _y, z = self.m_owner.m_position
+        x, y, z = self._way((x, self.m_place[1], z))
+        self.m_pitch = max(-CONE, min(CONE, math.atan2(
+            -y, max(5.0, math.hypot(x, z)))))
+
+    def ahead(self):
+        flat = math.cos(self.m_pitch)
+        return np.array((flat * math.sin(self.m_yaw), -math.sin(self.m_pitch),
+                         flat * math.cos(self.m_yaw)))
+
+    def step(self):
+        """0x3D0D70: one frame."""
+        self.m_age += 1
+        if self.m_state == FLIES:
+            if self.m_life <= 0:
+                self.m_state = FADES
+            if self.m_age == 1:
+                self._aim()
+            x, y, z = self._way(self.m_place)
+            if math.hypot(x, z) >= NEAR:
+                self.m_pitch = follow(self.m_pitch, math.atan2(
+                    -y, math.hypot(x, z)), TURN, WIDEST)
+                self.m_yaw = follow(self.m_yaw, math.atan2(x, z), TURN, WIDEST)
+            if self.m_age > 1:
+                self.m_from = self.m_place
+            self.m_place = self.m_place + self.ahead() * (
+                self.m_speed * self.m_faster)
+        elif self.m_state == WAITS:
+            self.m_from = self.m_place
+            self.m_wait += 1
+            if self.m_wait >= WAIT:
+                self.m_state = FLIES
+        elif self.m_state == FADES:
+            self.m_shown -= FADE
+            if self.m_shown <= 1e-6:
+                self.m_state = GONE
+        self.m_life -= 1
+
+    def hit(self):
+        """What it does to somebody; None when its numbers are missing."""
+        return self.m_hits[self.m_level] if (
+            self.m_level < len(self.m_hits)) else None
+
+    def send_back(self):
+        """0x3B7200: now it is the other's."""
+        if self.m_back >= MOST_BACK:
+            self.m_state = GONE
+            return
+        if self.m_back < len(FASTER):
+            self.m_level += 1
+            self.m_faster = FASTER[self.m_back]
+        self.m_back += 1
+        self.m_owner, self.m_target = self.m_target, self.m_owner
+        self.m_life = LIVES[self.m_heavy]
+        self.m_yaw = math.remainder(self.m_yaw + math.pi, math.tau)
+        self._aim()
+        self.m_state, self.m_wait = WAITS, 0
+
+
+class c_blasts:
+    """All blasts of a match.
+
+    `place(fighter, bone, offset)` tells where a bone was when last seen;
+    `body` and `blow` give spheres as in `arika_fight_body.py`.
+    """
+
+    def __init__(self, fighters, place, body, blow, floor=None, wall=None):
+        self.m_fighters, self.m_place = fighters, place
+        self.m_body, self.m_blow = body, blow
+        self.m_floor, self.m_wall = floor, wall
+        self.m_blasts, self.m_met = [], []
+
+    def step(self):
+        """After the fighters moved: new ones, and all fly on."""
+        self.m_met = []                             # who was hit, by what
+        for fighter in self.m_fighters:
+            for heavy, hits in fighter.m_thrown:
+                mine = sum(one.m_owner is fighter for one in self.m_blasts)
+                if mine < MOST and fighter.m_other is not None:
+                    self.m_blasts.append(c_blast(
+                        fighter, heavy, self.m_place(
+                            fighter, *hand(fighter.m_moves.m_number, heavy)),
+                        hits))
+        for blast in self.m_blasts:
+            blast.step()
+        self._sweep()
+
+    def _sweep(self):
+        self.m_blasts = [one for one in self.m_blasts if one.m_state != GONE]
+
+    def flying(self):
+        return [one for one in self.m_blasts if one.m_state == FLIES]
+
+    def meet(self):
+        """0x2ADEA0, 0x2AE540: blows, blasts, bodies and the stage."""
+        for fighter in self.m_fighters:
+            hit = fighter.strikes(True)
+            if hit is None or not hit.m_flags & BREAKS:
+                continue
+            for blast in self.flying():
+                if blast.m_owner is not fighter and self._touches(
+                        blast, self.m_blow(fighter, hit)):
+                    fighter.m_caught = True         # 0x2ADEA0
+                    if hit.m_flags & SENDS_BACK:
+                        blast.send_back()
+                    else:
+                        blast.m_state = GONE
+        flying = self.flying()
+        for index, one in enumerate(flying):
+            for two in flying[index + 1:]:
+                if one.m_owner is not two.m_owner and apart(
+                        one.m_from, one.m_place, two.m_from,
+                        two.m_place) < 2 * RADIUS:
+                    one.m_state = two.m_state = GONE
+        for blast in self.flying():
+            fighter, hit = blast.m_target, blast.hit()
+            if hit is not None and not fighter.m_safe and self._touches(
+                    blast, self.m_body(fighter)):
+                self.m_met.append((fighter, hit, blast.m_owner, blast.m_yaw))
+                fighter.take(hit, blast.m_owner, blast.m_yaw, True)
+                blast.m_state = GONE
+            elif self._on_stage(blast):
+                blast.m_state = GONE
+        self._sweep()
+
+    @staticmethod
+    def _touches(blast, spheres):
+        return any(apart(blast.m_from, blast.m_place, middle, middle) < (
+            RADIUS + radius) for middle, radius in spheres)
+
+    def _on_stage(self, blast):
+        start, end = blast.m_from, blast.m_place
+        if end[1] < start[1] and self.m_floor and self.m_floor(
+                tuple(start), (end[0], end[1] - WIDE, end[2])):
+            return True
+        return bool(self.m_wall and self.m_wall(
+            tuple(start), tuple(end), WIDE))

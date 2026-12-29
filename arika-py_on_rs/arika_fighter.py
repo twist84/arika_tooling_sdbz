@@ -11,8 +11,8 @@ import math
 from arika_action_clock import c_action_clock, startup_control
 from arika_fighter_attacks import begin_attack
 from arika_fighter_reactions import (
-    ESCAPES, FLINCHES, GUARDED, HIT, LAUNCHED, LAUNCHED_HIGH, BLOWN, LIE, RISES,
-    react)
+    CATCHES, ENDS, ESCAPES, FLINCHES, GUARDED, HIT, KEEPS, LAUNCHED,
+    LAUNCHED_HIGH, BLOWN, LIE, RISES, react)
 from arika_hits import FOR_THROWS, HOLDS_NOTHING
 from arika_native_fight_data import (
     ACTIONS, AGAIN, ATTACK_ENDS, BACK_DASH_SPEED, BARS, BRISK, BRISK_SPEED,
@@ -51,7 +51,10 @@ DASH_FRAMES, CIRCLE_FRAMES = 18, 15
 TAP_FRAMES, TAPPED_FRAMES = 14, 3       # to press a direction again
 HANG_FRAMES = 6                         # in the air before one may hover
 STILL_HOVERING = {*range(9), 43, 45, 52, 55}    # 0x4A0C70
-REACTIONS = {*range(HIT, 43), GUARDED, *ESCAPES}
+REACTIONS = {*range(HIT, 43), GUARDED, *ESCAPES, CATCHES, KEEPS, ENDS}
+# From which one may bat blasts back (0x4A0C50); blows need a cancel.
+MAY_CATCH = {*range(18), 39, 43, 45, 52, 55, *range(67, 79)}
+CATCH_WAIT, CATCH_HOLDS = 10, 3
 STEERED = 74                    # straight up: may still be moved sideways
 CROUCH_FRAMES, LANDING_FRAMES = 3, 4
 WALK_FASTER = 1.15
@@ -207,7 +210,7 @@ def push_apart(one, two):
         fighter.m_position[2] += gap[2] / apart * overlap * way
 
 
-def exchange(fighters, meets):
+def exchange(fighters, meets, blasts=None):
     """0x2ADAF0, 0x1CC220: whose blows meet the other, and what they do."""
     met = []
     for one, two in (fighters, fighters[::-1]):
@@ -218,26 +221,32 @@ def exchange(fighters, meets):
     for two, hit, one, angle in sorted(
             met, key=lambda entry: entry[0] is not fighters[0]):
         two.take(hit, one, angle)
+    if blasts is not None:
+        blasts.meet()
     if any(fighter.m_first for fighter in fighters):    # 0x2AD860
         for fighter in fighters:
             fighter.m_first = True
     return met
 
 
-def step_match(fighters, buttons, camera=None, meets=None, pose=None):
+def step_match(fighters, buttons, camera=None, meets=None, pose=None,
+               blasts=None):
     """One frame of two fighters, and of the camera that tells left.
 
     `meets(one, two, hit)` tells whether a hit of the first reaches the second;
-    `pose` is called before that, when all have moved.
+    `pose` is called before that, when all have moved. `blasts` are the
+    `c_blasts` of a match.
     """
     for fighter, held in zip(fighters, buttons):
         fighter.step(held)
     push_apart(*fighters)
     for fighter in fighters:
         fighter.settle()
+    if blasts is not None:
+        blasts.step()                       # from where the hands were
     if pose:
         pose()
-    met = exchange(fighters, meets) if meets else []
+    met = exchange(fighters, meets, blasts) if meets else []
     if camera is not None:
         camera.step()
     for fighter in fighters:
@@ -292,6 +301,34 @@ class c_double_tap:
                 self.m_phase, self.m_wanted = 1, pressed
 
 
+class c_catch_input:
+    """0x1D8F40: back, then ahead, with guard held by then."""
+
+    def __init__(self):
+        self.m_phase = self.m_age = 0
+
+    def step(self, now, before):
+        way = now & 0xF
+        if self.m_phase == 0:
+            if now & ~before & BACK:
+                self.m_phase, self.m_age = 1, 0
+        elif self.m_phase == 1 and way in (0, BACK):
+            self.m_age += 1
+            if self.m_age >= CATCH_WAIT:
+                self.m_phase = 0
+        elif self.m_phase == 1:
+            self.m_phase = 2 if way == AHEAD and (
+                now & before & GUARD) else 0
+            self.m_age = 0
+        else:
+            self.m_age += 1
+            if self.m_age >= CATCH_HOLDS:
+                self.m_phase = 0
+
+    def given(self):
+        return self.m_phase == 2
+
+
 class c_fighter:
     """One fighter; `m_other` is the opponent it looks at.
 
@@ -315,7 +352,8 @@ class c_fighter:
         self.m_away = False                         # its back to the opponent
         self.m_seen = [(0, 0)] * 3                  # newest first
         self.m_turned = self.m_buttons = 0
-        self.m_tap = c_double_tap()
+        self.m_tap, self.m_catch = c_double_tap(), c_catch_input()
+        self.m_caught = False                       # a blast, just now
         self.m_presses = []                         # what a blow waits for
         self.m_forward = 0                          # frames of only ahead
         self.m_health, self.m_combo = HEALTH, 0
@@ -324,6 +362,7 @@ class c_fighter:
         self.m_counts = True                        # while a round goes on
         self.m_held = False                         # its buttons do nothing
         self.m_news = []                            # of a frame, for gauges
+        self.m_thrown = []                          # blasts of this frame
         self.m_next = None                          # what follows a reaction
         self.m_blown = False                        # up twice in a row
         self.m_stop, self.m_stops = 0, []           # still after a hit
@@ -351,6 +390,7 @@ class c_fighter:
     def step(self, buttons):
         """0x1CEED0: read the buttons, choose, move."""
         self.m_safe, moves, self.m_news = False, True, []
+        self.m_thrown = []
         if self.m_stop > 0:                         # after a hit
             self.m_stop -= 1
             moves = self.m_stop <= 0
@@ -358,12 +398,16 @@ class c_fighter:
                 self.m_stop = self.m_stops.pop(0)
         self._read(0 if self.m_held else buttons)
         fell = False
+        catches = self.m_catch.given() and self.m_state in MAY_CATCH and (
+            self.m_stance != AIR)
+        if catches:
+            self.enter(CATCHES)
         if self.m_stance == HOVERING:
             self.pay(HOVER_KI)
             fell = self.m_state in STILL_HOVERING and self.m_ki <= 0
         if fell:
             self.enter(FALL)
-        else:
+        elif not catches:
             self._choose()
         if moves:
             self._update()
@@ -383,10 +427,10 @@ class c_fighter:
         ahead = sum(a * b for a, b in zip(self.ahead(), self._distance()))
         self.m_away = (ahead < 0) != self.m_mirrored
 
-    def pay(self, ki):
+    def pay(self, ki, wait=KI_WAIT):
         """0x1D0490, 0x1D2680"""
         if self.m_counts:
-            self.m_ki, self.m_wait = max(0.0, self.m_ki - ki), KI_WAIT
+            self.m_ki, self.m_wait = max(0.0, self.m_ki - ki), wait
 
     @staticmethod
     def _view(buttons, flipped, vertical=False):
@@ -404,10 +448,10 @@ class c_fighter:
             buttons, self.m_mirrored, True)), *self.m_seen[:2]]
         self.m_turned = self._view(buttons, self.m_away, True)
         self.m_buttons = self._view(buttons, self.m_away)
-        (_near, held), (_near_before, before) = self.m_seen[:2]
+        (near, held), (near_before, before) = self.m_seen[:2]
         self.m_tap.step(held & 0xF, held & ~before & 0xF)
-        near = self.m_seen[0][0] & 0xF
-        self.m_forward = self.m_forward + 1 if near == AHEAD else 0
+        self.m_catch.step(near, near_before)
+        self.m_forward = self.m_forward + 1 if near & 0xF == AHEAD else 0
         for presses in self.m_presses:
             presses.step(self.m_seen)
 
@@ -559,6 +603,8 @@ class c_fighter:
             self.m_careful = False
         elif before in REACTIONS:
             self.m_careful = self.m_still = False
+            if before in (CATCHES, KEEPS):
+                self.m_caught = False
         if state not in (HIT, 51):                  # 0x47B940
             if self.m_combo > 1:
                 self.m_news.append(('combo', self.m_combo))
@@ -760,31 +806,47 @@ class c_fighter:
         return next((state for way, state in (
             (AHEAD, 79), (BACK, 80), (UP, 81), (DOWN, 82)) if far & way), 80)
 
-    def strikes(self):
-        """0x1CFBC0, 0x2ADCE0: the hit of the blow that counts now."""
-        if self.m_state != ATTACK or self.m_action.m_finished:
-            return None
+    def leaves_catching(self, jumps=False):
+        """What one may go on with: a dash, a jump, or down."""
+        return self._dash() or (self._jump() if jumps else None) or (
+            self._descend())
+
+    def hits(self):
+        """Those that hang on the motion it plays."""
         record = self.m_action.m_records[self.m_action.m_index]
-        hits = self.m_moves.m_hits.get(
+        return self.m_moves.m_hits.get(
             (record['motion_id'], record['variant']), ())
+
+    def strikes(self, again=False):
+        """0x1CFBC0, 0x2ADCE0: the hit of the blow that counts now.
+
+        A blow meets the opponent only once, but `again` and again blasts.
+        """
+        if self.m_state != ATTACK and not (again and self.m_state in (
+                CATCHES, KEEPS, ENDS)) or self.m_action.m_finished:
+            return None
+        hits = self.hits()
         old, self.m_hit = self.m_hit, max(self.m_hit, self.m_level)
         frame = self.m_action.frame
         while self.m_hit < len(hits) and hits[self.m_hit].m_last < frame:
             self.m_hit += 1
         if self.m_hit != old:
             self.m_struck = False
-        if self.m_struck or self.m_hit >= len(hits):
+        if (self.m_struck and not again) or self.m_hit >= len(hits):
             return None
         hit = hits[self.m_hit]
         return None if frame < hit.m_first or not hit.m_spheres or (
-            hit.m_flags & (FOR_THROWS | HOLDS_NOTHING)) else hit
+            not again and hit.m_flags & (FOR_THROWS | HOLDS_NOTHING)) else hit
 
     def stop(self, number):
         """0x1D0180: stand still for some frames, or in between move."""
         self.m_stop, *self.m_stops = STOPS.get(number, (0,))
 
-    def take(self, hit, one, angle):
-        """0x1CC220: `one` hits this fighter while turned by `angle`."""
+    def take(self, hit, one, angle, flew=False):
+        """0x1CC220: `one` hits this fighter while turned by `angle`.
+
+        Who only threw what `flew` does not stand still for it.
+        """
         if self.m_safe:
             return
         guarded = hit.m_breaks != 3 and (self.m_state == GUARDED or (
@@ -816,7 +878,7 @@ class c_fighter:
                 one.m_news.append(('first', FIRST_ATTACK))
                 one.gain(FIRST_ATTACK)
             one.gain(hit.m_reward)
-        if one.m_state not in (HIT, LIE):           # 0x47B960
+        if not flew and one.m_state not in (HIT, LIE):  # 0x47B960
             one.stop(hit.m_stop)
 
     def gain(self, amount):
