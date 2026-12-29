@@ -84,12 +84,19 @@ class c_motions:
 
     def trails(self):
         """The way of the bone `Trans`, by which a motion moves a fighter."""
+        return self._tracks('translation', (0.0, 0.0, 0.0))
+
+    def turns(self):
+        """How that bone turns, which some throws add to a fighter's angle."""
+        return self._tracks('rotation', (0.0, 0.0, 0.0, 1.0))
+
+    def _tracks(self, kind, still):
         out = {}
         for key, motion in self.m_motions.items():
             for node in motion['nodes']:
                 if node.get('name') == 'Trans':
-                    track = node['tracks']['translation']
-                    if any(any(value) for value in track['values']):
+                    track = node['tracks'][kind]
+                    if any(tuple(value) != still for value in track['values']):
                         out[key] = track['times'], track['values']
         return out
 
@@ -151,7 +158,8 @@ class c_fight:
         self.m_fighters = [c_fighter(
             c_moves(number, self.m_motions[number].lengths(),
                     self.m_motions[number].trails(),
-                    self.m_hits[number].m_hits), place,
+                    self.m_hits[number].m_hits,
+                    self.m_motions[number].turns()), place,
             self.m_walls.floor, self.m_walls.wall)
             for number, place in zip(self.m_numbers, places)]
         one, two = self.m_fighters

@@ -51,7 +51,7 @@ class c_grip:
         self.m_back = me.m_backward
         self.m_high = me.m_stance == HOVERING
         self.m_slot = 526 if self.m_high else 226
-        self.m_held = True
+        self.m_held, self.m_spins = True, False
         me.halt()
 
     def begin(self, mine, its, gap, blend=0.02, turns=False):
@@ -83,13 +83,18 @@ class c_grip:
         """One frame of both."""
         me, it = self.m_me, self.m_it
         me.advance()
-        me.drift()
+        self.drift(me)
         if self.m_held and its:
             it.advance()
-            it.drift(False)
+            self.drift(it, False)
             if keeps:
                 self.keep()
         self.guard(safe)
+
+    def drift(self, one, floor=True):
+        one.drift(floor)
+        if self.m_spins:
+            one.spin()
 
     def guard(self, safe=True):
         """Nobody else hits them, and they do not push each other."""
@@ -170,6 +175,7 @@ def rest(grip, loosens=True):
 def goku(grip):
     """0x31A8E0, 0x31ABD0: round and round, and down out of a leap."""
     me, it = grip.m_me, grip.m_it
+    grip.m_spins = True
     grip.begin(0, 3, 9.0)
     grip.careful(True, True, True)
     grip.m_hits = me.hits()
@@ -208,9 +214,9 @@ def goku(grip):
             me.enter(FALL)
             me.play(736, 1, 0.17)
             continue
-        me.drift()
+        grip.drift(me)
         if grip.m_held:
-            it.drift(False)
+            grip.drift(it, False)
             grip.keep()
 
 
@@ -243,6 +249,7 @@ def vegeta(grip):
 def piccolo(grip):
     """0x31F780, 0x31FA60: whirled round by a long arm, then a blast."""
     me, it = grip.m_me, grip.m_it
+    grip.m_spins = True
     grip.begin(4 if grip.m_back else 0, 5 if grip.m_back else 2, 9.0)
     it.m_rising = True
     while True:
@@ -544,6 +551,7 @@ def free(grip):
 def chichi(grip):
     """0x2DB3C0, 0x2DB6B0: slaps, and a last one that sends it off."""
     me, it = grip.m_me, grip.m_it
+    grip.m_spins = True
     grip.begin(1, 0, 9.0, turns=True)
     grip.careful(True, True, True)
     grip.m_hits = me.hits()
@@ -705,6 +713,7 @@ def trunks(grip):
 def cell(grip):
     """0x2EF520, 0x2EF7E0: lifted, and a blast right through it."""
     me, it = grip.m_me, grip.m_it
+    grip.m_spins = True
     first = 4 if grip.m_back else 0
     grip.begin(first, first + 2, 8.16)
     grip.careful(True, True)
@@ -775,6 +784,7 @@ def android16(grip):
 def android17(grip):
     """0x2DD960, 0x2DDCD0: over the shoulder."""
     me, it = grip.m_me, grip.m_it
+    grip.m_spins = True
     back = grip.m_back
     grip.begin(3 if back else 0, 5 if back else 2, 9.0, turns=True)
     grip.careful(True, True, True)
@@ -820,6 +830,7 @@ def android17(grip):
 def buu(grip):
     """0x364F10, 0x3651C0: held up, and thrown far."""
     me = grip.m_me
+    grip.m_spins = True
     first = 4 if grip.m_back else 0
     grip.begin(first, first + 2, 10.16)
     grip.careful(True, True)
