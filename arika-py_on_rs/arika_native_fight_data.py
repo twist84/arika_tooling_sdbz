@@ -69,6 +69,21 @@ for _slot, _count in ((215, 2), (216, 5)):
     for _add in (0, 300):
         ACTIONS[_slot + _add] = tuple((_slot, _part, 0.0, -1.0, HOLD)
                                       for _part in range(_count))
+# Being hit, guarding against it, and getting up again.
+for _slot in (140, 142, *range(150, 156), 176):
+    for _add in (0, 300)[:1 if _slot == 176 else 2]:
+        ACTIONS[_slot + _add] = ((_slot + _add, 0, 0.0, -1.0, HOLD),)
+ACTIONS.update({
+    181: ((181, 0, 0.0, -1.0, LOOP),),
+    183: ((183, 0, 0.0, -1.0, NEXT), (183, 1, 0.0, -1.0, HOLD)),
+    458: ((458, 0, 0.0, -1.0, HOLD), (458, 1, 0.0, -1.0, HOLD)),
+    460: ((460, 0, 0.0, -1.0, NEXT), (460, 0, 2.0, -1.0, LOOP))})
+for _slot in (193, 194, 195, 196):
+    ACTIONS[_slot] = ((_slot, 0, 0.0, 8.0, NEXT), (_slot, 0, 9.0, -1.0, NEXT),
+                      (_slot, 1, 0.0, -1.0, LOOP), (_slot, 2, 0.0, -1.0, HOLD))
+for _slot in (184, 185, 186, 187):
+    ACTIONS[_slot] = ((183, 0, 0.0, -1.0, HOLD), (_slot, 0, 0.0, -1.0, HOLD),
+                      (183, 1, 0.0, -1.0, HOLD))[:3 if _slot < 186 else 2]
 # Some classes put their own actions in the table (from 0x2DC5F0).
 OWN_STAND = frozenset((3, 12, 23, 24, 25, 27, 28, 30))      # variant 0
 BRISK, BRISK_SPEED = frozenset((10, 24, 25, 28)), 1.2       # how they walk
@@ -156,7 +171,7 @@ for (_number, _slot), _records in _PARTS.items():
             (_slot + _add, *_record) for _record in _records)
 
 # After which frame a blow is over (0x49FC70): light, heavy, two against a
-# guard, light and heavy lunge, the same after a dash, in the air, one more.
+# guard, light and heavy ki blast, blows after a dash, in the air, one more.
 _ENDS = (14, 33, 19, 39, 30, 32, 41, 42, 24, 33)
 ATTACK_ENDS = dict.fromkeys((2, 10, 24, 25, 28, 29), _ENDS)
 ATTACK_ENDS.update(dict.fromkeys((3, 30), (

@@ -26,7 +26,7 @@ def begin_attack(fighter, before):
     if fighter.m_stance == AIR:
         return in_the_air(fighter, heavy)
     if 0 < fighter.m_forward <= 10:
-        return plain(fighter, 110 + heavy, 4 + heavy)
+        return plain(fighter, 110 + heavy, 4 + heavy)   # a ki blast
     key = fighter.m_moves.m_number, heavy
     if key in OWN:
         return OWN[key](fighter)
@@ -124,9 +124,13 @@ def string(fighter, slot, lists, blows, low=False, still=False, late=False,
     hovers = fighter.m_stance != GROUND
     base = start(fighter, slot)
     base = 100 if low else base
-    fighter.m_still = still
+    if still:
+        fighter.m_still = fighter.m_forgets = True
     presses = fighter.expect(*lists)
     _what, end, links = blows[0]
+    late_from, late_blow = LATE.get(
+        (fighter.m_moves.m_number, slot), (ANY, None))
+    counted = 0
     while True:
         yield
         fighter.advance()
@@ -135,6 +139,8 @@ def string(fighter, slot, lists, blows, low=False, still=False, late=False,
         if late:
             fighter.drift()
         frame = fighter.m_action.frame
+        if frame <= late_from:
+            counted = presses[-1].m_count
         follower = next((new for first, last, which, count, new in links if (
             first <= frame < last and presses[which].m_count >= count)), None)
         if follower is not None:
@@ -144,6 +150,8 @@ def string(fighter, slot, lists, blows, low=False, still=False, late=False,
                 begin(fighter)
             fighter.play(base + add, index, blend)
             fighter.advance()
+            if follower == late_blow and counted < 2:
+                fighter.m_level = 1
         elif not (late or early or fixed):
             fighter.turn(AIM)
         if not late:
@@ -178,6 +186,9 @@ def forget(fighter):
         presses.m_count = 0
 
 
+# Who presses only just in time strikes harder: up to which frame it counts as
+# too early, and for which blow (+0x1814).
+LATE = {(5, 100): (11, 2), (27, 100): (11, 2), (28, 100): (12, 6)}
 BEGINNINGS = {(10, 100, 1): forget,
               (9, 100, 5): appear_behind, (11, 100, 5): appear_behind,
               (10, 100, 2): lambda fighter: fighter.halt()}
@@ -246,12 +257,15 @@ def light_of_12(fighter):
     while True:
         yield
         frame = swing(fighter)
+        if frame <= 18:
+            early = presses.m_count > 2
         if 18 < frame < 21 and presses.m_count > 2:
             break
         if frame >= 41:
             fighter.come_to_rest()
     fighter.play(base + 116, 2, 0.17)
     fighter.advance()
+    fighter.m_level = 0 if early else 2
     way = fighter.toward_opponent(math.radians(30))
     fighter.m_speed = [3.25 * part for part in way]
     fighter.m_drag = [-0.1 * 0.30769 * part for part in fighter.m_speed]
@@ -377,8 +391,10 @@ def heavy_of_22(fighter):
         fighter.drift()
         if fighter.m_action.m_finished:
             fighter.come_to_rest()
+    level = (frame >= 31) + (frame >= 56)           # 0x4963A8
     fighter.play(slot, 2, 0.02)
     move(fighter)
+    fighter.m_level = level
     yield from finish(fighter)
 
 
@@ -463,12 +479,14 @@ def goku_light_heavy(fighter, base, heavy):
         move(fighter)
         if fighter.m_action.frame >= 11 and not stepping:
             break
+    early = heavy.m_count > 1
     while True:
         yield
         fighter.advance()
         if fighter.m_action.frame < 14 and heavy.m_count > 1:
             fighter.play(215, 1, 0.17)              # also when hovering
             move(fighter)
+            fighter.m_level = int(not early)        # just in time
             yield from finish(fighter)
         fighter.turn(AIM)
         fighter.drift()
