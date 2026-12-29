@@ -1,10 +1,11 @@
-"""Standing, walking and jumping, also beside the original code."""
+"""Standing, walking, jumping and the camera, also beside the original code."""
 import math
 import os
 from pathlib import Path
 import unittest
 
 import arika_fighter as fight
+from arika_fight_camera import c_fight_camera
 from arika_fighter import AHEAD, BACK, JUMP, UP, c_fighter, flat_floor
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
@@ -35,6 +36,14 @@ class c_test_moves:
                    for variant, flags in enumerate(
                        (0, 0, 0x20000, 0x10000) if index else (0x20000,))]
         return fight.c_fight_action(records, index, blend, c_lengths())
+
+
+def high_floor(start, end):
+    """A floor at 50 on the right side, at 0 on the left."""
+    height = 50.0 if end[0] > 0 else 0.0
+    stop = flat_floor((start[0], start[1] - height, start[2]),
+                      (end[0], end[1] - height, end[2]))
+    return stop and [stop[0], stop[1] + height, stop[2]]
 
 
 def pair(distance=40.0, floor=flat_floor):
@@ -141,6 +150,34 @@ class c_fighter_tests(unittest.TestCase):
         play(fighters, (0, 0), 60)
         self.assertEqual(one.m_position[1], fight.LOWEST)
 
+    def test_the_camera_stands_at_the_side(self):
+        fighters = pair()
+        camera = c_fight_camera(fighters)
+        eye, target, roll, view = camera.camera()
+        self.assertEqual((roll, view), (0, 30))
+        self.assertAlmostEqual(target[0], 0)
+        self.assertGreater(eye[2], 50)
+        self.assertIs(camera.m_left, fighters[0])
+        near = camera.m_distance
+        fighters[0].m_position[0] -= 40
+        for _ in range(200):
+            camera.step()
+        self.assertGreater(camera.m_distance, near + 25)
+        self.assertEqual([one.m_mirrored for one in fighters], [False, True])
+
+    def test_the_camera_goes_around_late(self):
+        fighters = pair()
+        camera = c_fight_camera(fighters)
+        for degrees, moved in ((20, False), (45, True)):
+            angle = math.radians(degrees)
+            for fighter, way in zip(fighters, (-20, 20)):
+                fighter.m_position[0] = way * math.cos(angle)
+                fighter.m_position[2] = way * math.sin(angle)
+            for _ in range(200):
+                camera.step()
+            self.assertEqual(abs(camera.m_yaw) > 0.01, moved)
+        self.assertAlmostEqual(abs(camera.m_yaw), math.radians(15), 3)
+
     @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
     def test_beside_the_original_code(self):
         from fighter_oracle import compare
@@ -148,11 +185,12 @@ class c_fighter_tests(unittest.TestCase):
         seen = set()
         for seed, options in enumerate((
                 dict(numbers=(1, 26)), dict(positions=((-2, 0, 0), (2, 0, 1))),
+                dict(floor=high_floor, positions=((-20, 0, 0), (20, 50, 0))),
                 dict(floor=lambda start, end: None if abs(end[0]) > 20
                      else flat_floor(start, end)))):
-            seen |= compare(elf, seed=seed + 4, frames=250,
+            seen |= compare(elf, seed=seed + 4, frames=200,
                             lengths=c_lengths(), **options)
-        self.assertLessEqual({0, 1, 2, 3, 4, 9, 10, 11, 35, 55}, seen)
+        self.assertLessEqual({*range(9), 35, 55, 67, 70, 73}, seen)
 
 
 if __name__ == '__main__':

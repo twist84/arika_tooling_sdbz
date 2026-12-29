@@ -86,6 +86,30 @@ Fighter 1 jumps only 1.02 far. `0x49FDF0` holds the bodies; the fifth number,
 - Motions of these states move no one; the bone `Trans`, which carries a
   fighter along in attacks and hits, stays still in them.
 
+## The camera
+
+`arika_fight_camera.py`, from `0x2B2EC0`; compared in the same matches, also
+with floors of two heights. In each frame it decides what it wants (`0x2B4620`)
+and goes a part of the way there.
+
+- Left in the picture is who is closer to a point 30,000 away on the left. That
+  one gets its buttons as held, the other one mirrored.
+- It looks from the side. When the fighters go around each other it stays until
+  they have turned by 30 degrees, then follows. Meanwhile it looks a little
+  more at the closer one.
+- Its distance is 1.52 times that of the fighters, at least 60.8, and more if a
+  head (8 above the middle) would come within 124 lines of the edge of 448.
+- It looks down by 13.75 degrees with an angle of view of 30, and at a point
+  above the fighters. If they stand on grounds that are 40 or more apart in
+  height, it looks down more, leans by up to 12 degrees and sees up to 45.
+
+| | Part of the way | At most |
+| --- | --- | --- |
+| point looked at | 1/6 | 10 |
+| down / around / lean | 1/16, 1/8, 1/10 | 1, 16, 1.5 degrees |
+| angle of view | 1/8 | 0.5 degrees |
+| distance, growing / shrinking | 1/4, 1/12 | 6, 3 |
+
 ## Not included
 
 Walls, pushing each other apart, the dash, flying, guarding and attacks, and

@@ -110,6 +110,7 @@ class c_fighter:
         self.m_position = [float(value) for value in position]
         self.m_position[1] += moves.m_height        # the middle of the body
         self.m_last = list(self.m_position)
+        self.m_standing = self.m_position[1]        # not while in the air
         self.m_angle = 0.0
         self.m_speed, self.m_pull = [0.0] * 3, [0.0] * 3
         self.m_state, self.m_stance, self.m_timer = STAND, GROUND, 0
@@ -129,6 +130,8 @@ class c_fighter:
         self.m_before, self.m_buttons = self.m_buttons, buttons
         self._choose()
         self._update()
+        if self.m_stance != AIR:
+            self.m_standing = self.m_position[1]
 
     def look(self):
         """0x1D07F0, when everybody has moved: is the opponent ahead?"""

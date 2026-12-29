@@ -4,7 +4,8 @@ The states of the EU-beta ELF (choose, update, enter, leave), the reading of
 the buttons (0x1D86A0), speed and gravity (0x1CB6E0), the floor (0x2FFE90) and
 the look at the opponent (0x1D07F0) run on two fighters. Compared in every
 frame are the state, the place, the angle, the speed, the stance, whether the
-fighter stands on the floor, and the action. The ELF is supplied locally.
+fighter stands on the floor, and the action; also the camera (0x2B2EC0). The
+ELF is supplied locally.
 Replaced are the engine's drawing, sound and particles, the search for the
 floor in the stage, and the player of the actions, which both sides share.
 """
@@ -14,7 +15,9 @@ from pathlib import Path
 import random
 import struct
 
-from arika_fighter import AHEAD, BACK, DOWN, JUMP, UP, c_fighter, c_moves, flat_floor
+from arika_fight_camera import c_fight_camera, row
+from arika_fighter import (
+    AHEAD, BACK, DOWN, JUMP, UP, c_fighter, c_moves, flat_floor)
 from stage_break_oracle import c_break_oracle
 
 CLASS, STATES, WORLD, ENGINE = 0x4E4460, 0x49C8B0, 0x4FE4F8, 0x4FE500
@@ -66,6 +69,7 @@ class c_native_fighter:
             ee.write_float(at + offset + 12, 1.0)
         x, y, z = position
         self._put((x, y + moves.m_height, z))
+        ee.write_float(at + 0x714, y + moves.m_height)
         self._remember()
         self._play(at, 101, 0)
 
@@ -107,6 +111,8 @@ class c_native_fighter:
         for offset in (0x20, 0x10):                 # choose, then update
             state = ee.word(at + 0x54C + 4 * ee.word(at + 0x538))
             ee.call(ee.word(ee.word(state) + offset), state, at)
+        if ee.word(at + 0x540) != 1:
+            ee.write(at + 0x714, ee.read(at + 0x34, 4))
 
     def look(self):
         self._remember()                            # 0x300C60
@@ -138,8 +144,8 @@ class c_native_match:
         for offset in range(0, 0x100, 4):
             ee.write_int(table + offset, 0xF40000, 4)
         ee.m_stubs.update({address: nothing for address in (
-            0xF40000, 0x1BE6E0, 0x1C3FD0, 0x1C4C30, 0x1CC2F0, 0x1D1BB0, 0x1E57F0,
-            0x1E5500, 0x1F5440, 0x1F0580, 0x1F0600, 0x389B10, 0x389C60,
+            0xF40000, 0x1BE6E0, 0x1C3FD0, 0x1C4C30, 0x1CC2F0, 0x1D1BB0,
+            0x1E57F0, 0x1E5500, 0x1F5440, 0x1F0580, 0x1F0600, 0x389B10, 0x389C60,
             0x38A120, 0x38A150, 0x38A180, 0x38A0B0, 0x1D2ED0, 0x1D2EE0,
             0x1F1020, 0x308FF0, 0x309030, 0x18DFB0)})
         ee.m_stubs.update({
@@ -206,8 +212,63 @@ class c_native_match:
     def step(self, buttons):
         for fighter, held in zip(self.m_fighters, buttons):
             fighter.step(held)
-        for fighter in self.m_fighters:
-            fighter.look()
+
+
+class c_native_camera:
+    """0x2B2EC0; how far down the picture a point is comes from the model."""
+
+    def __init__(self, match):
+        self.m_ee, self.m_match = match.m_ee, match
+        ee, write = self.m_ee, self.m_ee.write_int
+        self.m_at = at = ee.allocate(0x400)
+        self.m_scene, self.m_data = ee.allocate(0x400), ee.allocate(0x400)
+        owner, link = ee.allocate(0x40), ee.allocate(0x40)
+        write(at + 8, owner, 4)
+        write(owner + 16, self.m_scene, 4)
+        write(self.m_scene + 0x1B0, self.m_data, 4)
+        write(0x4FD070, link, 4)
+        ee.write_float(at + 0x2B0, 1.0)
+        for offset in (0x2E8, 0x3B0):
+            for index, fighter in enumerate(match.m_fighters):
+                write(at + offset + 4 * index, fighter.m_at, 4)
+        for offset in (0x324, 0x364, 0x3A4):
+            ee.write_float(at + offset, 30.0)
+        ee.m_stubs.update({
+            0x1CB640: lambda *_: 1, 0x1CB670: lambda *_: 0,
+            0x1C4550: lambda *_: 0, 0x1C4B80: lambda *_: 0,
+            0x2B59E0: self._still, 0x1C42A0: self._down})
+        self._feet()
+        ee.call(0x2B3330, at)
+
+    def _still(self, _shaker, place, *_):
+        self.m_ee.write(place, bytes(16))
+
+    def _floats(self, address, count):
+        return struct.unpack('<%df' % count, self.m_ee.read(
+            address, 4 * count))
+
+    def state(self):
+        roll, = self._floats(self.m_data + 0x1A4, 1)
+        view, = self._floats(self.m_at + 0x324, 1)
+        return (*self._floats(self.m_data + 0x150, 3),
+                *self._floats(self.m_data + 0x160, 3),
+                math.degrees(roll), view)
+
+    def _down(self, _scene, point, place, *_):
+        *place_, roll, view = self.state()
+        self.m_ee.write_float(place + 4, row(
+            (place_[:3], place_[3:], roll, view), self._floats(point, 3)))
+
+    def _feet(self):
+        ee = self.m_ee
+        for fighter in self.m_match.m_fighters:
+            x, y, z = fighter._floats(0x30, 3)
+            ee.write(ee.word(ee.word(fighter.m_at + 0x7B0) + 24) + 0x70,
+                     struct.pack('<4f', x, y - 5.8, z, 1))
+
+    def step(self):
+        self._feet()
+        self.m_ee.call(0x2B2EC0, self.m_at, self.m_scene)
 
 
 def of_model(fighter):
@@ -234,6 +295,7 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
     native = c_native_match(elf, moves, positions, floor)
     fighters = [c_fighter(*pair, floor) for pair in zip(moves, positions)]
     fighters[0].m_other, fighters[1].m_other = fighters[1], fighters[0]
+    camera, native_camera = c_fight_camera(fighters), c_native_camera(native)
     held, seen = [0, 0], set()
     for frame in range(frames):
         for index in range(2):
@@ -245,7 +307,15 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
         native.step(held)
         for fighter, buttons in zip(fighters, held):
             fighter.step(buttons)
+        camera.step()                       # it tells who is mirrored
+        native_camera.step()
+        eye, target, roll, view = camera.camera()
+        left, right = native_camera.state(), (*eye, *target, roll, view)
+        if differs(left, right, 0.02):
+            raise AssertionError('frame %d: camera %r, not %r' % (
+                frame, left, right))
         for index, fighter in enumerate(fighters):
+            native.m_fighters[index].look()
             fighter.look()
             left = native.m_fighters[index].state()
             right = of_model(fighter)
