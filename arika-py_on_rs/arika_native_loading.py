@@ -26,6 +26,7 @@ NAME = 160.0, 374.0, 10.0, (164, 448, 512, 488)
 # The letters (0x41CE70): a round of 60 frames, each 10 further than the last.
 TEXT, LEFT, TOP, APART, SWING, ROUND, LATER = (
     'NOW LOADING', 30.0, 395.0, 12.0, 5.0, 60, 10)
+SKIP = 'SKIP'                           # over a scene that a button leaves
 SHADOW, RAISED = (0.5, 0.5, 0.5, 1.0), 2.0
 ARRIVES, SHOWN, LEAVES, DONE = 'arrives', 'shown', 'leaves', 'done'
 LEAST = 60          # not from the game, which takes longer than we do
@@ -47,14 +48,15 @@ def shown_fighter(mode, fighters):
 class c_letters:
     """0x41CE70"""
 
-    def __init__(self):
-        self.m_ages = [index * LATER % ROUND for index in range(len(TEXT))]
+    def __init__(self, text=TEXT):
+        self.m_text = text
+        self.m_ages = [index * LATER % ROUND for index in range(len(text))]
 
     def step(self):
         self.m_ages = [(age + 1) % ROUND for age in self.m_ages]
 
     def draw(self, out):
-        for index, (letter, age) in enumerate(zip(TEXT, self.m_ages)):
+        for index, (letter, age) in enumerate(zip(self.m_text, self.m_ages)):
             x, y = LEFT + APART * index, TOP + SWING * math.sin(
                 math.tau * age / ROUND)
             if letter != ' ':

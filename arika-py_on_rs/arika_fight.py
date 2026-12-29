@@ -13,17 +13,22 @@ from arika_blasts import THROWERS, c_blasts, look
 from arika_cht import parse_cht
 from arika_fight_body import c_skeleton
 from arika_fight_camera import c_fight_camera, turn
-from arika_fighter import c_fighter, c_moves, step_match
+from arika_fighter import (
+    GUARD, HEAVY, JUMP, LIGHT, c_fighter, c_moves, step_match)
 from arika_hits import c_hits, touch
 from arika_models import parse_motions
-from arika_native_fight_data import HEIGHT, START_APART, STARTS
-from arika_rounds import SECONDS, WINS, c_rounds
+from arika_native_fight_data import CHEERS, HEIGHT, START_APART, STARTS
+from arika_rounds import CHEER, SECONDS, WINS, c_rounds
+from arika_scenes import (
+    LOSER, c_after_a_match, c_before_a_match, entrance_script, stage_script,
+    winner_script)
 from arika_stage_walls import read_walls
 from arika_stages import parse_hit, parse_stg
 
 COMMON = 'ply/p00/p00x.pmt'                 # motions that all may use
 SAME_GROUND = {8: 1, 9: 2}                  # the night stages
 STAGES = tuple(STARTS)
+BUTTONS = GUARD | HEAVY | JUMP | LIGHT      # that leave a scene
 
 
 def stage_files(stage):
@@ -93,7 +98,11 @@ class c_fight:
     """Two fighters on a stage; `step` plays one frame."""
 
     def __init__(self, files, stage, numbers, start=0, seconds=SECONDS,
-                 wins=WINS):
+                 wins=WINS, scenes=False, versus=True):
+        """With `scenes` those are shown that the archive has.
+
+        `versus` tells that both are played by somebody.
+        """
         missing = [name for name in needed(stage, numbers)
                    if name not in files]
         if missing:
@@ -112,22 +121,39 @@ class c_fight:
             for number in numbers]
         starts = STARTS[stage]
         self.m_places = self._places(starts[start % len(starts)])
-        self.m_age, self.m_rules = 0, (seconds, wins)
+        scripts = [stage_script(stage)] + [
+            entrance_script(number) for number in numbers]
+        ends = [LOSER] + [winner_script(number) for number in numbers]
+        self.m_scenes = {name: files[name] for name in scripts + ends
+                         if name in files} if scenes else {}
+        self.m_age, self.m_rules = 0, (seconds, wins, all(
+            name in self.m_scenes for name in ends), versus)
+        self.m_pressed = BUTTONS, BUTTONS       # what is held does not count
         self.restart()
 
     def restart(self):
-        """The match from its first round."""
+        """The match from its first round, and what comes before it."""
         self.m_rounds = c_rounds(*self.m_rules)
         self._begin()
+        self.m_before = c_before_a_match(
+            self.m_scenes, self.m_stage, self.m_fighters,
+            self.m_camera.camera(), self._pose,
+            self._head) if self.m_scenes else None
 
     def _begin(self):
         """A round: both back to where they began."""
+        self.m_after = None
+        self._set_up(self.m_places)
+        self.m_camera = c_fight_camera(self.m_fighters)
+        self.m_rounds.begin(self.m_fighters)
+
+    def _set_up(self, places):
         self.m_fighters = [c_fighter(
             c_moves(number, self.m_motions[number].lengths(),
                     self.m_motions[number].trails(),
                     self.m_hits[number].m_hits), place,
             self.m_walls.floor, self.m_walls.wall)
-            for number, place in zip(self.m_numbers, self.m_places)]
+            for number, place in zip(self.m_numbers, places)]
         one, two = self.m_fighters
         one.m_other, two.m_other = two, one
         for fighter in self.m_fighters:
@@ -139,8 +165,16 @@ class c_fight:
         self.m_blasts = c_blasts(
             self.m_fighters, self._hand, self._body, self._blow,
             self.m_walls.floor, self.m_walls.wall)
-        self.m_camera = c_fight_camera(self.m_fighters)
-        self.m_rounds.begin(self.m_fighters)
+
+    def _end(self):
+        """0x3E5160: the winner's scene has a place of its own."""
+        shown = self.m_rounds.shown()
+        self._set_up([self._ground(*CHEERS[self.m_stage][index != shown])
+                      for index in range(2)])
+        self.m_after = c_after_a_match(
+            self.m_scenes, self.m_fighters, shown,
+            shown == self.m_rounds.won(), self.m_camera.camera(), self._pose,
+            self._head)
 
     def _places(self, line):
         """0x23AC90: to both sides of the middle of a line.
@@ -154,13 +188,30 @@ class c_fight:
         out = []
         for way in (-START_APART, START_APART):
             a, b = x + dx / length * way, z + dz / length * way
-            stop = next(filter(None, (self.m_walls.floor(
-                (a, top, b), (a, -100.0, b)) for top in (100.0, 1000.0))), None)
-            out.append((a, stop[1] - 1.5 if stop else 0.0, b))
+            out.append(self._ground(a, b))
         return out
+
+    def _ground(self, x, z):
+        stop = next(filter(None, (self.m_walls.floor(
+            (x, top, z), (x, -100.0, z)) for top in (100.0, 1000.0))), None)
+        return x, stop[1] - 1.5 if stop else 0.0, z
 
     def step(self, buttons=(0, 0)):
         """One frame; false when the fighters stood still, or began again."""
+        if self.m_before is not None:
+            pressed = any(now & ~old & BUTTONS for now, old in zip(
+                buttons, self.m_pressed))
+            self.m_pressed = tuple(buttons)
+            if self.m_before.step(pressed):
+                self.skip()
+                return False
+            return True
+        if self.m_after is not None:
+            self.m_after.step()
+            self.m_rounds.step(False)
+            if self.m_rounds.m_next:
+                self._begin()
+            return True
         moved = self.m_rounds.moves()
         if moved:
             step_match(self.m_fighters, buttons, self.m_camera, self._meets,
@@ -170,7 +221,35 @@ class c_fight:
         if self.m_rounds.m_next:
             self._begin()
             return False
+        if self.m_rounds.m_phase == CHEER and self.m_rounds.elsewhere():
+            self._end()
         return moved
+
+    def skip(self):
+        """On to the match itself."""
+        if self.m_before is not None:
+            self.m_before = None
+            self._begin()
+
+    def camera(self):
+        """The game's, whichever is on."""
+        return (self.m_before or self.m_after or self.m_camera).camera()
+
+    def sprites(self, bars=True):
+        """What is written over the picture: nothing over a scene but words."""
+        if self.m_before is not None:
+            return []
+        return self.m_rounds.sprites() if bars and self.m_after is None else (
+            self.m_rounds.m_words.sprites())
+
+    def letters(self):
+        return self.m_before.letters() if self.m_before else []
+
+    def dark(self):
+        return (self.m_before or self.m_rounds).dark()
+
+    def _head(self, fighter):
+        return self._hand(fighter, 'Head', (0.0, 0.0, 0.0))
 
     def _pose(self):
         for skeleton, fighter in zip(self.m_skeletons, self.m_fighters):

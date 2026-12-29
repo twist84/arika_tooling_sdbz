@@ -273,8 +273,14 @@ ROUND, KNOCKOUT, DRAW, PERFECT, TIME_UP, WINNER = (
 LENGTHS = {ROUND: 131, KNOCKOUT: 120, DRAW: 120, PERFECT: 240, TIME_UP: 160,
            WINNER: 260}
 FINAL = -1
+# By who looks: after a match of two, then won or lost against the machine.
+WON, LOST = 1, 2
 LETTERS = ((418, 184), (464, 184), (280, 230), (280, 230), (418, 322),
            (464, 368))
+YOU_WIN = ((280, 184), (326, 184), (372, 184), None, (418, 184), (464, 184),
+           (280, 230))
+YOU_LOSE = ((326, 230), (372, 230), (418, 230), None, (464, 230), (372, 230),
+            (464, 276), (464, 322))
 
 
 class c_words:
@@ -354,14 +360,18 @@ class c_words:
             1, 1, (0, 443, 314, 67))]
 
     def _winner(self):
-        """0x2D1780: one letter after the other."""
+        """0x2D12E0, 0x2D1530, 0x2D1780: one letter after the other."""
         out = []
-        for index, corner in enumerate(LETTERS):
+        left, letters = {WON: (64, YOU_WIN), LOST: (40, YOU_LOSE)}.get(
+            self.m_value, (100, LETTERS))
+        for index, corner in enumerate(letters):
+            if corner is None:
+                continue
             now, times = self.m_age + 1 - 5 * index, (0, 11, 12, 20, 260)
             size = between((1.2, 1.2, 1.5, 1.0, 1.0), times, now)
             seen = between((0.0, 0.0, 0.5, 1.0, 1.0), times, now - 5)
             out.append(sprite(
-                WORDS, 100 + 56 * index + 23 * (1 - size), 248 + 23 * (
+                WORDS, left + 56 * index + 23 * (1 - size), 248 + 23 * (
                     1 - size), 50, size, size, (*corner, 46, 46),
                 (1.0, 1.0, 1.0, seen)))
         return out

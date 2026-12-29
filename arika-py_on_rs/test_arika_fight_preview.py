@@ -16,6 +16,7 @@ else:
     from arika_fight_screen import DIGITS, sprite
     from arika_fighter import AHEAD, BACK, GUARD, HEAVY, JUMP, LIGHT, UP
     from arika_menu_editor import c_menu_editor
+    from arika_native_loading import VERSUS
 
 
 class c_nothing:
@@ -24,7 +25,8 @@ class c_nothing:
     SEEN = (30.0, 20.0, 40.0), (0.0, 10.0, 0.0), 0.0, 30.0
     m_size = 8, 4, 1
 
-    def __init__(self, *_):
+    def __init__(self, *_, **more):
+        self.m_more = more
         self.m_camera = self.m_eyes = self.m_renderer = self
         self.m_seen, self.m_steady = self.SEEN, True
         self.m_steps, self.m_drawn = [], []
@@ -34,7 +36,10 @@ class c_nothing:
     def camera(self):
         return self.SEEN
 
-    def sprites(self):
+    def letters(self):
+        return []
+
+    def sprites(self, _bars=True):
         return [sprite(DIGITS, 10, 20, 0, 3, 1, (1, 0, -1, 1), (
             1.0, 0.0, 0.0, 1.0))]
 
@@ -78,6 +83,14 @@ class c_bar_tests(unittest.TestCase):
 
     def _restore(self):
         preview.c_fight, preview.c_fight_view = self.m_old
+
+    def test_scenes_and_who_plays(self):
+        for on, mode, versus in ((True, VERSUS, True), (False, 1, False)):
+            self.m_bar.m_scenes.setChecked(on)
+            self.m_bar.open(3, (4, 26), 'ab', mode)
+            self.m_bar.m_timer.stop()
+            self.assertEqual(self.m_bar.m_fight.m_more, {
+                'scenes': on, 'versus': versus})
 
     def _last(self):
         self.m_bar.step()

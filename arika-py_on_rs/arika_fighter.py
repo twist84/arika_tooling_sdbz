@@ -378,6 +378,7 @@ class c_fighter:
         self.m_borrowed = None                      # whose motions it plays
         self.m_shown = 0                            # its frame before
         self.m_fresh = False                        # the first frame of a blow
+        self.m_hidden = False                       # by a scene
         self.m_reach = None                         # tells where a bone is
         self.m_tumble = 0.0                         # turned head over heels
         self.m_super, self.m_first = 0, False       # is the first hit over?

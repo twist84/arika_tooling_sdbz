@@ -92,7 +92,7 @@ class c_preview_tests(unittest.TestCase):
             def paint(self, _painter, commands, fade, _smooth):
                 painted.append((commands, fade))
 
-        def fight(*_):
+        def fight(*_what, **_more):
             self.m_where.append((threading.current_thread(), gc.isenabled()))
             self.m_go.wait(10)
             return c_nothing()
@@ -156,7 +156,7 @@ class c_preview_tests(unittest.TestCase):
         self.assertTrue(gc.isenabled())
 
     def test_what_goes_wrong_is_told(self):
-        def wrong(*_):
+        def wrong(*_what, **_more):
             raise ValueError('broken')
         preview.c_fight = wrong
         closed = []
@@ -220,17 +220,19 @@ class c_original_tests(unittest.TestCase):
 
     def test_the_letters(self):
         from loading_oracle import c_native_letters
-        original, letters = c_native_letters(self.m_elf), native.c_letters()
-        for frame in range(130):
-            mine = []
-            letters.draw(mine)
-            letters.step()
-            theirs = [text for text in original.step() if text[3] != ' ']
-            self.assertEqual(len(mine), len(theirs))
-            for one, two in zip(mine, theirs):
-                self.assertEqual(one[4:], two[3:])
-                for a, b in zip(one[1:4], two[:3]):
-                    self.assertAlmostEqual(a, b, 3, frame)
+        for mode, text in enumerate((native.TEXT, native.SKIP)):
+            original = c_native_letters(self.m_elf, mode)
+            letters = native.c_letters(text)
+            for frame in range(130):
+                mine = []
+                letters.draw(mine)
+                letters.step()
+                theirs = [one for one in original.step() if one[3] != ' ']
+                self.assertEqual(len(mine), len(theirs))
+                for one, two in zip(mine, theirs):
+                    self.assertEqual(one[4:], two[3:])
+                    for a, b in zip(one[1:4], two[:3]):
+                        self.assertAlmostEqual(a, b, 3, frame)
 
     def test_the_pictures(self):
         from loading_oracle import (

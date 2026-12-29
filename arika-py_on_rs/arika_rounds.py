@@ -6,7 +6,7 @@ their buttons and hits count; who owns it moves them (`arika_fight.py`).
 """
 from arika_fight_screen import (
     COMBO, DRAW, FINAL, FIRST, HEALTH, KNOCKOUT, PERFECT, ROUND, TIME_UP,
-    WINNER, c_gauges, c_words, clock)
+    WINNER, WON, LOST, c_gauges, c_words, clock)
 
 SECONDS, WINS = 60.0, 2                 # what the options say at first
 BEGIN, FIGHT, OVER, WAIT, FADE, CHEER, LEAVE = (
@@ -23,7 +23,12 @@ class c_rounds:
     `m_winner` is 0, 1 or `NOBODY` after a round, and None while it runs.
     """
 
-    def __init__(self, seconds=SECONDS, wins=WINS):
+    def __init__(self, seconds=SECONDS, wins=WINS, scene=False, versus=True):
+        """With `scene` the winner is shown elsewhere, after a fade.
+
+        Without `versus` only the first of the two is somebody's.
+        """
+        self.m_scene, self.m_versus = scene, versus
         self.m_seconds, self.m_needed = seconds, wins
         self.m_wins, self.m_before = [0, 0], 0
         self.m_next = False
@@ -124,16 +129,30 @@ class c_rounds:
         for fighter in self.m_fighters:
             fighter.m_held = True
         self._go(FADE)
-        if self.won() is not None:
-            self.m_words = c_words(DRAW if self.won() == NOBODY else WINNER)
-            self._go(CHEER)
+        if self.won() is not None and not self.elsewhere():
+            self._end()
+
+    def elsewhere(self):
+        return self.m_scene and self.won() in (0, 1)
+
+    def shown(self):
+        """0x3E5160: the winner, or whoever played against the machine."""
+        return self.won() if self.m_versus else 0
+
+    def _end(self):
+        won = self.won()
+        self.m_words = c_words(DRAW) if won == NOBODY else c_words(
+            WINNER, 0 if self.m_versus else LOST if won else WON)
+        self._go(CHEER)
 
     def _cheer(self):
         if self.m_words.done():
             self._go(LEAVE)
 
     def _fade(self):
-        if self.m_age >= FADES:
+        if self.m_age >= FADES and self.won() is not None:
+            self._end()
+        elif self.m_age >= FADES:
             self.m_supers = [fighter.m_super for fighter in self.m_fighters]
             self.m_next = True
 
@@ -163,7 +182,8 @@ class c_rounds:
     def dark(self):
         """How black the picture is: a round fades in and out."""
         part = min(1.0, self.m_age / FADES)
-        return 1 - part if self.m_phase == BEGIN else (
+        return 1 - part if self.m_phase == BEGIN or (
+            self.m_phase == CHEER and self.elsewhere()) else (
             part if self.m_phase in (FADE, LEAVE) else 0.0)
 
     def sprites(self):

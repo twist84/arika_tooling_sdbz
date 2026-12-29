@@ -41,6 +41,7 @@ KI_PER_FRAME, KI_WAIT, DASH_KI, HOVER_KI = 0.381, 45, 20.0, 0.14
 # Actions: motion, variant, first and last frame, flags (0x49E5C0).
 LOOP, HOLD, NEXT = 0x20000, 0x10000, 0
 ACTIONS = {
+    55: ((55, 0, 0.0, -1.0, HOLD),),
     101: ((101, 1, 0.0, -1.0, LOOP),),
     102: ((102, 0, 0.0, -1.0, LOOP),),
     103: ((103, 0, 0.0, -1.0, LOOP),),
@@ -54,6 +55,11 @@ ACTIONS = {
     404: ((404, 0, 0.0, -1.0, LOOP),),
     405: ((405, 0, 0.0, -1.0, NEXT), (405, 1, 0.0, -1.0, LOOP)),
     408: ((408, 0, 0.0, -1.0, HOLD),),
+    232: ((232, 0, 0.0, -1.0, NEXT), (232, 1, 0.0, -1.0, LOOP)),
+    233: ((233, 0, 0.0, -1.0, NEXT), (233, 1, 0.0, -1.0, LOOP)),
+    # The first part goes on for ever; nobody gets to the others.
+    235: ((235, 0, 0.0, -1.0, LOOP), (235, 1, 0.0, -1.0, 0x200000),
+          (235, 2, 0.0, -1.0, LOOP)),
     431: ((431, 0, 0.0, -1.0, HOLD),),
     441: ((441, 0, 0.0, -1.0, LOOP),),
 }
@@ -122,6 +128,9 @@ OWN_ACTIONS.update({number: {800: _air(7.0, 20.0, 0.65)}
 OWN_ACTIONS.update({
     3: {800: _air(12.0, 20.0, 0.4)}, 10: {800: _air(6.0, 13.0, 0.35)},
     23: {800: _air(7.0, 21.0, 0.7)}, 30: {800: _air(12.0, 20.0, 0.4)}})
+OWN_ACTIONS[22][233] = tuple(
+    (233, _part, 0.0, -1.0, LOOP if _part == 3 else NEXT)
+    for _part in (0, 1, 1, 1, 2, 3))
 for _slot in (200, 500):
     OWN_ACTIONS[3][_slot] = _paced(_slot, (7.0, 1.0), (-1.0, 0.7273))
     OWN_ACTIONS[30][_slot] = _paced(
@@ -257,3 +266,13 @@ STARTS = {
     12: ((-15.0, 0.1, 15.0, 0.1),),
 }
 STARTS.update({8: STARTS[1], 9: STARTS[2], 11: STARTS[1]})
+
+# After a match: x and z of who is shown and of the other (0x485DF0, by stage
+# from 0x485EF0; only stages 3 to 5 have another place once they broke).
+CHEERS = {
+    0: ((15.0, 0.0), (15.0, 0.0)), 1: ((26.0, 190.0), (26.0, 160.0)),
+    2: ((72.5, 106.2), (72.5, 121.2)), 3: ((0.0, 100.0), (0.0, 115.0)),
+    4: ((0.0, 0.0), (0.0, 15.0)), 5: ((-3.2, 6.9), (22.4, -3.4)),
+    6: ((0.0, 76.2), (0.0, 91.2)), 7: ((390.0, 0.0), (410.0, 0.0)),
+    10: ((15.0, 0.0), (15.0, 0.0)), 12: ((15.0, 0.0), (15.0, 0.0))}
+CHEERS.update({8: CHEERS[1], 9: CHEERS[2], 11: CHEERS[1]})
