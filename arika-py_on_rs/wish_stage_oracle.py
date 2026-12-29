@@ -24,6 +24,7 @@ START, SUMMON, ANSWER, LEAVE = 0x4010D0, 0x401260, 0x4153F0, 0x4023D0
 MEET, ALONE_START, ALONE = 0x414760, 0x415180, 0x4152A0
 CAMERA_STEP = 0x1C5A70
 HIDDEN = 0xF00
+FACES = 0x7000000                       # where no memory is
 # 0x48E0B0: what 0x29B230 asks the dragon to do.
 ORDERS = {0: 0, 10: 0, 20: 1, 30: 2, 40: 3, 50: 4}
 
@@ -31,7 +32,7 @@ ORDERS = {0: 0, 10: 0, 20: 1, 30: 2, 40: 3, 50: 4}
 class c_native_wish_stage:
     def __init__(self, elf, paths, fighter, height):
         self.m_ee = ee = c_break_oracle(elf)
-        self.m_sounds, self.m_calls = [], []
+        self.m_sounds, self.m_hums = [], []
         self.m_night, self.m_light, self.m_flash = 0.0, 1.0, False
         self.m_shade, self.m_pose = 1.0, None
         allocate = ee.allocate
@@ -82,9 +83,9 @@ class c_native_wish_stage:
         nothing = lambda *_: 0
         ee.m_stubs.update({address: nothing for address in (
             0x300E10, 0x301130, 0x300FA0, 0x1CB5E0, 0x1CC1A0, 0x1CD980,
-            0x1E60A0, 0x28FC10, 0x3899D0, 0x38A120, 0x38A0B0,
+ 0x28FC10, 0x3899D0, 0x38A120, 0x38A0B0,
             0x38A0A0, 0x38A0C0, 0x36FF40, 0x370490, 0x370500, 0x3EACC0,
-            0x1BE6E0, 0x1C4B80, 0x2C0C90, 0x2FCB30, 0x2FCBA0)})
+            0x1BE6E0, 0x1C4B80, 0x2C0C90, 0x2FCBA0)})
         ee.m_stubs.update({
             0x1D3D70: lambda *_: self.m_fighter,
             0x185C78: lambda *_: self._trigonometry(math.sin),
@@ -111,11 +112,17 @@ class c_native_wish_stage:
         ee.m_stubs[method + 0x70] = self._fighter_turn
         ee.m_stubs.update({0x1A4B80: nothing, 0x2C9120: nothing,
                            0x2FC840: self._sound,
-                           0x2FC320: self._loop})
+                           0x2FC320: self._loop, 0x1E60A0: self._talk,
+                           0x2FCB30: self._fade})
 
-    def _loop(self, bank, _channel, number, *_):
-        if bank == OOLONG_BANK:              # Shenron's hum is left out
+    def _loop(self, bank, channel, number, *_):
+        if self.m_ee.m_registers[8] & 0xFF:         # the fifth argument
+            self.m_hums.append((channel, bank, number, self._float()))
+        else:
             self.m_sounds.append((bank, number))
+
+    def _fade(self, channel, *_):
+        self.m_hums.append((channel, self._float()))
 
     def _fighter_turn(self, _fighter, angles, *_):
         self.m_turn = self._floats(angles, 3)
@@ -144,11 +151,19 @@ class c_native_wish_stage:
         return outer
 
     def _lips(self):
+        """Lists of face programs; each address tells its track and line."""
         ee = self.m_ee
-        file, lists = ee.allocate(0x80), ee.allocate(0x100)
-        for index in range(3):
-            ee.write_int(file + 20 + 8 * index, lists, 4)
+        file = ee.allocate(0x80)
+        for track in range(3):
+            lines = ee.allocate(0x100)
+            ee.write_int(file + 20 + 8 * track, lines, 4)
+            for line in range(40):
+                ee.write_int(lines + 4 * line,
+                             FACES + 0x1000 * track + 8 * line, 4)
         return self._holder(file)
+
+    def _talk(self, _fighter, program, *_):
+        self.m_spoken = (program - FACES >> 12, (program & 0xFFF) >> 3)
 
     def _float(self, index=12):
         return struct.unpack('<f', struct.pack(
@@ -205,7 +220,8 @@ class c_native_wish_stage:
 
     def step(self):
         """One frame; true when the scene is over."""
-        self.m_sounds, self.m_flash = [], False
+        self.m_sounds, self.m_hums, self.m_flash = [], [], False
+        self.m_spoken = None
         over = self.m_ee.call(self.m_run, self.m_part) & 0xFF
         if over == self.m_over:
             return True
@@ -271,6 +287,9 @@ def compare_stage(elf, data, fighter, height, scenes=SCENES, seed=0):
             total += 1
             same('sounds', [n for s in native.m_sounds for n in s],
                  [n for s in sounds for n in s])
+            same('hums', [n for hum in native.m_hums for n in hum],
+                 [n for hum in model.m_hums for n in hum])
+            same('spoken', native.m_spoken or (), model.m_spoken or ())
             eye, target, _roll, angle = native.view()
             same('eye', eye, model.m_view[0])
             same('target', target, model.m_view[1])

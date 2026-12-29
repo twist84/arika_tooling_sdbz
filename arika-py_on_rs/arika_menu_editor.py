@@ -975,9 +975,11 @@ class c_menu_editor(W.QWidget):
         bar = self.m_card_screens
         if bar.m_app_id == WISH_APP_ID:
             fighter = bar.m_screen.m_book.m_card.fighter
-            self.play_sounds(
-                sounds, bar.m_screen.m_music, WISH_BANKS | {
-                    FIGHTER_BANK: 'ply/p%02d/p%02dsrn' % (fighter, fighter)})
+            banks = WISH_BANKS | {
+                FIGHTER_BANK: 'ply/p%02d/p%02dsrn' % (fighter, fighter)}
+            if bar.m_screen.m_hums:         # an end comes before a start
+                self.m_sound.hum(bar.m_screen.m_hums, banks)
+            self.play_sounds(sounds, bar.m_screen.m_music, banks)
         else:
             self.play_sounds(sounds, 'select' if bar.m_app_id == SELECT_APP_ID
                              else 'menu')

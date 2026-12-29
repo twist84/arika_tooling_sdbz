@@ -43,11 +43,22 @@ class c_picture_tests(unittest.TestCase):
         self.assertTrue(all(3.9 < size <= 7.0 for size, _light in later))
         self.assertEqual({light for _size, light in later}, {0.5})
 
-    def test_one_face_and_no_spare_hands(self):
+    def test_the_sky_turns_and_the_water_flows(self):
+        self.assertEqual(view.drift('_3flrall', 99), (None, (0, 0)))
+        turn, shift = view.drift(view.SKY, 60)
+        self.assertAlmostEqual(turn[0][2], 2.4e-3, 6)
+        self.assertEqual(shift, (0, 0))
+        self.assertAlmostEqual(view.drift(view.RIVER, 384)[1][1], -0.25)
+        steps = [view.drift(view.SEA, 10 * step)[1] for step in range(15)]
+        self.assertEqual(steps[:3], [(0, 0), (0.5, 0), (0, 0.25)])
+        self.assertEqual(steps[7:9], [(0.5, 0.75), (0, 0.75)])
+        self.assertEqual((steps[13], steps[14]), ((0.5, 0), (0, 0)))
+
+    def test_faces_and_hands_are_chosen_later(self):
         self.assertEqual(view.shown_parts({
             'MeshBody', 'MeshHair', 'MeshHairS', 'MeshBelt', 'MeshLHandA',
             'HeadTexAB', 'ShapeHeadAB', 'ShapeHeadBD'}),
-            {'MeshBody', 'MeshHair', 'MeshBelt', 'ShapeHeadAB'})
+            {'MeshBody', 'MeshHair', 'MeshBelt'})
         parts = {'MeshBody', 'MeshWeaponA', 'MeshSwordA', 'MeshSwordB'}
         self.assertEqual(view.shown_parts(parts), {'MeshBody', 'MeshSwordA'})
         self.assertIn('MeshWeaponA', view.shown_parts(parts, 27))

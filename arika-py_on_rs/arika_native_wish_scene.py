@@ -84,7 +84,7 @@ class c_native_wish_scene:
         self.m_state, self.m_result = 'run', None
         self.m_step, self.m_age = self._ask, 0
         self.m_sounds, self.m_events = [], []
-        self.m_music = None
+        self.m_music, self.m_hums = None, []
 
     def fade(self):
         """Out of the black at the start, and back into it at the end."""
@@ -113,6 +113,7 @@ class c_native_wish_scene:
         """Advance one frame and return the sounds it starts."""
         self.m_sounds, self.m_events = [], []
         if self.m_state == 'done':
+            self.m_hums = []
             return ()
         self.m_age += 1
         self.m_words.update()
@@ -120,6 +121,9 @@ class c_native_wish_scene:
         if self.m_stage is not None:
             self.m_sounds.extend(self.m_stage.step())
         self.m_step(frozenset(pressed))
+        self.m_hums = [] if self.m_stage is None else self.m_stage.m_hums
+        if self.m_state == 'done':
+            self.m_hums = [(None, 0.0)]
         return tuple(self.m_sounds)
 
     def _ask(self, pressed):
