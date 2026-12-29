@@ -9,9 +9,11 @@ import random
 import struct
 from types import SimpleNamespace
 
-from arika_blasts import FADES, FLIES, GONE, WAITS, c_blast
+from arika_blasts import (
+    FADES, FLASHES, FLIES, GONE, WAITS, c_blast, c_flash)
 from arika_fighter import c_moves, flat_floor
 from fighter_oracle import THROWN_BLASTS, c_native_match
+from stage_break_oracle import c_break_oracle
 
 SHELL, STATES = 0x4F50A0, (0x4FE1CC, 0x4FE1D0, 0x4FE1D4, 0x4FE1D8, 0x4FE1DC)
 BLOW, BLOW_CLASS, CONTROL = 0x4FD518, 0x4EE1D0, 0x4FDED0
@@ -35,13 +37,15 @@ class c_native_blast:
         for address in THROWN_BLASTS:
             del ee.m_stubs[address]
         ee.m_stubs.update({address: lambda *_: 0 for address in (
-            0x2D6120, 0x3D0690, 0x2FFB10, 0x2FFA60, 0x2B7430, 0x2B86F0,
+            0x2D6120, 0x3D0690, 0x2FFB10, 0x2FFA60, 0x2B7430,
             0x1A5E50, 0x19D7C0, 0x171CF0, 0x1F11A0, 0x2C9120, 0x1F0190,
             0x1A3490, 0x19D620, 0x1BE200, 0x19EC00, 0x1A2130, 0x1A5B30)})
         ee.m_stubs.update({
             0x1CD6D0: lambda *_: self.m_at, 0x1D0140: lambda *_: model,
             0x19E2F0: lambda *_: model, 0x110950: lambda *_: ee.allocate(512),
             0x1A4480: lambda *_: ee.allocate(512)})
+        self.m_flashes = []                         # place, pitch, yaw
+        ee.m_stubs[0x2B86F0] = self._flash
         ee.call(0x3CF860, self.m_at)
         one, two = match.m_fighters
         for fighter in (one, two):
@@ -59,6 +63,11 @@ class c_native_blast:
         ee.write_int(one.m_at + 0x183C, hits, 4)
         ee.write_int(one.m_at + 0x548, heavy, 4)
         ee.write_float(one.m_at + 0x2C4, angle)
+
+    def _flash(self, _effect, _shell, _node, place, *_):
+        self.m_flashes.append((struct.unpack('<3f', self.m_ee.read(
+            place, 12)), *self.state()[2]))
+        return 0
 
     def put(self, index, place):
         """Where a fighter stands, given its middle."""
@@ -124,4 +133,59 @@ def compare_flight(elf, lengths, seed, frames=300):
                 seed, frame, (state, place, pitch, yaw, life, level), (
                     blast.m_state, blast.m_place, blast.m_pitch, blast.m_yaw,
                     blast.m_life, blast.m_level)))
+    flash, = native.m_flashes                       # never a second one
+    ours = blast.m_flash
+    if max(*(abs(a - b) for a, b in zip(flash[0], ours.m_place)),
+           abs(flash[1] - ours.m_pitch), abs(math.remainder(
+               flash[2] - ours.m_yaw, math.tau))) > 1e-4:
+        raise AssertionError('seed %d: flash %r' % (seed, flash))
     return seen
+
+
+def compare_flash(elf, control):
+    """Each frame of the flash of a class of the original (0x2B7430)."""
+    ee = c_break_oracle(elf)
+    at, model, who, clock = (ee.allocate(size) for size in (
+        0x100, 0x200, 0x2000, 0x40))
+    nodes, over = {}, []
+
+    def find(_model, name, *_):
+        name = ee.read(name, 4).decode()
+        if name not in nodes:
+            nodes[name] = node = ee.allocate(0x400)
+            ee.write(node + 48, struct.pack('<8f', 0, 0, 0, 1, 0, 0, 0, 1))
+            ee.write_float(node + 488, 1.0)
+        return nodes[name]
+    ee.m_stubs.update({0x19E2F0: find, 0x2B86A0: lambda *_: over.append(1)})
+    for place, value in ((at, control), (at + 0x54, who), (at + 0x58, model),
+                         (who + 0x1864, clock)):
+        ee.write_int(place, value, 4)
+    ee.write_float(clock + 12, 1.0)
+    ee.call(ee.word(control + 44), at, 0)
+    flash = c_flash(SimpleNamespace(
+        m_number=1, m_kind=None, m_place=(0, 0, 0), m_pitch=0, m_yaw=0))
+    for flash.m_age in range(FLASHES + 1):
+        ee.call(ee.word(control + 52), at)
+        if over:
+            break
+        for name, node in nodes.items():
+            theirs = [struct.unpack('<%df' % count, ee.read(
+                node + offset, 4 * count)) for offset, count in (
+                    (48, 3), (64, 4), (96, 3), (488, 1))]
+            ahead, turn, size = flash.part(name)
+            ours = ((0, 0, ahead), (0, 0, math.sin(turn / 2), math.cos(
+                turn / 2)), size, (flash.m_shown,))
+            if max(abs(a - b) for one, two in zip(theirs, ours)
+                   for a, b in zip(one, two)) > 1e-4:
+                raise AssertionError('%x, frame %d, %s: %r' % (
+                    control, flash.m_age, name, theirs))
+    return flash.m_age, sorted(nodes)
+
+
+def aimed(elf, pitch, yaw):
+    """0x302170: how the original turns a blast by its angles."""
+    ee = c_break_oracle(elf)
+    at, angles = ee.allocate(0x2000), ee.allocate(16)
+    ee.write(angles, struct.pack('<4f', pitch, yaw, 0, 1))
+    ee.call(0x302170, at, angles)
+    return struct.unpack('<4f', ee.read(at + 0x40, 16))

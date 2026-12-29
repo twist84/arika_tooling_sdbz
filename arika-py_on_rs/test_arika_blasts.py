@@ -100,6 +100,23 @@ class c_blast_tests(unittest.TestCase):
         self.assertEqual(one.m_stop, 0)             # only blows stop one
         self.assertGreater(one.m_super, 0)
 
+    def test_the_flash_stays_at_the_hand(self):
+        one, _two = self._pair()
+        self._play(THROW + [AHEAD | LIGHT])
+        for _frame in range(20):
+            if self.m_world.m_flashes:
+                break
+            self._play(frames=1)
+        flash, = self.m_world.m_flashes
+        place, blast = list(flash.m_place), self.m_world.m_blasts[0]
+        self._play(frames=blasts.FLASHES - 1)
+        self.assertEqual(self.m_world.m_flashes, [flash])
+        self.assertEqual(list(flash.m_place), place)
+        self.assertGreater(np.linalg.norm(blast.m_place - place), 10)
+        self.assertAlmostEqual(flash.m_shown, 0.1)
+        self._play(frames=1)
+        self.assertEqual(self.m_world.m_flashes, [])
+
     def test_it_ends_by_itself(self):
         one, two = self._pair()
         self._play(THROW + [AHEAD | HEAVY] + [0] * 11)
@@ -192,6 +209,25 @@ class c_original_tests(unittest.TestCase):
             seen |= compare_flight(self.m_elf, c_all_lengths(), seed)
         self.assertLessEqual(
             {blasts.FLIES, blasts.WAITS, blasts.FADES, blasts.GONE}, seen)
+
+    def test_the_flash(self):
+        from blasts_oracle import compare_flash
+        for control, parts in ((0x4EB9F0, ['FiAA', 'FiAB']),
+                               (0x4EBC30, ['FiAA']),
+                               (0x4EBBF0, ['FiAA', 'FiAB'])):
+            self.assertEqual(compare_flash(self.m_elf, control), (
+                blasts.FLASHES, parts))
+
+    def test_its_nose_points_where_it_flies(self):
+        from blasts_oracle import aimed
+        for pitch, yaw in ((-0.35, 0.7), (0.6, -2.5), (0, 3), (-0.8, 0)):
+            x, y, z, w = aimed(self.m_elf, pitch, yaw)
+            blast = blasts.c_blast.__new__(blasts.c_blast)
+            blast.m_pitch, blast.m_yaw = pitch, yaw
+            for one, two in zip(blast.ahead(), (
+                    2 * (x * z + w * y), 2 * (y * z - w * x),
+                    1 - 2 * (x * x + y * y))):
+                self.assertAlmostEqual(one, two, 4)
 
     def _throws(self, tick):
         def steer(fighters):
