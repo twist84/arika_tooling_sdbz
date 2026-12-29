@@ -1,8 +1,8 @@
 # Shenron's wishes
 
 App 43 (`CAppShenronMain`, `0x402550`) follows Dragon Summoning. The menu in
-which a wish is chosen is reproduced, with the rules and effects of all wishes.
-Shenron, the fighter and the camera around them are not.
+which a wish is chosen is reproduced, with the rules and effects of all wishes,
+and so is the 3D scene around it.
 
 ## The menu (`0x36E080`)
 
@@ -51,10 +51,39 @@ pictures over a cloud that breathes; two coloured shadows tremble by lot. The
 window with the answer (`0x387950`) stays at least three seconds. Then the game
 saves, if Auto-Save is on.
 
+## The 3D scene (`0x41E2B0`)
+
+| Part | Code | Camera | What happens |
+| --- | --- | --- | --- |
+| arrival | `0x401430` | 0 | the stage from far away |
+| call | `0x3FE350` | 1, 2 or 3 | the balls lie there; night falls from frame 205, they fly from 466, light at 573, he bursts out at 686 |
+| rise | `0x3FFE20`, `0x4003B0` | 4, 5 | the fighter looks up |
+| "Select one", "Very well" | `0x4007B0`, `0x4153F0` | 6 | the menu lies over the last picture |
+| farewell | `0x4018A0`, `0x4021D0` | 12 | he turns black from frame 240, is gone in a white flash at 321, the balls scatter, and it gets light again |
+
+- `stg/s11/shen.pas` has the paths: 59 records of 32 bytes from `0x10`, each a
+  length and up to four lists of keys. For a camera they are eye, target, roll
+  and angle from top to bottom; for an object position, rotation and scale.
+  Keys are joined by straight lines. The camera has one for nearly every frame
+  and bends through the gaps (`0x1C1030`).
+- `stg/s11/shen.ani` moves Shenron's jaw (`0x29B840`), one list for each line.
+- He is `stg/sgmk36/sgmk36`; the balls, their glow and the rings of light are in
+  `sgmk36eff`; the night sky is `stg/sgmk43/sgmk43`. The fighter's poses are in
+  `ply/snr`, the same for all.
+- Some fighters call him longer (`0x4B38A0`): all after frame 44 waits one or
+  two seconds.
+- Start skips the arrival.
+
+`arika_wish_stage.py` says where everything is and `arika_wish_view.py` draws
+it. Without the `wgpu` package or a graphics driver the menu runs on black.
+
 ## Not reproduced
 
-- Shenron, the fighter, the camera and the effects. How long he takes between
-  the steps is made up.
+- The longer scene for "I want to be popular" (`0x414760`), in which someone
+  else appears. The usual one is shown in its place.
+- The particles, the 26 small things in the sky, the moving water, the wind in
+  Shenron's whiskers and the sounds that loop.
+- The fighter's mouth and eyes stay at rest.
 - What the granted skills and items do in a match.
 
 ## How it was checked
@@ -65,6 +94,13 @@ of every frame agree, and so do the answer, the card and the save after each
 granted wish.
 
     python wish_menu_oracle.py path/to/SLES_541.61 --runs 20
+
+`wish_stage_oracle.py` runs the cutscenes the same way, with the original camera
+player. For a fighter of each speech length the camera, the dragon, the balls,
+the rings, the fighter, the light and the sounds agree in every frame, 7,334 in
+all. The drawing itself was only looked at.
+
+    python wish_stage_oracle.py path/to/SLES_541.61 path/to/shen.pas
 
 The captions and the answer window were compared by eye with single frames of
 the original code.
