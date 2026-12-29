@@ -135,9 +135,12 @@ def flare(age):
 
 
 PRIZE = 'BLAA'                      # the underpants, a flat picture
-# Trunks wears one of three swords (0x2E6510); the rest are effects.
-OTHERS = {'MeshCaseB', 'MeshCaseC', 'MeshSwordB', 'MeshSwordC', 'BdAA', 'HdAA'}
-SWORDSMAN = 27                      # Gohan keeps his weapon on (0x3614C0)
+# Trunks wears one of three swords (0x2E6510), Cell's long tail (0x2EDEF0) and
+# Buu's lump of flesh (0x35C370) are for special moves; the rest are effects.
+OTHERS = {'MeshCaseB', 'MeshCaseC', 'MeshSwordB', 'MeshSwordC', 'BdAA', 'HdAA',
+          'MeshTailB', 'MeshFlesh'}
+# Gohan keeps one of his two on (0x3614C0, 0x360E20).
+SWORDSMAN, SWORD = 27, 'MeshWeaponB'
 
 
 def in_turn(names, seconds, first):
@@ -154,7 +157,8 @@ def shown_parts(names, fighter=0):
     learned first (0x32B6A0).
     """
     return {name for name in names if not (
-        name in OTHERS or 'Weapon' in name and fighter != SWORDSMAN or
+        name in OTHERS or 'Weapon' in name and (
+            fighter, name) != (SWORDSMAN, SWORD) or
         name.startswith(('HeadTex', 'ShapeHead', 'MeshHead', 'MeshLHand',
                          'MeshRHand', 'MeshHairS')))}
 

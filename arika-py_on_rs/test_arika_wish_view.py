@@ -59,9 +59,11 @@ class c_picture_tests(unittest.TestCase):
             'MeshBody', 'MeshHair', 'MeshHairS', 'MeshBelt', 'MeshLHandA',
             'HeadTexAB', 'ShapeHeadAB', 'ShapeHeadBD'}),
             {'MeshBody', 'MeshHair', 'MeshBelt'})
-        parts = {'MeshBody', 'MeshWeaponA', 'MeshSwordA', 'MeshSwordB'}
-        self.assertEqual(view.shown_parts(parts), {'MeshBody', 'MeshSwordA'})
-        self.assertIn('MeshWeaponA', view.shown_parts(parts, 27))
+        parts = {'MeshBody', 'MeshWeaponA', 'MeshWeaponB', 'MeshSwordA',
+                 'MeshSwordB', 'MeshTailA', 'MeshTailB', 'MeshFlesh'}
+        rest = {'MeshBody', 'MeshSwordA', 'MeshTailA'}
+        self.assertEqual(view.shown_parts(parts), rest)
+        self.assertEqual(view.shown_parts(parts, 27), rest | {'MeshWeaponB'})
 
     def test_missing_files_are_named(self):
         with self.assertRaisesRegex(ValueError, 's11a.stg'):
