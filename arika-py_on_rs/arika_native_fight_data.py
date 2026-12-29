@@ -102,6 +102,16 @@ for _up in (183, 188):                      # from the back, and the face
     for _slot, _count in enumerate((3, 3, 2, 2), _up + 1):
         ACTIONS[_slot] = ((_up, 0, 0.0, -1.0, HOLD), (
             _slot, 0, 0.0, -1.0, HOLD), (_up, 1, 0.0, -1.0, HOLD))[:_count]
+# The homing attack: wind-up, flight, and more; then its blows.
+for _slot in (100, 400, 700):
+    _flight = _slot + 21, 1, 0.0, -1.0, LOOP
+    ACTIONS.update({_slot + part: (
+        (_slot + part, 0, 0.0, -1.0, HOLD), _flight,
+        (_slot + part, 1 if part != 21 else 2, 0.0, -1.0, HOLD))
+        for part in (20, 21, 22)})
+    ACTIONS.update({_slot + part: ((_slot + part, 0, 0.0, -1.0, HOLD),)
+                    for part in (122, 123)})
+ACTIONS[121] += (121, 3, 0.0, -1.0, HOLD), (121, 4, 0.0, -1.0, LOOP)
 # Grabbing, and what one plays who was thrown.
 for _slot in (175, 225, 525):
     ACTIONS[_slot] = ((_slot, 0, 0.0, -1.0, HOLD),)
