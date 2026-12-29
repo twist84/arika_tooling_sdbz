@@ -24,8 +24,9 @@ CURSOR, CONFIRM, CANCEL, DENIED = (0, 1), (0, 2), (0, 3), (0, 0)
 CHOSEN, SLIDE, TURN = (0, 5), (7, 14), (7, 19)
 CARD_BYTES, NAME_BYTES, POWER_DIGITS = 164, 16, 12
 CARDS_PER_SAVE, SKILL_PLACES = 30, 8
-BLANK_BYTES = {0: 3, 0x55: 4, 0x56: 4, 0x58: 4, 0x59: 4, 0x5D: 4, 0x5F: 4,
-               0x60: 4, 0x61: 4, 0x62: 4}          # 0x2C9E70
+BLANK_BYTES = {0: 3}                                # 0x2C9E70
+# 0 can be wished for, 4 is still a secret.
+BLANK_WISHES = bytes((0, 0, 0, 0, 0, 4, 4, 0, 4, 4, 0, 0, 0, 4, 0, 4, 4, 4, 4))
 
 
 @dataclass
@@ -55,6 +56,10 @@ class c_card:
     serial: bytes = bytes(16)       # +0x8B, random digits of a new card
     path: bytes = bytes(40)         # +0x63, the way through the skill tree
     taken: int = 0                  # +0x09, how often it has inherited
+    wishes: bytes = BLANK_WISHES    # +0x50, what it knows of each wish
+    granted: int = 0                # +0x34, how many wishes came true
+    marks: int = 0                  # +0x4C, its other bits
+    finish: int = 0                 # +0x48, bit 0: the Dragon Finish
 
     def pack(self):
         """The bytes the game keeps for this card."""
@@ -75,7 +80,10 @@ class c_card:
         data[0x49] = self.balls
         data[0x9B:0x9D] = self.rank, self.extra
         struct.pack_into('<II', data, 0x20, self.wins, self.losses)
-        struct.pack_into('<I', data, 0x4C, 2 * self.record)
+        struct.pack_into('<I', data, 0x4C, 2 * self.record | self.marks)
+        data[0x50:0x63] = self.wishes
+        struct.pack_into('<h', data, 0x34, self.granted)
+        data[0x48] = self.finish
         data[0x8B:0x9B] = self.serial
         data[0x63:0x8B], data[0x09] = self.path, self.taken
         struct.pack_into('<Hb', data, 0x9E, self.colors, self.color)
