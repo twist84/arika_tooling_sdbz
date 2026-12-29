@@ -39,7 +39,8 @@ HELP = ('Player 1: arrows, Space jumps, X guards, Z and V '
         'bats one back. Both attacks together, close to the other, throw; '
         'hold back to throw behind you. C changes the camera. Free '
         'camera: drag to turn, Shift drag to move, wheel to zoom, '
-        'W A S D Q E to fly. P pauses, Escape leaves.')
+        'W A S D Q E to fly. Any button leaves a scene before the match. '
+        'P pauses, Escape leaves.')
 LOADING = 'Loading. A button goes on as soon as it is done, Escape leaves.'
 NIGHT = {8: 1, 9: 2}
 
@@ -96,12 +97,17 @@ class c_fight_bar(W.QWidget):
         self.m_bars.setChecked(True)
         self.m_bars.setToolTip(
             'Health at the top, the super gauge below it and ki at the bottom')
+        self.m_scenes = W.QCheckBox('Scenes')
+        self.m_scenes.setChecked(True)
+        self.m_scenes.setToolTip(
+            'The stage and both arrivals before the next match, and the '
+            'winner after it')
         self.m_pause = W.QPushButton('Pause')
         self.m_pause.setCheckable(True)
         self.m_again = W.QPushButton('Restart')
         for widget in (*self.m_who, self.m_stage, self.m_place, self.m_camera,
                        self.m_steady, self.m_sharp, self.m_bars,
-                       self.m_pause, self.m_again):
+                       self.m_scenes, self.m_pause, self.m_again):
             widget.setFocusPolicy(C.Qt.FocusPolicy.ClickFocus)
             layout.addWidget(widget)
         self.m_status = W.QLabel('')
@@ -131,7 +137,8 @@ class c_fight_bar(W.QWidget):
                 (name.replace('\\', '/').lower().lstrip('/'), data)
                 for name, data in virtual_files.items())
             if name.startswith((
-                'ply/p', 'stg/s', 'dis/d01/', 'dis/d03/', 'eff/e', 'font/'))}
+                'ply/p', 'stg/s', 'dis/d01/', 'dis/d03/', 'eff/e', 'font/',
+                'spt/stg/', 'spt/fgt/'))}
         self.m_overlay = None
 
     def ready(self):
@@ -182,8 +189,11 @@ class c_fight_bar(W.QWidget):
             self.m_place.currentIndex(), self.m_colors,
             2 if self.m_sharp.isChecked() else 1)
 
+        scenes, versus = self.m_scenes.isChecked(), self.m_mode == VERSUS
+
         def make():
-            fight = c_fight(files, stage, numbers, place)
+            fight = c_fight(files, stage, numbers, place, scenes=scenes,
+                            versus=versus)
             return fight, c_fight_view(files, fight, colors, scale)
         return make
 
@@ -410,10 +420,9 @@ class c_fight_bar(W.QWidget):
                 G.QPainter.RenderHint.SmoothPixmapTransform, smooth)
             painter.drawImage(SCREEN, self.m_picture)
             if self.m_overlay is not None and self.playing():
-                rounds = self.m_fight.m_rounds
                 self.m_overlay.paint(
-                    painter, rounds.sprites() if self.m_bars.isChecked()
-                    else rounds.m_words.sprites(), rounds.dark())
+                    painter, self.m_fight.sprites(self.m_bars.isChecked()),
+                    self.m_fight.dark())
 
     def hideEvent(self, event):
         self.m_timer.stop()
