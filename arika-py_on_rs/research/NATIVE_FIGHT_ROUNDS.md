@@ -1,0 +1,64 @@
+# Rounds and what is written over a match
+
+`arika_rounds.py` judges the rounds, `arika_fight_screen.py` lists the sprites
+over the picture and `arika_fight_overlay.py` paints them. `rounds_oracle.py`
+runs the code of the EU-beta ELF; `test_arika_rounds.py` compares every sprite
+of the gauges and words, and when the parts of a round begin.
+
+## A round
+
+The task at `0x3E8A80` (begin) and `0x3E8BC0` (each frame) goes through these
+steps; `0x3F5580` tells the others which part of a match it is. Health, ki and
+the super gauge only change while that is 2.
+
+| Step | What | Frames |
+| --- | --- | --- |
+| 3, 4 | fades in, large words; no buttons | 132 |
+| 5 | the fight, until the clock or one's health is at 0 | |
+| 7 | words; the marks of the winner light up after 60 | 270 |
+| 8 | nothing more | 90 |
+| 9 | fades out | 15 |
+
+- `0x3E96A0` picks the words: K.O., then PERFECT if the winner lost nothing;
+  DRAW if both have as much health; else TIME UP.
+- Who knocked the other out may move until the last step; after TIME UP and
+  DRAW nobody may.
+- A knockout runs at half speed for 150 frames, for 240 after a hit with a flag
+  of `0x14` (`0x1D0260`, `0x2D5220`).
+- A draw is a won round for both (`0x3EBE80`). The round is called FINAL when
+  both need one more, or when no more can follow (`0x3EC050`).
+- Health and ki are full again in the next round (`0x1CB260`), the super gauge
+  is kept.
+- At first the options say 60 seconds and three rounds, so two to win.
+
+## The super gauge
+
+Up to 240, in thirds. Both get the number at `+0xE` of a hit: who hits all of
+it, who is hit a quarter, who hits a guard half, at least 1 (`0x1CC220`,
+`0x1D0600`). The first hit of a round adds 30 (`0x30DEE0`). Nothing uses it yet.
+
+## On the screen
+
+512 by 448, from three pictures and one with the face. The left half mirrors
+the right one. `0x3082B0` draws, `0x308990` moves.
+
+- Lost health stays red. It falls by 1/200 of the bar a frame when the fighter
+  is in no state of being hit or guarding any more.
+- Ki has three to six parts; below one a red light blinks behind the first.
+- Full thirds of the super gauge pulse between once and half as visible.
+- Below ten seconds the clock is red, with two more digits, cut off.
+- Large digits count the hits in a row; the sum slides in afterwards, like
+  the first attack.
+- The words are tables of places and times (`0x2CFCB0`); some shake by the
+  remainder of the frame and 3.
+
+## Different here
+
+- Half speed is every second frame, where the game moves by half as much.
+- The game follows a won match with a scene of the winner (`winNN.spt`), and
+  begins one with a scene of both (`defNN.spt`). Here WINNER shows over the
+  last picture, then the next match begins.
+- When both win the last round nobody wins the match; how the game goes on
+  was not traced.
+- The names of skills, the wins in a row and the messages for reversals and
+  broken guards are not shown.
