@@ -94,10 +94,11 @@ class c_body:
                  for name, place in self.m_skeleton.m_pose.m_pose.items()
                  if name in self.m_names and (
                      self.m_motions.m_bones.get(name, 0) & 7)}
-        middle = self.m_names.get(MIDDLE)
-        if middle is not None:
-            moved[middle] = self.m_skeleton.tumbled(MIDDLE, moved.get(
-                middle, self.m_still.get(middle)))
+        for name in (MIDDLE, *self.m_skeleton.m_limbs):
+            index = self.m_names.get(name)
+            if index is not None:
+                moved[index] = self.m_skeleton.shaped(name, moved.get(
+                    index, self.m_still.get(index)))
         worlds = {}
         for index in self.m_order:
             local = moved.get(index)

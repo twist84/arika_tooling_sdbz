@@ -95,6 +95,8 @@ def after_dash(fighter, heavy):
         fighter.turn(AIM_LONG)
         fighter.advance()
         fighter.drift()
+        if heavy and number == 26:                  # 0x364E00
+            fighter.spin()
         if heavy and number in (9, 11) and not fighter.holds(HEAVY) and (
                 19 <= fighter.m_action.frame < 38):
             fighter.play(slot, 1, 0.02)             # 0x2D7CB0: let go
