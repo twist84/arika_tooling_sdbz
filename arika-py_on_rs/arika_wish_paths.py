@@ -32,6 +32,14 @@ class c_path:
         if not self.m_times or self.m_times != sorted(self.m_times):
             raise ValueError('a path needs keys in the order of time')
 
+    @classmethod
+    def of(cls, keys):
+        """From rows of a frame and its values."""
+        path = cls.__new__(cls)
+        path.m_times = [key[0] for key in keys]
+        path.m_values = [tuple(key[1:]) for key in keys]
+        return path
+
     def at(self, frame):
         times, values = self.m_times, self.m_values
         if frame <= times[0]:

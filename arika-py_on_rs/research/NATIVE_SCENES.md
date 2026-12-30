@@ -65,15 +65,75 @@ points, with handles from the points next to them (`0x30B3D0`).
   written for 260 frames (`0x3E5160`, `0x1EBFB0`).
 - Against the machine it is always the player who is shown, under YOU WIN, or
   under YOU LOSE with action 235 and the camera of `lse00` around it.
-- Which way a winner cheers belongs to what it says, which is drawn when the
-  match loads and depends on the opponent (`0x1F5870`). `WAYS` has the chances.
+- Which way a winner cheers belongs to what it says, see below.
+
+## The last match
+
+Two scenes are not scripts but code of stage 7 (`arika_last_fight.py`). State 59
+runs both; the stage does what flag `0x20000` or `0x40000` at its `+4` asks for.
+
+- **Cell arrives** (app 16, `0x2924E0`) in the place of the stage and both
+  entrances, before the last match of the original game. He floats above, clears the
+  ground with ten blasts, comes down and speaks (`ply/p22/voi/enter`).
+- **The ending** (app 17, `0x294EC0`) after that match is won. He speaks four times
+  (`voi/ending`, lips from the fourth group), and blows up while the other one gets
+  away. A second later the credits roll while the camera looks around (`0x4B3740`).
+
+Each goes from one camera film to the next (`0x1C61D0`): keys of the eye, of what it
+looks at, of how it leans and of its angle. The eye and the target bend through four
+keys at a time (`0x1C1030`). What moves goes straight from key to key, but takes only
+one key further in a frame (`0x291730`). The meshes are in `stg/se07`.
+
+The ten blasts (`0x2919B0`) are ordinary shots of record `0x4AD8C0`. Shots meet
+only the objects of kind 4 of the stage (`0x3D1450`, `0x1A9DC0`): what breaks, and
+what only sounds. Nine of the ten meet one, as there are nine words. The hit comes
+from Cell's motion 57, 2: spark 23 and 200 damage, more than the 130 hit points of
+a tank. Seven break (`NATIVE_STAGE_BREAK_EFFECTS.md`), with the smoke `se00028`; two
+stand. The sounds asked for reach 100 and 150, and the camera is farther away. The
+code puts the tanks back only for another try and the next opponent of Z Survivor
+(`0x23F850`), so they stay broken in the match.
+
+Chi-Chi gets away on the flying nimbus (`eff/e10/e10401`, `arika_nimbus.py`). In a
+fight it comes when she begins to hover (`0x327630`) or a special move in the air
+(`0x327660`), and fades once she does not hover.
+
+Only after Chi-Chi's victory does the picture tremble in the ending, when she is
+gone (`0x296038`). `last_fight_oracle.py` runs the original code beside ours.
+
+## How the picture trembles
+
+`arika_tremble.py`: `0x2B0380` starts one of seven rows (`0x48F2D0`) with a
+strength. Each frame takes the next value (`0x2B5A10`), and the eye and the target
+move by it, up or sideways. Row 3 goes on until `0x2B0390`. The entrances
+of 2, 3, 26, 29 and 30 and the victories of 10, 11, 27 and 30 ask for it. The 16
+places elsewhere that do, mostly in fights, are not connected yet.
+
+## What is said
+
+`ply/pNN/voi` has the lines, one in each file. `0x1F5870` picks three when the
+match loads: for the arrival, a victory and a defeat. They depend on the opponent
+and on luck; `arika_native_speech_data.py` has all of them, `arika_speech.py`
+picks. Nine files are never picked.
+
+A line begins in the third frame of an entrance (`0x1ECAD0`), a cheer (`0x1EC0E0`)
+or a defeat (`0x1EC580`): one frame each to forget the last one, to load, and to
+begin. The game may take longer to load it. It comes from the middle, as loud as
+the voices are. Function `4A` lets an entrance wait for its end, and leaving the
+scene cuts it off (`0x1F5840`).
+
+The lips follow a program of `ply/pNN/pNN.ani` (`0x1E60A0`); its first three groups
+belong to the arrival, a victory and a defeat. Which one it is comes with the line.
+At other times the eyes blink (`0x1E6550`), also in a fight.
+
+The music of the entrances (`sqm/knrn`, or `sqm/boss` before the last opponent)
+begins when all is loaded (`0x3E6C8C`), that of the stage with the first round,
+and that of the winner with its words. Who loses against the computer hears none.
 
 ## Different here
 
 - The game wants its button 0x10 for scenes, and only that of the player who
   arrives. Here any button of either does it.
-- Nobody speaks and nothing trembles yet, and fighter 29 cannot be looked at
-  from closer with the shoulder buttons.
+- Fighter 29 cannot be looked at from closer with the shoulder buttons.
 - After the scene the same match begins again, without the scenes before it.
 - When both win the last round there is no scene, only DRAW GAME; how the game
   goes on was not traced.

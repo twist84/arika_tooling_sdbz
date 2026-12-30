@@ -6,11 +6,12 @@ of three kinds of camera. What the camera does never changes the match.
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
 from arika_fight import (
-    STAGES, c_fight, c_free_camera, needed)
+    CHANGE, GIVE_UP, NEXT, SAME, STAGES, c_fight, c_free_camera, needed)
 from arika_fight_overlay import c_overlay
 from arika_fight_view import c_fight_view
 from arika_fighter import AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP
-from arika_fight_sound import c_fight_sound
+from arika_fight_sound import CREDITS, GAME_OVER, c_fight_sound
+from arika_game import c_credits, c_game_over
 from arika_loading_preview import c_loading
 from arika_native_card_data import FIGHTERS
 from arika_native_computer_data import SKILLS
@@ -18,9 +19,12 @@ from arika_native_fight_data import STARTS
 from arika_native_loading import (
     NEXT_STAGE, ORIGINAL, SURVIVOR, VERSUS, shown_fighter)
 from arika_options_menu_preview import SCREEN, c_options_menu_view
+from arika_pause import GOES_ON, MENU, TEXTURES, c_pause
 from arika_wish_view import HEIGHT
 
 ALONE = ORIGINAL, SURVIVOR              # against the computer
+# Where a match of a game for one player leads to.
+LADDER, SELECT, TITLE = 'ladder', 'select', 'title'
 GAME, FREE, EYES = 'game', 'free', 'eyes'
 CAMERAS = (('Game camera', (GAME, None)), ('Free camera', (FREE, None)),
            ('Eyes of player 1', (EYES, 0)), ('Eyes of player 2', (EYES, 1)))
@@ -32,9 +36,14 @@ KEYS = ({Key.Key_Left: BACK, Key.Key_Right: AHEAD, Key.Key_Up: UP,
         {Key.Key_J: BACK, Key.Key_L: AHEAD, Key.Key_I: UP, Key.Key_K: DOWN,
          Key.Key_O: JUMP, Key.Key_U: GUARD,
          Key.Key_Y: LIGHT, Key.Key_H: HEAVY})
+START = Key.Key_Return, Key.Key_Enter
+MENU_KEYS = {Key.Key_Up: 'up', Key.Key_Down: 'down', Key.Key_Left: 'left',
+             Key.Key_Right: 'right', Key.Key_Space: 'confirm',
+             Key.Key_Z: 'confirm', Key.Key_X: 'cancel',
+             Key.Key_Escape: 'cancel'}
 FLY = {Key.Key_D: (1, 0, 0), Key.Key_A: (-1, 0, 0), Key.Key_E: (0, 1, 0),
        Key.Key_Q: (0, -1, 0), Key.Key_W: (0, 0, 1), Key.Key_S: (0, 0, -1)}
-SHORT_HELP = 'Arrows, Space, X; C camera. Point here for all keys.'
+SHORT_HELP = 'Arrows, Space, X; Enter: menu. Point here for all keys.'
 HELP = ('Player 1: arrows, Space jumps, X guards, Z and V attack. Player 2:'
         ' J L I K, O jumps, U guards, Y and H attack. A direction twice, or'
         ' jump and guard together, dashes; jump or guard in the air hovers.'
@@ -44,7 +53,8 @@ HELP = ('Player 1: arrows, Space jumps, X guards, Z and V attack. Player 2:'
         'attacks together, close to the other, throw; hold back to throw '
         'behind you. C changes the camera. Free camera: drag to turn, Shift'
         ' drag to move, wheel to zoom, W A S D Q E to fly. Any button '
-        'leaves a scene before the match. P pauses, Escape leaves.')
+        'leaves a scene before the match. Enter opens the pause menu, P '
+        'stops the picture, Escape leaves.')
 LOADING = 'Loading. A button goes on as soon as it is done, Escape leaves.'
 NIGHT = {8: 1, 9: 2}
 
@@ -60,6 +70,7 @@ class c_fight_bar(W.QWidget):
 
     changed = C.Signal()
     closed = C.Signal()
+    leads = C.Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -67,7 +78,12 @@ class c_fight_bar(W.QWidget):
         self.m_picture, self.m_failed, self.m_overlay = None, '', None
         self.m_free, self.m_held, self.m_drag = c_free_camera(), set(), None
         self.m_colors, self.m_busy, self.m_loading = 'ab', False, None
-        self.m_mode, self.m_letters = VERSUS, c_options_menu_view({})
+        self.m_run = self.m_over = None         # of the original game
+        self.m_menu = None                      # the pause menu
+        self.m_pressed, self.m_settings = [], None
+        self.m_known = ()                       # the fighters that are free
+        self.m_mode, self.m_letters = VERSUS, c_options_menu_view(
+            TEXTURES)
         self.m_sound = c_fight_sound(None)      # who owns the bar gives it one
         self.m_timer = C.QTimer(self)
         self.m_timer.setTimerType(C.Qt.TimerType.PreciseTimer)
@@ -95,7 +111,7 @@ class c_fight_bar(W.QWidget):
                 box.addItem('CPU %d' % (rank + 1), rank)
             box.setToolTip(
                 'Who plays it: the keyboard, or the computer as the first to '
-                'the last opponent of a game. 9 and 10 are the best; not each '
+                'the last opponent of Z Survivor. 9 and 10 are the best; not each '
                 'one is better than the one before.')
             self.m_plays.append(box)
         self.m_stage, self.m_place = W.QComboBox(), W.QComboBox()
@@ -148,7 +164,8 @@ class c_fight_bar(W.QWidget):
         for widget in (self.m_pause, self.m_again, self.m_camera,
                        self.m_shows):
             below.addWidget(widget)
-        for widget in (*whose, self.m_stage, self.m_place, self.m_camera,
+        self.m_free_choice = (*whose, self.m_stage, self.m_place)
+        for widget in (*self.m_free_choice, self.m_camera,
                        self.m_shows, self.m_pause, self.m_again):
             widget.setFocusPolicy(C.Qt.FocusPolicy.ClickFocus)
         self.m_status = W.QLabel('')
@@ -179,8 +196,9 @@ class c_fight_bar(W.QWidget):
                 (name.replace('\\', '/').lower().lstrip('/'), data)
                 for name, data in virtual_files.items())
             if name.startswith((
-                'ply/p', 'stg/s', 'dis/d01/', 'dis/d03/', 'eff/e', 'font/',
-                'spt/stg/', 'spt/fgt/'))}
+                *(path for path, _index in TEXTURES.values()),
+                'ply/p', 'stg/s', 'dis/d01/', 'dis/d03/', 'eff/e', 'eff/se00/',
+                'font/', 'spt/stg/', 'spt/fgt/'))}
         self.m_overlay = None
         self.m_letters.load_archive_assets(self.m_files)
 
@@ -190,8 +208,9 @@ class c_fight_bar(W.QWidget):
             self.m_stage.currentData(), self.numbers()))
 
     def active(self):
-        """Is a match shown, or the screen before it?"""
-        return self.playing() or self.m_loading is not None
+        """Is a match shown, or the screen before or after it?"""
+        return self.playing() or self.m_loading is not None or (
+            self.m_over is not None)
 
     def playing(self):
         return self.m_fight is not None
@@ -202,10 +221,12 @@ class c_fight_bar(W.QWidget):
     def computers(self):
         return [box.currentData() for box in self.m_plays]
 
-    def open(self, stage=None, fighters=None, colors='ab', mode=VERSUS):
+    def open(self, stage=None, fighters=None, colors='ab', mode=VERSUS,
+             run=None):
         """Load a match behind its screen; false when it cannot be shown.
 
-        `mode` is the choice in the main menu, which the screen depends on.
+        `mode` is the choice in the main menu, which the screen depends on, and
+        `run` the game that the match belongs to.
         """
         if fighters is not None:
             for box, fighter in zip(self.m_who, fighters):
@@ -217,6 +238,11 @@ class c_fight_bar(W.QWidget):
             self.m_place.setCurrentIndex(0)
         self.m_colors, self.m_mode = colors, mode
         self.stop()
+        self.m_run = run
+        if run is not None:
+            run.m_known = self.m_known
+        for widget in self.m_free_choice:
+            widget.setEnabled(run is None)
         self.m_loading = c_loading.of(
             self.m_files, self.m_stage.currentData(),
             shown_fighter(mode, self.numbers()), self._maker(),
@@ -238,12 +264,13 @@ class c_fight_bar(W.QWidget):
             2 if self.m_sharp.isChecked() else 1)
 
         scenes, computers = self.m_scenes.isChecked(), self.computers()
+        run = self.m_run
         versus = None if any(rank is not None for rank in computers) else (
             self.m_mode == VERSUS)
 
         def make():
             fight = c_fight(files, stage, numbers, place, scenes=scenes,
-                            versus=versus, computers=computers)
+                            versus=versus, computers=computers, run=run)
             return fight, c_fight_view(files, fight, colors, scale)
         return make
 
@@ -300,6 +327,7 @@ class c_fight_bar(W.QWidget):
         self.m_sound.stop()
         self.m_fight = self.m_view = self.m_picture = None
         self.m_loading = None               # its thread ends by itself
+        self.m_run = self.m_over = self.m_menu = None
         self.m_held.clear()
         self.setVisible(False)
 
@@ -383,17 +411,32 @@ class c_fight_bar(W.QWidget):
 
     def press(self, name):
         """The buttons of the tab: one frame of a direction, or leave."""
-        if name == 'cancel':
+        if self.m_menu is not None:
+            self.m_pressed.append(name)
+        elif name == 'cancel':
             self.stop()
             self.closed.emit()
         elif self.m_loading is not None:
             self.m_loading.press()
+        elif self.m_over is not None:
+            self.m_over.step(['confirm'])
 
     def key(self, event, down):
         """Handle a key; false when it means nothing here."""
         key = event.key()
         if self.m_loading is not None and down and key != Key.Key_Escape:
             self.m_loading.press()
+        if key in START and down and not event.isAutoRepeat():
+            if self.m_menu is not None:
+                self.m_pressed.append('start')
+            else:
+                self.pause()
+            return True
+        if self.m_menu is not None and key in MENU_KEYS:
+            if down and (not event.isAutoRepeat() or (
+                    MENU_KEYS[key] in ('up', 'down'))):
+                self.m_pressed.append(MENU_KEYS[key])
+            return True
         if any(key in keys for keys in KEYS) or key in FLY:
             if not event.isAutoRepeat():
                 (self.m_held.add if down else self.m_held.discard)(key)
@@ -411,6 +454,32 @@ class c_fight_bar(W.QWidget):
             return False
         return True
 
+    def pause(self):
+        """0x3E7A20: the menu, once the scenes before the match are over."""
+        fight = self.m_fight
+        if fight is None or self.m_menu is not None or not fight.pauses():
+            return False
+        self.m_held.clear()
+        self.m_pressed.clear()
+        self.m_menu = c_pause([
+            None if rank is not None else number for number, rank in zip(
+                fight.m_numbers, fight.m_computers)], self.m_settings)
+        return True
+
+    def _step_menu(self):
+        menu = self.m_menu
+        sounds = menu.step([self.m_pressed.pop(0)] if self.m_pressed else ())
+        self.m_sound.click(sounds)
+        if menu.done():
+            self.m_menu = None
+            if menu.m_result != GOES_ON:
+                self.stop()
+                if menu.m_result == MENU:
+                    self.closed.emit()
+                else:
+                    self.leads.emit(SELECT)
+        self.changed.emit()
+
     def release(self):
         """No key is held any more, as another window took them."""
         self.m_held.clear()
@@ -426,6 +495,12 @@ class c_fight_bar(W.QWidget):
             return
         if self.m_loading is not None:
             self._step_loading()
+            return
+        if self.m_over is not None:
+            self._step_over()
+            return
+        if self.m_menu is not None:
+            self._step_menu()
             return
         self.m_busy = True
         try:
@@ -444,6 +519,40 @@ class c_fight_bar(W.QWidget):
             self._draw()
         finally:
             self.m_busy = False
+        if self.m_fight.m_result is not None:
+            self._follow(self.m_fight.m_result)
+        self.changed.emit()
+
+    def _follow(self, result):
+        """What comes after a match of the original game."""
+        run = self.m_run
+        if result == SAME:
+            match = run.match()
+            self.open(match['stage'], match['fighters'], self.m_colors,
+                      self.m_mode, run)
+        elif result == GIVE_UP or run.over():
+            rolled = self.m_fight.m_finale is not None
+            self.stop()
+            self.m_over = c_game_over() if result == GIVE_UP or rolled else (
+                c_credits(self.m_known))
+            self.setVisible(True)
+            self.m_timer.start()
+        else:
+            self.stop()
+            self.m_run = run
+            self.leads.emit({NEXT: LADDER, CHANGE: SELECT}[result])
+
+    def _step_over(self):
+        """The credits, then 0x3F9D90; then the title comes again."""
+        rolls = isinstance(self.m_over, c_credits)
+        self.m_sound.scene(CREDITS if rolls else GAME_OVER)
+        self.m_over.step(['confirm'] if any(self.buttons()) else ())
+        if self.m_over.m_over and rolls:
+            self.m_over = c_game_over()
+            self.m_held.clear()
+        elif self.m_over.m_over:
+            self.stop()
+            self.leads.emit(TITLE)
         self.changed.emit()
 
     def _step_loading(self):
@@ -467,6 +576,14 @@ class c_fight_bar(W.QWidget):
     def paint(self, painter, smooth=True):
         if self.m_loading is not None:
             self.m_loading.paint(painter, smooth)
+        elif self.m_over is not None:
+            painter.fillRect(SCREEN, G.QColor(0, 0, 0))
+            if self.m_overlay is not None:
+                self.m_overlay.paint(
+                    painter, self.m_over.sprites(), self.m_over.shade())
+            if self.m_letters.ready():
+                self.m_letters.paint(
+                    painter, self.m_over.letters(), smooth=smooth)
         elif self.m_picture is not None:
             painter.setRenderHint(
                 G.QPainter.RenderHint.SmoothPixmapTransform, smooth)
@@ -474,10 +591,13 @@ class c_fight_bar(W.QWidget):
             if self.m_overlay is not None and self.playing():
                 self.m_overlay.paint(
                     painter, self.m_fight.sprites(self.m_bars.isChecked()),
-                    self.m_fight.dark())
+                    self.m_fight.dark() if self.m_menu is None else (
+                        self.m_menu.m_shade), self.m_fight.white())
                 if self.m_letters.ready():
                     self.m_letters.paint(
-                        painter, self.m_fight.letters(), smooth=smooth)
+                        painter, self.m_fight.letters() if (
+                            self.m_menu is None) else self.m_menu.draw(),
+                        smooth=smooth)
 
     def hideEvent(self, event):
         self.m_timer.stop()

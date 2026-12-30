@@ -37,6 +37,7 @@ from arika_native_sound_data import (
     BEATEN, BLOW_VOICES, COMMON, CRY, CUES, EFFECT, HIT_SOUNDS, OWN,
     OWN_HIT_SOUNDS, SILENT, SPARK, STILL, VOICE, WHISTLE, WHISTLE_BEFORE)
 from arika_native_stage_break_runtime import quaternion_product
+from arika_nimbus import mount
 from arika_pose import sample_native_track
 from arika_stage_walls import LIFTS, SOFT, side_of
 from arika_sword import (
@@ -468,6 +469,7 @@ class c_fighter:
         self.m_tail = None                  # of Cell, while it reaches out
         self.m_staff = None                 # of Chi-Chi: how long it is
         self.m_fan = False                  # of Chi-Chi, in her hand
+        self.m_clouds = []                  # under her feet
         self.m_clutch = None                # what its hand does in a move
         self.m_reaction, self.m_once = None, False  # done in this round
         self.m_met = False                  # a blow, in this frame
@@ -511,6 +513,8 @@ class c_fighter:
         self.m_phase, self.m_bob = 0, 0.0           # up and down in the air
         self.m_specials = c_specials(moves.m_number)
         self.m_computer = None                      # who plays it, if so
+        self.m_rating = None                        # of who plays it
+        self.m_turn = None                          # any way, in some scenes
         self.m_sees = lambda: (None, ())    # seconds left, shots of the other
         self.m_connected = False                    # its blow met something
         self.m_touched = self.m_farthest = False    # no way ahead, or back
@@ -834,6 +838,7 @@ class c_fighter:
                 self.hover_flash()
             self.m_stance = HOVERING
             self.enter(STAND)
+            mount(self)                             # 0x327630
             return
         if before in (LIE, LIE_FACE):
             self.m_stance = GROUND
@@ -846,6 +851,7 @@ class c_fighter:
         if state not in (HIT, HELD):                # 0x47B940
             if self.m_combo > 1:
                 self.m_news.append(('combo', self.m_combo))
+                self.m_other.rate(1)                # 0x1C9A70
             if self.m_combo and self.m_health > 0 and self.m_computer:
                 self.m_computer.m_careful = CAREFUL_FOR     # 0x1CBEEC
             self.m_combo = 0
@@ -1159,6 +1165,7 @@ class c_fighter:
         if self.m_clutch is not None:               # 0x30D180, 0x1FCA10
             if not struck and (two.m_state in GRABBED or (
                     two.m_state == HIT and two.m_reaction in FLYING)):
+                self.rate(2)                        # 0x1C9B00
                 self._lands_first()
                 self.m_clutch(two)
         elif self.m_state == GRABS and not struck and two.m_state in GRABBED:
@@ -1167,10 +1174,16 @@ class c_fighter:
         self.gain(hit.m_reward)
         two.gain(hit.m_reward * 0.25)
 
+    def rate(self, points):
+        """0x1C9AE0 to 0x1C9B20: it plays well."""
+        if self.m_rating is not None:
+            self.m_rating.add(points)
+
     def _lands_first(self):
         """0x30DEE0"""
         if not self.m_first:
             self.m_first = True
+            self.rate(3)                            # 0x1C9B20
             self.m_news.append(('first', FIRST_ATTACK))
             self.gain(FIRST_ATTACK)
 
@@ -1380,6 +1393,7 @@ class c_fighter:
     def stop_time(self, bone):
         """0x2D4C30: all stand still for a super."""
         self.m_news.append(('still',))
+        self.rate(3)                                # 0x1C9AF0
         self.m_specials.reset()
         self.effect(3, bone)
         self.sound(6)

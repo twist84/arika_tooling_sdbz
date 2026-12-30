@@ -47,13 +47,15 @@ class c_plan:
 class c_computer:
     """`step` gives the buttons of a frame, `m_order` a special move.
 
-    `rank` is which of the ten opponents of a game it is, the last ones being
-    the best; `length` how many seconds a round has, or None.
+    `rank` is which of the ten opponents of Z Survivor it is, the last ones
+    being the best; `length` how many seconds a round has, or None. With the
+    `rating` of who fights it, `rank` is only its place, and that its skill.
     """
 
-    def __init__(self, fighter, rank=0, length=60.0, chance=None):
+    def __init__(self, fighter, rank=0, length=60.0, chance=None,
+                 rating=None):
         self.m_fighter, self.m_rank = fighter, rank
-        self.m_skill = SKILLS[rank]
+        self.m_rating = rating
         self.m_chance = chance or (lambda: random.randrange(1 << 15))
         self.m_limits = next((row for row in SECONDS_LEFT if (
             length is not None and length <= row[0])), SECONDS_LEFT[-1])
@@ -68,6 +70,12 @@ class c_computer:
         self.m_waits = False
         self.m_way, self.m_far, self.m_gone = 0, 0.0, 0.0
         self.m_place, self.m_true = (0.0, 0.0), False
+
+    @property
+    def m_skill(self):
+        """0 to 29"""
+        return SKILLS[self.m_rank] if self.m_rating is None else (
+            self.m_rating.m_skill)
 
     # -- a frame ------------------------------------------------------------
 

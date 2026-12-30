@@ -4,24 +4,27 @@ import random
 import struct
 import unittest
 from collections import Counter
-from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 
 import arika_native_fight_data as data
+from arika_audio import HEADER
+from arika_audio_import import encode_adpcm
 from arika_fight_screen import LOST, WINNER, WON, YOU_LOSE, YOU_WIN, c_words
+from arika_native_speech_data import LINES
 from arika_rounds import CHEER, FADE, c_rounds
 from arika_scene_script import (
     BEGIN, ELSE, END, END_IF, FLOAT, FUNCTION, IF, NUMBER, ONCE, RETURN, SIGN,
     STRING, UPDATE, VARIABLE, c_machine, c_program, scripts)
 from arika_scenes import (
-    LASTS, LOSER, SAME, WAYS, c_after_a_match, c_before_a_match, c_curve,
+    LASTS, LOSER, SAME, c_after_a_match, c_before_a_match, c_curve,
     c_glide, c_scene, c_scene_camera, c_veil, entrance_script, stage_script,
-    way, winner_script)
+    winner_script)
+from arika_speech import BEGINS
 
 ELF, DATA = (os.environ.get(name) for name in (
     'SDBZ_EU_BETA_ELF', 'SDBZ_EU_BETA_DATA'))
-NUMBERS = tuple(sorted(WAYS))
+NUMBERS = tuple(LINES)
 CAMERA = (60.0, 30.0, 5.0), (0.0, 10.0, 0.0), 3.0, 30.0
 PEOPLE = (((-15.0, 6.0, 2.0), 1.3, (-14.5, 16.0, 2.2)),
           ((15.0, 8.0, -3.0), -1.9, (15.0, 17.0, -3.4)))
@@ -73,6 +76,14 @@ def lasting(frames):
     return COUNT + [(FUNCTION, IF), (SIGN, '(')] + V + [
         (SIGN, '<'), (NUMBER, float(frames)), (SIGN, ')'), (SIGN, '{'),
         (FUNCTION, RETURN), (SIGN, '}'), (FUNCTION, END_IF)]
+
+
+def voice(frames):
+    """A file of one line that takes so many frames."""
+    count = int(48000 * frames / 60)
+    body = bytes(encode_adpcm([index % 50 for index in range(count)], 4, 3))
+    return struct.pack('<5I', 100, 1, len(body), 4096, 0).ljust(
+        HEADER, b'\0') + body
 
 
 class c_somebody:
@@ -217,18 +228,48 @@ class c_match_tests(unittest.TestCase):
     def test_without_files(self):
         self.assertTrue(self.before({}).m_over)
 
+    def test_an_entrance_waits_until_all_is_said(self):
+        """0x4A tells it; leaving early ends the voice too."""
+        line, seen = 'ply/p01/voi/110', []
+        files = {entrance_script(1): compiled(lasting(10) + [
+            (FUNCTION, IF), (SIGN, '('), *f(0x4A, 'M'), (SIGN, '=='),
+            (NUMBER, 0.0), (SIGN, ')'), (SIGN, '{'), (FUNCTION, RETURN),
+            (SIGN, '}'), (FUNCTION, END_IF)]), line + '.ase': voice(100)}
+        for says in ((None, None), (line, None)):
+            two = [c_somebody(1), c_somebody(2)]
+            before = c_before_a_match(files, 1, two, CAMERA, says=says)
+            speech, begins = before.m_speech, []
+            for frame in range(200):
+                if before.step():
+                    break
+                if speech and speech.m_begins:
+                    begins.append((frame, speech.m_begins))
+            self.assertTrue(before.m_over)
+            self.assertIsNone(before.m_speech)
+            seen.append(frame)
+        self.assertEqual(begins, [(BEGINS - 1, line)])
+        self.assertLess(seen[0], 20)
+        self.assertAlmostEqual(seen[1], BEGINS + 100, delta=2)
+        self.assertFalse(speech.speaks())
+        before = c_before_a_match(
+            files, 1, [c_somebody(1), c_somebody(2)], CAMERA, says=says)
+        speech = before.m_speech
+        for frame in range(20):
+            before.step(frame == 8)
+        self.assertTrue(before.m_over)
+        self.assertFalse(speech.speaks())
+
     def test_after_it(self):
         eye = f(0x1B, 'W', f(0x14, 0.0), f(0x14, 1.0), 0.0, 0.0)
         files = {name: compiled([(FUNCTION, RETURN)], eye) for name in (
             winner_script(1), winner_script(2), LOSER)}
-        for shown, won, luck, slot, flags in (
-                (0, True, 0.0, 232, (0, 1)), (0, True, 0.99, 233, (1, 0)),
-                (1, True, 0.99, 233, (1, 0)), (0, False, 0.0, 235, (0, 0))):
+        for shown, won, way, slot, flags in (
+                (0, True, 0, 232, (0, 1)), (0, True, 1, 233, (1, 0)),
+                (1, True, 1, 233, (1, 0)), (0, False, 0, 235, (0, 0))):
             two = [c_somebody(1), c_somebody(3)]
             files[winner_script(3)] = files[winner_script(1)]
             two[1].m_moves.m_number = 3
-            after = c_after_a_match(files, two, shown, won, CAMERA,
-                                    lot=lambda luck=luck: luck)
+            after = c_after_a_match(files, two, shown, won, CAMERA, way=way)
             after.step()
             self.assertEqual(two[shown].m_played, [slot])
             self.assertEqual([one.m_hidden for one in two],
@@ -304,7 +345,7 @@ class c_original_tests(unittest.TestCase):
         for number in NUMBERS:
             own = read_own(self.m_reader, number)
             ours = {**data.ACTIONS, **data.OWN_ACTIONS[number]}
-            for slot in (55, 232, 233, 235):
+            for slot in (51, 55, 57, 232, 233, 235, 736, 737):
                 place = own.get(0x800 + 4 * slot) or struct.unpack(
                     '<I', self.m_reader.read(ACTION_TABLE + 4 * slot, 4))[0]
                 for index, one in enumerate(ours[slot]):
@@ -314,32 +355,6 @@ class c_original_tests(unittest.TestCase):
                     self.assertEqual(
                         (motion, part, start, end, flags & ~0x400000, speed),
                         (*one[:5], 1.0), (number, slot, index))
-
-    def test_ways(self):
-        """Every opponent, with all that the first draws can bring."""
-        from stage_break_oracle import c_break_oracle
-        ee, draws = c_break_oracle(self.m_elf), []
-        place = ee.allocate(64)
-        ee.m_stubs[0x190450] = lambda *_: (draws.pop(0) if draws else 0) << 5
-        for number in NUMBERS:
-            for other in NUMBERS if number in (1, 28, 30) else NUMBERS[::4]:
-                shares = set()
-                for early in range(3):
-                    found = Counter()
-                    for draw in range(60):
-                        draws[:] = [0] * early + [draw]
-                        ee.write(place, struct.pack(
-                            '<4I', number, 0, other, 0) + bytes(48))
-                        ee.call(0x1F5870, place)
-                        found[ee.word(place + 16)] += 1
-                    shares.add(Fraction(found[0], 60))
-                    if found[2]:
-                        self.assertEqual(way(number, other), 2)
-                chance, others = WAYS[number]
-                chance = others.get(other, chance)
-                # A draw for something else leaves all as with a 0.
-                self.assertIn(True, [abs(float(share) - chance) < 1e-9
-                                     for share in shares], (number, other))
 
 
 @unittest.skipUnless(ELF and DATA, 'needs the game files')
@@ -391,7 +406,7 @@ class c_original_scene_tests(unittest.TestCase):
                 if what[0] == 'hide':
                     hidden[what[1]] = bool(what[3])
             self.assertEqual([one.m_hidden for one in two], hidden)
-            eye, target, roll, view = ours.m_camera.camera()
+            eye, target, roll, view = ours.m_camera.steady()
             for one, two_ in zip(theirs.camera(), (
                     *eye, *target, roll, view)):
                 self.assertAlmostEqual(one, two_, delta=0.02, msg=(

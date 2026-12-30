@@ -15,6 +15,7 @@ from arika_stages import parse_hit, parse_stg
 from stage_break_oracle import STACK, c_break_oracle
 
 SWEEP, OBJECT_SWEEP, RESET = 0x1A4F90, 0x1A5FC0, 0x1A5B30
+SHOT_SWEEP, SHOT = 0x1A9DC0, 0x10004            # and what a shot asks with
 MASKS = {FLOOR: (0x300, 0x80022), WALL: (0x500, 0x80011)}
 
 
@@ -59,6 +60,16 @@ class c_native_walls:
         ee.write(at + 0xCC, struct.pack('<5f', one.m_radius,
                                         *one.m_center, 1))
         return at
+
+    def strikes(self, one, start, end, radius):
+        """0x1A9DC0: where a shot touches one object, or None."""
+        ee, at = self.m_ee, self._place(one)
+        first, last, stop, touch, normal = self.m_points
+        ee.write(first, struct.pack('<4f', *start, 1))
+        ee.write(last, struct.pack('<4f', *end, 1))
+        met = ee.call(SHOT_SWEEP, at, SHOT, first, last, stop, touch, normal,
+                      floats=(radius,))
+        return struct.unpack('<3f', ee.read(touch, 12)) if met else None
 
     def sweep(self, kind, objects, start, end, radius):
         """Where the ball stops, which way that faces, and on what."""

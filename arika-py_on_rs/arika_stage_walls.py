@@ -12,7 +12,7 @@ import numpy as np
 from arika_models import local_matrix, quaternion
 from arika_planet import part_of
 
-WALL, FLOOR, EVENT = 1, 2, 4
+WALL, FLOOR, EVENT = 1, 2, 4        # EVENT: what shots meet
 TINY = 1e-5
 # Of a reference in the `.stg` file: nobody is slammed on it (0x30D8C0), and
 # one is moved up or down by it even when going level (0x1D0BB0).
@@ -102,6 +102,7 @@ class c_hit_object:
         self.m_name, self.m_kind, self.m_flags = name, kind, flags
         self.m_center, self.m_radius = center, radius
         self.m_polygons, self.m_part = polygons, None
+        self.m_control = None           # the node that breaks with it
 
     def moved(self, matrix):
         """The same, taken elsewhere by a matrix that keeps its shape."""
@@ -114,8 +115,19 @@ class c_hit_object:
         out = c_hit_object(self.m_name, self.m_kind, tuple((np.array(
             self.m_center) @ turn + way).tolist()), self.m_radius, polygons,
             self.m_flags)
-        out.m_part = self.m_part
+        out.m_part, out.m_control = self.m_part, self.m_control
         return out
+
+    def closest(self, point):
+        """How far the nearest of its polygons is, and where."""
+        found = math.inf, None
+        for polygon in self.m_polygons:
+            spot = add(point, polygon.m_normal, -polygon.height(point))
+            if not polygon.covers(spot):
+                spot = min((nearest(point, *edge) for edge in (
+                    polygon.edges())), key=lambda one: math.dist(point, one))
+            found = min(found, (math.dist(point, spot), spot))
+        return found
 
     def near(self, start, end, radius):
         gap = sub(self.m_center, nearest(self.m_center, start, end))
@@ -189,7 +201,7 @@ class c_stage_walls:
     def __init__(self, objects):
         self.m_objects, self.m_gone = list(objects), set()
         self.m_kinds, self.m_parts, self.m_moved = {}, {}, {}
-        for kind in (WALL, FLOOR):
+        for kind in (WALL, FLOOR, EVENT):
             mine = [one for one in self.m_objects if one.m_kind & kind]
             self.m_kinds[kind] = mine, np.array(
                 [one.m_center for one in mine], float).reshape(-1, 3), np.array(
@@ -223,6 +235,21 @@ class c_stage_walls:
         if one not in self.m_moved:
             self.m_moved[one] = one.moved(matrix)
         return self.m_moved[one]
+
+    def strike(self, start, end, radius):
+        """0x1A9DC0: each object that a shot meets on its way, and where."""
+        met = []
+        steps = max(1, math.ceil(math.dist(start, end)))
+        for one in self._around(EVENT, start, end, radius):
+            if not one.near(start, end, radius):
+                continue
+            for step in range(steps + 1):
+                far, spot = one.closest(add(
+                    start, sub(end, start), step / steps))
+                if far <= radius:
+                    met.append((one, spot))
+                    break
+        return met
 
     def floor(self, start, end, radius=1.5):
         start, end, found = tuple(start), tuple(end), None
@@ -338,19 +365,23 @@ def read_walls(scene, hit):
               scene['nodes'] if node.get('state_control')} - {None}
     names = [node['name'] for node in scene['nodes']]
     parents = {node['index']: node['parent'] for node in scene['nodes']}
-    waiting = [(scene['stage_root'], np.eye(4))]
+    waiting = [(scene['stage_root'], np.eye(4), None)]
     while waiting:
-        index, parent = waiting.pop()
+        index, parent, control = waiting.pop()
         if index in hidden:
             continue
         node = scene['nodes'][index]
         world = world_matrix(node, parent)
+        if node.get('state_control'):
+            control = index
         for reference in node['references']:
             one = named.get(reference['name'])
             if one is not None:
                 objects.append(place(one, hit, world, reference['flags']))
                 objects[-1].m_part = part_of(names, parents, index)
-        waiting += [(child, world) for child in reversed(node['children'])]
+                objects[-1].m_control = control
+        waiting += [(child, world, control)
+                    for child in reversed(node['children'])]
     return c_stage_walls(objects)
 
 

@@ -1,0 +1,20 @@
+# The pause menu of a match
+
+`arika_pause.py` runs it, `arika_native_commands_data.py` has the command lists.
+
+Start opens it (`0x3E84D0`) while a round goes on, but not during a scene or after
+the match. The picture gets half dark in five frames and nothing moves until it is
+closed. The rows (`0x338CD0`, `0x339020`):
+
+- **Command List** (`0x33CAB0`): both fighters, four moves at a time. Who the
+  computer plays has an empty list. `0x33BE30` has six lists for each fighter. The
+  fourth and the sixth are moves that a character card has to know, and `0x33C6D0`
+  adds those that it got from others. They are left out here, as cards do not count
+  in a match yet.
+- **Key Config** (`0x334D10`): the page of the options, without its title.
+- **Character Select**, **Main Menu**: a question first, which begins at No
+  (`0x3598C0`). Z Survivor has other words for it; they are not here yet.
+- **Return to Game**, as do Start and cancel.
+
+In the editor Enter is the Start button of the first player. The second one has
+none, though in the game either player can pause.

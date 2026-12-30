@@ -156,8 +156,11 @@ class c_stage_break_preview:
         return rows.astype(float)
 
     def start_break(self, controller, worlds, toward=(0, 0, 1), hit=None,
-                    seed=0):
-        """Start one broken control's effect; return a report."""
+                    seed=0, **attack):
+        """Start one broken control's effect; return a report.
+
+        `attack` may tell the `direction` and `power` of what broke it.
+        """
         info = self.handler(controller)
         report = {'controller': controller, 'handler': info, 'playing': False,
                   'reason': None}
@@ -193,22 +196,25 @@ class c_stage_break_preview:
         if hit is None:
             hit = self._default_hit(matrix, self._poses(info, found[0]), toward)
         random = c_native_random(seed)
-        debris = self._start(info, found, matrix, placement, hit, random)
+        debris = self._start(
+            info, found, matrix, placement, hit, random, **attack)
         if debris.m_creature is not None:
             animal = native_break_class(debris.m_creature)
             found, _ = self._pieces(animal)
             if found is not None:
-                self._start(animal, found, matrix, placement, hit, random)
+                self._start(
+                    animal, found, matrix, placement, hit, random, **attack)
         report.update(playing=True, hit=list(hit),
                       particles=debris.m_particles)
         if debris.m_hidden:
             report['reason'] = 'its debris is never drawn'
         return report
 
-    def _start(self, info, found, matrix, placement, hit, random):
+    def _start(self, info, found, matrix, placement, hit, random, **attack):
         pieces, carried = found
         debris = create_native_stage_debris(
-            info['class'], self._poses(info, pieces), placement, hit, random)
+            info['class'], self._poses(info, pieces), placement, hit, random,
+            **attack)
         matrix = matrix.copy()
         matrix[:3, :3] *= group_shrink(info['family'])
         self.m_count += 1

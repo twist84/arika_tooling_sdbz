@@ -52,9 +52,21 @@ step may go on depends on the state of the fighter (`0x4753A0`).
 
 ## Skill
 
-0 to 29. Against the ten opponents of a game it is 0, 0, 9, 5, 11, 19, 14, 24,
-29 and 29 (`0x474D50`). In other modes it changes with how well the player does
-(`0x1C9960`); this is not there yet.
+0 to 29. In Z Survivor it is 0, 0, 9, 5, 11, 19, 14, 24, 29 and 29 against its ten
+opponents (`0x474D50`). In the original game it follows how well the player does
+(`0x1C9790` to `0x1C9C20`, `c_rating`; ten points are one of skill):
+
+| When | Points |
+|---|---|
+| at first, and never less or more | by difficulty (`0x474D10`, `0x474D20`) |
+| each ten seconds, a combo, a special move, one as a way out | 1 |
+| a grab after flying there | 2 |
+| the first hit of a round, a super | 3 |
+| a round is lost | -10, -20, -15 or -30 |
+| a match is won | mostly 5, else 15, 10, -10 or -20 |
+| each time it continues | less and less, to -40 (`0x474D30`) |
+
+A stronger opponent has 50 more. The first round after a defeat has 20 less.
 
 - How often it guards something that meets it (`0x1CA310`), and how often it
   gets up in another way (`0x1DD254`, `0x1F485C`). After more than one hit in a
@@ -71,7 +83,6 @@ shoots now and then with `11`; and strikes at the end of the arc of `84`.
 
 ## Not there yet
 
-- Skill that changes with the player, which modes other than the first have.
 - What it does with moves and skills from cards; its scripts order them, but
   nothing comes of it, like for a fighter without the card.
 - The opponent of the training mode, which does what its menu tells.

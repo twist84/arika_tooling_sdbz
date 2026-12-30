@@ -15,16 +15,21 @@ from arika_cht import parse_cht
 from arika_fight_body import c_skeleton
 from arika_fight_camera import c_fight_camera, turn
 from arika_fighter import (
-    GUARD, HEAVY, JUMP, LIGHT, c_fighter, c_moves, step_match)
+    DOWN, GUARD, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves, step_match)
+from arika_game import OTHER, RETRY, c_continue
 from arika_hits import PARRIES, c_hits, touch
+from arika_last_fight import CELL, RING, c_cell_arrives, c_finale
 from arika_models import parse_motions
 from arika_native_fight_data import CHEERS, HEIGHT, START_APART, STARTS
-from arika_rounds import CHEER, SECONDS, WINS, c_rounds
+from arika_nimbus import ride
+from arika_rounds import CHEER, LEAVE, SECONDS, WINS, c_rounds
 from arika_scenes import (
     LOSER, c_after_a_match, c_before_a_match, entrance_script, stage_script,
     winner_script)
 from arika_planet import STAGE as PLANET, c_planet
 from arika_shots import FLARES, MODELS, model
+from arika_speech import (
+    ARRIVES, HAS_LOST, HAS_WON, SCENE, c_face, face_programs, line_file, pick)
 from arika_stage_walls import read_walls
 from arika_stages import parse_hit, parse_stg
 
@@ -32,6 +37,10 @@ COMMON = 'ply/p00/p00x.pmt'                 # motions that all may use
 SAME_GROUND = {8: 1, 9: 2}                  # the night stages
 STAGES = tuple(STARTS)
 BUTTONS = GUARD | HEAVY | JUMP | LIGHT      # that leave a scene
+CHOOSES = {'up': UP, 'down': DOWN, 'confirm': HEAVY | JUMP | LIGHT}
+STANDING = 101                              # a motion
+# How a match of a game for one player ends.
+NEXT, SAME, CHANGE, GIVE_UP = 'next', 'same', 'change', 'give up'
 
 
 def stage_files(stage):
@@ -114,12 +123,16 @@ class c_fight:
     """Two fighters on a stage; `step` plays one frame."""
 
     def __init__(self, files, stage, numbers, start=0, seconds=SECONDS,
-                 wins=WINS, scenes=False, versus=None, computers=(None, None)):
+                 wins=WINS, scenes=False, versus=None, computers=(None, None),
+                 run=None):
         """With `scenes` those are shown that the archive has.
 
         `computers` tells for each whether the computer plays it: as which of
-        the ten opponents of a game, from 0, or None. `versus` tells that both
-        are played by somebody, or by nobody.
+        the ten opponents of Z Survivor, from 0, or None. `versus` tells that
+        both are played by somebody, or by nobody.
+
+        With a `c_run` the first one plays a match of the original game. It
+        ends once, and `m_result` tells how.
         """
         missing = [name for name in needed(stage, numbers)
                    if name not in files]
@@ -127,6 +140,9 @@ class c_fight:
             raise ValueError('not in the archive: ' + ', '.join(missing))
         ground = stage_files(stage)[0]
         self.m_stage, self.m_numbers = stage, tuple(numbers)
+        self.m_run = run
+        if run is not None:
+            computers, versus = (None, run.m_place), False
         self.m_computers = tuple(computers)
         if versus is None:
             versus = computers[0] is not None or computers[1] is None
@@ -148,6 +164,14 @@ class c_fight:
         ends = [LOSER] + [winner_script(number) for number in numbers]
         self.m_scenes = {name: files[name] for name in scripts + ends
                          if name in files} if scenes else {}
+        if scenes:                              # and what is said in them
+            self.m_scenes.update({
+                name: data for name, data in files.items()
+                if name.startswith(tuple(
+                    line_file(number, '') for number in numbers))})
+        self.m_talks = [face_programs(files[name]) if name in files else None
+                        for name in (fighter_file(number) + '.ani'
+                                     for number in numbers)]
         self.m_age, self.m_rules = 0, (seconds, wins, all(
             name in self.m_scenes for name in ends), versus)
         self.m_pressed = BUTTONS, BUTTONS       # what is held does not count
@@ -156,13 +180,60 @@ class c_fight:
     def restart(self):
         """The match from its first round, and what comes before it."""
         self.m_rounds = c_rounds(*self.m_rules)
+        self.m_result = self.m_asks = self.m_finale = None
+        self.m_broken = set()                   # nodes of the stage
+        self.m_clicks = []                      # what a menu sounds like
+        if self.m_run is not None:
+            self.m_run.m_rating.begin_match(self.m_run.stronger())
+        self._choose_lines()
         self._begin()
-        self.m_before = c_before_a_match(
-            self.m_scenes, self.m_stage, self.m_fighters,
-            self.m_camera.camera(), self._pose,
-            self._head) if self.m_scenes else None
+        self.m_before = None
+        if self.m_scenes and self.m_run is not None and self.m_run.last() and (
+                self.m_stage == RING and self.m_numbers[1] == CELL):
+            self.m_before = c_cell_arrives(
+                self.m_scenes, self.m_fighters, self._pose,
+                bone=self._hand, strike=self.m_walls.strike)    # 0x3E6D90
+        elif self.m_scenes:
+            self.m_before = c_before_a_match(
+                self.m_scenes, self.m_stage, self.m_fighters,
+                self.m_camera.camera(), self._pose, self._head,
+                [self._line(index, ARRIVES) for index in range(2)])
 
-    def _begin(self):
+    def _choose_lines(self):
+        """0x1E8AB0: once for a match."""
+        one, two = self.m_numbers
+        self.m_lines = pick(one, two), pick(two, one)
+
+    def _line(self, index, when):
+        return line_file(
+            self.m_numbers[index], self.m_lines[index][0][when][0])
+
+    def _faces(self):
+        """Lips begin with the voice."""
+        speech, last = self.speech(), self.last_scene()
+        if last is not None and last.m_lips is not None:
+            self.m_faces[1].talk(SCENE, last.m_lips)
+        elif last is None and speech is not None and (
+                speech.m_begins is not None):
+            index, when = (self.m_before.m_who, ARRIVES) if (
+                self.m_before is not None) else self.m_says
+            self.m_faces[index].talk(
+                when, self.m_lines[index][0][when][1])
+        for face in self.m_faces:
+            face.step()
+
+    def speech(self):
+        """The `c_speech` of the scene that is shown, or None."""
+        scene = self.m_before or self.m_finale or self.m_after
+        return scene.m_speech if scene is not None else None
+
+    def last_scene(self):
+        """One of `arika_last_fight.py`, when that is shown."""
+        if isinstance(self.m_before, c_cell_arrives):
+            return self.m_before
+        return self.m_finale
+
+    def _begin(self, rated=True):
         """A round: both back to where they began."""
         self.m_after, self.m_still = None, 0
         self._set_up(self.m_places)
@@ -170,6 +241,10 @@ class c_fight:
         if self.m_planet is not None:
             self.m_planet.reset(self.m_camera.m_target)
         self.m_rounds.begin(self.m_fighters)
+        if self.m_run is not None:
+            if rated:
+                self.m_run.m_rating.begin_round()
+            self.m_fighters[0].m_rating = self.m_run.m_rating
 
     def _set_up(self, places):
         self.m_walls.move({})
@@ -182,6 +257,7 @@ class c_fight:
             for number, place in zip(self.m_numbers, places)]
         one, two = self.m_fighters
         one.m_other, two.m_other = two, one
+        self.m_faces = [c_face(programs) for programs in self.m_talks]
         for fighter in self.m_fighters:
             fighter.m_reach = self._hand
         self._computers()
@@ -198,7 +274,8 @@ class c_fight:
         for fighter, rank in zip(self.m_fighters, self.m_computers):
             if rank is not None:
                 fighter.m_computer = c_computer(
-                    fighter, rank, self.m_rules[0])
+                    fighter, rank, self.m_rules[0], rating=(
+                        self.m_run and self.m_run.m_rating))
                 fighter.m_sees = lambda other=fighter.m_other: (
                     self.m_rounds.m_left, self.m_blasts.of(other))
 
@@ -210,10 +287,13 @@ class c_fight:
             self.m_planet.reset((0.0, 0.0, 0.0))
         self._set_up([self._ground(*CHEERS[self.m_stage][index != shown])
                       for index in range(2)])
+        won = shown == self.m_rounds.won()
+        self.m_says = shown, HAS_WON if won else HAS_LOST
         self.m_after = c_after_a_match(
-            self.m_scenes, self.m_fighters, shown,
-            shown == self.m_rounds.won(), self.m_camera.camera(), self._pose,
-            self._head)
+            self.m_scenes, self.m_fighters, shown, won,
+            self.m_camera.camera(), self._pose, self._head,
+            self.m_lines[shown][1],
+            self._line(*self.m_says))
 
     def _places(self, line):
         """0x23AC90: to both sides of the middle of a line.
@@ -237,18 +317,41 @@ class c_fight:
 
     def step(self, buttons=(0, 0)):
         """One frame; false when the fighters stood still, or began again."""
+        moved = self._play(buttons)
+        if moved:
+            self._faces()
+        return moved
+
+    def _play(self, buttons):
+        new = [now & ~old for now, old in zip(buttons, self.m_pressed)]
+        self.m_pressed, self.m_clicks = tuple(buttons), []
+        if self.m_result is not None:
+            return False
+        if self.m_finale is not None:
+            if self.m_finale.step(bool(new[0] & BUTTONS)):
+                self.m_result = NEXT
+            self.m_clicks = self.m_finale.m_sounds
+            return True
         if self.m_before is not None:
-            pressed = any(now & ~old & BUTTONS for now, old in zip(
-                buttons, self.m_pressed))
-            self.m_pressed = tuple(buttons)
-            if self.m_before.step(pressed):
+            if self.last_scene() is not None:
+                self.m_clicks = self.m_before.m_sounds
+                self.m_broken = self.m_before.m_broken
+            if self.m_before.step(any(one & BUTTONS for one in new)):
                 self.skip()
                 return False
             return True
         if self.m_after is not None:
             self.m_after.step()
+            if self.m_asks is not None:
+                self._ask(new[0])
+                return True
+            speech = self.m_after.m_speech
+            self.m_rounds.m_speaks = speech is not None and speech.speaks()
             self.m_rounds.step(False)
+            if self._leaves():
+                return True
             if self.m_rounds.m_next:
+                self._choose_lines()
                 self._begin()
             return True
         if self.m_still:                        # 0x2D54B0: during a super
@@ -260,43 +363,107 @@ class c_fight:
         if moved:
             step_match(self.m_fighters, buttons, self.m_camera, self._meets,
                        self._pose, self.m_blasts)
+            for fighter in self.m_fighters:
+                ride(fighter)
             if any(news[0] == 'still' for fighter in self.m_fighters
                    for news in fighter.m_news):
                 self.m_still = STILL
             if self.m_planet is not None:
                 self.m_planet.step(self.m_camera.m_target)
                 self.m_walls.move(self.m_planet.parts())
+        if self.m_asks is not None:             # no scenes to show
+            self._ask(new[0])
+            return moved
         self.m_rounds.step(moved)
         self.m_age += 1
+        if self.m_run is not None:
+            if moved and not self.m_rounds.elsewhere():
+                self.m_run.m_rating.step()
+            if self._leaves():
+                return moved
         if self.m_rounds.m_next:
+            if self.m_run is not None and self.m_rounds.m_winner != 0:
+                self.m_run.m_rating.lost_round()
             self._begin()
             return False
         if self.m_rounds.m_phase == CHEER and self.m_rounds.elsewhere():
             self._end()
         return moved
 
+    def _leaves(self):
+        """0x3E75D0: what follows a match of a game, if anything."""
+        if self.m_run is None or self.m_rounds.m_phase != LEAVE:
+            return False
+        won = self.m_rounds.m_ended
+        if won == 1:
+            self.m_asks = c_continue()
+        elif won == 0 and self.m_rounds.m_next:
+            self.m_run.won()
+            if self.m_run.over() and self.m_scenes and (
+                    self.m_stage == RING and self.m_numbers[1] == CELL):
+                self._set_up(self.m_places)
+                self.m_after = None
+                self.m_finale = c_finale(
+                    self.m_scenes, self.m_fighters, self._pose,
+                    self.m_run.m_known)
+            else:
+                self.m_result = NEXT
+        return won in (0, 1)
+
+    def _ask(self, new):
+        """Does it go on after a defeat?"""
+        asks = self.m_asks
+        self.m_clicks = asks.step([name for name, buttons in CHOOSES.items()
+                                   if new & buttons])
+        if asks.m_rises and self.m_after is not None:
+            self.m_fighters[0].play(STANDING)
+        if asks.m_result is not None:
+            self.m_result = {RETRY: SAME, OTHER: CHANGE}.get(
+                asks.m_result, GIVE_UP)
+            if self.m_result != GIVE_UP:
+                self.m_run.goes_on()
+
+    def pauses(self):
+        """May it be paused? Not in a scene, nor once it is won."""
+        busy = (self.m_before, self.m_after, self.m_finale, self.m_asks,
+                self.m_result)
+        return all(one is None for one in busy) and (
+            self.m_rounds.m_phase not in (CHEER, LEAVE))
+
     def skip(self):
         """On to the match itself."""
         if self.m_before is not None:
             self.m_before = None
-            self._begin()
+            self._begin(False)
 
     def camera(self):
         """The game's, whichever is on."""
-        return (self.m_before or self.m_after or self.m_camera).camera()
+        return (self.m_before or self.m_finale or self.m_after or (
+            self.m_camera)).camera()
 
     def sprites(self, bars=True):
         """What is written over the picture: nothing over a scene but words."""
-        if self.m_before is not None:
+        if self.m_before is not None or self.m_finale is not None:
             return []
         return self.m_rounds.sprites() if bars and self.m_after is None else (
             self.m_rounds.m_words.sprites())
 
     def letters(self):
-        return self.m_before.letters() if self.m_before else []
+        if self.m_before is not None:
+            return self.m_before.letters()
+        asks = self.m_asks or self.m_finale
+        return asks.letters() if asks is not None else []
 
     def dark(self):
-        return (self.m_before or self.m_rounds).dark()
+        if self.m_asks is not None:
+            return self.m_asks.m_shade
+        return (self.m_before or self.m_finale or self.m_rounds).dark()
+
+    def white(self):
+        """Is that veil white?"""
+        last = self.last_scene()
+        return last.white() if last is not None else (
+            self.m_asks is not None and self.m_asks.m_white)
 
     def _head(self, fighter):
         return self._hand(fighter, 'Head', (0.0, 0.0, 0.0))

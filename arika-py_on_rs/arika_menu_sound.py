@@ -37,6 +37,10 @@ MUSIC = {'menu': ('sqm/menu_in', 'sqm/menu_lp', 0.46),
          14: ('sqm/st10a_in', 'sqm/st10a_lp', 0.58),
          15: ('sqm/st01a_in', 'sqm/st01a_lp', 0.58),
          16: ('sqm/st12a_in', 'sqm/st12a_lp', 0.58),
+         21: ('sqm/knrn_in', 'sqm/knrn_lp', 0.60),
+         22: ('sqm/boss_in', 'sqm/boss_lp', 0.56),
+         23: ('sqm/end', None, 0.65), 24: ('sqm/roll', None, 0.54),
+         28: ('sqm/gameover', None, 0.55), 29: ('sqm/cont', None, 0.49),
          18: ('sqm/ren_in', 'sqm/ren_lp', 0.59),
          20: ('sqm/shou_in', 'sqm/shou_lp', 0.54),
          26: ('sqm/shouri', None, 0.50)}
@@ -212,6 +216,12 @@ class c_menu_mixer:
             if hum['level'] <= 0:
                 del self.m_hums[channel]
 
+    def say(self, name, line=0):
+        """A line of a file, in the middle, as loud as it gets."""
+        wave = self.wave(name, line)
+        if wave is not None:
+            self.m_voice = [wave, 0]
+
     def hush(self):
         """Stop the voice (0x2FCB30)."""
         self.m_voice = None
@@ -370,6 +380,10 @@ class c_menu_sound:
 
     def silence(self):
         self.m_mixer.silence()
+
+    def say(self, name, line=0):
+        if self.m_sink is not None:
+            self.m_mixer.say(name, line)
 
     def hush(self):
         self.m_mixer.hush()

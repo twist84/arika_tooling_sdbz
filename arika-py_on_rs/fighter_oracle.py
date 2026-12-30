@@ -33,6 +33,8 @@ from arika_stage_walls import side_of
 from arika_sword import DRAWN, FADES, GLOWS, RISES, SHEATHED
 from stage_break_oracle import STACK, c_break_oracle
 
+# Chi-Chi's own states 32 and 54 also call this.
+NIMBUS, ON_NIMBUS = 0x2D9780, (0x5CC, 0x624)
 CLASS, STATES, WORLD, ENGINE = 0x4E4460, 0x49C8B0, 0x4FE4F8, 0x4FE500
 OWN_CLASSES = {
     1: 0x4EE8A0, 2: 0x4EEA50, 3: 0x4EEC10, 4: 0x4EEF30, 5: 0x4EF1E0,
@@ -125,7 +127,8 @@ class c_native_fighter:
         for kind in range(20):
             write(at + 0x75C + 4 * kind, ee.word(ATTACKS + 4 * kind), 4)
         for offset, place in read_own(ee, number).items():
-            if 0x75C <= offset < 0x7AC or offset in (0x5B4, 0x5B8):
+            if 0x75C <= offset < 0x7AC or offset in (0x5B4, 0x5B8) or (
+                    number == 10 and offset in ON_NIMBUS):
                 write(at + offset, place, 4)
                 write(place, ee.m_classes[place], 4)
                 if number in (12, 27):              # what it holds
@@ -478,6 +481,8 @@ class c_native_match:
         for met in self.m_met.values():
             ee.write_int(met + 184, ee.allocate(0x10), 4)
         ee.m_stubs[0x1CD6D0] = self._leaves
+        ee.m_stubs[0x3B1060] = nothing              # how the nimbus looks
+        self.m_cloud = ee.allocate(0x700)
         self.m_fired, self.m_owners, self.m_discs = [], {}, ()
         self.m_long = bits(1.0)
         for address in STARTS_OF_SHOTS:
@@ -707,6 +712,8 @@ class c_native_match:
         return found
 
     def _leaves(self, at, *_):
+        if self.m_ee.m_registers[31] >> 8 == NIMBUS >> 8:
+            return self.m_cloud
         self.m_thrown.append(at)
         ee = self.m_ee
         if ee.word(at + 0x538) == THROWS:
@@ -1070,6 +1077,9 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
         native_camera.step()                # it tells who is mirrored
         for fighter in native.m_fighters:
             fighter.look()
+            if fighter.m_moves.m_number == 10 and native.m_ee.word(
+                    fighter.m_at + 0x540) != 2:     # 0x3B12D0
+                native.m_ee.call(0x2D98D0, fighter.m_at)
         theirs = flashed(
             (SPARK if what == SPARK else EFFECT, *rest)
             for what, *rest in native.m_sparks if (

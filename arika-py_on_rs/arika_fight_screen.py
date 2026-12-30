@@ -9,8 +9,10 @@ import math
 
 HEALTH, SUPER = 250, 240
 DIGITS, PANEL, GLOW, WORDS = 'digits', 'panel', 'glow', 'words'
+OVER_WORDS = 'over'
 PICTURES = {DIGITS: 'dis/d01/d01t0401.pix', PANEL: 'dis/d01/d01t0402.pix',
-            GLOW: 'dis/d01/d01t0702.pix', WORDS: 'dis/d01/d01t02.pix'}
+            GLOW: 'dis/d01/d01t0702.pix', WORDS: 'dis/d01/d01t02.pix',
+            OVER_WORDS: 'dis/d01/d01t05.pix'}
 # 0x309FA0: two faces in a picture, each for the left and the right side.
 FACES = {number: ('dis/d01/d01t030%d.pix' % (index // 2 + 1), 64 * (index % 2))
          for index, number in enumerate((1, 2, 3, 4, 5, 9, 10, 11, 12, 22, 23,

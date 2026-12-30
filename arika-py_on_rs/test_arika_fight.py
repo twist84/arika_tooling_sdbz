@@ -9,8 +9,13 @@ import unittest
 import numpy as np
 
 import arika_fight as fight
+from arika_fighter import DOWN, JUMP, LIGHT
+from arika_game import c_run
+from arika_last_fight import CELL, ENDING, ENTER, RING, c_cell_arrives
 from arika_native_fight_data import STARTS
 from arika_native_select_flow import c_native_select_flow
+from arika_rounds import FIGHT, LEAVE
+from arika_scenes import LOSER, entrance_script, stage_script, winner_script
 
 ARCHIVE = os.environ.get('SDBZ_EU_BETA_DATA')       # folder of INFO.DAT
 HAS_WGPU = importlib.util.find_spec('wgpu') is not None
@@ -120,6 +125,79 @@ class c_match_tests(unittest.TestCase):
                 self.assertTrue(fighter.m_grounded)
                 self.assertAlmostEqual(
                     fighter.m_position[1], place[1] + 6, delta=0.5)
+
+    def _run(self, losers, presses=()):
+        """A match of the original game; `losers` fall in their rounds."""
+        run = c_run(5, chooser=random.Random(1))
+        run.m_opponents, run.m_stages = (23,) * 7, (3,) * 7
+        match, rounds, seen = fight.c_fight(
+            self.m_files, 3, (5, 23), run=run), 0, []
+        self.assertIs(match.m_fighters[1].m_computer.m_rating,
+                      run.m_rating)
+        for frame in range(6000):
+            if match.m_rounds.m_phase == FIGHT and (
+                    match.m_rounds.m_before == rounds):
+                self.assertIs(match.m_fighters[0].m_rating, run.m_rating)
+                match.m_fighters[losers[rounds]].m_health = 0
+                rounds += 1
+            asks = match.m_asks
+            if asks is not None and len(seen) < 200:
+                seen.append(match.dark())
+            held = 0
+            if asks is not None and presses and asks.m_age % 12 == 11:
+                held, *presses = presses
+            match.step((held, 0))
+            if match.m_result is not None:
+                return match, run, rounds, frame
+        self.fail('it never ends')
+
+    def test_a_match_of_a_game_is_won(self):
+        match, run, rounds, _frame = self._run((1, 0, 1))
+        self.assertEqual((match.m_result, rounds), (fight.NEXT, 3))
+        self.assertEqual((run.m_place, run.m_times), (1, 0))
+        self.assertFalse(match.step())              # nothing begins again
+        self.assertEqual(match.m_result, fight.NEXT)
+
+    def test_a_match_of_a_game_is_lost(self):
+        for presses, result, times in (
+                ((LIGHT,), fight.SAME, 1), ((DOWN, LIGHT), fight.CHANGE, 1),
+                ((DOWN, DOWN, JUMP), fight.GIVE_UP, 0)):
+            match, run, rounds, _frame = self._run((0, 0), presses)
+            self.assertEqual((match.m_result, rounds), (result, 2))
+            self.assertEqual((run.m_place, run.m_times), (0, times))
+            self.assertEqual(match.dark(), 1.0)
+            self.assertFalse(match.white())
+
+    def test_the_last_match_has_its_own_scenes(self):
+        numbers, stage = (5, CELL), RING
+        files = read_files(fight.needed(stage, numbers) + [
+            stage_script(stage), LOSER, ENTER + '.ase', ENDING + '.ase', *(
+                script(number) for number in numbers
+                for script in (entrance_script, winner_script))])
+        run = c_run(5, chooser=random.Random(1))
+        run.m_place = 6
+        match = fight.c_fight(files, stage, numbers, scenes=True, run=run)
+        self.assertIsInstance(match.last_scene(), c_cell_arrives)
+        self.assertFalse(match.pauses())
+        spoken = 0
+        for _frame in range(600):
+            match.step()
+            spoken += match.speech() is not None and (
+                match.speech().speaks())
+            if match.m_before is None:
+                break
+        self.assertGreater(spoken, 100)
+        self.assertIsNone(match.last_scene())
+        self.assertTrue(match.pauses())
+        match.m_rounds.m_phase, match.m_rounds.m_ended = LEAVE, 0
+        match.m_rounds.m_next = True
+        match._leaves()
+        self.assertIsNotNone(match.m_finale)
+        self.assertTrue(run.over())
+        self.assertIsNone(match.m_result)
+        for frame in range(100):
+            match.step((LIGHT if frame == 60 else 0, 0))
+        self.assertEqual(match.m_result, fight.NEXT)
 
     def test_missing_files_are_named(self):
         with self.assertRaisesRegex(ValueError, 's01a.stg'):
