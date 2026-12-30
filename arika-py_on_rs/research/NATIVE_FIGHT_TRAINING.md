@@ -21,7 +21,7 @@ its own (15, `0x406D20` to `0x408000`). `arika_training.py` does the same;
 
 ## The pause menu
 
-Twelve rows (`0x33E140`). Opponent, Display and both gauges change at once.
+Twelve rows below the usual heading (`0x33E140`, `0x33E650`). Opponent, Display and both gauges change at once.
 "Ultimate Gauge" is endless or empty, "Action Gauge" endless. "Data Reset"
 clears the numbers and fills all gauges (`0x4079D0`).
 

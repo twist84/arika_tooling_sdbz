@@ -43,6 +43,11 @@ MENU_KEYS = {Key.Key_Up: 'up', Key.Key_Down: 'down', Key.Key_Left: 'left',
              Key.Key_Right: 'right', Key.Key_Space: 'confirm',
              Key.Key_Z: 'confirm', Key.Key_X: 'cancel',
              Key.Key_Escape: 'cancel'}
+# The second player's Start, and the menu that was opened with it.
+START_2 = Key.Key_M
+MENU_KEYS_2 = {Key.Key_I: 'up', Key.Key_K: 'down', Key.Key_J: 'left',
+               Key.Key_L: 'right', Key.Key_O: 'confirm', Key.Key_Y: 'confirm',
+               Key.Key_U: 'cancel', Key.Key_Escape: 'cancel'}
 FLY = {Key.Key_D: (1, 0, 0), Key.Key_A: (-1, 0, 0), Key.Key_E: (0, 1, 0),
        Key.Key_Q: (0, -1, 0), Key.Key_W: (0, 0, 1), Key.Key_S: (0, 0, -1)}
 SHORT_HELP = 'Arrows, Space, X; Enter: menu. Point here for all keys.'
@@ -56,8 +61,8 @@ HELP = ('Player 1: arrows, Space jumps, X guards, Z and V attack. Player 2:'
         'behind you. In training, Backspace makes both stand still. '
         'C changes the camera. Free camera: drag to turn, Shift'
         ' drag to move, wheel to zoom, W A S D Q E to fly. Any button '
-        'leaves a scene before the match. Enter opens the pause menu, P '
-        'stops the picture, Escape leaves.')
+        'leaves a scene before the match. Enter opens the pause menu, M '
+        'that of player 2; P stops the picture, Escape leaves.')
 LOADING = 'Loading. A button goes on as soon as it is done, Escape leaves.'
 NIGHT = {8: 1, 9: 2}
 
@@ -84,6 +89,7 @@ class c_fight_bar(W.QWidget):
         self.m_run = self.m_over = None         # of the original game
         self.m_menu = None                      # the pause menu
         self.m_pressed, self.m_settings = [], None
+        self.m_others = []                      # by who did not open the menu
         self.m_known = ()                       # the fighters that are free
         self.m_training = c_training()          # what was chosen for it
         self.m_mode, self.m_letters = VERSUS, c_options_menu_view(
@@ -435,16 +441,22 @@ class c_fight_bar(W.QWidget):
         key = event.key()
         if self.m_loading is not None and down and key != Key.Key_Escape:
             self.m_loading.press()
-        if key in START and down and not event.isAutoRepeat():
-            if self.m_menu is not None:
+        if key in (*START, START_2) and down and not event.isAutoRepeat():
+            player = int(key == START_2)
+            if self.m_menu is None:
+                self.pause(player)
+            elif self.m_menu.m_player == player:
                 self.m_pressed.append('start')
-            else:
-                self.pause()
             return True
-        if self.m_menu is not None and key in MENU_KEYS:
-            if down and (not event.isAutoRepeat() or (
-                    MENU_KEYS[key] in ('up', 'down'))):
-                self.m_pressed.append(MENU_KEYS[key])
+        if self.m_menu is not None and key in MENU_KEYS | MENU_KEYS_2:
+            both = MENU_KEYS, MENU_KEYS_2
+            mine = both[self.m_menu.m_player].get(key)
+            other = both[1 - self.m_menu.m_player].get(key)
+            if down and mine and (not event.isAutoRepeat() or (
+                    mine in ('up', 'down'))):
+                self.m_pressed.append(mine)
+            elif down and other in ('up', 'down'):      # of the other's list
+                self.m_others.append(other)
             return True
         if any(key in keys for keys in KEYS) or key in FLY:
             if not event.isAutoRepeat():
@@ -467,29 +479,36 @@ class c_fight_bar(W.QWidget):
             return False
         return True
 
-    def pause(self):
+    def pause(self, player=0):
         """0x3E7A20: the menu, once the scenes before the match are over."""
         fight = self.m_fight
         if fight is None or self.m_menu is not None or not fight.pauses():
             return False
+        if player and (fight.m_computers[1] is not None or (
+                fight.m_training is not None and (
+                    fight.m_training.partner()))):
+            return False                    # nobody holds the second pad
         self.m_held.clear()
         self.m_pressed.clear()
+        self.m_others.clear()
         if fight.m_training is not None:
             self.m_menu = c_training_pause(
                 fight.m_numbers, fight.m_training, fight.train,
-                self.m_settings)
+                self.m_settings, player)
             return True
         # Two computers never meet in the game: then both lists are shown.
         watched = None not in fight.m_computers
         self.m_menu = c_pause([
             number if watched or rank is None else None
             for number, rank in zip(
-                fight.m_numbers, fight.m_computers)], self.m_settings)
+                fight.m_numbers, fight.m_computers)], self.m_settings, player)
         return True
 
     def _step_menu(self):
         menu = self.m_menu
-        sounds = menu.step([self.m_pressed.pop(0)] if self.m_pressed else ())
+        sounds = menu.step(*(
+            [keys.pop(0)] if keys else () for keys in (
+                self.m_pressed, self.m_others)))
         self.m_sound.click(sounds)
         if menu.done():
             self.m_menu = None

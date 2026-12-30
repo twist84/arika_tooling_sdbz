@@ -46,6 +46,16 @@ class c_pause_tests(unittest.TestCase):
             self.assertEqual(self.m_menu.m_result, GOES_ON)
             self.assertEqual(self.m_menu.m_shade, 0.0)
 
+    def test_each_scrolls_a_list_of_their_own(self):
+        for player in (0, 1):
+            self.m_menu = c_pause((1, 2), player=player)
+            self.press()
+            self.press('confirm')
+            lists = self.m_menu.m_manager.m_page.m_lists
+            self.press('down')
+            self.assertEqual([one.m_first for one in lists],
+                             [1 - player, player])
+
     def test_the_question_before_leaving(self):
         for downs, text, result in ((2, 'character select', SELECT),
                                     (3, 'main menu', MENU)):
