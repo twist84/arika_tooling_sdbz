@@ -11,7 +11,8 @@ import numpy as np
 # The bones that a number means (0x49FBD0 and 0x1CF410).
 BONES = ('Head', 'Chest', 'HipBone', 'LBicep', 'LForearm', 'LHand', 'RBicep',
          'RForearm', 'RHand', 'LThigh', 'LShin', 'LFoot', 'RThigh', 'RShin',
-         'RFoot', 'TailABone', 'TailBBone', 'TailCBone', 'TailDBone', 'Ground')
+         'RFoot', 'TailABone', 'TailBBone', 'TailCBone', 'TailDBone', 'Ground',
+         'TailEBone', 'TailCBone')      # the last two of Cell (0x2EDCB0)
 # Which of the 18 spheres of a body hang on which bone, and belong together.
 BODY = (('Head', 1), ('Chest', 2), ('HipBone', 2), ('LForearm', 2),
         ('RForearm', 2), ('LShin', 3), ('RShin', 3), ('TailABone', 1),

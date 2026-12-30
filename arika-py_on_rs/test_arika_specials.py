@@ -29,7 +29,8 @@ BOTH, ALL_THREE = LIGHT | HEAVY, LIGHT | HEAVY | GUARD
 # Motions that fire something.
 SHOOT = {number + part for part in (0, 300) for number in (
     240, 270, 341, 244, 245, 276, 332, 340, 351, 250, 282, 291, 342, 344,
-    346, 253, 254, 343, 268, 269, 348, 255, 248, 251, 304, 330, 272)}
+    346, 253, 254, 343, 268, 269, 348, 255, 248, 251, 304, 330, 272,
+    273, 277)}
 
 
 class c_long(c_lengths):
@@ -46,6 +47,9 @@ class c_long(c_lengths):
               **dict.fromkeys((247, 547, 328, 628), 65),
               **dict.fromkeys((248, 548, 272, 572), 40),
               **dict.fromkeys((251, 551, 304, 604, 330, 630), 55),
+              **dict.fromkeys((273, 573, 274, 574, 278, 578), 60),
+              **dict.fromkeys((277, 577), 80), 319: 17, 619: 17,
+              **dict.fromkeys((349, 649), 50),
               **dict.fromkeys((342, 642, 344, 644), 200),
               **dict.fromkeys((340, 640, 351, 651), 150)}
 
@@ -267,7 +271,7 @@ class c_special_tests(unittest.TestCase):
                 (3, 106, 1), (10, 109, 1), (22, 39, 1), (23, 45, 1),
                 (29, 54, 2), (4, 31, 1), (4, 32, 3), (4, 111, 10),
                 (5, 18, 1), (27, 18, 1), (9, 14, 5), (9, 67, 3),
-                (11, 93, 1)):
+                (11, 93, 1), (12, 36, 1), (22, 40, 4)):
             hurt, seen = self._shoots(
                 number, kind, apart=25.0 if kind == 32 else 40.0)
             self.assertGreater(hurt, 0, (number, kind))
@@ -304,6 +308,24 @@ class c_special_tests(unittest.TestCase):
                 states.add(fighters[1].m_state)
             self.assertLessEqual({51, 36}, states)
             self.assertEqual([one.m_state for one in fighters], [0, 0])
+
+    def test_a_tail_takes_hold_and_drinks_ki(self):
+        fighters, tails, held = pair((22, 1), 20.0), set(), 0
+        for fighter in fighters:
+            fighter.m_moves.m_hits = c_shot_hits()
+        row = dict(data.SPECIALS[22])[41][0]
+        ki = fighters[1].m_ki
+        for buttons in enter([way & ~0x20 for way in row[2:-1]], LIGHT) + (
+                [0] * 400):
+            step_match(fighters, (buttons, 0), None, near, None, None)
+            held += fighters[1].m_state == 51
+            tails.add(fighters[0].m_tail and round(fighters[0].m_tail[0]))
+            ki = min(ki, fighters[1].m_ki)
+        self.assertGreater(held, 60)
+        self.assertLess(ki, 1)
+        self.assertIn(2, tails)                     # it was hit early
+        self.assertEqual([one.m_state for one in fighters], [0, 0])
+        self.assertIsNone(fighters[0].m_tail)
 
     def test_the_death_ball_grows_while_it_is_held(self):
         from arika_native_shot_data import RECORDS
@@ -610,6 +632,40 @@ class c_original_special_tests(unittest.TestCase):
                     ways, button, after=130) + enter(
                         ways, button, after=130), 15))
 
+    def test_the_sword_of_trunks(self):
+        for number, kind, button, frames, leaps in (
+                (12, 36, LIGHT, 0, False), (12, 36, HEAVY, 0, True),
+                (12, 36, BOTH, 0, False), (12, 37, HEAVY, 0, False),
+                (12, 37, LIGHT, 0, True), (27, 37, HEAVY, 0, False),
+                (12, 112, HEAVY, 0, False)):
+            self._held((number, 1), kind, button, frames, leaps)
+        self._with_presses((12, 1), 36, HEAVY, False, gold=True)
+
+    def test_the_dash_of_trunks(self):
+        for button, leaps in ((LIGHT, False), (HEAVY, True)):
+            self._held((12, 1), 82, button, 0, leaps)
+
+    def test_the_dash_of_cell(self):
+        for button, leaps, which in ((LIGHT, False, 0), (HEAVY, True, 1)):
+            self._with_presses((22, 1), 40, button, leaps, which)
+
+    def _tail(self, button, after, apart=4, up=False):
+        from fighter_oracle import compare
+        row = dict(data.SPECIALS[22])[41][0]
+        script = ([JUMP] * 3 + [0] * 14 if up else []) + enter(
+            [way & ~0x20 for way in row[2:-1]], button, after=after)
+        return compare(
+            self.m_elf, (22, 1), frames=len(script), lengths=c_long(),
+            positions=((-apart, 0, 0), (apart, 0, 0)), gauge=30,
+            script=lambda index, frame: 0 if index else script[frame],
+            hits=c_shot_hits(), meets=near, blasts=shots)
+
+    def test_the_tail_of_cell(self):
+        self.assertNotIn(51, self._tail(LIGHT, 120, apart=30))
+        self._tail(HEAVY, 120, up=True)
+        for button in (LIGHT, HEAVY, BOTH):
+            self.assertIn(51, self._tail(button, 330))
+
     def test_shots_of_krillin(self):
         for kind, button, frames, leaps in (
                 (31, LIGHT, 0, True), (31, HEAVY, 100, False),
@@ -662,9 +718,9 @@ class c_original_special_tests(unittest.TestCase):
         from arika_native_shot_data import RECORDS
         from arika_shots import (
             c_beamlet, c_blown, c_bomb, c_breath, c_bursts, c_circler,
-            c_corner, c_disc, c_drill, c_first, c_lengthens, c_lob, c_mine,
-            c_pillar, c_ray, c_returns, c_rises, c_scatters, c_seeker, c_spit,
-            c_under)
+            c_corner, c_cross, c_dashes, c_disc, c_drill, c_first, c_lengthens,
+            c_lob, c_mine, c_past, c_pillar, c_ray, c_returns, c_rises,
+            c_scatters, c_seeker, c_spit, c_under, c_wave)
         seen, fire, up = set(), RECORDS[0x4AC020], math.radians(-31.5)
         for control, record, kind in (
                 (0x3B7840, 0x4ADAC0, {}), (0x3B7840, 0x4ADB50, {}),
@@ -699,6 +755,12 @@ class c_original_special_tests(unittest.TestCase):
                     'shot': c_rises, 'index': 0, 'late': False}),
                 (0x3B88B0, 0x4ADF18, {
                     'shot': c_rises, 'index': 3, 'late': True}),
+                (0x3BE700, 0x4AE7B0, {'shot': c_wave, 'way': 0}),
+                (0x3BE700, 0x4AE888, {'shot': c_wave, 'way': 1}),
+                (0x3BEF70, 0x4AE960, {
+                    'shot': c_past, 'goal': (5.0, 14.0, -20.0)}),
+                (0x3C8830, 0x4B0190, {'shot': c_dashes}),
+                (0x3AA060, 0x4AC5A0, {'shot': c_cross, 'pitch': 0.0}),
                 (0x3C1260, 0x4AF188, {
                     'shot': c_under, 'waits': 10, 'wide': 8}),
                 (0x3B7BB0, 0x4ADDD8, {'shot': c_seeker}),

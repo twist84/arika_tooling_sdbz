@@ -290,6 +290,8 @@ def exchange(fighters, meets, blasts=None):
             one.m_struck = True
             met.append((two, hit, one, one.m_angle))
             points[id(two)] = None if point is True else point
+    for fighter in fighters:
+        fighter.m_met = any(entry[0] is fighter for entry in met)
     for two, hit, one, angle in sorted(
             met, key=lambda entry: entry[0] is not fighters[0]):
         if hit.m_flags & GRABBING:              # 0x30D180
@@ -457,8 +459,10 @@ class c_fighter:
         self.m_far = []                     # those of what it threw
         self.m_arm = None                   # a bone, and how far it is raised
         self.m_stretch = 1.0                # how long the right arm is
+        self.m_tail = None                  # of Cell, while it reaches out
         self.m_clutch = None                # what its hand does in a move
         self.m_reaction, self.m_once = None, False  # done in this round
+        self.m_met = False                  # a blow, in this frame
         self.m_hung = ()                    # the hits of its motion
         self.m_glides = self.m_parried = False      # of Frieza, Vegeta
         self.m_boosts = [0, 0]              # frames of more power, and speed
@@ -818,7 +822,7 @@ class c_fighter:
         if state not in (HIT, GUARDED, HELD):       # 0x47B950
             self.m_news.append(('free',))
         self.m_stop, self.m_stops, self.m_tumble = 0, [], 0.0
-        self.m_clutch = self.m_touch = None
+        self.m_clutch = self.m_touch = self.m_tail = None
         self.m_parried = False
         if state in (RECOVER, LIE, *ESCAPES):
             self.m_blown = self.m_slammed = False

@@ -15,7 +15,7 @@ from arika_beams import c_beam, c_beam_kind
 from arika_commands import c_command, c_pad
 from arika_fighter_homing import aim
 from arika_fighter_throws import HELD, SKIPS, c_grip
-from arika_limbs import grown
+from arika_limbs import TIP, grown
 from arika_native_shot_data import RECORDS
 from arika_native_sound_data import OWN, VOICE, VOICES
 from arika_native_special_data import (
@@ -2082,7 +2082,7 @@ def cuts(fighter, heavy):
     fighter.sword(SHINES)
     fighter.gain(5)
     fighter.sound(25 if own else 18, VOICE)
-    phase, whooshes, shouts = 0, [8, 18, 29], True
+    phase, whooshes, shouts = 0, [8, 18, 29], own
 
     def whoosh():
         if whooshes and fighter.m_action.frame >= whooshes[0]:
@@ -2104,7 +2104,7 @@ def cuts(fighter, heavy):
         if heavy:
             if shouts and fighter.m_action.frame >= 28:
                 shouts = False
-                fighter.sound(19 if own else 18, VOICE)
+                fighter.sound(19, VOICE)
             whoosh()
         fighter.sword(SHEATHED, 57 if heavy else 23)
         if fighter.m_action.m_finished:
@@ -2328,18 +2328,205 @@ def aside(fighter, heavy):
             fighter.come_to_rest()
 
 
+class c_tail:
+    """The tail of Cell, and whom it holds (0x207020, 0x208460)."""
+    FAR, RAISED, KEEPS, DRAINS = 11.0, math.radians(40), 80, 40
+    THROWN, GUARDS = (1.0, 45.0, -0.11), 44
+
+    def __init__(self, fighter, heavy):
+        self.m_fighter, self.m_it = fighter, fighter.m_other
+        self.m_slot, self.m_grip = slot_of(fighter, 41), None
+        self.m_long, self.m_bent, self.m_left = 1.0, 0.0, 0.0
+        self.m_missed = self.m_got = False
+        self.m_raised = max(-self.RAISED, min(self.RAISED, self._up()))
+        self.m_back = 0
+
+    def _up(self):
+        """0x208150: how far up or down the opponent's chest is."""
+        me, it = self.m_fighter, self.m_it
+        x, y, z = (b - a for a, b in zip(me.m_position, it.m_position))
+        size, wide = me.m_moves.m_size, it.m_moves.m_size
+        return math.atan2(y + 13 * wide - 7 * size, max(
+            1e-3, math.hypot(x, z) + size))
+
+    def show(self):
+        self.m_left = max(0.0, self.m_left - 1 / 30)
+        self.m_fighter.m_tail = (
+            self.m_long, self.m_bent, self.m_raised, self.m_left)
+
+    def pulls_in(self):
+        """0x207F20"""
+        self.m_back = min(30, self.m_back + 1) if (
+            self.m_fighter.m_action.frame >= 12) else 0
+        self.m_bent = -20 * math.sin(math.tau * self.m_back / 30)
+        self.m_long = max(1.0, self.m_long - 1 / 3)
+
+    def touch(self):
+        me, it = self.m_fighter, self.m_it
+        if self.m_missed or self.m_got:
+            return
+        if not it.m_health or me.m_met or it.m_state == self.GUARDS:
+            self.m_missed = True
+            return
+        self.m_grip, self.m_got = c_grip(me), True
+        me.face()
+        me.play(self.m_slot, 2, 0.02)
+        me.advance()
+        it.face()
+        it.enter(HELD)
+        it.follow(me, self.m_slot, 5, 0.02)
+        it.advance()
+        self.carry()
+        self.m_raised = self._up()
+        me.keep_safe()
+        it.keep_safe()
+        me.sound(18, VOICE)
+
+    def carry(self):
+        """0x208050: a little in front of the tip."""
+        me, it = self.m_fighter, self.m_it
+        tip, ahead = me.reach(me, TIP, (0.0, 0.0, 0.0)), me.ahead()
+        it.m_position = [tip[0] + 2 * ahead[0], it.m_position[1],
+                         tip[2] + 2 * ahead[2]]
+        self.m_grip.keep()
+
+    def lets_go(self):
+        """0x207C50"""
+        me, it, grip = self.m_fighter, self.m_it, self.m_grip
+        me.play(self.m_slot, 3, 0.17)
+        me.advance()
+        self.m_back = 0
+        grip.release()
+        grip.let_go(*self.THROWN)
+        it.keep_safe(240)
+        it.play(458, 0, 0.17)
+        it.advance()
+
+
+def drain(fighter, heavy):
+    """0x207020, 0x207210, 0x2076B0: a tail that takes hold, and drinks.
+
+    Light takes ki, heavy the super gauge, and both would take a command.
+    """
+    pressed = fighter.m_specials.m_used.m_buttons & (LIGHT | HEAVY)
+    kind = 3 if pressed == LIGHT | HEAVY else 1 if pressed == HEAVY else 2
+    fighter.face()
+    tail, slot = c_tail(fighter, heavy), slot_of(fighter, 41)
+    fighter.play(slot, int(heavy), 0.02)
+    fighter.gain(5)
+    fighter.m_touch = tail.touch
+    phase = time = 0
+    while not tail.m_got:
+        yield
+        if tail.m_got:
+            break
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0 and frame >= 12:
+            phase = 1
+            fighter.sound(13, VOICE)
+        if phase in (0, 1):
+            tail.m_bent = max(-30.0, tail.m_bent - 1.875)
+            tail.m_long = min(3.0, tail.m_long + 0.125)
+            time += 1
+            if time >= 16:
+                time, phase, tail.m_left = 0, phase + 1, 1.0
+                fighter.sound(24, OWN)
+        elif phase == 2:
+            tail.m_bent = min(0.0, tail.m_bent + 15.0)
+            tail.m_long = min(tail.FAR, tail.m_long + 8 / 9)
+            if tail.m_missed:
+                phase = 10
+                fighter.play(slot, 3, 0.17)
+                fighter.advance()
+            else:
+                time += 1
+                if time >= 9:
+                    time, phase = 0, 3
+        elif phase == 3:
+            time += 1
+            if time >= 15:
+                phase = 10
+                fighter.play(slot, 3, 0.17)
+                fighter.advance()
+        else:
+            tail.pulls_in()
+            if frame >= 42:
+                fighter.come_to_rest()
+        tail.show()
+    yield from _drinks(fighter, tail, kind)
+
+
+def _drinks(fighter, tail, kind):
+    """0x2076B0"""
+    it, grip, slot = tail.m_it, tail.m_grip, tail.m_slot
+    phase, drunk, shows, waits, moves = 0, 0, 0, 0, 1
+    tail.m_bent = 0.0
+    while True:
+        grip.move()
+        if phase == 0:
+            if grip.its_over():
+                phase = 1
+                it.follow(fighter, slot, 6, 0.02)
+        elif phase == 1:
+            moves -= 1
+            more = True
+            if kind == 2:
+                more = it.m_ki > 0 and drunk < tail.KEEPS
+                if more:
+                    it.pay(1.0, 45)
+                    fighter.m_ki = min(fighter.m_most_ki, fighter.m_ki + 1)
+                    drunk += 1
+            elif kind == 1:
+                waits -= 1
+                if waits <= 0:
+                    waits = 2
+                    more = it.m_super > 0 and drunk < tail.DRAINS
+                    if more:
+                        it.spend(1)
+                        fighter.gain(1)
+                        drunk += 1
+            else:
+                drunk += 1
+                more = drunk < tail.KEEPS
+            if more:
+                shows -= 1
+                if shows <= 0:
+                    shows += 60
+                    fighter.m_flares.append(('eff/e22/e22278', list(
+                        fighter.reach(fighter, 'WeaponNull', (
+                            0.0, 0.0, 0.0))), kind))
+            else:
+                phase = 2
+                tail.lets_go()
+        elif fighter.m_action.frame >= 42:
+            fighter.come_to_rest()
+            yield
+        if moves <= 0:
+            moves, tail.m_left = moves + 30, 1.0
+            fighter.sound(26, OWN)
+        if phase == 2:
+            tail.pulls_in()
+        else:
+            tail.carry()
+            tail.m_raised = tail._up()
+        tail.show()
+        yield
+
+
 OWN_SCRIPTS = {(29, 9): flurry_of_29}
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
            20: combination, 31: disc, 32: scatter, 33: wave(33),
            34: afterimage, 35: bomb, 36: waves, 37: cuts, 39: cells_shots,
-           40: aside, 43: twins_kick, 45: hell_flash, 54: burst_ball,
-           67: stalkers, 71: charge, 82: through, 91: parry, 93: stalkers,
-           95: fan, 103: final_flash, 104: great_wave, 105: death_ball,
-           106: drill, 107: masenko, 108: power_up, 109: returning,
-           111: circle_of_discs, 112: cross_cut, 114: cells_storm,
-           134: transform}
+           40: aside, 41: drain, 43: twins_kick, 45: hell_flash,
+           54: burst_ball, 67: stalkers, 71: charge, 82: through, 91: parry,
+           93: stalkers, 95: fan, 103: final_flash, 104: great_wave,
+           105: death_ball, 106: drill, 107: masenko, 108: power_up,
+           109: returning, 111: circle_of_discs, 112: cross_cut,
+           114: cells_storm, 134: transform}
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 134}
 VANISHES = 'eff/e09/e09249'
