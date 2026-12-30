@@ -8,6 +8,7 @@ the next match (0x4126A4), so a round goes on with what the last one left.
 """
 import numpy as np
 
+from arika_native_sound_data import OWN_CUES, STAGE_CUES
 from arika_native_stage_break_effects import native_break_handler
 from arika_native_stage_state_runtime import c_native_stage_state_runtime
 from arika_stage_walls import world_matrix
@@ -112,9 +113,12 @@ class c_stage_things:
             'state_control']['handler_index'])
 
     def _sound(self, sound, node):
-        if sound and not sound[0]:              # two are of another bank
-            self.m_sounds.append((*sound[1:], self.m_places.get(
-                node, (0.0, 0.0, 0.0))))
+        if sound:
+            bank, cue, reach = sound
+            name, cues = OWN_CUES[bank] if bank else (None, STAGE_CUES)
+            self.m_sounds.append((
+                (name, cues[cue]) if name else cues[cue], reach,
+                self.m_places.get(node, (0.0, 0.0, 0.0))))
 
     def turn(self):
         """0x240710: what broke in this frame shows its other half."""

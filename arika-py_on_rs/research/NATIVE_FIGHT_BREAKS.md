@@ -35,9 +35,15 @@ The number in a break effect goes through two tables of the stage (its methods
 and its model. Most share `se00028z`. **Correction:** the tanks of stage 7 were
 shown with `se00028` before; it is `se00030`.
 
+## Sounds
+
+A sound of `NATIVE_STAGE_BREAK_EFFECTS.md` is a bank, a cue and a radius. The cue
+is a place in a table of the bank (`0x485F80`): bank 0 has sounds of
+`snd/comeff.ase`, the others belong to a stage. Only the hydrant of stage 2 uses
+one of those, sample 1 of `stg/s02/s02.ase`.
+
 ## Open
 
 - The game does not find out where a blow touches a thing: the place is what
   other code has left on the stack. Here it is the closest point of the thing.
-- The two break sounds of bank 2 are not played.
 - `0x1C4180` switches the halves; here they switch in the same frame.

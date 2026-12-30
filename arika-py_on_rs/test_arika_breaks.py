@@ -8,8 +8,9 @@ from arika_breaks import (
     ALL_OF_IT, FILES, PUFFS, c_stage_things, puff_file, puff_files, puff_look)
 from arika_fight import c_fight, needed
 from arika_fighter import HEAVY, LIGHT
+from arika_native_sound_data import LANDS, OWN_CUES, STAGE_CUES
 from arika_native_stage_break_effects import (
-    STAGE_HANDLERS, native_break_handler)
+    STAGE_HANDLERS, native_break_class, native_break_handler)
 from arika_stage_walls import c_polygon, read_walls
 from arika_stages import parse_hit, parse_stg
 from arika_training import c_training
@@ -100,7 +101,8 @@ class c_match_tests(unittest.TestCase):
                 self.assertEqual(node, thing.m_control)
                 self.assertGreater(way[0], 0.9)
                 self.assertGreater(power, 1)
-                self.assertTrue(fight.landed())
+                self.assertTrue(any(one[0] in STAGE_CUES for one in (
+                    fight.landed())))
                 self.assertGreater(fight.m_fighters[0].m_stop, 0)
                 self.assertTrue(fight.m_fighters[0].m_sparks)
         self.assertEqual(broke, 1)
@@ -178,6 +180,24 @@ class c_original_tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.m_elf = Path(ELF).read_bytes()
+
+    def test_the_sounds(self):
+        from stage_break_oracle import c_break_oracle
+        ee = c_break_oracle(self.m_elf)
+        for bank, cues in ((0, STAGE_CUES), (2, OWN_CUES[2][1])):
+            place = ee.word(0x485F80 + 4 * bank)
+            self.assertEqual(tuple(ee.read_int(place + 2 * index, 2)
+                                   for index in range(len(cues))), cues)
+        for _table, names in STAGE_HANDLERS.values():
+            for name in names:
+                info = native_break_class(name) if name else None
+                for sound in (info['hit_sound'], *info['break_sounds']) if (
+                        info) else ():
+                    if sound:
+                        self.assertIn(sound[0], (0, 2))
+                        self.assertLess(sound[1], len(
+                            STAGE_CUES) if not sound[0] else 2)
+        self.assertEqual(STAGE_CUES[11], LANDS[0])
 
     def test_the_dust_of_each_stage(self):
         from stage_break_oracle import c_break_oracle

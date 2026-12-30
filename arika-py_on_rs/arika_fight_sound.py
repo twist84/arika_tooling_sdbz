@@ -125,7 +125,9 @@ class c_fight_sound:
         for number, reach, place in fight.landed() if moved else ():
             volume = loudness(camera, place, reach)
             if volume:
-                self.m_sound.play_at(STAGE, STAGE_PLACES, EFFECTS, number,
+                name, number = number if isinstance(number, tuple) else (
+                    EFFECTS, number)
+                self.m_sound.play_at(STAGE, STAGE_PLACES, name, number,
                                      volume, beside(camera, place), False)
         self.m_heard = True
         words = fight.m_rounds.m_words
