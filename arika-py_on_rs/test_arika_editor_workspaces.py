@@ -1,12 +1,15 @@
 """The editor's start page, its workspaces and the files of an archive."""
 import importlib.util
+import io
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
 import textwrap
 import unittest
+import wave
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 QT = importlib.util.find_spec('PySide6') is not None
@@ -209,6 +212,69 @@ class c_panel_tests(unittest.TestCase):
         self.assertEqual(page.m_list.count(), 1)
         page._open(page.m_list.item(0))
         self.assertEqual(recent, [(str(Path(__file__)), 'archive')])
+
+
+class c_opening_tests(unittest.TestCase):
+    """What one double-clicks in the archive."""
+
+    def test_a_bank_is_listed_and_decoded_like_before(self):
+        from arika_audio import HEADER, decode_adpcm
+        from arika_audio_import import encode_adpcm
+        from arika_sound_bank import sounds
+        one = encode_adpcm([(index * 37) % 900 for index in range(560)], 4, 3)
+        body = bytes(one) * 2
+        bank = struct.pack('<IIIIIII', 100, 2, len(body), 1024, 0, 2048,
+                           len(one)).ljust(HEADER, b'\0') + body
+        both = sounds(bank, 'snd/a.ase')
+        self.assertEqual([sound.m_name for sound in both],
+                         ['Sound 0', 'Sound 1'])
+        self.assertEqual(both[1].m_rate, 2 * both[0].m_rate)
+        self.assertAlmostEqual(both[0].m_seconds, (
+            len(one) // 16 * 28) / both[0].m_rate)
+        with wave.open(io.BytesIO(both[0].wave())) as heard:
+            self.assertEqual(heard.getframerate(), both[0].m_rate)
+            self.assertEqual(heard.readframes(9999), decode_adpcm(
+                bytes(one))[0].tobytes())
+
+    def test_a_container_becomes_its_textures(self):
+        from arika_scene_project import c_scene_project
+        from test_arika_menu_editor_navigation import synthetic_menu_pix
+        project = c_scene_project.__new__(c_scene_project)
+        project.m_document, project.m_changed = {'textures': [{}]}, False
+        project.m_history, project.m_future = [], []
+        project.m_stage = None
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'some.pix'
+            path.write_bytes(synthetic_menu_pix(3))
+            self.assertEqual(project.import_texture(path), 1)   # the first
+        self.assertEqual(len(project.m_document['textures']), 4)
+        self.assertEqual(len(project.m_document['images']), 3)
+
+    @unittest.skipUnless(QT and importlib.util.find_spec('wgpu'), 'wgpu')
+    def test_a_fighter_stands_there_with_two_hands(self):
+        from arika_editor import other_variants
+        names = ['MeshBody', 'MeshHair', 'MeshHairS', 'MeshLHandA',
+                 'MeshLHandB', 'MeshRHandA', 'MeshRHandC', 'HeadTexAB',
+                 'HeadTexBA']
+        for ending in ('', '_geometry'):
+            hidden = other_variants([name + ending for name in names], 1)
+            self.assertEqual([names[index] for index in sorted(hidden)], [
+                'MeshHairS', 'MeshLHandB', 'MeshRHandC', 'HeadTexBA'])
+        self.assertEqual(other_variants(['Rock', 'HeadTexBA']), set())
+
+    def test_parts_of_a_moving_character_can_be_hidden(self):
+        from arika_scene_characters import (
+            load_skinned_character, merge_character)
+        from arika_scene_state import hidden_nodes
+        from test_arika_scene_characters import CharacterPreviewTests
+        with tempfile.TemporaryDirectory() as folder:
+            character = load_skinned_character(CharacterPreviewTests(
+                ).character(Path(folder) / 'one.gltf'))
+        empty = {'nodes': [], 'scenes': [{'nodes': []}], 'scene': 0}
+        for hidden, count in (((), 0), ((0,), 1)):
+            document, _actor = merge_character(
+                empty, character, 'one', hidden_indices=hidden, skinned=True)
+            self.assertEqual(len(hidden_nodes(document)), count)
 
 
 @unittest.skipUnless(QT and all(importlib.util.find_spec(name) for name in (

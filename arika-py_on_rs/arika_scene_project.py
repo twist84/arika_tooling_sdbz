@@ -494,14 +494,15 @@ class c_scene_project:
                 for chunk in metadata['chunks']:
                     if chunk['magic']!='XPIX':continue
                     try:
-                        png=dat.tim2_png_bytes(data[chunk['offset']:chunk['offset']+chunk['size']])
+                        # 32 bytes of the chunk itself come before the picture.
+                        png=dat.tim2_png_bytes(data[chunk['offset']+32:chunk['offset']+chunk['size']])
                         images.append(dict(name='%s_%04d.png'%(path.stem,chunk['index']),uri='data:image/png;base64,'+base64.b64encode(png).decode()))
                         textures.append(dict(source=len(images)-1))
                         added+=1
                     except Exception:
                         continue
                 if added==0:raise ValueError('FPIX contains no extractable textures')
-                return len(textures)-1
+                return len(textures)-added
             except Exception as e:
                 raise
         try:

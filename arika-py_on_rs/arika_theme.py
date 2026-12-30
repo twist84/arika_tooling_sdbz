@@ -26,6 +26,8 @@ QMenu::item:selected { background:%(chosen)s; }
 QMenu::item:disabled { color:%(off)s; }
 QMenu::separator { height:1px; background:%(line)s; margin:4px 8px; }
 QToolBar { background:%(window)s; border:0; spacing:4px; padding:4px 6px; }
+QToolButton#qt_toolbar_ext_button { image:url(%(icons)s/right.svg);
+    padding:2px; }
 QToolBar::separator { background:%(line)s; width:1px; margin:4px 4px; }
 QToolTip { background:%(panel)s; color:%(text)s; border:1px solid %(edge)s;
     padding:5px; }

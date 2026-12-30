@@ -6,6 +6,7 @@ import io
 import json
 import math
 import os
+import re
 import shutil
 import tempfile
 import hashlib
@@ -34,6 +35,7 @@ from arika_gizmo import (gizmo_geometry,rotate_euler_local_axis,
 from arika_scene_project import c_scene_project,material_preview_document
 from arika_editor_settings import c_editor_settings
 from arika_archive_panel import c_archive_panel
+from arika_sound_bank import sounds
 from arika_start_page import c_start_page
 from arika_window_layout import CENTRE_MINIMUM,fit_shown_tab,reset_docks,scrolling
 from arika_import import c_gltf_reader
@@ -56,9 +58,9 @@ WORKSPACES=(
     ('Textures','One texture at a time',('archive_browser','scene_assets')),
     ('Object','A single object or character, and its motions',('archive_browser','scene_outliner','scene_properties')),
     ('Game','Play the menus, scenes and fights',()),
-    ('Audio','Listen to sounds and music',('archive_browser','scene_audio')),
+    ('Audio','Listen to sounds and music',('archive_browser',)),
     ('Fonts','The letters of a font',('archive_browser',)),
-    ('Scripts','What happens in scenes, step by step',('archive_browser',)))
+    ('Scripts','What happens in scenes, step by step',()))
 
 
 class VirtualFileSystem(dict):
@@ -110,6 +112,20 @@ class VirtualArchive:
         finally:
             shutil.rmtree(tmpdir,ignore_errors=True)
         return b''
+
+
+def other_variants(names,fighter=0):
+    """Which meshes of a fighter are not there while it stands at rest.
+
+    A model has all its hands, faces, swords and kinds of hair at once.
+    """
+    from arika_wish_view import shown_parts
+    names=[name.removesuffix('_geometry') for name in names]
+    if 'MeshLHandA' not in names:return set()       # nobody with hands
+    shown=shown_parts(set(names),fighter)
+    for start in ('MeshLHand','MeshRHand','HeadTex','ShapeHead','MeshHead'):
+        shown.update(sorted(name for name in names if name.startswith(start))[:1])
+    return {index for index,name in enumerate(names) if name not in shown}
 
 
 def detect_format(data, name):
@@ -316,11 +332,6 @@ class c_viewport(QRenderWidget):
         except Exception as error:
             self.m_error=str(error)
             if hasattr(self.window(),'statusBar'):self.window().statusBar().showMessage('WebGPU error: '+self.m_error)
-            try:
-                import traceback
-                with open('C:/Dev/arika/.kilo/webgpu_traceback.txt','w') as f:
-                    traceback.print_exc(file=f)
-            except Exception:pass
 
     def showEvent(self,event):
         super().showEvent(event);self.request_draw()
@@ -910,8 +921,8 @@ class c_font_panel(W.QWidget):
         super().__init__();self.m_editor=editor
         self.m_img=None
         layout=W.QVBoxLayout(self);layout.setContentsMargins(8,8,8,8);layout.setSpacing(6)
-        layout.addWidget(W.QLabel('Text (ASCII 0x20-0x7E rendered as glyphs):'))
-        self.m_input=W.QTextEdit();self.m_input.setPlaceholderText('Type text to render as glyphs…')
+        layout.addWidget(W.QLabel('Text to write with this font (letters, digits and signs)'))
+        self.m_input=W.QTextEdit();self.m_input.setPlainText('Super Dragon Ball Z\nABC abc 0123456789 !?')
         self.m_input.setMaximumHeight(100);self.m_input.textChanged.connect(self._render)
         layout.addWidget(self.m_input)
         bar=W.QHBoxLayout();bar.setContentsMargins(0,4,0,0);bar.setSpacing(4)
@@ -922,11 +933,11 @@ class c_font_panel(W.QWidget):
         bar.addWidget(W.QLabel('B:'));self.m_margin_b=W.QSpinBox();self.m_margin_b.setRange(0,512);self.m_margin_b.setValue(16);self.m_margin_b.setToolTip('Bottom');self.m_margin_b.valueChanged.connect(lambda *_:self._render());bar.addWidget(self.m_margin_b)
         bar.addStretch(1);layout.addLayout(bar)
         self.m_output=W.QLabel('No font loaded.');self.m_output.setAlignment(C.Qt.AlignmentFlag.AlignCenter)
-        self.m_output.setStyleSheet('QLabel { background:#282828; color:#dedede; }')
+        self.m_output.setStyleSheet('QLabel { background:#1b1e24; }')
         self.m_output.setSizePolicy(W.QSizePolicy.Policy.Expanding,W.QSizePolicy.Policy.Expanding)
         self.m_scroll=W.QScrollArea();self.m_scroll.setWidgetResizable(True);self.m_scroll.setWidget(self.m_output)
         self.m_scroll.setSizePolicy(W.QSizePolicy.Policy.Expanding,W.QSizePolicy.Policy.Expanding)
-        layout.addWidget(W.QLabel('Glyph output:'))
+        layout.addWidget(W.QLabel('How it looks'))
         layout.addWidget(self.m_scroll,1)
         self._render()
 
@@ -1259,6 +1270,7 @@ class c_scene_editor(W.QMainWindow):
             menu_layout.insertWidget(0,flow_notice)
         fit_shown_tab(self.m_menu_tabs)
         self.m_object_view=c_viewport();self.m_object_view.m_isolated=set();self.m_object_view.selection_requested.connect(self.select_view);self.m_object_view.selection_all.connect(self.select_all);self.m_object_view.delete_requested.connect(self.delete_selected);self.m_object_view.transform_changed.connect(self.sync_selection);self.m_object_view.gizmo_mode_requested.connect(self.set_gizmo_mode);self.m_views.addWidget(self.m_object_view)
+        self.m_object_view.m_options['highlight']=False         # it would only discolour what one looks at
         self.m_views.addWidget(scrolling(menu_panel))
         audio_panel=W.QWidget();al=W.QVBoxLayout(audio_panel);al.setContentsMargins(8,8,8,8);al.setSpacing(6)
         self.m_audio_name=W.QLabel('No audio selected');self.m_audio_name.setObjectName('editor_heading');al.addWidget(self.m_audio_name)
@@ -1271,7 +1283,8 @@ class c_scene_editor(W.QMainWindow):
         al.addWidget(ctrl)
         bar2=W.QWidget();bl=W.QHBoxLayout(bar2);bl.setContentsMargins(0,0,0,0);bl.setSpacing(4)
         self.m_audio_pos=W.QLabel('0:00');bl.addWidget(self.m_audio_pos);self.m_audio_slider=W.QSlider(C.Qt.Orientation.Horizontal);self.m_audio_slider.setRange(0,1000);self.m_audio_slider.setValue(0);self.m_audio_slider.setEnabled(False);self.m_audio_slider.sliderReleased.connect(self.seek_audio);bl.addWidget(self.m_audio_slider);self.m_audio_dur=W.QLabel('0:00');bl.addWidget(self.m_audio_dur);al.addWidget(bar2)
-        note=W.QLabel('Audio plays from embedded project WAV; no temp files written.');note.setWordWrap(True);note.setStyleSheet('color:#888888;');al.addWidget(note);al.addStretch()
+        self.m_bank=[];self.m_bank_list=arika_theme.c_list('Double-click a sound or a piece of music in the archive')
+        self.m_bank_list.itemActivated.connect(self.play_sound);self.m_bank_list.itemClicked.connect(self.play_sound);al.addWidget(self.m_bank_list,1)
         self.m_views.addWidget(scrolling(audio_panel))
         self.m_font_panel=c_font_panel(self);self.m_font_page=scrolling(self.m_font_panel);self.m_views.addWidget(self.m_font_page)
         # A stack is as large as its largest page, even a hidden one, which
@@ -1432,10 +1445,8 @@ class c_scene_editor(W.QMainWindow):
         self.m_script_list.currentItemChanged.connect(self._script_selected)
         self.m_script_text=W.QTextEdit();self.m_script_text.setReadOnly(True);self.m_script_text.setLineWrapMode(W.QTextEdit.LineWrapMode.NoWrap);self.m_script_text.setFont(G.QFont('Consolas',10))
         self.m_script_decompile_cb=W.QCheckBox('Pseudocode');self.m_script_decompile_cb.setChecked(False);self.m_script_decompile_cb.stateChanged.connect(self._script_selected)
-        self.m_script_edit_btn=W.QPushButton('Edit selected token');self.m_script_edit_btn.setEnabled(False);self.m_script_edit_btn.clicked.connect(self._edit_selected_token)
-        self.m_script_save_btn=W.QPushButton('Save changes');self.m_script_save_btn.setEnabled(False);self.m_script_save_btn.clicked.connect(self._save_script_changes)
         script_panel=W.QWidget();sp=W.QVBoxLayout(script_panel);sp.setContentsMargins(8,8,8,8);sp.setSpacing(6)
-        btnrow=W.QHBoxLayout();btnrow.addWidget(self.m_script_edit_btn);btnrow.addWidget(self.m_script_save_btn);btnrow.addWidget(self.m_script_decompile_cb);btnrow.addStretch();sp.addLayout(btnrow)
+        btnrow=W.QHBoxLayout();btnrow.addWidget(self.m_script_decompile_cb);btnrow.addStretch();sp.addLayout(btnrow)
         script_split=W.QSplitter();script_split.addWidget(self.m_script_list);script_split.addWidget(self.m_script_text);script_split.setStretchFactor(1,3);script_split.setSizes([220,700]);sp.addWidget(script_split,1)
         self.m_views.addWidget(script_panel)
         # script state
@@ -1644,6 +1655,7 @@ class c_scene_editor(W.QMainWindow):
         self.m_files.prefer({2:'texture',5:'audio',6:'font',7:'script'}.get(index))
         state=self.m_layouts.get(index)
         if state is None or not self.restoreState(state):self.place_panels()
+        if index==5 and self.m_audio_browser.count():self.m_audio_dock.show()    # those of a project
 
     def full_screen(self):
         """Only the picture of the game, or everything again."""
@@ -1670,8 +1682,11 @@ class c_scene_editor(W.QMainWindow):
         if kind=='script':
             for item in self.m_script_list.findItems(name,C.Qt.MatchFlag.MatchExactly):
                 self.m_script_list.setCurrentItem(item);self.go_to(7);return
-        quiet=self.m_preview_dock.isHidden()
+        quiet=self.m_preview_dock.isHidden();old=self.m_project
+        looks=old is None or old.m_stage is None and not old.m_changed
+        if looks and old is not None and kind=='model':self.m_project=None;self.m_loaded_models.clear()    # the next one
         self.open_virtual(name)
+        if looks and self.m_project and self.m_project.m_stage is None:self.m_project.m_changed=False    # nothing was edited
         if kind=='stage' and self.m_project:self.go_to(0)
         if quiet and kind in ('stage','model','texture','audio','font'):self.m_preview_dock.hide()    # one sees it already
 
@@ -2009,7 +2024,6 @@ class c_scene_editor(W.QMainWindow):
             tmp_mdl=None;tmp_pix=None
             try:
                 from arika_scene_characters import load_character, load_skinned_character
-                import tempfile
                 with tempfile.NamedTemporaryFile(delete=False,suffix='.mdl') as tf:
                     tf.write(data);tf.close();tmp_mdl=tf.name
                 tex_data=None
@@ -2032,16 +2046,7 @@ class c_scene_editor(W.QMainWindow):
                 except Exception:
                     character=load_character(tmp_mdl,tmp_pix)
                 meshes=character['meshes']
-                dlg=W.QDialog(self);dlg.setWindowTitle('Model permutations');dlg.resize(460,400);lay=W.QVBoxLayout(dlg)
-                lay.addWidget(W.QLabel('Select mesh variants (permutations) to load (unchecked stay hidden):'))
-                items=W.QListWidget();items.setSelectionMode(W.QAbstractItemView.SelectionMode.NoSelection)
-                for m in meshes:
-                    it=W.QListWidgetItem(m.get('name') or 'mesh %d'%(items.count()+1));it.setFlags(C.Qt.ItemFlag.ItemIsEnabled|C.Qt.ItemFlag.ItemIsUserCheckable);it.setCheckState(C.Qt.CheckState.Checked);items.addItem(it)
-                lay.addWidget(items)
-                bb=W.QDialogButtonBox(W.QDialogButtonBox.StandardButton.Ok|W.QDialogButtonBox.StandardButton.Cancel);bb.accepted.connect(dlg.accept);bb.rejected.connect(dlg.reject);lay.addWidget(bb)
-                if dlg.exec()!=W.QDialog.DialogCode.Accepted:return
-                selected=set(i for i in range(items.count()) if items.item(i).checkState()==C.Qt.CheckState.Checked)
-                unchecked=set(i for i in range(items.count()) if items.item(i).checkState()!=C.Qt.CheckState.Checked)
+                match=re.fullmatch(r'p(\d\d)\w*',Path(path).stem);unchecked=other_variants([m.get('name') or '' for m in meshes],int(match[1]) if match else 0);selected=set(range(len(meshes)))-unchecked
                 all_indices=list(range(len(meshes)))
                 center=self.m_view.m_center
                 if self.m_project is None:
@@ -2056,7 +2061,7 @@ class c_scene_editor(W.QMainWindow):
                 self.m_view.set_project(self.m_project,fit=True);self.m_view.frame(False)
                 self.m_loaded_models.add(Path(path).name)
                 self.clear_motion()
-                self.statusBar().showMessage('Loaded model %s (%d/%d meshes; %d hidden)'%(path,len(selected),len(meshes),len(unchecked)))
+                self.statusBar().showMessage('Loaded %s.%s'%(path,' %d other hands, faces and weapons are hidden; Show in Objects brings them back.'%len(unchecked) if unchecked else ''))
             except Exception as error:
                 self.fail(error);return
             finally:
@@ -2216,6 +2221,8 @@ class c_scene_editor(W.QMainWindow):
                 pass
             self.preview_virtual(path,data,kind)
             return
+        if kind=='audio' and path.lower().endswith(('.ase','.ams')):
+            self.open_sounds(path,data);return
         if kind=='audio':
             try:
                 self.preview_virtual(path,data,kind)
@@ -2684,8 +2691,6 @@ class c_scene_editor(W.QMainWindow):
     def _script_selected(self,current=None,previous=None):
         """Show token details for the selected script."""
         self.m_script_text.clear()
-        self.m_script_edit_btn.setEnabled(False)
-        self.m_script_save_btn.setEnabled(False)
         self.m_current_script=None
         self.m_current_token_path=None
         if not isinstance(current, W.QListWidgetItem):
@@ -2697,7 +2702,6 @@ class c_scene_editor(W.QMainWindow):
         if not doc:
             return
         self.m_current_script=name
-        self.m_script_edit_btn.setEnabled(True)
         if self.m_script_decompile_cb.isChecked():
             # Show decompiled pseudocode
             try:
@@ -2742,14 +2746,6 @@ class c_scene_editor(W.QMainWindow):
         if t==3: return 'var idx=%d type=%d'%(tok.get('variable_index',0),tok.get('variable_type',0))
         if t==4: return 'sym %r'%tok.get('symbol',None)
         return 'type %d payload 0x%08X'%(t,tok['payload'])
-
-    def _edit_selected_token(self):
-        """Placeholder for token editing - opens a dialog to modify a token value."""
-        W.QMessageBox.information(self,'Script Editor','Token editing is not yet implemented.\nUse the SPT rebuild tool (arika_scripts.py import-json) to modify scripts externally.')
-
-    def _save_script_changes(self):
-        """Placeholder for saving modified script."""
-        W.QMessageBox.information(self,'Script Editor','Save is not yet implemented.\nUse the SPT rebuild tool (arika_scripts.py import-json) to modify scripts externally.')
 
     def load_scene_file(self,path,kind,remember=True):
         try:
@@ -3099,26 +3095,51 @@ class c_scene_editor(W.QMainWindow):
         for i,a in enumerate(self.m_project.m_document.get('audios',[])):
             item=W.QListWidgetItem('%s\n%d Hz · %dch · %d frames'%(a.get('name','Audio'),a.get('sampleRate',0),a.get('channels',0),a.get('frames',0)));item.setData(C.Qt.ItemDataRole.UserRole,i);self.m_audio_browser.addItem(item)
         self.m_audio_browser.blockSignals(False)
+    def open_sounds(self,path,data):
+        """Those of a file of the game: listed, and played at a click."""
+        try:self.m_bank=sounds(data,path)
+        except (ValueError,RuntimeError) as error:
+            self.m_bank=[];self.fail(error);return
+        self.stop_audio();self.go_to(5)
+        self.m_audio_name.setText(path);self.m_audio_info.setText('')
+        self.m_bank_list.clear()
+        for sound in self.m_bank:
+            self.m_bank_list.addItem('%s     %.1f s     %d Hz'%(sound.m_name,sound.m_seconds,sound.m_rate))
+        self.m_bank_list.setCurrentRow(0);self.m_audio_play_btn.setEnabled(bool(self.m_bank))
+        if len(self.m_bank)==1:self.play_audio()
+        else:self.statusBar().showMessage('Click a sound to hear it')
+
+    def play_sound(self,_item=None):
+        self.stop_audio();self.play_audio()
+
     def select_audio(self,index):
         item=self.m_audio_browser.item(index) if index>=0 else None
         self.m_audio=item.data(C.Qt.ItemDataRole.UserRole) if item is not None else -1
         if not self.m_project or self.m_audio<0:
             self.m_audio_browser_info.setText('No audio');self.m_audio_play.setEnabled(False);return
+        self.m_bank=[];self.m_bank_list.clear();self.select_audio_view()
         a=self.m_project.m_document['audios'][self.m_audio]
         self.m_audio_browser_info.setText('%s\n%d Hz · %d channel(s) · %d frames (%.2f s)'%(a.get('name','Audio'),a.get('sampleRate',0),a.get('channels',0),a.get('frames',0),a.get('frames',0)/max(1,a.get('sampleRate',1))))
         self.m_audio_play.setEnabled(True)
     def play_audio(self):
-        if self.m_audio<0 or not self.m_project:return
-        a=self.m_project.m_document['audios'][self.m_audio]
-        import base64
         from PySide6 import QtCore,QtMultimedia
-        data=base64.b64decode(a['uri'].split(',',1)[1])
+        if self.m_bank:
+            sound=self.m_bank[max(0,self.m_bank_list.currentRow())]
+            W.QApplication.setOverrideCursor(C.Qt.CursorShape.WaitCursor)
+            try:data=sound.wave()
+            except (ValueError,RuntimeError) as error:self.fail(error);return
+            finally:W.QApplication.restoreOverrideCursor()
+            a={'name':sound.m_name,'sampleRate':sound.m_rate,'frames':sound.m_frames}
+        elif self.m_audio>=0 and self.m_project:
+            a=self.m_project.m_document['audios'][self.m_audio]
+            data=base64.b64decode(a['uri'].split(',',1)[1])
+        else:return
         self.stop_audio()
         buffer=QtCore.QBuffer();buffer.setData(data);buffer.open(QtCore.QIODevice.OpenModeFlag.ReadOnly)
         self.m_audio_buffer=buffer
         player=QtMultimedia.QMediaPlayer();self.m_audio_player=player
         audio_output=QtMultimedia.QAudioOutput();self.m_audio_output=audio_output
-        player.setAudioOutput(audio_output)
+        audio_output.setVolume(self.m_audio_vol.value()/100);player.setAudioOutput(audio_output)
         player.setSourceDevice(buffer,'audio/wav')
         player.play()
         self.m_audio_playing=True;self.m_audio_duration_ms=int(a.get('frames',0)/max(1,a.get('sampleRate',1))*1000)
@@ -3180,7 +3201,7 @@ class c_scene_editor(W.QMainWindow):
             except Exception:pass
     def seek_audio(self):
         value=self.m_audio_slider.value()
-        if self.m_audio<0 or not self.m_project or self.m_audio_duration_ms<=0:return
+        if self.m_audio_duration_ms<=0:return
         ms=int(value/1000.0*self.m_audio_duration_ms)
         self.m_audio_pos.setText('%d:%02d'%(ms//60000,(ms%60000)//1000))
         player=getattr(self,'m_audio_player',None)
@@ -3368,9 +3389,10 @@ class c_scene_editor(W.QMainWindow):
         self.m_motion_dur.setText('%d:%02d'%(int(dur)//60,int(dur)%60))
 
     def select_audio_view(self):
-        if not self.m_project:self.m_audio_name.setText('No project');return
+        if self.m_bank:return
+        if not self.m_project:self.m_audio_name.setText('Nothing chosen');return
         audios=self.m_project.m_document.get('audios',[])
-        if not audios:self.m_audio_name.setText('No audio imported');return
+        if not audios:self.m_audio_name.setText('Nothing chosen');return
         if self.m_audio<0 or self.m_audio>=len(audios):self.m_audio=0
         a=audios[self.m_audio]
         self.m_audio_name.setText(a.get('name','Audio'))
