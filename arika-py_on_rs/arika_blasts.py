@@ -9,6 +9,9 @@ import math
 
 import numpy as np
 
+from arika_beams import BONES, FLIES as BEAMS, GONE as OVER
+from arika_shots import follow
+
 FLIES, WAITS, FADES, GONE = 'flies', 'waits', 'fades', 'gone'
 # Of light and heavy ones: units in a frame, and how many frames (0x4AD910).
 SPEEDS, LIVES = (1.3, 1.5), (140, 110)
@@ -48,6 +51,7 @@ THROWERS = {2: 'vegeta', 29: 'vegeta', 3: 'piccolo', 30: 'piccolo', 22: 'cell'}
 UPWARD = math.radians(-50)              # how that of 3 leaves
 SENDS_BACK, BREAKS = 0x2000000, 0x2010000           # flags of a hit
 MOST = 16
+LEANS = 0x800000                        # a hit that goes where the blast went
 
 
 def hand(number, heavy):
@@ -70,14 +74,6 @@ def leaves(number, heavy):
     return (first, SECOND[number]) if heavy and number in SECOND else (first,)
 
 
-def follow(angle, wanted, step, widest):
-    """0x3DC330: the numbers as they are, so not across half a turn."""
-    if abs(wanted - angle) > widest:
-        return angle
-    way = wanted - angle
-    return wanted if abs(way) <= step else angle + math.copysign(step, way)
-
-
 def apart(start, end, one, two):
     """How close two lines come to each other."""
     a, b, c = end - start, two - one, start - one
@@ -97,6 +93,7 @@ class c_flash:
 
     def __init__(self, blast):
         self.m_number, self.m_kind = blast.m_number, blast.m_kind
+        self.m_look = getattr(blast, 'm_look', None)
         self.m_place = np.array(blast.m_place)
         self.m_pitch, self.m_yaw = blast.m_pitch, blast.m_yaw
         self.m_age = 0
@@ -223,12 +220,19 @@ class c_blasts:
         self.m_body, self.m_blow = body, blow
         self.m_floor, self.m_wall = floor, wall
         self.m_blasts, self.m_met, self.m_flashes = [], [], []
+        self.m_beams = []
 
     def step(self):
         """After the fighters moved: new ones, and all fly on."""
         self.m_met = []                             # who was hit, by what
         for fighter in self.m_fighters:
             for heavy, hits in fighter.m_thrown:
+                if hasattr(heavy, 'pieces'):        # a beam or other shot
+                    heavy.start(self.m_place(
+                        fighter, BONES[heavy.m_bone], heavy.m_offset))
+                    self.m_beams.append(heavy)
+                    self.m_flashes.append(c_flash(heavy))
+                    continue
                 mine = sum(one.m_owner is fighter for one in self.m_blasts)
                 if mine < MOST and fighter.m_other is not None:
                     self.m_blasts.append(c_blast(
@@ -246,9 +250,16 @@ class c_blasts:
             if blast.m_flash is not None:
                 self.m_flashes.append(blast.m_flash)
                 blast.m_flash = None
+        for beam in list(self.m_beams):
+            beam.step()
+            while getattr(beam, 'm_after', None):       # where it ended
+                one = beam.m_after.pop(0)
+                one.start(beam.m_place)
+                self.m_beams.append(one)
         self._sweep()
 
     def _sweep(self):
+        self.m_beams = [one for one in self.m_beams if one.m_state != OVER]
         self.m_blasts = [one for one in self.m_blasts if one.m_state != GONE]
 
     def flying(self):
@@ -270,6 +281,14 @@ class c_blasts:
                         blast.send_back()
                     else:
                         blast.m_state = GONE
+            for beam in self._solid():
+                if beam.m_owner is not fighter and self._crosses(
+                        beam, self.m_blow(fighter, hit), beam.m_data.m_radius):
+                    fighter.m_caught = True
+                    beam.m_owner.sound(41 if hit.m_flags & SENDS_BACK
+                                       else 20)
+                    beam.meet()
+        self._beams_meet()
         flying = self.flying()
         for index, one in enumerate(flying):
             for two in flying[index + 1:]:
@@ -281,13 +300,60 @@ class c_blasts:
             fighter, hit = blast.m_target, blast.hit()
             if hit is not None and not fighter.m_safe and self._touches(
                     blast, self.m_body(fighter)):
-                self.m_met.append((fighter, hit, blast.m_owner, blast.m_yaw))
+                self.m_met.append((fighter, hit, blast.m_owner, blast.m_yaw,
+                                   blast.m_pitch))
                 fighter.take(hit, blast.m_owner, blast.m_yaw, True,
-                             blast.m_place)
+                             blast.m_place, blast.m_pitch if (
+                                 hit.m_flags & LEANS) else 0.0)
                 blast.m_state = GONE
             elif self._on_stage(blast):
                 blast.m_state = GONE
+        for beam in self._solid():
+            self._beam_meets(beam)
         self._sweep()
+
+    def _solid(self):
+        return [one for one in self.m_beams if (
+            one.m_state == BEAMS and one.m_solid)]
+
+    @staticmethod
+    def _crosses(beam, spheres, radius):
+        return next((middle for start, end in beam.pieces()
+                     for middle, wide in spheres if apart(
+                         start, end, middle, middle) < radius + wide), None)
+
+    def _beams_meet(self):
+        """0x2AE540: beams on each other and on blasts."""
+        beams, met = self._solid(), []
+        for index, one in enumerate(beams):
+            for two in beams[index + 1:]:
+                if one.m_owner is not two.m_owner and any(
+                        apart(*a, *b) < one.m_data.m_wide + two.m_data.m_wide
+                        for a in one.pieces() for b in two.pieces()):
+                    met += [one, two]
+            for blast in self.flying():
+                if blast.m_owner is not one.m_owner and any(
+                        apart(*piece, blast.m_from, blast.m_place) < (
+                            one.m_data.m_wide + blast.m_radius)
+                        for piece in one.pieces()):
+                    met.append(one)
+                    blast.m_state = GONE
+        for beam in {id(one): one for one in met}.values():
+            beam.meet()
+
+    def _beam_meets(self, beam):
+        fighter, hit = beam.m_target, beam.hit()
+        point = None if hit is None or fighter.m_safe else self._crosses(
+            beam, self.m_body(fighter), beam.m_data.m_radius)
+        if point is not None:
+            pitch = beam.m_pitch if hit.m_flags & LEANS else 0.0
+            self.m_met.append((fighter, hit, beam.m_owner, beam.m_yaw, pitch))
+            fighter.take(hit, beam.m_owner, beam.m_yaw, True, point, pitch)
+        if point is not None:
+            beam.meet()
+        elif any(self._stops(*piece, beam.m_data.m_stage)
+                 for piece in beam.pieces()):
+            beam.meet(True)
 
     @staticmethod
     def _touches(blast, spheres):
@@ -295,9 +361,11 @@ class c_blasts:
             blast.m_radius + radius) for middle, radius in spheres)
 
     def _on_stage(self, blast):
-        start, end = blast.m_from, blast.m_place
+        return self._stops(blast.m_from, blast.m_place, blast.m_wide)
+
+    def _stops(self, start, end, wide):
         if end[1] < start[1] and self.m_floor and self.m_floor(
-                tuple(start), (end[0], end[1] - blast.m_wide, end[2])):
+                tuple(start), (end[0], end[1] - wide, end[2])):
             return True
         return bool(self.m_wall and self.m_wall(
-            tuple(start), tuple(end), blast.m_wide))
+            tuple(start), tuple(end), wide))

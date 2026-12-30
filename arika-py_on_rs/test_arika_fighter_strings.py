@@ -191,10 +191,11 @@ class c_string_tests(unittest.TestCase):
                           for _frame in range(frames)]
                  for number, plan in plans.items()}
         count = max(map(len, plans.values()))
-        compare(Path(ELF).read_bytes(), (9, 22), frames=count,
-                lengths=c_lengths(), trails=c_trails(),
-                script=lambda index, frame: (
-                    [*plans.values()][index] + [0] * count)[frame])
+        for numbers in ((9, 22), (11, 29)):
+            compare(Path(ELF).read_bytes(), numbers, frames=count,
+                    lengths=c_lengths(), trails=c_trails(),
+                    script=lambda index, frame: (
+                        [*plans.values()][index] + [0] * count)[frame])
 
 
 if __name__ == '__main__':

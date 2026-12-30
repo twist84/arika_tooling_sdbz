@@ -23,6 +23,7 @@ from arika_scenes import (
     LOSER, c_after_a_match, c_before_a_match, entrance_script, stage_script,
     winner_script)
 from arika_planet import STAGE as PLANET, c_planet
+from arika_shots import MODELS, model
 from arika_stage_walls import read_walls
 from arika_stages import parse_hit, parse_stg
 
@@ -56,7 +57,11 @@ def needed(stage, numbers):
         if number in THROWERS:
             ball = look(number, THROWERS[number])
             names += [ball + '.mdl', ball + '.pix']
+        for shot in MODELS.get(number, ()):
+            names += [model(shot) + '.mdl', model(shot) + '.pix']
     return names
+# How many frames all stand still when a super begins.
+STILL = 50
 
 
 class c_motions:
@@ -151,7 +156,7 @@ class c_fight:
 
     def _begin(self):
         """A round: both back to where they began."""
-        self.m_after = None
+        self.m_after, self.m_still = None, 0
         self._set_up(self.m_places)
         self.m_camera = c_fight_camera(self.m_fighters)
         if self.m_planet is not None:
@@ -228,10 +233,18 @@ class c_fight:
             if self.m_rounds.m_next:
                 self._begin()
             return True
+        if self.m_still:                        # 0x2D54B0: during a super
+            self.m_still -= 1
+            for fighter in self.m_fighters:
+                fighter.m_sparks, fighter.m_heard, fighter.m_news = [], [], []
+            return True
         moved = self.m_rounds.moves()
         if moved:
             step_match(self.m_fighters, buttons, self.m_camera, self._meets,
                        self._pose, self.m_blasts)
+            if any(news[0] == 'still' for fighter in self.m_fighters
+                   for news in fighter.m_news):
+                self.m_still = STILL
             if self.m_planet is not None:
                 self.m_planet.step(self.m_camera.m_target)
                 self.m_walls.move(self.m_planet.parts())

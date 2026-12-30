@@ -11,9 +11,14 @@ from types import SimpleNamespace
 
 from arika_blasts import (
     FADES, FLASHES, FLIES, GONE, WAITS, c_blast, c_flash)
+from arika_beams import (
+    ENDS, FLIES as BEAMS, HITS, c_beam, c_beam_kind)
+from arika_shots import (
+    ENDS as SHOT_ENDS, FADES as SHOT_FADES, FLIES as SHOT_FLIES,
+    GONE as SHOT_GONE, HITS as SHOT_HITS, c_shot, c_shot_kind)
 from arika_fighter import c_moves, flat_floor
-from fighter_oracle import THROWN_BLASTS, c_native_match
-from stage_break_oracle import c_break_oracle
+from fighter_oracle import STARTS_OF_SHOTS, THROWN_BLASTS, c_native_match
+from stage_break_oracle import STACK, c_break_oracle
 
 SHELL, STATES = 0x4F50A0, (0x4FE1CC, 0x4FE1D0, 0x4FE1D4, 0x4FE1D8, 0x4FE1DC)
 BLOW, BLOW_CLASS, CONTROL = 0x4FD518, 0x4EE1D0, 0x4FDED0
@@ -105,7 +110,8 @@ def compare_flight(elf, lengths, seed, frames=300):
     native = c_native_blast(elf, (1, 3), lengths, heavy, angle, hand)
     pair = [SimpleNamespace(
         m_position=[chance.uniform(-60, 60), chance.uniform(6, 36),
-                    chance.uniform(-60, 60)], m_angle=angle,
+                    chance.uniform(-60, 60)], m_angle=angle, m_state=54,
+        sound_far=lambda *_: None,
         m_moves=SimpleNamespace(m_number=number, m_height=6))
         for number in (1, 3)]
     pair[0].m_other, pair[1].m_other = pair[1], pair[0]
@@ -144,6 +150,235 @@ def compare_flight(elf, lengths, seed, frames=300):
     if max(abs(a - b) for a, b in zip(place, ours.m_place)) > 1e-4 or (
             abs(same - 1) > 1e-5):
         raise AssertionError('seed %d: flash %r' % (seed, native.m_flashes))
+    return seen
+
+
+class c_native_beam(c_native_blast):
+    """A beam (0x3B24E0): what fires it stays out."""
+
+    def __init__(self, elf, lengths, data, pieces, level, bone, offset, angle,
+                 hand):
+        super().__init__(elf, (1, 3), lengths, 0, angle, hand)
+        ee, self.m_level = self.m_ee, level
+        for address in (0x3B25A0, 0x3B2970, *STARTS_OF_SHOTS):
+            ee.m_stubs.pop(address, None)
+        ee.m_stubs.update({address: lambda *_: 0 for address in (
+            0x1BE040, 0x1BDD10, 0x3B2CB0, 0x3B2B30, 0x110820)})
+        ee.m_stubs[0x1A5620] = lambda *_: ee.allocate(0x200)
+        ee.m_stubs[0x110A10] = ee.m_stubs[0x110950]
+        self.m_control = ee.call(0x3B24E0)
+        self.m_data, self.m_pieces = data, pieces
+        self.m_bone, self.m_offset = bone, offset
+        self.m_guide, self.m_init = ee.allocate(16), 0x3B25A0
+
+    def launch(self):
+        ee, one = self.m_ee, self.m_match.m_fighters[0]
+        ee.write_int(STACK, self.m_pieces, 4)
+        ee.call(self.m_init, self.m_control, self.m_at, one.m_at, 0, ee.word(
+            one.m_at + 0x183C), self.m_level, self.m_data, 0)
+        ee.call(0x3B2900, self.m_control, self.m_at, self.m_guide)
+        ee.write(self.m_guide, b'\1')
+        ee.write_int(self.m_at + 0x550, self.m_bone, 1)
+        ee.write(self.m_at + 0x540, struct.pack('<4f', *self.m_offset, 1))
+        ee.write_int(self.m_at + 0x5A0, ee.word(self.m_at + 0x5A0) | 16, 4)
+
+    def step(self):
+        self.m_ee.call(0x3D0D70, self.m_control, self.m_at)
+
+    def meet(self):
+        self.m_ee.call(0x3CF980, self.m_at, 2)
+
+    def grow(self):
+        return self.m_ee.call(0x3B2970, self.m_control, self.m_at)
+
+    def state(self):
+        ee, at = self.m_ee, self.m_at
+        count = ee.read_int(at + 0x631, 1)
+        lit, = struct.unpack('<h', ee.read(at + 0x52A, 2))
+        points = [struct.unpack('<3f', ee.read(ee.word(
+            at + 0x618) + 16 * index, 12)) for index in range(count + 1)]
+        return dict(
+            state=ee.read_int(at + 0x526, 2), count=count, lit=lit,
+            points=points, left=ee.read_int(at + 0x632, 1),
+            level=self.m_hits.index(ee.word(at + 0x558)),
+            place=struct.unpack('<3f', ee.read(at + 0x30, 12)),
+            angles=struct.unpack('<2f', ee.read(at + 0x4E0, 8)))
+
+
+def native_kind(ee, place):
+    """The record of a shot, from the ELF."""
+    flags, *rest, count, _again, pause, life = struct.unpack(
+        '<I10f2I2f', ee.read(place, 60))
+    (speed, radius, wide, stage, cone, looks, _one, steers, turns,
+     widest) = rest
+    return c_shot_kind(flags, speed, radius, wide, stage, cone, looks, turns,
+                       widest, steers, _again, pause, life)
+
+
+def _models(native):
+    """Models that copy themselves, for shots that look like several."""
+    ee, table = native.m_ee, native.m_ee.allocate(0x100)
+    for slot in range(0, 0x100, 4):
+        ee.write_int(table + slot, 0x19E7F0, 4)
+
+    def new(*_):
+        one = ee.allocate(0x300)
+        ee.write_int(one, table, 4)
+        return one
+    ee.m_stubs.update({address: lambda *_: 0 for address in (
+        0x19E4E0, 0x19ED30, 0x19E4D0, 0x19EC00, 0x1C4F30, 0x1BE6E0,
+        0x1D1CB0)})
+    ee.m_stubs[0x19E7F0] = ee.m_stubs[0x1110C0] = new
+    part, offset = native.m_at, 0x594
+    for _depth in range(4):
+        ee.write_int(part + offset, new(), 4)
+        part, offset = ee.word(part + offset), 16
+
+
+def _matrix(pitch, yaw):
+    """Of the way ahead: only its third row matters to a shot."""
+    flat = math.cos(pitch)
+    return (*(0.0,) * 8, flat * math.sin(yaw), -math.sin(pitch),
+            flat * math.cos(yaw), 0.0, *(0.0,) * 3, 1.0)
+
+
+def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
+                 frames=220, **more):
+    """One of `arika_shots.py`: it flies, is steered and meets somebody."""
+    chance = random.Random(seed)
+    angle = chance.uniform(-3, 3)
+    hand = [chance.uniform(-3, 3), chance.uniform(3, 20),
+            chance.uniform(-3, 3)]
+    native = c_native_beam(elf, lengths, data, 0, level, 15, (0, 0, 0),
+                           angle, hand)
+    if 'back' in more:
+        native.m_pieces = more['back'].m_at
+    ee, one = native.m_ee, native.m_match.m_fighters[0]
+    ee.m_stubs.update({address: lambda *_: 0 for address in (
+        0x3B64F0, 0x20FA00, 0x19D7C0, 0x19D690, 0x19D620,
+        0x2B86F0)})
+    _models(native)
+    native.m_control = ee.call(control)
+    native.m_init = ee.word(ee.word(native.m_control) + 12)
+    kind = native_kind(ee, data)
+    pair = [SimpleNamespace(
+        m_position=[chance.uniform(-60, 60), chance.uniform(6, 36),
+                    chance.uniform(-60, 60)], m_angle=angle, m_state=54,
+        sound_far=lambda *_: None,
+        m_seen=[(0, 0)], m_moves=SimpleNamespace(m_number=number, m_height=6))
+        for number in (1, 3)]
+    pair[0].m_other, pair[1].m_other = pair[1], pair[0]
+    for index, fighter in enumerate(pair):
+        native.put(index, fighter.m_position)
+    native.launch()
+    ours = shot(pair[0], kind, [None] * 16, 15, (0.0, 0.0, 0.0), level,
+                **more)
+    seen = set()
+    for frame in range(frames):
+        held = chance.choice((0, 0, 1, 2)) if frame % 9 == 0 else (
+            pair[0].m_seen[0][1])
+        pair[0].m_seen = [(held, held)]
+        ee.write_int(one.m_pad + 0x38, held, 2)
+        for index, fighter in enumerate(pair):
+            fighter.m_position = [part + chance.uniform(-0.6, 0.6)
+                                  for part in fighter.m_position]
+            native.put(index, fighter.m_position)
+        if not frame:
+            ours.start(hand)
+        if ours.m_state == SHOT_FLIES and ours.m_solid and frame and (
+                chance.random() < 0.05):
+            stage = chance.random() < 0.3
+            if stage:
+                ee.write_int(native.m_at + 0x5A0, ee.word(
+                    native.m_at + 0x5A0) | 4, 4)
+            ours.meet(stage)
+            native.meet()
+        # Where it points is worked out after its turn, for the next one.
+        pitch, yaw = struct.unpack('<2f', ee.read(native.m_at + 0x4E0, 8))
+        ee.write(native.m_at + 0x170, struct.pack('<16f', *_matrix(
+            pitch, yaw)))
+        ours.step()
+        native.step()
+        state = ee.read_int(native.m_at + 0x526, 2)
+        seen.add(ours.m_state)
+        if ours.m_state in (SHOT_ENDS, SHOT_FADES, SHOT_GONE):
+            if state not in (6, 7, 8):
+                raise AssertionError('seed %d, frame %d: state %d, not %s' % (
+                    seed, frame, state, ours.m_state))
+            return seen
+
+        def floats(offset, count):
+            return struct.unpack('<%df' % count, ee.read(
+                native.m_at + offset, 4 * count))
+        theirs = (state, native.m_hits.index(ee.word(native.m_at + 0x558)))
+        mine = ({SHOT_FLIES: 1, SHOT_HITS: 2}[ours.m_state], ours.m_level)
+        far = max(*(abs(a - b) for a, b in zip(
+            floats(0x30, 3), ours.m_place)), abs(
+                floats(0x4E0, 1)[0] - ours.m_pitch), abs(math.remainder(
+                    floats(0x4E4, 1)[0] - ours.m_yaw, math.tau)))
+        if theirs != mine or far > 0.03:
+            raise AssertionError('seed %d, frame %d: %r, not %r' % (
+                seed, frame, (theirs, floats(0x30, 3), floats(0x4E0, 2)), (
+                    mine, ours.m_place, ours.m_pitch, ours.m_yaw)))
+    return seen
+
+
+def compare_beam(elf, lengths, data, kind, seed, level=1, frames=260):
+    """It flies, is bent, grows and meets somebody now and then."""
+    chance = random.Random(seed)
+    angle, pieces = chance.uniform(-3, 3), chance.randint(2, 6)
+    hand = [chance.uniform(-3, 3), chance.uniform(3, 20),
+            chance.uniform(-3, 3)]
+    offset = (0.0, 10.0, 10.0) if seed % 2 else (0.0, 0.0, 0.0)
+    native = c_native_beam(elf, lengths, data, pieces, level, 15, offset,
+                           angle, hand)
+    pair = [SimpleNamespace(
+        m_position=[chance.uniform(-60, 60), chance.uniform(6, 36),
+                    chance.uniform(-60, 60)], m_angle=angle, m_state=54,
+        sound_far=lambda *_: None,
+        m_seen=[(0, 0)], m_moves=SimpleNamespace(m_number=number, m_height=6))
+        for number in (1, 3)]
+    pair[0].m_other, pair[1].m_other = pair[1], pair[0]
+    for index, fighter in enumerate(pair):
+        native.put(index, fighter.m_position)
+    native.launch()
+    beam = c_beam(pair[0], kind, pieces, [None] * 16, 15, offset, level,
+                  lambda: True)
+    ee, one = native.m_ee, native.m_match.m_fighters[0]
+    beam.start([a + b for a, b in zip(hand, offset)])
+    seen = set()
+    for frame in range(frames):
+        held = chance.choice((0, 0, 1, 2)) if frame % 9 == 0 else (
+            pair[0].m_seen[0][1])
+        pair[0].m_seen = [(held, held)]
+        ee.write_int(one.m_pad + 0x38, held, 2)
+        if beam.m_state == BEAMS and beam.m_solid and frame and (
+                chance.random() < 0.05):
+            beam.meet()
+            native.meet()
+        if chance.random() < 0.1 and beam.grow() != bool(native.grow()):
+            raise AssertionError('seed %d, frame %d: grows' % (seed, frame))
+        beam.step()
+        native.step()
+        theirs = native.state()
+        seen.add(beam.m_state)
+        if beam.m_state == ENDS:
+            if theirs['state'] not in (6, 7, 8):
+                raise AssertionError('seed %d, frame %d: %r' % (
+                    seed, frame, theirs))
+            return seen
+        ours = dict(state={BEAMS: 1, HITS: 2}[beam.m_state],
+                    count=len(beam.m_points) - 1, lit=beam.m_lit,
+                    left=beam.m_left, level=beam.m_level)
+        far = max(abs(a - b) for one, two in [
+            *zip(theirs['points'], beam.m_points),
+            (theirs['place'], beam.m_place),
+            (theirs['angles'], (beam.m_pitch, beam.m_yaw))]
+            for a, b in zip(one, two))
+        if any(theirs[key] != value for key, value in ours.items()) or (
+                far > 0.02):
+            raise AssertionError('seed %d, frame %d: %r, not %r' % (
+                seed, frame, theirs, (ours, beam.m_points)))
     return seen
 
 

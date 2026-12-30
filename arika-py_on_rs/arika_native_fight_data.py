@@ -138,6 +138,13 @@ def _air(first, slow, speed):
     return _paced(800, (first, 1.0), (slow, speed), (-1.0, 1.0))
 
 
+# The second half of a swing, which does not count as another one: fighter,
+# slot, record. The others ask 0x312680.
+SAME_SWING = {
+    (1, 216, 6), (1, 136, 3), (3, 215, 2), (4, 215, 3), (9, 216, 3),
+    (10, 215, 1), (10, 216, 3), (10, 216, 4), (11, 216, 3), (22, 215, 1),
+    (22, 215, 3), (22, 216, 2), (22, 216, 3), (29, 217, 2), (29, 217, 3),
+    (30, 200, 1), (30, 215, 2)}
 AGAIN = 0x800000                # where `Trans` begins at 0 once more
 OWN_ACTIONS = {number: {800: _air(7.0, 17.0, 0.5)}
                for number in (1, 2, 9, 11, 22, 24, 25, 28, 29)}

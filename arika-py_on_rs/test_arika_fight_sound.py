@@ -192,7 +192,7 @@ class c_flash_tests(unittest.TestCase):
         fighters[1].effect(24)
         fighters[1].effect(26)                      # not in the archive
         running.step(fighters)
-        (one, copy), (two, _copy) = running.copies()
+        (one, copy, _), (two, *_more) = running.copies()
         np.testing.assert_allclose(one[:3, 3], (1, 2, 3))
         np.testing.assert_allclose(np.linalg.norm(one[:3, 0]), 3.0)
         np.testing.assert_allclose(np.linalg.norm(two[:3, 0]), 1.0)
@@ -210,7 +210,7 @@ class c_flash_tests(unittest.TestCase):
         for held in [GUARD | LIGHT] * 2 + [0] * 8:
             play(fighters, [held])
             running.step(fighters)
-            places += [place[0, 3] for place, _copy in running.copies()]
+            places += [place[0, 3] for place, *_copy in running.copies()]
         self.assertGreater(len(places), 4)
         self.assertEqual(places, sorted(places))
         play(fighters, [0] * 40)

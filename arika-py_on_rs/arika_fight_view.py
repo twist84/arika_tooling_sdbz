@@ -12,23 +12,28 @@ from PIL import Image
 
 from arika_actions import resolve_hands, sample_hands
 from arika_face_bake import resolve_faces
+from arika_beams import JOINTS, LOOK, c_beam
 from arika_blasts import OWN_SPIN, SPIN, SWELL, SWELLS, THROWERS, look
 from arika_dat import container, tim2_rgba
 from arika_effects import ADDS, CLEAR, DARKENS
 from arika_fight_body import MIDDLE
 from arika_fight import c_eyes, fighter_file, stage_files
 from arika_fight_flashes import MODEL, c_flashes
+from arika_fighter_specials import GLOWS
 from arika_models import build_gltf, local_matrix, parse_model
 from arika_planet import part_of
 from arika_stage_background import STAGE_CLASS_RGB
 from arika_stages import build_stage_gltf, parse_stg
+from arika_shots import MODELS as SHOT_MODELS, model as shot_model
 from arika_sword import FULL, HAND, PIECES, STREAK
 from arika_wish_view import (
     c_actor, c_renderer, camera_matrix, place_matrix, shown_parts)
 
 HEAD = 'Head'
 # What is on a head, and would hang before one's own eyes.
-ON_HEAD = ('MeshHair', 'LMeshTentacle', 'RMeshTentacle', 'MeshTentacle',
+GOLDEN = 'MeshHairS'                    # as a Super Saiyan
+ON_HEAD = ('MeshHair', GOLDEN, 'LMeshTentacle', 'RMeshTentacle',
+           'MeshTentacle',
            'MeshLEarring', 'MeshREarring', 'MeshPotara')
 # How the light of effects is mixed in.
 MIXED = {(CLEAR, True): 'clear', (ADDS, True): 'light',
@@ -84,7 +89,7 @@ class c_body:
         return np.array(local_matrix(place), float)
 
     def restart(self):
-        self.m_open = 0, 0
+        self.m_open, self.m_golden = (0, 0), False
 
     def step(self, fighter):
         """Follow the action of the fighter by one frame, with the hands."""
@@ -95,6 +100,7 @@ class c_body:
         hands = sample_hands(motion, [action.m_state['sample_time']],
                              initial=self.m_open)[0]
         self.m_open = hands['left'], hands['right']
+        self.m_golden = fighter.m_super_form
 
     def place(self, fighter):
         """Where the bones are in the world; returns the matrix of the head."""
@@ -144,6 +150,8 @@ class c_body:
         shown = self.m_shown | {hand['name'] for hand in (
             self.m_hands['L'][self.m_open[0]],
             self.m_hands['R'][self.m_open[1]]) if hand}
+        if self.m_golden and GOLDEN in self.m_actor.names():
+            shown = shown - {'MeshHair'} | {GOLDEN}
         if headless:
             return shown.difference(ON_HEAD)
         return shown | {self.m_face}
@@ -174,12 +182,22 @@ class c_fight_view:
         self.m_balls = {(number, kind): self._ball(files, number, kind)
                         for number in set(fight.m_numbers)
                         for kind in {None, THROWERS.get(number)}}
+        self.m_beams = []
+        if LOOK + '.mdl' in files:
+            self.m_beams = [self._model(files, LOOK) for _each in range(4)]
+            for number in fight.m_numbers:
+                self.m_balls[number, 'beam'] = self.m_beams[0]
+        self.m_shots = {name: self._model(files, shot_model(name))
+                        for number in set(fight.m_numbers)
+                        for name in SHOT_MODELS.get(number, ())}
         self.m_streaks = [
             self._streak(files) if fighter.m_sword is not None and (
                 STREAK in files) else None for fighter in fight.m_fighters]
         self.m_flashes = c_flashes(files)
-        self.m_lights = {batch['name']: batch for batch in self._model(
-            files, MODEL).m_batches} if MODEL + '.mdl' in files else {}
+        self.m_lights = {
+            (name, batch['name']): batch for name in (MODEL, *(
+                name + 'z' for name in GLOWS)) if name + '.mdl' in files
+            for batch in self._model(files, name).m_batches}
         self.m_eyes, self.m_seen = c_eyes(), fight.camera()
         self.restart()
 
@@ -234,8 +252,8 @@ class c_fight_view:
             0, math.sin(half), 0, math.cos(half))) @ place_matrix(
             (0, 0, 0), (math.sin(lean), 0, 0, math.cos(lean)))
 
-    def _draw_flashes(self, matrix):
-        """The effects of hits and dust (0x38F490)."""
+    def _facing(self):
+        """Turned toward the camera."""
         eye, target = map(np.asarray, self.m_seen[:2])
         back = eye - target
         back = back / (np.linalg.norm(back) or 1.0)
@@ -243,8 +261,13 @@ class c_fight_view:
         right /= np.linalg.norm(right) or 1.0
         facing = np.eye(4)
         facing[:3, :3] = np.stack((right, np.cross(back, right), back), 1)
-        for place, copy in self.m_flashes.copies():
-            batch = self.m_lights.get(copy.name)
+        return facing
+
+    def _draw_flashes(self, matrix):
+        """The effects of hits and dust (0x38F490)."""
+        facing = self._facing()
+        for place, copy, model in self.m_flashes.copies():
+            batch = self.m_lights.get((model, copy.name))
             if batch is None:
                 continue
             at, size = place @ copy.matrix, np.linalg.norm(place[:3, 0])
@@ -256,6 +279,54 @@ class c_fight_view:
                 batch, matrix @ at @ np.diag((*copy.size, 1.0)),
                 np.clip(copy.tint, 0, 1), MIXED[
                     copy.mode, copy.hides], 0.0, copy.cell)
+
+    def _draw_beams(self, matrix):
+        """0x3B2CB0: the head, and a body that bends with the joints."""
+        flying = self.m_fight.m_blasts.m_beams
+        for shot in flying:
+            if not isinstance(shot, c_beam):
+                self._draw_shot(matrix, shot)
+        for beam, actor in zip((one for one in flying if isinstance(
+                one, c_beam)), self.m_beams):
+            head, joints = beam.joints()
+            named = {node.get('name'): index for index, node in enumerate(
+                actor.m_document['nodes'])}
+            actor.pose()
+            for letter, joint in zip(JOINTS, joints):
+                actor.m_worlds[named['Body' + letter]] = joint
+            for name in ('BdAA', 'BdAB', 'BodyRoot'):
+                actor.m_worlds[named[name]] = joints[0]
+            actor.m_worlds[named['Head']] = head
+            actor.bend(None)
+            for batch in actor.m_batches:
+                if batch['name'].startswith('Fi'):
+                    continue
+                place = matrix if 'bones' in batch else matrix @ head
+                self.m_renderer.draw(batch, place, (1, 1, 1, 1), 'light', 0.0)
+
+    def _draw_shot(self, matrix, shot):
+        if shot.m_place is None or shot.m_look is None:
+            return
+        actor = self.m_shots[shot.m_look]
+        spin = np.radians(shot.m_spin) * shot.m_age / 2
+        half = float(np.linalg.norm(spin))
+        axis = spin / half if half else spin
+        place = self._aimed(matrix, shot) @ place_matrix(
+            (0, 0, 0), (*(axis * math.sin(half)), math.cos(half)),
+            shot.m_size)
+        facing = self._facing()
+        for batch in actor.m_batches:
+            if not shot.shows(batch['name']):
+                continue
+            world = actor.m_worlds[batch['node']]
+            if batch['name'].startswith('Bl'):      # always seen from ahead
+                middle = np.linalg.solve(matrix, place @ world)
+                world = matrix @ place_matrix(middle[:3, 3]) @ facing @ (
+                    np.diag((*np.linalg.norm(middle[:3, :3], axis=0), 1.0)))
+            else:
+                world = place @ world
+            self.m_renderer.draw(batch, world, (
+                1, 1, 1, max(0.0, shot.m_shown)), 'light', 0.0)
 
     def _draw_blasts(self, matrix):
         """The blasts, and the flashes at the hands that threw them."""
@@ -271,8 +342,10 @@ class c_fight_view:
                 if not batch['name'].startswith('Fi'):
                     self.m_renderer.draw(batch, core @ ball.m_worlds[
                         batch['node']], color, 'light', 0.0)
+        self._draw_beams(matrix)
         for flash in self.m_fight.m_blasts.m_flashes:
-            ball = self.m_balls[flash.m_number, flash.m_kind]
+            ball = self.m_shots.get(flash.m_look) or self.m_balls[
+                flash.m_number, flash.m_kind]
             place = self._aimed(matrix, flash)
             for batch in ball.m_batches:
                 if batch['name'].startswith('Fi'):

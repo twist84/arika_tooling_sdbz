@@ -54,7 +54,7 @@ def turned(place, yaw=0.0, pitch=0.0, size=1.0):
 class c_flashes:
     def __init__(self, files, chooser=random):
         self.m_files, self.m_chooser = files, chooser
-        self.m_running, self.m_trails = [], {}
+        self.m_running, self.m_trails, self.m_glows = [], {}, {}
 
     def _effect(self, kind, group=0):
         data = self.m_files.get(FILE % EFFECTS[kind])
@@ -67,7 +67,7 @@ class c_flashes:
             self.m_running.append((effect, place))
 
     def clear(self):
-        self.m_running, self.m_trails = [], {}
+        self.m_running, self.m_trails, self.m_glows = [], {}, {}
 
     def step(self, fighters):
         """After each frame: new ones begin, and all go on."""
@@ -77,7 +77,14 @@ class c_flashes:
                         (kind, group, 1.0),):
                     self._start(effect, part, turned(
                         place, turn, size=size * wide))
+            for name, place in fighter.m_flares:
+                data = self.m_files.get(name + '.ebz')
+                if data is not None:
+                    self.m_running.append((
+                        c_effect(data, 1, self.m_chooser), turned(place),
+                        name + 'z'))
             self._trail(index, fighter)
+            self._glow(index, fighter)
         self.m_running = [one for one in self.m_running if one[0].step()]
 
     def _trail(self, index, fighter):
@@ -95,9 +102,27 @@ class c_flashes:
         if trail[0] is not None and not trail[0].step():
             trail[0] = None
 
+    def _glow(self, index, fighter):
+        """0x1F87F0: what is around one during a special move goes along."""
+        if fighter.m_glow is None:
+            self.m_glows.pop(index, None)
+            return
+        name, bone, out, group = fighter.m_glow
+        if self.m_glows.get(index, (None,) * 3)[2] != name + 'z':
+            data = self.m_files.get(name + '.ebz')
+            self.m_glows[index] = [None if data is None else c_effect(
+                data, 1 << group, self.m_chooser), None, name + 'z']
+        mine = self.m_glows[index]
+        mine[1] = turned(fighter.reach(fighter, bone, (out, 0.0, 0.0)),
+                         fighter.m_angle, fighter.m_tumble)
+        if mine[0] is not None and not mine[0].step():
+            mine[0] = None
+
     def copies(self):
-        """(where the effect is, a `c_copy`) of all that is seen now."""
-        for effect, place in [*self.m_running, *self.m_trails.values()]:
+        """(where the effect is, a `c_copy`, whose shapes) of all seen now."""
+        for effect, place, *model in [
+                *self.m_running, *self.m_trails.values(),
+                *self.m_glows.values()]:
             if effect is not None:
                 for copy in effect.copies():
-                    yield place, copy
+                    yield place, copy, *(model or (MODEL,))

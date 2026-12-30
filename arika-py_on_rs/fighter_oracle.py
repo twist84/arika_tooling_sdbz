@@ -21,13 +21,16 @@ from arika_actions import c_elf_reader
 from arika_fight_camera import c_fight_camera, row
 from arika_fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, TURN, TURN_STEP, UP,
-    THROWS, c_fighter, c_moves, flat_floor, step_match)
+    SPECIAL, THROWS, c_fighter, c_moves, flat_floor, step_match)
+from arika_fighter_specials import c_specials
 from arika_native_hit_data import WEIGHT
 from arika_native_sound_data import (
     COMMON, CRY, EFFECT, LIES, OWN, SPARK, VOICE)
+from arika_native_shot_data import RECORDS
+from arika_shots import c_shot
 from arika_stage_walls import side_of
 from arika_sword import DRAWN, FADES, GLOWS, RISES, SHEATHED
-from stage_break_oracle import c_break_oracle
+from stage_break_oracle import STACK, c_break_oracle
 
 CLASS, STATES, WORLD, ENGINE = 0x4E4460, 0x49C8B0, 0x4FE4F8, 0x4FE500
 OWN_CLASSES = {
@@ -51,15 +54,33 @@ OWN_TABLES = {
 ATTACKS, GLOBALS = 0x49CA00, 0x4FF370
 MOVES, BODIES, HOVER, KI = 0x49FBF0, 0x49FDF0, 0x49FCF0, 0x49FE70
 REACTIONS = 0x49CA50
+# What start-up puts into the rows of special moves, by these functions, and
+# the rows: 44 bytes each (0x318F70 and those of the others).
+ROWS_BEGIN = (0x4DE470, 0x4DE6C0, 0x4DE930, 0x4DEAC0, 0x4DEC80, 0x4DEF40,
+              0x4DF210, 0x4E0390, 0x4E0890, 0x4E0AF0, 0x4E0D20, 0x4E0F50,
+              0x4E1180, 0x4E1560, 0x4E1C70, 0x4E1E70, 0x4E2050)
+ROWS = {
+    1: (0x4A1260, 6), 2: (0x4A19B0, 6), 3: (0x4A21C0, 4), 4: (0x4A2D90, 5),
+    5: (0x4A3640, 6), 9: (0x491D30, 6), 10: (0x492660, 4), 11: (0x4A4240, 5),
+    12: (0x4956C0, 5), 22: (0x496140, 4), 23: (0x496940, 5),
+    24: (0x493890, 5), 25: (0x494150, 4), 26: (0x4A6FC0, 4),
+    27: (0x4A9280, 5), 28: (0x4A7C90, 4), 29: (0x4A7FA0, 6),
+    30: (0x4A87F0, 4)}
+SWINGS = {26, 27, 53, 54}               # where +0x698 counts
+# 0x3B7920, 0x3B1D70 and so on: what begins each kind of shot.
+STARTS_OF_SHOTS = (
+    0x3B7920, 0x3B1D70, 0x3DE460, 0x3C9970, 0x3CA120, 0x3C8E50, 0x3BFF30,
+    0x3B8220, 0x3D3BE0)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
-    'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard')
+    'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
+    'since')
 
 
 VOICE_LISTS = {2: 0x4A1BA0, 9: 0x491ED0, 11: 0x4A43B0, 24: 0x493A30,
                25: 0x494290, 28: 0x4A7DD0, 29: 0x4A8140}
 EFFECTS, TRAIL = 0x63C000, 22           # that of the homing attack
-BLOW_VOICES, HIT_SOUNDS = 0x47CB20, 0x47C150
+BLOW_VOICES, HIT_SOUNDS, LETS_GO = 0x47CB20, 0x47C150, 0x47CBC0
 
 
 def signed_byte(value):
@@ -86,7 +107,7 @@ class c_native_fighter:
         self.m_at = at = allocate(0x1D00)
         own = allocate(0x200)               # with the throw of its class
         ee.write(own, ee.read(ee.m_class, 0x200))
-        for offset in (208, 212, 216, 224, 296, 308):
+        for offset in (208, 212, 216, 224, 260, 264, 296, 304, 308, 312):
             write(own + offset, ee.word(OWN_CLASSES[number] + offset), 4)
         write(at, own, 4)
         write(at + 0x24, 0x40000, 4)
@@ -124,10 +145,11 @@ class c_native_fighter:
             write(at + offset, allocate(0x400), 4)
         for index in range(4):
             write(ee.word(at + 0x186C) + 72 + 4 * index, allocate(0x40), 4)
+        self._learn()
         write(ee.word(at + 0x1870) + 4, at, 4)      # its sounds
         self.m_heard = []
         if number in VOICE_LISTS:
-            for offset in (4, 8):                   # 0x1D21C0
+            for offset in (4, 8, 0x34):             # 0x1D21C0, 0x2DEDF0
                 write(at + 0x18C0 + offset, VOICE_LISTS[number], 4)
         self.m_gauge = gauge = ee.word(at + 0x1840)
         write(gauge + 4, at, 4)
@@ -158,6 +180,16 @@ class c_native_fighter:
         ee.write_float(at + 0x714, y + moves.m_height)
         self._remember()
         self._play(at, 101, 0)
+
+    def _learn(self):
+        """0x318F70: the special moves that the model has too."""
+        ee, number = self.m_ee, self.m_moves.m_number
+        mine, (row, count) = ee.word(self.m_at + 0x186C), ROWS[number]
+        kinds = [kind for kind, _commands in c_specials(number).m_moves]
+        for place in range(row, row + 44 * count, 44):
+            if ee.word(place) - 137 in kinds:
+                ee.call(0x1EBA30, mine, self.m_at, place)
+        ee.call(0x1EBAE0, mine)
 
     def _zero(self, *_):
         self.m_ee.m_floats[0] = 0
@@ -225,6 +257,7 @@ class c_native_fighter:
         write(self.m_clock + 0x90, -1 if self.m_action.m_finished else
               self.m_action.m_index, 4)
         write(self.m_clock + 0x98, self.m_action.frame, 4)
+        write(self.m_clock + 0x9C, self.m_action.length, 4)
         write(self.m_clock + 0xA9, self.m_ended, 1)
         self.m_ee.write(self.m_clock + 0x30, struct.pack(
             '<4f', *self.m_action.m_moved, 1))
@@ -235,13 +268,13 @@ class c_native_fighter:
         self.m_ee.call(READ, self.m_pad, self.m_at, 0, buttons)
         self.m_ee.call(FRAME, self.m_at)
 
-    def take(self, hit, one, angle, flew=False):
+    def take(self, hit, one, angle, flew=False, pitch=0.0):
         """Queue a hit like 0x2FFB20, and work through the queue."""
         ee, entry = self.m_ee, self.m_at + 0x3B0
         ee.write(self.m_record, hit.m_data[:36])
         ee.write(entry, struct.pack(
             '<4I4f', self._shell(one) if flew else one.m_at, self.m_record,
-            0, 0, 0, angle, 0, 1))
+            0, 0, pitch, angle, 0, 1))
         ee.write_int(self.m_at + 0x3A0, 1, 4)
         ee.call(0x1CC220, self.m_at)
         ee.write_int(self.m_at + 0x3A0, 0, 4)
@@ -285,7 +318,16 @@ class c_native_fighter:
             ground=bool(word(self.m_at + 0x340) & 16),
             action=(self.m_slot, self.m_action.m_index, self.m_action.frame),
             safe=self._timers(), sword=(self.m_drawn, self.m_glows),
-            homes=self._homes(), heard=heard(self.m_heard))
+            since=self._since(), homes=self._homes(),
+            heard=heard(self.m_heard))
+
+    def _since(self):
+        """What 0x1CCDF0 asks: how long a swing lasts, may it be left?"""
+        word = self.m_ee.word
+        if word(self.m_at + 0x538) not in SWINGS:
+            return 0, 0
+        return (min(17, word(self.m_at + 0x698)), word(
+            self.m_at + 0x520) >> 10 & 1)
 
     def _homes(self):
         """0x1DA8A0: may the blow become a homing attack?"""
@@ -317,6 +359,11 @@ class c_native_match:
                 ee.write_int(place, kind, 4)
         ee.call(0x4DA8D0)               # start-up: the numbers of a side dash
         ee.call(0x4E0848)               # and of steep hits
+        for function in ROWS_BEGIN:
+            ee.call(function)
+        for address in (0x1110C0, 0x1DA010):
+            ee.m_stubs[address] = lambda size, *_: ee.allocate(
+                size + 15 & ~15)
         nothing = lambda *_: 0
         world, table, engine = (ee.allocate(size) for size in (16, 256, 1024))
         ee.write_int(engine + 132, ee.allocate(1024), 4)
@@ -339,6 +386,7 @@ class c_native_match:
             0xF60010: self._streak, 0xF60014: self._glow,
             0xF60018: self._hold, 0x391390: self._cuts})
         ee.m_stubs.update({address: nothing for address in (
+            0x3B25A0, 0x1D00F0, 0x38A0C0, 0x1E5850,
             0xF40000, 0xF50000, 0x2E78C0, 0x2E77C0,
             0x31D060, 0x31D600, 0x31D6E0, 0x35BD00, 0x35BD90,
             0x2D9EA0, 0x2EFFA0, 0x2F0660, 0x1D0150, 0x1D0110,
@@ -353,13 +401,14 @@ class c_native_match:
             0x1F0580, 0x1F0600,
             0x389C60, 0x38A150, 0x38A0B0,
             0x1F1020, 0x308FF0, 0x309030,
+            0x2B86F0, 0x3C9020, 0x3C90F0, 0x2F0550, 0x2F0660, 0x3C0110,
             0x1C9960, 0x1E6550, 0x32A510, 0x32A5E0,
             0x1E5AC0, 0x1F1B70, 0x1C9B00, 0x1D9730, 0x1D9770, 0x1D9800,
             0x1E6130, *THROWN_BLASTS)})
         ee.m_stubs.update({
             0x1E5500: self._hears(VOICE), 0x1E5780: self._hears(OWN),
             0x1E57F0: self._hears(COMMON), 0x1E5630: self._hears(CRY),
-            0x1E56F0: self._blow_voice, 0x1E5860: self._hit_sound,
+            0x2D4C30: self._stops_time, 0x1E5570: self._lets_go, 0x1E56F0: self._blow_voice, 0x1E5860: self._hit_sound,
             0x2B8A80: self._spark, 0x3899D0: self._particle,
             0x389B10: lambda one, kind, _camera, group, *_: (
                 self._particle(one, kind, group)),
@@ -388,6 +437,13 @@ class c_native_match:
         for met in self.m_met.values():
             ee.write_int(met + 184, ee.allocate(0x10), 4)
         ee.m_stubs[0x1CD6D0] = self._leaves
+        self.m_fired = []
+        for address in STARTS_OF_SHOTS:
+            ee.m_stubs[address] = self._fires
+        ee.m_stubs[0x3B2970] = lambda *_: self.m_may_grow()
+        ee.m_stubs[0x2DE7D0] = (
+            lambda at, on, *_: ee.write_int(at + 0x18E0, on, 4))
+        self.m_may_grow = lambda: False
         self.m_blast = ee.allocate(0xA00)           # for those of throws
         ee.write_int(self.m_blast, 0x4F50A0, 4)
         for offset in (0x594, 0x598):
@@ -448,6 +504,30 @@ class c_native_match:
         at = self.m_ee.word(source + 4)
         number = signed_byte(self.m_ee.read(
             BLOW_VOICES + 5 * self.m_ee.word(at + 0x528) + kind, 1)[0])
+        return self._hears(VOICE)(source, number & 0xFFFFFFFF)
+
+    def _stops_time(self, _world, at, *_):
+        """0x2D4F60: what is seen and heard of it."""
+        self._of(at).m_heard.append((COMMON, 6))
+        self.m_sparks.append([EFFECTS, 3, 0, (0, 0, 0), 1.0])
+        self._aside(0x1EBBC0, self.m_ee.word(at + 0x186C))
+        return 0
+
+    def _aside(self, function, *arguments):
+        """Call something from within a call."""
+        ee = self.m_ee
+        registers, floats = ee.m_registers, list(ee.m_floats)
+        kept = ee.read(STACK - 0x4000, 0x4000)      # which it uses as well
+        ee.call(function, *arguments)
+        ee.write(STACK - 0x4000, kept)
+        ee.m_registers = registers
+        ee.m_floats[:] = floats
+
+    def _lets_go(self, source, which, *_):
+        """0x1E5570"""
+        number = signed_byte(self.m_ee.read(
+            LETS_GO + 124 * which + 4 * self.m_ee.word(
+                self.m_ee.word(source + 4) + 0x528), 1)[0])
         return self._hears(VOICE)(source, number & 0xFFFFFFFF)
 
     def _hit_sound(self, source, kind, guarded, *_):
@@ -541,7 +621,41 @@ class c_native_match:
 
     def _leaves(self, at, *_):
         self.m_thrown.append(at)
-        return self.m_blast if self.m_ee.word(at + 0x538) == THROWS else 0
+        ee = self.m_ee
+        if ee.word(at + 0x538) == THROWS:
+            return self.m_blast
+        if ee.word(at + 0x538) != SPECIAL:
+            return 0
+        shot = ee.allocate(0x700)
+        for offset in (0x594, 0x598):
+            part = shot
+            for _depth in range(4):                 # models in models
+                new = ee.allocate(0x200)
+                ee.write_int(part + offset, new, 4)
+                part, offset = new, 16
+        ee.write_int(shot, 0x4F50A0, 4)
+        ee.write_int(shot + 0x4F4, self.m_blast, 4)
+        self.m_fired.append((self._of(at), shot, [0, 0]))
+        return shot
+
+    def _fires(self, _control, shot, *_):
+        """The start of a shot: which record, and which hit it is at."""
+        registers = self.m_ee.m_registers
+        for _who, one, what in self.m_fired:        # none is of a throw
+            if one == shot:
+                what[:] = registers[10] & 0xFFFFFFFF, registers[9] & 0xFF
+        return 0
+
+    def fired(self, fighter):
+        """Record, hit, bone, place on it and turn of new shots of one."""
+        ee, out = self.m_ee, []
+        for one, shot, (record, level) in self.m_fired:
+            if one is fighter and record in RECORDS:
+                floats = struct.unpack('<3f', ee.read(shot + 0x540, 12))
+                turns = struct.unpack('<2f', ee.read(shot + 0x4E0, 8))
+                out.append((record, level, ee.read_int(shot + 0x550, 1), *(
+                    round(value, 3) + 0.0 for value in (*floats, *turns))))
+        return out
 
     def _sweep(self, *_):
         ee = self.m_ee
@@ -572,6 +686,7 @@ class c_native_match:
 
     def step(self, buttons):
         self.m_thrown.clear()
+        self.m_fired.clear()
         self.m_sparks.clear()
         for fighter in self.m_fighters:
             fighter.m_heard.clear()
@@ -652,7 +767,16 @@ def of_model(fighter):
         safe=(fighter.m_safe, fighter.m_ungrabbed, fighter.m_unpushed),
         sword=(False, False) if fighter.m_sword is None else (
             fighter.m_sword.m_state != SHEATHED, fighter.m_sword.m_way > 0),
-        homes=fighter.homes_late(), heard=heard(fighter.m_heard))
+        since=(min(17, fighter.m_since), int(fighter.m_locked))
+        if fighter.m_state in SWINGS else (0, 0),
+        homes=fighter.homes_late(), heard=heard(near_sounds(fighter)))
+
+
+def near_sounds(fighter):
+    """Without those of shots, which do not fly in the original here."""
+    far = list(fighter.m_far)
+    return [sound for sound in fighter.m_heard if not (
+        sound in far and far.remove(sound) is None)]
 
 
 def heard(sounds):
@@ -744,17 +868,22 @@ def read_attacks(elf, number, slots):
 def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
         (-15, 0, 0), (15, 0, 0)), lengths=None, script=None, floor=flat_floor,
             wall=None, trails=None, steer=None, hits=None,
-            meets=None, pose=None, blasts=None, moves=None):
+            meets=None, pose=None, blasts=None, moves=None, gauge=0):
     chooser = random.Random(seed)
     if moves is None:
         moves = [c_moves(number, lengths, trails, hits) for number in numbers]
     native = c_native_match(elf, moves, positions, floor, wall)
     fighters = [c_fighter(*pair, floor, wall) for pair in zip(moves, positions)]
     fighters[0].m_other, fighters[1].m_other = fighters[1], fighters[0]
-    for fighter in fighters:
+    for left, fighter in zip(native.m_fighters, fighters):
         fighter.m_first = True              # replaced in the original
+        fighter.m_super = gauge
+        native.m_ee.write_int(left.m_gauge + 0x1C, gauge, 4)
     if blasts is not None:
         blasts = blasts(fighters)
+    native.m_may_grow = lambda: any(
+        beam.may_grow() for beam in blasts.m_beams
+        if hasattr(beam, 'may_grow')) if blasts else False
     camera, native_camera = c_fight_camera(fighters), c_native_camera(native)
     held, taps, seen = [0, 0], [[], []], set()
     for frame in range(frames):
@@ -787,16 +916,25 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
             pair = [native.m_fighters[fighters.index(which)]
                     for which in (two, one)]
             pair[0].take(hit, pair[1], angle)
-        for two, hit, one, angle in blasts.m_met if blasts else ():
+        for two, hit, one, angle, pitch in blasts.m_met if blasts else ():
             pair = [native.m_fighters[fighters.index(which)]
                     for which in (two, one)]
-            pair[0].take(hit, pair[1], angle, True)
+            pair[0].take(hit, pair[1], angle, True, pitch)
             seen.add('blast')
         for left, right in zip(native.m_fighters, fighters):
             if native.m_thrown.count(left.m_at) != len(right.m_thrown):
                 raise AssertionError('frame %d: throws %d, not %d (%r)' % (
                     frame, native.m_thrown.count(left.m_at),
                     len(right.m_thrown), right.m_slot))
+            theirs = native.fired(left)
+            ours = [shot.fired() for shot, _hits in right.m_thrown if (
+                isinstance(shot, c_shot))]
+            if len(theirs) != len(ours) or any(
+                    one[:3] != two[:3] or max(abs(a - b) for a, b in zip(
+                        one[3:], two[3:])) > 0.003
+                    for one, two in zip(theirs, ours)):
+                raise AssertionError('frame %d: shots %r, not %r' % (
+                    frame, theirs, ours))
         for left in native.m_fighters:
             left.level()
         for left, right in zip(native.m_fighters, fighters):
