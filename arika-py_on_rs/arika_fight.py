@@ -227,6 +227,11 @@ class c_fight:
         scene = self.m_before or self.m_finale or self.m_after
         return scene.m_speech if scene is not None else None
 
+    def landed(self):
+        """What the stage sounds like in this frame: which, how far, where."""
+        last = self.last_scene()
+        return self.m_blasts.m_landed if last is None else last.m_landed
+
     def last_scene(self):
         """One of `arika_last_fight.py`, when that is shown."""
         if isinstance(self.m_before, c_cell_arrives):
@@ -268,7 +273,7 @@ class c_fight:
         self._pose()
         self.m_blasts = c_blasts(
             self.m_fighters, self._hand, self._body, self._blow,
-            self.m_walls.floor, self.m_walls.wall)
+            self.m_walls.strike)
 
     def _computers(self):
         for fighter, rank in zip(self.m_fighters, self.m_computers):

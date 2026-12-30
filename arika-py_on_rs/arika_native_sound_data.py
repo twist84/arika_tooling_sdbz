@@ -6,6 +6,9 @@ fighter (`ply/pNN/pNN.ase`), `COMMON` in `snd/comeff.ase`.
 functions that ask.
 """
 VOICE, OWN, COMMON, CRY = 'voice', 'own', 'common', 'cry'
+# What the stage sounds like, and how far (0x240E20): a shot lands on it, and
+# a tank of stage 7 breaks.
+LANDS, TANK_BREAKS = (20, 100.0), (82, 150.0)
 SPARK, EFFECT = 'spark', 'effect'       # 0x2B8A80, 0x389B10
 # The files `eff/e00/e#####.ebz` by the number of an effect (0x48F360).
 EFFECTS = (8, 5, 6, 7, 8, 12, 13, 14, 16, 18, 22, 23, 75, 312, 28, 29, 27, 77,

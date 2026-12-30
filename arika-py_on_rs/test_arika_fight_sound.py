@@ -51,11 +51,22 @@ class c_heard:
 def a_fight(fighters, words=None, stage=3):
     return SimpleNamespace(
         m_fighters=fighters, m_stage=stage, m_before=None, m_after=None,
-        speech=lambda: None, m_run=None, m_asks=None, m_finale=None, m_clicks=[],
+        speech=lambda: None, landed=lambda: (), m_run=None, m_asks=None,
+        m_finale=None, m_clicks=[],
         m_rounds=SimpleNamespace(m_words=words or c_words(ROUND)))
 
 
 class c_sound_tests(unittest.TestCase):
+    def test_what_lands_is_heard_from_near(self):
+        from arika_fight_sound import beside, loudness
+        camera = (0.0, 10.0, 100.0), (0.0, 10.0, 0.0), 0.0, 30.0
+        for far, volume in ((0, 1), (50, 1), (75, 0.5), (100, 0), (200, 0)):
+            self.assertAlmostEqual(
+                loudness(camera, (float(far), 10.0, 0.0), 100.0), volume)
+        self.assertEqual(beside(camera, (50.0, 10.0, 0.0)), 0)
+        self.assertAlmostEqual(beside(camera, (105.0, 10.0, 0.0)), 0.5)
+        self.assertAlmostEqual(beside(camera, (-200.0, 10.0, 0.0)), -1)
+
     def _hear(self, fighters, buttons, others=()):
         out = []
         for frame, held in enumerate(buttons):

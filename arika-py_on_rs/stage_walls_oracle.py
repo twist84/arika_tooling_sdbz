@@ -15,7 +15,7 @@ from arika_stages import parse_hit, parse_stg
 from stage_break_oracle import STACK, c_break_oracle
 
 SWEEP, OBJECT_SWEEP, RESET = 0x1A4F90, 0x1A5FC0, 0x1A5B30
-SHOT_SWEEP, SHOT = 0x1A9DC0, 0x10004            # and what a shot asks with
+SHOT_SWEEP = 0x1A9DC0                           # that of shots
 MASKS = {FLOOR: (0x300, 0x80022), WALL: (0x500, 0x80011)}
 
 
@@ -57,19 +57,59 @@ class c_native_walls:
                               (16, corners), (20, polygons),
                               (0xC0, one.m_kind)):
             ee.write_int(at + offset, value, 4)
+        flags = one.m_flags                         # as 0x23CE38 marks it
+        mark = (flags & 2 and 0x100000) | (flags & 4 and 0x80000)
+        if not flags & 1 and one.m_kind & 4:
+            mark |= 0x180000
+        ee.write_int(at + 0xC4, mark, 4)
         ee.write(at + 0xCC, struct.pack('<5f', one.m_radius,
                                         *one.m_center, 1))
         return at
 
-    def strikes(self, one, start, end, radius):
-        """0x1A9DC0: where a shot touches one object, or None."""
-        ee, at = self.m_ee, self._place(one)
-        first, last, stop, touch, normal = self.m_points
-        ee.write(first, struct.pack('<4f', *start, 1))
-        ee.write(last, struct.pack('<4f', *end, 1))
-        met = ee.call(SHOT_SWEEP, at, SHOT, first, last, stop, touch, normal,
-                      floats=(radius,))
-        return struct.unpack('<3f', ee.read(touch, 12)) if met else None
+    def strikes(self, objects, start, end, radius):
+        """0x3D1450 and 0x3D1790: all that a shot meets on its way, and where.
+
+        First what breaks, then walls and floors, as 0x2AE540 asks for them.
+        """
+        ee = self.m_ee
+        ee.write_int(self.m_table + 0x1C, SHOT_SWEEP, 4)
+        shot, piece, contact, control, breaks, solid = (
+            ee.allocate(0x600) for _each in range(6))
+        methods = ee.allocate(0x200)
+        ee.write_int(breaks, 0x4E3940, 4)
+        ee.write_int(solid, 0x4E3940, 4)
+        ee.write_int(shot, methods, 4)
+        ee.write_int(methods + 0x78, 0xF60000, 4)
+        ee.m_stubs[0xF60000] = lambda *_: contact + 0x200
+        ee.m_stubs[0x3CFB50] = lambda *_: 0
+        ee.write(shot + 0x565, b'\1')
+        ee.write_int(shot + 0x560, piece, 4)
+        ee.write_int(shot + 0x500, 4, 4)
+        ee.write_int(shot + 0x558, contact + 0x300, 4)
+        ee.write(shot + 0x2D0, struct.pack('<4f', *(
+            b - a for a, b in zip(start, end)), 1))
+        ee.write(piece, struct.pack('<8f', *start, 1, *end, 1))
+        ee.write(piece + 0x24, struct.pack('<3f', *[radius] * 3))
+        links = {breaks: breaks + 4, solid: solid + 4}
+        for one in objects:
+            at = self._place(one)
+            ee.write_int(at + 0xC8, 0x10000, 4)
+            world = breaks if one.m_flags & 1 else solid
+            ee.write_int(links[world], at, 4)
+            links[world] = at + 8
+            ee.write_int(at + 8, 0, 4)
+        met = []
+        for function, world, more in (
+                (0x3D1450, breaks, (0, 2, contact)),
+                (0x3D1790, solid, (contact,))):
+            while True:
+                found = ee.call(function, control, shot, world, *more)
+                if not found:
+                    break
+                met.append((next(one for one in objects if (
+                    self._place(one) == found)), struct.unpack(
+                        '<3f', ee.read(contact + 0x20, 12))))
+        return met
 
     def sweep(self, kind, objects, start, end, radius):
         """Where the ball stops, which way that faces, and on what."""
@@ -142,6 +182,45 @@ def compare(elf, walls, count=300, seed=0, tolerance=0.02):
             met['turned'] += 1
         met['nothing' if left is None else
             {FLOOR: 'floors', WALL: 'walls'}[kind]] += 1
+    return met
+
+
+def compare_shots(elf, walls, count=60, seed=0):
+    """Shots that fly on until they meet something: when, what and where.
+
+    Returns how many met something that breaks, a wall or floor, nothing, and
+    how many differ, which are those that graze a corner.
+    """
+    chooser, native = random.Random(seed), c_native_walls(elf)
+    met = dict(breaks=0, solid=0, nothing=0, graze=0)
+    while sum(met.values()) < count:
+        radius = chooser.choice((4.0, 10.0))
+        goal = chooser.choice(chooser.choice(chooser.choice(
+            walls.m_objects).m_polygons).m_points)
+        way = [chooser.uniform(-1, 1), chooser.uniform(-0.6, 0.3),
+               chooser.uniform(-1, 1)]
+        size = math.hypot(*way) / chooser.choice((2.0, 5.0, 13.0))
+        way = [one / size for one in way]
+        end = tuple(a + chooser.uniform(-8, 8) - 6 * b
+                    for a, b in zip(goal, way))
+        if walls.crowded(end, radius):
+            continue
+        what = 'nothing'
+        for frame in range(12):
+            start, end = end, tuple(a + b for a, b in zip(end, way))
+            near = [one for one in walls.m_objects if math.dist(
+                start, one.m_center) < one.m_radius + 50]
+            theirs = native.strikes(near, start, end, radius)
+            theirs = [one for one in theirs if one[0].m_flags & 1] or theirs
+            ours = walls.strike(start, end, radius)
+            if {id(one) for one, _spot in theirs} != {
+                    id(one) for one, _spot in ours}:
+                what = 'graze'
+                break
+            if ours:
+                what = 'breaks' if ours[0][0].m_flags & 1 else 'solid'
+                break
+        met[what] += 1
     return met
 
 

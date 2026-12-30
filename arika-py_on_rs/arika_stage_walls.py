@@ -17,6 +17,8 @@ TINY = 1e-5
 # Of a reference in the `.stg` file: nobody is slammed on it (0x30D8C0), and
 # one is moved up or down by it even when going level (0x1D0BB0).
 SOFT, LIFTS = 0x20, 0x80
+# Also there (0x23CE38): it breaks; shots, or fighters, do not meet it.
+BREAKS, NOT_SHOTS, NOT_FIGHTERS = 1, 2, 4
 
 
 def sub(a, b):
@@ -96,6 +98,40 @@ class c_polygon:
     def edges(self):
         return zip(self.m_points, self.m_points[1:] + self.m_points[:1])
 
+    def closest(self, point):
+        """The point of it that is closest, and whether that is inside."""
+        spot = add(point, self.m_normal, -self.height(point))
+        if self.covers(spot):
+            return spot, True
+        return min((nearest(point, *edge) for edge in self.edges()),
+                   key=lambda one: math.dist(point, one)), False
+
+    def touched(self, start, way, last, radius):
+        """How far along its way a ball first touches it, where, and whether
+        that is inside; or None."""
+        def far(part):
+            point = add(start, way, part)
+            return math.dist(point, self.closest(point)[0])
+        steps = max(2, math.ceil(math.sqrt(dot(way, way)) * last))
+        before = 0.0
+        for step in range(steps + 1):
+            part = last * step / steps
+            if far(part) <= radius:
+                break
+            before = part
+        else:
+            return None
+        if not part and not self.closest(start)[1] and far(last) > radius:
+            return None                     # it leaves an edge
+        if part:
+            for _half in range(16):
+                middle = (before + part) / 2
+                if far(middle) <= radius:
+                    part = middle
+                else:
+                    before = middle
+        return part, *self.closest(add(start, way, part))
+
 
 class c_hit_object:
     def __init__(self, name, kind, center, radius, polygons, flags=0):
@@ -117,17 +153,6 @@ class c_hit_object:
             self.m_flags)
         out.m_part, out.m_control = self.m_part, self.m_control
         return out
-
-    def closest(self, point):
-        """How far the nearest of its polygons is, and where."""
-        found = math.inf, None
-        for polygon in self.m_polygons:
-            spot = add(point, polygon.m_normal, -polygon.height(point))
-            if not polygon.covers(spot):
-                spot = min((nearest(point, *edge) for edge in (
-                    polygon.edges())), key=lambda one: math.dist(point, one))
-            found = min(found, (math.dist(point, spot), spot))
-        return found
 
     def near(self, start, end, radius):
         gap = sub(self.m_center, nearest(self.m_center, start, end))
@@ -200,6 +225,8 @@ class c_stage_walls:
 
     def __init__(self, objects):
         self.m_objects, self.m_gone = list(objects), set()
+        self.m_marked = all(one.m_flags & NOT_FIGHTERS for one in (
+            self.m_objects) if one.m_kind & FLOOR)
         self.m_kinds, self.m_parts, self.m_moved = {}, {}, {}
         for kind in (WALL, FLOOR, EVENT):
             mine = [one for one in self.m_objects if one.m_kind & kind]
@@ -237,24 +264,62 @@ class c_stage_walls:
         return self.m_moved[one]
 
     def strike(self, start, end, radius):
-        """0x1A9DC0: each object that a shot meets on its way, and where."""
-        met = []
-        steps = max(1, math.ceil(math.dist(start, end)))
-        for one in self._around(EVENT, start, end, radius):
-            if not one.near(start, end, radius):
+        """What a shot meets on its way, and where: 0x3D1450, 0x3D1790.
+
+        First what breaks, else walls and floors. It has to come from behind
+        a face, or move against it.
+        """
+        way = sub(end, start)
+        met = [found for one in self._around(EVENT, start, end, radius)
+               if one.m_flags & BREAKS and not self._spared(one, NOT_SHOTS)
+               for found in self._struck(one, start, end, radius, way)]
+        if met:
+            return met
+        return [found for kind in (WALL, FLOOR)
+                for one in self._around(kind, start, end, radius)
+                if not self._spared(one, NOT_SHOTS)
+                for found in self._struck(one, start, end, radius, way)]
+
+    def crowded(self, place, radius):
+        """Is anything so close?"""
+        return any(math.dist(place, polygon.closest(place)[0]) <= radius
+                   for kind in (WALL, FLOOR, EVENT)
+                   for one in self._around(kind, place, place, radius)
+                   for polygon in one.m_polygons)
+
+    def _spared(self, one, mark):
+        """Does it let these through? On the planet all have both marks,
+        and what the game does there instead was not looked up."""
+        return one.m_flags & mark and not self.m_marked
+
+    @staticmethod
+    def _struck(one, start, end, radius, way):
+        """0x1A9DC0: each polygon that is touched ends the way earlier."""
+        if not one.near(start, end, radius):
+            return
+        last, spot, normal = 1.0, None, None
+        for polygon in one.m_polygons:
+            heights = polygon.height(start), polygon.height(end)
+            if min(heights) > radius or max(heights) < -radius:
                 continue
-            for step in range(steps + 1):
-                far, spot = one.closest(add(
-                    start, sub(end, start), step / steps))
-                if far <= radius:
-                    met.append((one, spot))
-                    break
-        return met
+            found = polygon.touched(start, way, last, radius)
+            if found is None:
+                continue
+            last, touch, inside = found
+            if not inside and spot is not None and (
+                    math.dist(touch, spot) < TINY ** 0.5):
+                normal = unit(add(normal, polygon.m_normal))
+            else:
+                normal = polygon.m_normal
+            spot = touch
+        if spot is not None and (
+                dot(normal, sub(start, spot)) < 0 or dot(normal, way) < 0):
+            yield one, spot
 
     def floor(self, start, end, radius=1.5):
         start, end, found = tuple(start), tuple(end), None
         for one in self._around(FLOOR, start, end, radius):
-            if one.near(start, end, radius):
+            if not self._spared(one, NOT_FIGHTERS) and one.near(start, end, radius):
                 stop = one.rest(start, end, radius)
                 if stop is not None:
                     end = stop[0]
@@ -266,7 +331,8 @@ class c_stage_walls:
         start, end = tuple(start), tuple(end)
         goal, hit, touch, normal = end, None, end, (0.0, 0.0, 0.0)
         near = [(one, set(range(len(one.m_polygons)))) for one in
-                self._around(WALL, start, end, radius)]
+                self._around(WALL, start, end, radius)
+                if not self._spared(one, NOT_FIGHTERS)]
         edges, corner, flags = [], False, 0
         for turn in range(2):
             for one, left in near:
