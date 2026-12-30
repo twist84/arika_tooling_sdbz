@@ -7,6 +7,7 @@ See `research/NATIVE_FIGHT_THROWS.md`.
 """
 import math
 
+from arika_native_sound_data import LAUNCHED, OWN, VOICE, VOICES
 from arika_sword import CALLED, DRAWN, FADES, GLOWS, RISES, SHEATHED
 
 GROUND, AIR, HOVERING = 0, 1, 2
@@ -165,6 +166,15 @@ class c_grip:
     def release(self):
         self.m_held = False
 
+    def struck(self, number, spark):
+        """The sound and the flash of a blow of the throw."""
+        if number is not None:
+            self.m_it.struck(number)
+        self.m_me.spark(spark, self.m_it.m_position)
+
+    def say(self, number):
+        self.m_me.sound(number, VOICE)
+
 
 def rest(grip, loosens=True):
     me = grip.m_me
@@ -174,6 +184,9 @@ def rest(grip, loosens=True):
     me.come_to_rest()
 
 
+SWINGS_ROUND = {44, 63, 79, 93, 104, 114, 124}      # 0x4A1590
+
+
 def goku(grip):
     """0x31A8E0, 0x31ABD0: round and round, and down out of a leap."""
     me, it = grip.m_me, grip.m_it
@@ -181,12 +194,19 @@ def goku(grip):
     grip.begin(0, 3, 9.0)
     grip.careful(True, True, True)
     grip.m_hits = me.hits()
-    phase = 0
+    phase = timer = 0
+    says = True
     while True:
         yield
+        timer += 1
+        if timer in SWINGS_ROUND:
+            me.sound(43)
         me.advance()
         me.m_unpushed = 1
         me.keep_safe()
+        if says and phase == 0 and grip.frame() >= 20:
+            says = False
+            grip.say(21)
         if grip.m_held:
             it.advance()
             it.m_unpushed = 1
@@ -195,6 +215,8 @@ def goku(grip):
             phase = 2 if phase or not grip.m_back else 1
             grip.mine(phase, 0.02)
             grip.its(3 + phase, 0.02)
+            if phase == 2 or grip.m_back:
+                grip.say(22)
         elif phase == 2 and grip.its_over():
             phase = 3
             x, _y, z = me.ahead()
@@ -207,6 +229,7 @@ def goku(grip):
             grip.its(6, 0.02)
             grip.hurt(0)
             it.keep_safe(LONG_SAFE)
+            me.sound(44)
             grip.release()
         elif phase == 3 and me.m_speed[1] <= 0:
             phase = 4
@@ -237,6 +260,7 @@ def vegeta(grip):
     grip.mine(1, advance=False)
     grip.its(3, advance=False)
     grip.let_go(1.75, 75.0, -0.038)
+    grip.m_me.sound(43)
     waits = True
     while True:
         yield
@@ -244,6 +268,7 @@ def vegeta(grip):
         if waits and grip.frame() >= 43:
             waits = False
             grip.m_me.shoot('vegeta')
+            grip.m_me.sound(31)
         elif not waits and grip.over():
             rest(grip, False)
 
@@ -254,11 +279,15 @@ def piccolo(grip):
     grip.m_spins = True
     grip.begin(4 if grip.m_back else 0, 5 if grip.m_back else 2, 9.0)
     it.m_rising = True
+    old = me.m_moves.m_number == 30
+    grip.say(14 if old else 10)
     while True:
         yield
         grip.move()
         if grip.over():
             break
+    if not old:
+        grip.say(15)
     grip.mine(1, 1 / 12)
     grip.its(3, 0.02)
     while True:
@@ -267,6 +296,7 @@ def piccolo(grip):
         if grip.frame() >= 41:
             break
     me.shoot('piccolo')
+    me.sound(31)
     it.play(158, 0, 0.5)
     it.advance()
     grip.let_go(1.85, 65.0, -0.08)
@@ -332,9 +362,12 @@ def krillin(grip):
             if frame >= 19:
                 phase = 2
                 grip.strike(0)
+                grip.struck(1, grip.m_hits[0].m_spark)
+                grip.say(12)
         elif phase == 2:
             if frame >= 35:
                 phase = 3
+                me.sound(10)
         elif phase == 3:
             if frame >= 44:
                 phase, me.m_still = 4, True
@@ -356,6 +389,10 @@ def krillin(grip):
             if frame >= last:
                 phase = 11
                 grip.strike(1)
+                grip.struck(None, grip.m_hits[1].m_spark)
+                me.sound(17)
+                grip.say(17)
+                it.cry(LAUNCHED)
                 if high:
                     phase = 15
                     it.m_careful = False
@@ -432,11 +469,15 @@ def gohan(grip):
             it.play(154, 0, 0.02)
             it.m_careful = True
             grip.strike(0)
+            grip.struck(None, 4)
+            me.sound(17)
+            grip.say(12 if young else 14)
         elif phase == 2 and timer >= 10:
             phase, timer = 3, 0
             grip.its(4, 0.17, False)
         if phase == 3 and grip.over():
             phase, timer = 10, 0
+            me.sound(10)
             me.m_speed, me.m_drag = [0.0, 4.2, 0.0], [0.0, -0.093, 0.0]
             me.m_careful = True
         elif phase == 10 and timer >= 10:
@@ -457,6 +498,10 @@ def gohan(grip):
             grip.let_go(3.0, -90.0, it.m_moves.m_fall, then=BOUNCES)
             it.m_careful = False
             grip.strike(1)
+            grip.struck(1 if young else None, 5 if young else 6)
+            if not young:
+                me.sound(24)
+            grip.say(9 if young else 13)
             it.keep_safe(LONG_SAFE)
             me.m_rising = False
             grip.release()
@@ -475,13 +520,14 @@ def gohan(grip):
 # 0x491F40: where it appears next to the other, how it is turned, what it
 # plays; at which frame it strikes, up by how much, how fast, the pull,
 # whether that turns the other round, and which motion that one plays.
+# Last which sound (0x2D83BC).
 _STRIKES = (
-    (0.0, 0.0, 180.0, 0, 11, 85.0, 3.0, -0.1, True, 3),
-    (-10.0, -5.0, 0.0, 2, 8, 15.0, 2.8, -0.08, True, 3),
-    (-25.0, 0.0, 0.0, 5, 8, -60.0, 1.5, -0.05, True, 6),
-    (3.0, -15.0, 180.0, 7, 9, 90.0, 2.4, -0.06, True, 8),
-    (-14.0, -15.0, 0.0, 7, 9, 90.0, 2.4, -0.06, False, 8),
-    (0.0, 0.0, 0.0, 0, 3, -90.0, 3.0, -0.1, True, None))
+    (0.0, 0.0, 180.0, 0, 11, 85.0, 3.0, -0.1, True, 3, 2),
+    (-10.0, -5.0, 0.0, 2, 8, 15.0, 2.8, -0.08, True, 3, 1),
+    (-25.0, 0.0, 0.0, 5, 8, -60.0, 1.5, -0.05, True, 6, 0),
+    (3.0, -15.0, 180.0, 7, 9, 90.0, 2.4, -0.06, True, 8, 1),
+    (-14.0, -15.0, 0.0, 7, 9, 90.0, 2.4, -0.06, False, 8, 1),
+    (0.0, 0.0, 0.0, 0, 3, -90.0, 3.0, -0.1, True, None, 2))
 
 
 def frieza(grip):
@@ -490,9 +536,10 @@ def frieza(grip):
     grip.begin(0, 1, 9.0, blend=0.17)
     grip.careful(True, True)
     grip.m_hits = me.hits()
-    first = True
+    first, voices, says = True, VOICES[me.m_moves.m_number], [6]
     for strike in (0, 1, 2, 4 if grip.m_back else 3, 5):
-        along, up, turn, index, frame, rise, speed, pull, round_, its = (
+        (along, up, turn, index, frame, rise, speed, pull, round_, its,
+         sound) = (
             _STRIKES[strike])
         if strike == 5:
             while not grip.over():
@@ -505,6 +552,7 @@ def frieza(grip):
                 free(grip)
                 me.m_tumble += _TUMBLES[1 if count < 15 else 2]
             grip.mine(11)
+            grip.say(voices[7])
         elif not first:
             while True:
                 yield
@@ -518,12 +566,16 @@ def frieza(grip):
             me.m_angle = it.m_angle
             me.turn_by(math.radians(turn))
             grip.mine(index)
+            me.sound(0, OWN)
+            grip.say(voices[6])
         while True:
             yield
             if first:
                 grip.move()
             else:
                 free(grip)
+            while says:
+                grip.say(voices[says.pop()])
             if grip.frame() >= frame:
                 break
         first = False
@@ -540,6 +592,7 @@ def frieza(grip):
         else:
             grip.its(its, advance=False)
             grip.hurt(0)
+        grip.struck(sound, 5 if its is None else 4)
         it.advance()
     while True:
         yield
@@ -561,13 +614,17 @@ def chichi(grip):
     grip.careful(True, True, True)
     grip.m_hits = me.hits()
     slaps, phase = [37, 45, 53, 61, 69, 77], 0
+    says = [6, 34, 42, 50, 58, 66, 74]          # 0x4935A0
     while True:
         yield
         grip.move()
         if phase == 0:
+            if says and grip.frame() >= says[0]:
+                grip.say(32 if says.pop(0) == 6 else 23)
             if slaps and grip.frame() >= slaps[0]:
                 slaps.pop(0)
                 grip.hurt(0)
+                grip.struck(0, 0)
             elif grip.over():
                 phase = 1
                 grip.mine(3 if grip.m_back else 2, 0.02, False)
@@ -584,6 +641,8 @@ def chichi(grip):
             it.play(458, 0, 0.0)
             it.advance()
             grip.hurt(1)
+            grip.struck(1, 5)
+            grip.say(26)
             grip.release()
         elif phase == 2 and grip.over():
             rest(grip)
@@ -631,6 +690,12 @@ def trunks(grip):
             it.enter(HIT, (SENT_DOWN, FLOORED, 0))
             sent, part = True, part + 1
         it.lose(it.thrown_damage(level))
+        me.spark(level.m_spark, it.m_position)
+        if cuts < 3:
+            it.struck(0)
+        else:
+            me.sound(24)
+            grip.say(21)
         far = _PUSHES[min(cuts, 3)]
         it.m_speed = [far * x, 0.0, far * z]
         it.m_drag = [-far * x, 0.0, -far * z]
@@ -673,6 +738,7 @@ def trunks(grip):
                 slash()
                 if frame >= 63:
                     phase, me.m_still = 5, False
+                    me.sound(10)
             elif phase == 5:
                 me.sword(DRAWN, 78)
                 me.sword(GLOWS, 78)
@@ -739,14 +805,21 @@ def cell(grip):
     grip.begin(first, first + 2, 8.16)
     grip.careful(True, True)
     grip.m_hits = me.hits()
+    says = True
     while True:
         yield
         grip.move()
+        if says and grip.frame() >= 20:
+            says = False
+            grip.say(15)
         if grip.its_over():
             break
     if grip.m_back:
         grip.turn()
     me.shoot('cell')
+    me.sound(31)
+    it.sound(33)
+    grip.struck(None, 4)
     grip.hurt(0)
     grip.mine(first + 1)
     grip.its(first + 3)
@@ -761,9 +834,12 @@ def cell(grip):
         it.play(458, 1, 0.17)
         it.advance()
         grip.release()
+    thuds = [] if grip.m_high else [9]
     while True:
         yield
         grip.move()
+        if thuds and grip.frame() >= 58:
+            me.sound(thuds.pop())
         if grip.frame() >= 64:
             if grip.m_held:
                 it.enter(LIE)
@@ -791,12 +867,15 @@ def android16(grip):
         grip.move()
         if phase == 0:
             phase = int(grip.frame() >= 10)
+            if phase:
+                grip.say(16)
         elif phase == 1 and grip.its_over():
             phase = 2
             if grip.m_high:
                 grip.its(6, advance=False)
             grip.let_go(2.5, -80.0, -0.15, BOUNCES, 2,
                         grip.damage(0, me.hits()))
+            me.sound(43)
             grip.release()
         elif phase == 2 and grip.over():
             rest(grip)
@@ -809,10 +888,17 @@ def android17(grip):
     back = grip.m_back
     grip.begin(3 if back else 0, 5 if back else 2, 9.0, turns=True)
     grip.careful(True, True, True)
-    phase = 0
+    number, phase = me.m_moves.m_number, 0
+    says = [0 if number == 28 else 25]
+    if number == 28:
+        grip.say(VOICES[number][7])
+        says.pop()
     while True:
         yield
         grip.move()
+        if says and grip.frame() >= says[0]:
+            says.pop()
+            grip.say(VOICES[number][7])
         if phase == 0 and grip.its_over():
             if back:
                 it.turn_round()
@@ -855,23 +941,34 @@ def buu(grip):
     first = 4 if grip.m_back else 0
     grip.begin(first, first + 2, 10.16)
     grip.careful(True, True)
+    swings = [40 if first else 20]
     while True:
         yield
         grip.move()
+        if swings and grip.frame() >= swings[0]:
+            swings.pop()
+            me.sound(22)
+            grip.say(22)
         if grip.its_over():
             break
     if grip.m_back:
         grip.turn()
     grip.mine(first + 1)
     grip.its(first + 3)
+    swings = [1, 17, 31]
     while True:
         yield
         grip.move()
+        if swings and grip.frame() >= swings[0]:
+            swings.pop(0)
+            me.sound(22)
         if grip.frame() >= 61:
             break
     grip.careful(False, False, True)
     grip.let_go(4.0, 30.0, -0.11)
     grip.hurt(0, me.hits())
+    grip.struck(1, 5)
+    grip.say(23)
     grip.release()
     while True:
         yield
@@ -890,4 +987,5 @@ OWN_THROWS = {
 def throw(fighter):
     """0x1DAF30"""
     fighter.m_still = False
+    fighter.sound(42)
     return OWN_THROWS[fighter.m_moves.m_number](c_grip(fighter))

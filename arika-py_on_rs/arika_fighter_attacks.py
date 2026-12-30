@@ -8,6 +8,8 @@ import math
 
 from arika_blasts import leaves
 from arika_fighter_strings import ANY, JUMP, STRINGS
+from arika_native_sound_data import (
+    DASHES as DASHING, IN_TIME, OWN as OWN_FILE, QUIET, SHOOTS, VOICE, VOICES)
 from arika_sword import DRAWN, FADES, GLOWS, SHEATHED
 
 HEAVY, GUARD, LIGHT, UP, DOWN, BACK, AHEAD = 0x40, 0x80, 0x100, 1, 2, 4, 8
@@ -17,6 +19,9 @@ LAND, HOVER, FALL = 11, 32, 35
 DASH_BRAKES = {(9, True): 0.0625, (11, True): 0.0625, (12, False): 0.125,
                (12, True): 0.0625, (27, False): 0.125, (27, True): 0.0625}
 AIM, AIM_LONG = math.radians(0.5), math.radians(2)     # turns in a frame
+
+
+SILENCE = -1
 
 
 def begin_attack(fighter, before):
@@ -30,10 +35,12 @@ def begin_attack(fighter, before):
     if 0 < fighter.m_forward <= 10:
         return throw(fighter, heavy)
     key = fighter.m_moves.m_number, heavy
+    fighter.m_whistling = key not in QUIET
     if key in OWN:
         return OWN[key](fighter)
     if key in STRINGS:
         return string(fighter, 100 + heavy, **STRINGS[key])
+    fighter.m_whistling = False
     return plain(fighter, 100 + heavy, int(heavy))
 
 
@@ -55,6 +62,7 @@ def start(fighter, slot):
 def plain(fighter, slot, kind):
     """0x312460, 0x312DB0: one blow."""
     start(fighter, slot)
+    fighter.sound(14)
     while True:
         yield
         fighter.advance()
@@ -63,18 +71,31 @@ def plain(fighter, slot, kind):
             fighter.come_to_rest()
 
 
+# Who shouts when the ki blast begins, not at frame 10.
+SHOUTS_FIRST = {9, 10, 11, 12, 22, 23, 24, 25}
+
+
 def throw(fighter, heavy):
     """0x312DB0 and those of some fighters: a ki blast."""
     start(fighter, 110 + heavy)
     left = list(leaves(fighter.m_moves.m_number, heavy))
+    silent = True
+    if fighter.m_moves.m_number in SHOUTS_FIRST:
+        fighter.shout(SHOOTS)
+        silent = False
     while True:
         yield
         fighter.advance()
         fighter.drift()
+        if silent and fighter.m_action.frame >= 10:
+            silent = False
+            fighter.shout(SHOOTS)
         if is_over(fighter, 4 + heavy):
             fighter.come_to_rest()
         elif left and fighter.m_action.frame >= left[0]:
             left.pop(0)
+            if fighter.m_moves.m_number == 10:      # 0x2DAC00
+                fighter.sound(4, OWN_FILE)
             fighter.m_thrown.append((int(heavy), fighter.hits()))
 
 
@@ -91,6 +112,9 @@ def after_dash(fighter, heavy):
     fighter.play(slot, blend=0.02)
     fighter.m_still = True
     fighter.sword(DRAWN)                        # 0x2EAAD0, 0x2EA860
+    if fighter.m_sword is not None:
+        fighter.sound(43)
+    silent = True
     while True:
         yield
         fighter.turn(AIM_LONG)
@@ -106,6 +130,17 @@ def after_dash(fighter, heavy):
                 19 <= fighter.m_action.frame < 38):
             fighter.play(slot, 1, 0.02)             # 0x2D7CB0: let go
             fighter.advance()
+        hits = fighter.hits()                       # 0x312A40
+        if heavy and number in (9, 11):
+            if silent and fighter.m_action.frame >= 38:
+                silent = False
+                fighter.sound(43)
+                fighter.sound(VOICES[number][5], VOICE)
+        elif silent and hits and fighter.m_action.frame >= (
+                hits[0].m_first - 2):
+            silent = False
+            fighter.shout(DASHING)
+            fighter.sound(43)
         if is_over(fighter, 6 + heavy):
             fighter.come_to_rest()
 
@@ -116,6 +151,8 @@ def in_the_air(fighter, heavy):
     fighter.m_careful = True
     if heavy:
         fighter.sword(DRAWN)                    # 0x2E9660
+    if not heavy or fighter.m_sword is None:
+        fighter.sound(14)
     while True:
         yield
         fighter.advance()
@@ -181,6 +218,8 @@ def string(fighter, slot, lists, blows, low=False, still=False, late=False,
             fighter.advance()
             if follower == late_blow and counted < 2:
                 fighter.m_level = 1
+                fighter.sound(IN_TIME.get(
+                    fighter.m_moves.m_number, SILENCE), VOICE)
         elif not (late or early or fixed):
             fighter.turn(AIM)
         if not late:
@@ -296,6 +335,8 @@ def light_of_12(fighter):
     fighter.advance()
     fighter.sword(DRAWN)
     fighter.m_level = 0 if early else 2
+    if not early:
+        fighter.sound(IN_TIME[12], VOICE)
     way = fighter.toward_opponent(math.radians(30))
     fighter.m_speed = [3.25 * part for part in way]
     fighter.m_drag = [-0.1 * 0.30769 * part for part in fighter.m_speed]
@@ -487,6 +528,7 @@ def heavy_of_26(fighter):
         fighter.drift()                             # turning over
         if fighter.m_free and fighter.m_grounded:
             fighter.play(736, 3, 0.0)
+            fighter.sound(12)
             fighter.advance()
             fighter.come_to_rest()
         yield
@@ -535,6 +577,7 @@ def goku_light_heavy(fighter, base, heavy):
             fighter.play(215, 1, 0.17)              # also when hovering
             move(fighter)
             fighter.m_level = int(not early)        # just in time
+            fighter.sound(14 if early else 16, VOICE)
             yield from finish(fighter)
         fighter.turn(AIM)
         fighter.drift()

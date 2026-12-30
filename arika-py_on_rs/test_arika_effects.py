@@ -7,7 +7,7 @@ import unittest
 
 import numpy as np
 
-from arika_effects import c_effect
+from arika_effects import ADDS, SHAPES, c_effect
 import arika_wish_stage as stage
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
@@ -17,9 +17,10 @@ END = struct.pack('<i', -1).ljust(64, b'\0')
 
 
 def emitter(life=5, times=1, every=1, count=1, shape=0, spread=(0,) * 6,
-            reach=(0, 0), curves=()):
+            reach=(0, 0), curves=(), cells=(1, 1)):
     """An emitter; `curves` are (number, bytes of its keys)."""
-    head = struct.pack('<12i', 0, life, 2, 0, 0, 0, 1, 0, 0, times, 0, every)
+    head = struct.pack(
+        '<12i', 0, life, 2, 0, 0, 0, 1, *cells, times, 0, every)
     head += struct.pack('<i2f2i6f', count, *reach, 2, shape, *spread)
     head = head.ljust(0x70, b'\0')
     body, offsets = END, [0x90] * 7
@@ -45,9 +46,10 @@ def effect(*emitters, starts=None, masks=None, faces=0, move=(0, 0, 0)):
     for part in emitters:
         offsets.append(at)
         at += len(part)
-    names = struct.pack('<2I8s8x', 288, 1, b'LIGHT').ljust(0x108, b'\0')
-    return data + names + struct.pack('<%dI' % count, *offsets) + b''.join(
-        emitters)
+    names = struct.pack('<2I', 288, count) + struct.pack(
+        '<8s8x', b'LIGHT') * count
+    return data + names.ljust(0x108, b'\0') + struct.pack(
+        '<%dI' % count, *offsets) + b''.join(emitters)
 
 
 class c_effect_tests(unittest.TestCase):
@@ -83,8 +85,8 @@ class c_effect_tests(unittest.TestCase):
             (6, struct.pack('<iI10f', 0, 3, 0, 0, 0, 0, 0, -0.25,
                             1, 1, 1, 1)))), move=(0, 10, 0))
         running, _counts, _alive = self._run(data, 2)
-        (name, matrix, size, tint, adds, faces), = running.copies()
-        self.assertEqual((name, adds, faces), ('LIGHT', True, False))
+        (name, matrix, size, tint, mode, faces, *_more), = running.copies()
+        self.assertEqual((name, mode, faces), ('LIGHT', ADDS, False))
         np.testing.assert_allclose(matrix[:3, 3], (0, 14.5, 0))
         np.testing.assert_allclose(matrix[:3, 0], (-1, 0, 0), atol=1e-6)
         np.testing.assert_allclose(size, (5, 3, 3))
@@ -101,11 +103,30 @@ class c_effect_tests(unittest.TestCase):
         self.assertTrue(0.5 <= tilt.min() < 0.55 and 0.95 < tilt.max() <= 1)
         self.assertLess(abs(places[:, :2].mean()), 6)
 
+    def test_all_of_it_drifts_and_swings_around_a_point(self):
+        data = effect(emitter(curves=(
+            (1, struct.pack('<iIff4f', 0, 7, 3.0, 1.0, 1, 0, 0, 1)),
+            (3, struct.pack('<iIff4f', 0, 5, np.pi, 0, 0, 1, 0, 1))),
+            reach=(10, 0)))
+        running, _counts, _alive = self._run(data, 1)
+        copy, = running.copies()
+        np.testing.assert_allclose(copy.matrix[:3, 3], (3, 0, -10), atol=1e-6)
+
+    def test_the_picture_moves_on(self):
+        data = effect(emitter(curves=(
+            (5, struct.pack('<iI2i', 0, 3, 2, 2)),), cells=(2, 4)))
+        running = c_effect(data, chooser=random.Random(1))
+        cells = []
+        for _ in range(5):
+            running.step()
+            cells.append(next(running.copies()).cell)
+        # The game takes the rows for the columns in the second one.
+        self.assertEqual(cells, [(0, 0), (0.5, 0), (0.5, 0), (
+            0, 0.25), (0, 0.25)])
+
     def test_unknown_kinds_are_refused(self):
         with self.assertRaises(ValueError):
             c_effect(b'nonsense')
-        with self.assertRaisesRegex(ValueError, 'shape 5'):
-            self._run(effect(emitter(shape=5, spread=(1,) * 6)), 1)
 
     def test_the_scene_starts_and_ends_them(self):
         from arika_wish_paths import c_paths
@@ -127,6 +148,32 @@ class c_effect_tests(unittest.TestCase):
 
 @unittest.skipUnless(ELF and ARCHIVE, 'SDBZ_EU_BETA_ELF or _DATA not set')
 class c_original_code_tests(unittest.TestCase):
+    def test_the_shapes(self):
+        from effect_oracle import c_chance, shape_of
+        from stage_break_oracle import c_break_oracle
+        ee = c_break_oracle(Path(ELF).read_bytes())
+        for shape in range(len(SHAPES)):
+            spread = 0.3, 0.5, -0.7, 1.0, 1.1, 0.9
+            data = effect(emitter(shape=shape, spread=spread))
+            _start, _place, one = c_effect(data).m_tracks[0]
+            np.testing.assert_allclose(one.direction(c_chance(5)), shape_of(
+                ee, shape, spread, 5), atol=1e-4, err_msg=SHAPES[shape])
+
+    def test_every_particle_of_the_fights_matches(self):
+        from arika_dat import Archive
+        from arika_native_sound_data import EFFECTS
+        from effect_oracle import compare_effect
+        elf, names = Path(ELF).read_bytes(), {
+            'eff/e00/e%05d.ebz' % number for number in EFFECTS}
+        archive = Archive(ARCHIVE + '/INFO.DAT', ARCHIVE + '/GAME.DAT')
+        with open(ARCHIVE + '/GAME.DAT', 'rb') as data:
+            for entry in archive.entries:
+                if entry.name in names:
+                    names.remove(entry.name)
+                    data.seek(entry.offset)
+                    self.assertTrue(compare_effect(elf, data.read(entry.size)))
+        self.assertFalse(names)
+
     def test_every_particle_of_the_wish_scene_matches(self):
         from arika_dat import Archive
         from effect_oracle import compare_effect

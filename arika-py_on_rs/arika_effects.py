@@ -5,6 +5,7 @@ small model again and again: a shape gives each copy a direction, and curves
 move, turn, grow and tint it, frame by frame. `c_effect` keeps the copies and
 says where they are; nothing here draws. The offsets are those of the emitter.
 """
+from collections import namedtuple
 import math
 import random
 import struct
@@ -14,6 +15,15 @@ import numpy as np
 TRACKS, TRACK_SIZE, NAMES = 0x20, 144, 8
 SPEED, STEP, VALUE = 1, 2, 4            # what a key of a curve sets
 FLAT, FACING = 0, 1                     # how a copy is turned (0x4AA8A0)
+CLEAR, ADDS, DARKENS = 1, 2, 3          # how it is mixed in (0x4630F0)
+AXES = {'x': (0, (1, 0, 0)), 'y': (1, (0, 1, 0)), 'z': (2, (0, 0, 1))}
+# About which axes a new copy is turned, by the shape (0x4CCB90), and in which
+# order the shapes draw their lots.
+SHAPES = ('x', 'y', 'z', 'xy', 'xz', 'yx', 'yz', 'zx', 'zy', 'xyz', 'xzy',
+          'yxz', 'yzx', 'zxy', 'zyx')
+# What is drawn: the model, its place and size, the color, how it is mixed in,
+# whether it faces the camera, and which part of its picture shows.
+c_copy = namedtuple('c_copy', 'name matrix size tint mode faces cell hides')
 
 
 def _keys(data, offset, layout):
@@ -53,39 +63,42 @@ def _about(axis, angle):
 class c_emitter:
     """One emitter as the file describes it."""
 
-    def __init__(self, data, offset, names):
+    def __init__(self, data, offset, name):
         word = lambda at: struct.unpack_from('<i', data, offset + at)[0]
         real = lambda at: struct.unpack_from('<f', data, offset + at)[0]
         self.m_offset = offset
-        self.m_name, self.m_life = names[word(0)], word(4)
-        self.m_adds = word(8) == 2          # its light adds up
+        self.m_name, self.m_life = name, word(4)
+        self.m_mode = word(8)
+        if self.m_mode not in (CLEAR, ADDS, DARKENS):
+            raise ValueError('blend %d is not reproduced' % self.m_mode)
+        self.m_hides = word(0xC) == 3       # behind what is nearer
+        self.m_cells = word(0x1C), word(0x20)
+        self.m_pivot = np.array([real(at) for at in (0x60, 0x64, 0x68)])
         self.m_align, self.m_times = word(0x14), word(0x24)
         self.m_every, self.m_count = word(0x2C), word(0x30)
         self.m_reach, self.m_axis = (real(0x34), real(0x38)), word(0x3C)
         self.m_shape = word(0x40)
         self.m_spread = [real(0x44 + 4 * index) for index in range(6)]
         curves = [offset + word(0x70 + 4 * index) for index in range(7)]
-        if self.m_align not in (FLAT, FACING) or any(
-                _keys(data, curves[index], '<iIff4f') for index in (1, 3)):
+        if self.m_align not in (FLAT, FACING):
             raise ValueError('an effect of a kind that is not reproduced')
         self.m_path = _keys(data, curves[0], '<iIff4f')
+        self.m_drift = _keys(data, curves[1], '<iIff4f')
         self.m_spin = _keys(data, curves[2], '<iIff4f')
+        self.m_swing = _keys(data, curves[3], '<iIff4f')
         self.m_size = _keys(data, curves[4], '<iI2f4f4f4f')
+        self.m_frames = _keys(data, curves[5], '<iI2i')
         self.m_tint = _keys(data, curves[6], '<iI2f4f4f')
 
     def direction(self, chooser):
         """The turn of a new copy, by the emitter's shape (0x38CEC4)."""
-        lots = [self.m_spread[2 * index] + self.m_spread[2 * index + 1] *
-                chooser.random() for index in range(3)]
-        if not any(self.m_spread):
-            return 0.0, 0.0, 0.0, 1.0
-        axes = (1, 0, 0), (0, 1, 0), (0, 0, 1)
-        if self.m_shape < 3:
-            return _about(axes[self.m_shape], lots[self.m_shape])
-        if self.m_shape == 9:               # about x, then y, then z
-            x, y, z = (_about(axis, lot) for axis, lot in zip(axes, lots))
-            return multiply_turns(multiply_turns(z, y), x)
-        raise ValueError('shape %d is not reproduced' % self.m_shape)
+        turn = 0.0, 0.0, 0.0, 1.0
+        for axis in reversed(SHAPES[self.m_shape]):     # the last one first
+            index, axle = AXES[axis]
+            base, more = self.m_spread[2 * index:2 * index + 2]
+            turn = multiply_turns(turn, _about(
+                axle, base + more * chooser.random()))
+        return turn
 
 
 class c_particle:
@@ -103,6 +116,12 @@ class c_particle:
         self.m_pace = [0.0, 0.0]
         self.m_turn, self.m_axle = (0.0, 0.0, 0.0, 1.0), np.zeros(3)
         self.m_spin = [0.0, 0.0]
+        # The same once more, for all of it: along, and around a point.
+        self.m_shift, self.m_drift = np.zeros(3), np.zeros(3)
+        self.m_rate = [0.0, 0.0]
+        self.m_swung, self.m_hinge = (0.0, 0.0, 0.0, 1.0), np.zeros(3)
+        self.m_swing = [0.0, 0.0]
+        self.m_frame, self.m_wait, self.m_waited = 0, -1, 0
         self.m_size, self.m_growth = np.ones(3), np.zeros(3)
         self.m_push = np.zeros(3)
         self.m_tint, self.m_fading = np.ones(4), np.zeros(4)
@@ -114,7 +133,9 @@ class c_particle:
             return False
         self.m_age += 1
         for curve, pace, way in ((emitter.m_path, self.m_pace, 'm_way'),
-                                 (emitter.m_spin, self.m_spin, 'm_axle')):
+                                 (emitter.m_drift, self.m_rate, 'm_drift'),
+                                 (emitter.m_spin, self.m_spin, 'm_axle'),
+                                 (emitter.m_swing, self.m_swing, 'm_hinge')):
             if self.m_age in curve:
                 flags, (speed, step, *value) = curve[self.m_age]
                 if flags & VALUE:
@@ -126,10 +147,17 @@ class c_particle:
         if emitter.m_path:
             self.m_place = self.m_place + self.m_way * self.m_pace[0]
             self.m_pace[0] += self.m_pace[1]
+        if emitter.m_drift:
+            self.m_shift = self.m_shift + self.m_drift * self.m_rate[0]
+            self.m_rate[0] += self.m_rate[1]
         if emitter.m_spin:
             self.m_turn = multiply_turns(
                 _about(self.m_axle, self.m_spin[0]), self.m_turn)
             self.m_spin[0] += self.m_spin[1]
+        if emitter.m_swing:
+            self.m_swung = multiply_turns(
+                _about(self.m_hinge, self.m_swing[0]), self.m_swung)
+            self.m_swing[0] += self.m_swing[1]
         if self.m_age in emitter.m_size:
             flags, value = emitter.m_size[self.m_age]
             if flags & VALUE:
@@ -140,6 +168,15 @@ class c_particle:
                 self.m_push = np.array(value[6:9])
         self.m_size = self.m_size + self.m_growth
         self.m_growth = self.m_growth + self.m_push
+        if emitter.m_frames:                    # 0x38F214
+            if self.m_age in emitter.m_frames:
+                flags, (frame, wait) = emitter.m_frames[self.m_age]
+                self.m_frame = frame if flags & SPEED else self.m_frame
+                self.m_wait = wait if flags & STEP else self.m_wait
+                self.m_waited = 0
+            self.m_waited += 1
+            if self.m_waited == self.m_wait:
+                self.m_waited, self.m_frame = 0, self.m_frame + 1
         if self.m_age in emitter.m_tint:
             _flags, value = emitter.m_tint[self.m_age]
             self.m_fading, self.m_tint = (
@@ -151,7 +188,19 @@ class c_particle:
         """Where it is, before the size (0x38F490)."""
         own = np.eye(4)
         own[:3, :3], own[:3, 3] = turn_matrix(self.m_turn), self.m_place
-        return self.m_start @ own
+        turn, pivot = np.eye(4), self.m_emitter.m_pivot
+        if self.m_emitter.m_swing:
+            turn[:3, :3] = turn_matrix(self.m_swung)
+            turn[:3, 3] = pivot - turn[:3, :3] @ pivot
+        turn[:3, 3] += self.m_shift
+        return turn @ self.m_start @ own
+
+    def cell(self):
+        """How far its part of the picture is from the first (0x38FA80)."""
+        if not self.m_emitter.m_frames:
+            return 0.0, 0.0
+        across, down = self.m_emitter.m_cells
+        return self.m_frame % across / across, self.m_frame // down / down
 
 
 class c_effect:
@@ -165,7 +214,7 @@ class c_effect:
         self.m_faces = struct.unpack_from('<I', data, 0x10)[0] == 1
         count, = struct.unpack_from('<I', data, 0x1C)
         size, names = struct.unpack_from('<2I', data, head)
-        names = [data[head + 8 + 16 * index:head + 16 + 16 * index].split(
+        names = [data[head + 8 + 16 * index:head + 24 + 16 * index].split(
             b'\0')[0].decode('ascii') for index in range(names)]
         self.m_tracks = []
         for index in range(count):
@@ -178,7 +227,7 @@ class c_effect:
                 place = np.array(struct.unpack_from(
                     '<16f', data, at + 16)).reshape(4, 4).T
                 self.m_tracks.append(
-                    (start, place, c_emitter(data, offset, names)))
+                    (start, place, c_emitter(data, offset, names[number])))
         self.m_running = []         # [track, waited, rounds, particles]
 
     def step(self):
@@ -203,9 +252,11 @@ class c_effect:
             running[2] >= 0 or running[4] for running in self.m_running)
 
     def copies(self):
-        """(model, matrix, size, tint, adds, faces the camera) of each."""
+        """A `c_copy` of each."""
         for place, emitter, _waited, _rounds, particles in self.m_running:
             for particle in particles:
-                yield (emitter.m_name, place @ particle.matrix(),
-                       particle.m_size, particle.m_tint, emitter.m_adds,
-                       emitter.m_align == FACING)
+                yield c_copy(
+                    emitter.m_name, place @ particle.matrix(), particle.m_size,
+                    particle.m_tint, emitter.m_mode,
+                    emitter.m_align == FACING, particle.cell(),
+                    emitter.m_hides)

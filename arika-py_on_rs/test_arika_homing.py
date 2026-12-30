@@ -36,10 +36,8 @@ def play(fighters, buttons, others=()):
     """Returns the states of the first one, each only once."""
     seen = []
     for frame, held in enumerate(buttons):
-        for two, hit, one, angle in step_match(fighters, (
-                held, others[frame] if frame < len(others) else 0),
-                None, near):
-            two.take(hit, one, angle)
+        step_match(fighters, (
+            held, others[frame] if frame < len(others) else 0), None, near)
         if not seen or seen[-1] != fighters[0].m_state:
             seen.append(fighters[0].m_state)
     return seen

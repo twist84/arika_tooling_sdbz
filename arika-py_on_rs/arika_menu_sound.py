@@ -22,7 +22,24 @@ VOICE_BANKS = 3, 8
 MUSIC = {'menu': ('sqm/menu_in', 'sqm/menu_lp', 0.46),
          'select': ('sqm/sel_in', 'sqm/sel_lp', 0.70),
          'new wish': ('sqm/me01', None, 0.70),
-         'granted': ('sqm/s_ngai', None, 0.90)}
+         'granted': ('sqm/s_ngai', None, 0.90),
+         # Those of matches, by their number; some are all loop.
+         1: ('sqm/st01a_in', 'sqm/st01a_lp', 0.60),
+         2: ('sqm/st01a_in', 'sqm/st01a_lp', 0.39),
+         3: ('sqm/st02a_in', 'sqm/st02a_lp', 0.36),
+         4: ('sqm/st03a_in', 'sqm/st03a_lp', 0.45),
+         7: ('sqm/st04b_in', 'sqm/st04b_lp', 0.55),
+         8: ('sqm/st05a_in', 'sqm/st05a_lp', 0.65),
+         10: ('sqm/st06a', 'sqm/st06a', 0.51),
+         11: ('sqm/st07a_in', 'sqm/st07a_lp', 0.55),
+         12: ('sqm/st08a', 'sqm/st08a', 0.55),
+         13: ('sqm/st09a_in', 'sqm/st09a_lp', 0.58),
+         14: ('sqm/st10a_in', 'sqm/st10a_lp', 0.58),
+         15: ('sqm/st01a_in', 'sqm/st01a_lp', 0.58),
+         16: ('sqm/st12a_in', 'sqm/st12a_lp', 0.58),
+         18: ('sqm/ren_in', 'sqm/ren_lp', 0.59),
+         20: ('sqm/shou_in', 'sqm/shou_lp', 0.54),
+         26: ('sqm/shouri', None, 0.50)}
 # The banks of the wish scene (0x402820).
 WISH_BANKS = {7: 'snd/srnse', 8: 'snd/srnvoi', 15: 'snd/srngal'}
 SIDE = 0.5                          # a centred sound on each side (0x1BA990)
@@ -88,6 +105,7 @@ class c_menu_mixer:
             if name.lower().endswith(('.ase', '.ams'))}
         self.m_packed, self.m_samples = {}, {}
         self.m_effects, self.m_voice, self.m_hums = [], None, {}
+        self.m_channels = {}            # of a match: [wave, at, sides, kind]
         self.m_music = self.m_music_name = None
         self.m_narrator = 0
         self.m_volumes = {'bgm': 1.0, 'se': 1.0, 'voice': 1.0}
@@ -108,6 +126,10 @@ class c_menu_mixer:
         name = banks.get(bank, BANKS.get(bank, ''))
         if name in SPOKEN:
             name += NARRATORS[self.m_narrator]
+        return self.wave(name, number)
+
+    def wave(self, name, number):
+        """One sample of a file."""
         if name not in self.m_packed:
             data = self.m_files.get(name + '.ase')
             self.m_packed[name] = {} if data is None else {
@@ -135,6 +157,26 @@ class c_menu_mixer:
             else:
                 self.m_effects = self.m_effects[1 - EFFECT_PLACES:] + [
                     [wave, 0]]
+
+    def play_at(self, channel, places, name, number, volume, side, voice):
+        """0x1E5D10: into the next of the places of a channel.
+
+        `side` is -1 on the left and 1 on the right (0x1BA990).
+        """
+        wave = self.wave(name, number)
+        if wave is None:
+            return
+        playing = self.m_channels.setdefault(channel, [])
+        if len(playing) >= places:
+            playing.pop(0)
+        playing.append([wave, 0, np.array(
+            (1 - side, 1 + side), np.float32) * (SIDE * volume),
+            'voice' if voice else 'se'])
+
+    def silence(self):
+        """Everything but the music."""
+        self.m_effects, self.m_voice, self.m_hums = [], None, {}
+        self.m_channels = {}
 
     def hum(self, changes, voices=None):
         """Start, fade and end the sounds that repeat by themselves.
@@ -190,7 +232,7 @@ class c_menu_mixer:
                 self.m_music = c_music(*data, volume)
 
     def stop(self):
-        self.m_effects, self.m_voice, self.m_hums = [], None, {}
+        self.silence()
         self.music(None)
 
     def mix(self, frames):
@@ -209,6 +251,15 @@ class c_menu_mixer:
                 out[:len(part)] += part[:, None] * (
                     SIDE * self.m_volumes[kind])
                 entry[1] = at + frames
+        for channel, playing in self.m_channels.items():
+            for entry in playing:
+                wave, at, sides, kind = entry
+                part = wave[at:at + frames]
+                out[:len(part)] += part[:, None] * (
+                    sides * self.m_volumes[kind])
+                entry[1] = at + frames
+            self.m_channels[channel] = [entry for entry in playing
+                                        if entry[1] < len(entry[0])]
         self.m_effects = [entry for entry in self.m_effects
                           if entry[1] < len(entry[0])]
         if self.m_voice and self.m_voice[1] >= len(self.m_voice[0]):
@@ -312,6 +363,13 @@ class c_menu_sound:
     def hum(self, changes, voices=None):
         if self.m_sink is not None:
             self.m_mixer.hum(changes, voices)
+
+    def play_at(self, *what):
+        if self.m_sink is not None:
+            self.m_mixer.play_at(*what)
+
+    def silence(self):
+        self.m_mixer.silence()
 
     def hush(self):
         self.m_mixer.hush()

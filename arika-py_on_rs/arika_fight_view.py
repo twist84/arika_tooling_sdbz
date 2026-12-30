@@ -14,8 +14,10 @@ from arika_actions import resolve_hands, sample_hands
 from arika_face_bake import resolve_faces
 from arika_blasts import OWN_SPIN, SPIN, SWELL, SWELLS, THROWERS, look
 from arika_dat import container, tim2_rgba
+from arika_effects import ADDS, CLEAR, DARKENS
 from arika_fight_body import MIDDLE
 from arika_fight import c_eyes, fighter_file, stage_files
+from arika_fight_flashes import MODEL, c_flashes
 from arika_models import build_gltf, local_matrix, parse_model
 from arika_planet import part_of
 from arika_stage_background import STAGE_CLASS_RGB
@@ -28,6 +30,10 @@ HEAD = 'Head'
 # What is on a head, and would hang before one's own eyes.
 ON_HEAD = ('MeshHair', 'LMeshTentacle', 'RMeshTentacle', 'MeshTentacle',
            'MeshLEarring', 'MeshREarring', 'MeshPotara')
+# How the light of effects is mixed in.
+MIXED = {(CLEAR, True): 'clear', (ADDS, True): 'light',
+         (DARKENS, True): 'dark', (CLEAR, False): 'clear over',
+         (ADDS, False): 'over', (DARKENS, False): 'dark over'}
 
 
 class c_body:
@@ -171,11 +177,16 @@ class c_fight_view:
         self.m_streaks = [
             self._streak(files) if fighter.m_sword is not None and (
                 STREAK in files) else None for fighter in fight.m_fighters]
+        self.m_flashes = c_flashes(files)
+        self.m_lights = {batch['name']: batch for batch in self._model(
+            files, MODEL).m_batches} if MODEL + '.mdl' in files else {}
         self.m_eyes, self.m_seen = c_eyes(), fight.camera()
         self.restart()
 
     def _ball(self, files, number, kind):
-        name = look(number, kind)
+        return self._model(files, look(number, kind))
+
+    def _model(self, files, name):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'model.pix'
             path.write_bytes(files[name + '.pix'])
@@ -222,6 +233,29 @@ class c_fight_view:
         return matrix @ place_matrix(one.m_place, (
             0, math.sin(half), 0, math.cos(half))) @ place_matrix(
             (0, 0, 0), (math.sin(lean), 0, 0, math.cos(lean)))
+
+    def _draw_flashes(self, matrix):
+        """The effects of hits and dust (0x38F490)."""
+        eye, target = map(np.asarray, self.m_seen[:2])
+        back = eye - target
+        back = back / (np.linalg.norm(back) or 1.0)
+        right = np.cross((0.0, 1.0, 0.0), back)
+        right /= np.linalg.norm(right) or 1.0
+        facing = np.eye(4)
+        facing[:3, :3] = np.stack((right, np.cross(back, right), back), 1)
+        for place, copy in self.m_flashes.copies():
+            batch = self.m_lights.get(copy.name)
+            if batch is None:
+                continue
+            at, size = place @ copy.matrix, np.linalg.norm(place[:3, 0])
+            if copy.faces:
+                wide = np.linalg.norm(copy.matrix[:3, :3], axis=0)
+                at = place_matrix(at[:3, 3]) @ facing @ np.diag(
+                    (*(size * wide), 1.0))
+            self.m_renderer.draw(
+                batch, matrix @ at @ np.diag((*copy.size, 1.0)),
+                np.clip(copy.tint, 0, 1), MIXED[
+                    copy.mode, copy.hides], 0.0, copy.cell)
 
     def _draw_blasts(self, matrix):
         """The blasts, and the flashes at the hands that threw them."""
@@ -273,6 +307,7 @@ class c_fight_view:
 
     def restart(self):
         self.m_eyes.reset()
+        self.m_flashes.clear()
         for body in self.m_bodies:
             body.restart()
         self.step()
@@ -281,6 +316,7 @@ class c_fight_view:
         """After each frame of the match: the poses flow along."""
         for body, fighter in zip(self.m_bodies, self.m_fight.m_fighters):
             body.step(fighter)
+        self.m_flashes.step(self.m_fight.m_fighters)
 
     def picture(self, camera=None, eyes=None):
         """RGBA bytes, from a camera, a fighter's eyes, or as in the game."""
@@ -309,4 +345,5 @@ class c_fight_view:
                     render.draw(batch, place, limit=0.5)
         self._draw_blasts(matrix)
         self._draw_streaks(matrix)
+        self._draw_flashes(matrix)
         return render.finish(self.m_sky)

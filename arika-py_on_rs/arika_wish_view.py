@@ -17,6 +17,7 @@ from PIL import Image
 import arika_webgpu
 from arika_actions import resolve_hands, sample_hands
 from arika_animation_preview import c_animation_preview
+from arika_effects import ADDS
 from arika_face_bake import resolve_faces
 from arika_import import c_gltf_reader
 from arika_models import build_gltf, local_matrix, parse_model, parse_motions
@@ -333,8 +334,14 @@ class c_renderer:
                 ('front', 'one-minus-src-alpha', True, 'back'),
                 ('clear', 'one-minus-src-alpha', False),
                 ('light', 'one', False),
+                ('dark', 'one', False, 'none', 'less-equal',
+                 'reverse-subtract'),
                 # Effects are not hidden by anything (+0x1CE is 0, not 3).
-                ('over', 'one', False, 'none', 'always'))}
+                ('over', 'one', False, 'none', 'always'),
+                ('clear over', 'one-minus-src-alpha', False, 'none',
+                 'always'),
+                ('dark over', 'one', False, 'none', 'always',
+                 'reverse-subtract'))}
         self.m_white = self.texture(Image.new('RGBA', (1, 1), 'white'))
         self.m_uniforms, self.m_draws = [], []
 
@@ -350,13 +357,14 @@ class c_renderer:
             usage=usage.RENDER_ATTACHMENT)
 
     def _pipeline(self, shader, layout, blend, solid, cull='none',
-                  test='less-equal'):
+                  test='less-equal', operation='add'):
         attributes, offset = [], 0
         for location, count in enumerate((3, 2, 4)):
             attributes.append(dict(shader_location=location, offset=offset,
                                    format='float32x%d' % count))
             offset += 4 * count
-        mix = dict(src_factor='src-alpha', dst_factor=blend, operation='add')
+        mix = dict(src_factor='src-alpha', dst_factor=blend,
+                   operation=operation)
         return self.m_device.create_render_pipeline(
             layout=layout, vertex=dict(
                 module=shader, entry_point='vs', buffers=[dict(
@@ -671,7 +679,8 @@ class c_wish_view:
                 place = place @ facing
             batches = (self.m_rush if kind == RUSH
                        else self.m_lights).m_batches
-            for name, matrix, size, tint, adds, faces in effect.copies():
+            for name, matrix, size, tint, mode, faces, *_more in (
+                    effect.copies()):
                 batch = next(batch for batch in batches
                              if batch['name'].startswith(name))
                 matrix = place @ matrix
@@ -679,7 +688,8 @@ class c_wish_view:
                     matrix = place_matrix(matrix[:3, 3]) @ facing
                 self.m_renderer.draw(
                     batch, camera @ matrix @ np.diag((*size, 1.0)),
-                    np.clip(tint, 0, 1), 'over' if adds else 'clear', 0.0)
+                    np.clip(tint, 0, 1), 'over' if mode == ADDS else 'clear',
+                    0.0)
 
     def _draw_lights(self, stage, camera):
         """The balls look at the camera; rings and glows only add light."""

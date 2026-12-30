@@ -7,6 +7,7 @@ Like `arika_fighter_reactions.py` these are scripts with a step a frame.
 """
 import math
 
+from arika_native_sound_data import VOICE
 from arika_sword import DRAWN, FADES, GLOWS, SHEATHED
 
 GUARD, HEAVY, LIGHT = 0x80, 0x40, 0x100
@@ -119,10 +120,11 @@ def home(fighter, heavy):
     fighter.halt()
     fighter.m_speed = [SPEED * part for part in nose(fighter)]
     fighter.pay(KI)
-    fighter.m_careful = True
+    fighter.m_careful = fighter.m_trails = True     # 0x1E1230
     if heavy:                                   # 0x2E80C0, 0x2E8130
         fighter.sword(DRAWN)
     phase = frames = walls = waits = 0
+    sounds = [8]
     stops = False
 
     def follows():
@@ -144,7 +146,10 @@ def home(fighter, heavy):
     def strike():
         """0x1E1640"""
         nonlocal phase
+        fighter.m_trails = False
         fighter.play(base + BLOW[heavy], 0, 0.02)
+        if heavy and fighter.m_moves.m_number == 1:
+            fighter.sound(15, VOICE)
         fast = math.hypot(*fighter.m_speed) or 1.0
         fighter.m_drag = [-part / fast * BRAKES[heavy]
                           for part in fighter.m_speed]
@@ -154,6 +159,8 @@ def home(fighter, heavy):
         fighter.advance()
         fighter.drift()
         chase.lose()
+        while sounds:
+            fighter.sound(sounds.pop())
         if phase == 0:
             chase.steer()
             frames += 1
@@ -230,5 +237,6 @@ def thrown_off(fighter, heavy):
         if fighter.m_grounded:
             fighter.m_stance = GROUND
             fighter.enter(STAND)
+            fighter.sound(12)
         elif frames <= 0:
             fighter.enter(HOVER if fighter.holds(GUARD) else FALL)

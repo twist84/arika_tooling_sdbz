@@ -23,6 +23,8 @@ from arika_fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, TURN, TURN_STEP, UP,
     THROWS, c_fighter, c_moves, flat_floor, step_match)
 from arika_native_hit_data import WEIGHT
+from arika_native_sound_data import (
+    COMMON, CRY, EFFECT, LIES, OWN, SPARK, VOICE)
 from arika_stage_walls import side_of
 from arika_sword import DRAWN, FADES, GLOWS, RISES, SHEATHED
 from stage_break_oracle import c_break_oracle
@@ -51,7 +53,17 @@ MOVES, BODIES, HOVER, KI = 0x49FBF0, 0x49FDF0, 0x49FCF0, 0x49FE70
 REACTIONS = 0x49CA50
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
-    'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes')
+    'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard')
+
+
+VOICE_LISTS = {2: 0x4A1BA0, 9: 0x491ED0, 11: 0x4A43B0, 24: 0x493A30,
+               25: 0x494290, 28: 0x4A7DD0, 29: 0x4A8140}
+EFFECTS, TRAIL = 0x63C000, 22           # that of the homing attack
+BLOW_VOICES, HIT_SOUNDS = 0x47CB20, 0x47C150
+
+
+def signed_byte(value):
+    return value - 256 if value > 127 else value
 
 
 def signed(value):
@@ -112,6 +124,11 @@ class c_native_fighter:
             write(at + offset, allocate(0x400), 4)
         for index in range(4):
             write(ee.word(at + 0x186C) + 72 + 4 * index, allocate(0x40), 4)
+        write(ee.word(at + 0x1870) + 4, at, 4)      # its sounds
+        self.m_heard = []
+        if number in VOICE_LISTS:
+            for offset in (4, 8):                   # 0x1D21C0
+                write(at + 0x18C0 + offset, VOICE_LISTS[number], 4)
         self.m_gauge = gauge = ee.word(at + 0x1840)
         write(gauge + 4, at, 4)
         for offset in (0x10, 0x14):
@@ -124,8 +141,7 @@ class c_native_fighter:
             moves.m_number, 1), 4)
         self.m_record, self.m_holder = allocate(0x40), allocate(0x60)
         self.m_hung = None, 0
-        for place in range(16):
-            write(self.m_holder + 8 + 4 * place, allocate(0x40), 4)
+        self.m_places = [allocate(0x40) for _place in range(16)]
         nodes = ee.word(at + 0x7B0)
         for offset in (24, 28, 32, 40, 48, 124):
             write(nodes + offset, allocate(0x200), 4)
@@ -187,10 +203,11 @@ class c_native_fighter:
             (record['motion_id'], record['variant'])) or ()
         if hits is not self.m_hung[0]:
             self.m_hung = hits, 0
-            for place in range(16 if hits else 0):
-                ee.write(ee.word(self.m_holder + 8 + 4 * place), (
-                    hits[place].m_data[:36] if place < len(hits)
-                    else bytes(36)))
+            for place, at in enumerate(self.m_places if hits else ()):
+                there = place < len(hits)
+                ee.write_int(self.m_holder + 8 + 4 * place, there and at, 4)
+                if there:
+                    ee.write(at, hits[place].m_data[:36])
             ee.write_int(self.m_at + 0x183C, self.m_holder if hits else 0, 4)
         return hits
 
@@ -268,7 +285,7 @@ class c_native_fighter:
             ground=bool(word(self.m_at + 0x340) & 16),
             action=(self.m_slot, self.m_action.m_index, self.m_action.frame),
             safe=self._timers(), sword=(self.m_drawn, self.m_glows),
-            homes=self._homes())
+            homes=self._homes(), heard=heard(self.m_heard))
 
     def _homes(self):
         """0x1DA8A0: may the blow become a homing attack?"""
@@ -322,24 +339,31 @@ class c_native_match:
             0xF60010: self._streak, 0xF60014: self._glow,
             0xF60018: self._hold, 0x391390: self._cuts})
         ee.m_stubs.update({address: nothing for address in (
-            0xF40000, 0xF50000, 0x2E78C0, 0x2E77C0, 0x2E7A00,
-            0x2E79C0, 0x31D060, 0x31D600, 0x31D6E0, 0x35BD00, 0x35BD90,
+            0xF40000, 0xF50000, 0x2E78C0, 0x2E77C0,
+            0x31D060, 0x31D600, 0x31D6E0, 0x35BD00, 0x35BD90,
             0x2D9EA0, 0x2EFFA0, 0x2F0660, 0x1D0150, 0x1D0110,
-            0x1E5630, 0x1E5860, 0x2B8A80, 0x30E840, 0x30E8A0, 0x2B0380,
-            0x3899D0, 0x190450, 0x308EC0, 0x308EE0, 0x308F00, 0x308F20,
+            0x30E840, 0x30E8A0, 0x2B0380,
+            0x190450, 0x308EC0, 0x308EE0, 0x308F00, 0x308F20,
             0x308F40, 0x308F60, 0x309010, 0x309060, 0x1EDFB0, 0x1CBA70,
             0x30DEE0, 0x30E7D0, 0x22CB50, 0x22D0F0, 0x1F1430, 0x1F1420,
             0x1F1450, 0x1F12B0, 0x1F0480, 0x1F0AC0, 0x1E60D0, 0x1E6440,
             0x1F10D0, 0x1CA310, 0x1F10F0, 0x1F1150, 0x32A5C0,
-            0x1E5780, 0x1E56F0, 0x1BE6E0, 0x1C3FD0,
+            0x1BE6E0, 0x1C3FD0,
             0x1D1BB0,
-            0x1E57F0, 0x1E5500, 0x1F0580, 0x1F0600, 0x389B10,
-            0x389C60, 0x38A120, 0x38A150, 0x38A180, 0x38A0B0,
+            0x1F0580, 0x1F0600,
+            0x389C60, 0x38A150, 0x38A0B0,
             0x1F1020, 0x308FF0, 0x309030,
             0x1C9960, 0x1E6550, 0x32A510, 0x32A5E0,
             0x1E5AC0, 0x1F1B70, 0x1C9B00, 0x1D9730, 0x1D9770, 0x1D9800,
             0x1E6130, *THROWN_BLASTS)})
         ee.m_stubs.update({
+            0x1E5500: self._hears(VOICE), 0x1E5780: self._hears(OWN),
+            0x1E57F0: self._hears(COMMON), 0x1E5630: self._hears(CRY),
+            0x1E56F0: self._blow_voice, 0x1E5860: self._hit_sound,
+            0x2B8A80: self._spark, 0x3899D0: self._particle,
+            0x389B10: lambda one, kind, _camera, group, *_: (
+                self._particle(one, kind, group)),
+            0x38A120: self._puts, 0x38A180: self._sizes,
             0x18E168: self._fill, 0x18DFB0: self._copy,
             0x1A4B80: self._sweep,
             0x3F5580: lambda *_: 2,
@@ -359,6 +383,7 @@ class c_native_match:
                 at, *rest, moves=self._of(one).m_moves),
             0x1CD980: lambda at, *_: self._of(at)._advance()})
         self.m_floor, self.m_wall, self.m_thrown = floor, wall, []
+        self.m_sparks, self.m_effect = [], ee.allocate(0x100)
         self.m_met = {kind: ee.allocate(0x100) for kind in (1, 2)}
         for met in self.m_met.values():
             ee.write_int(met + 184, ee.allocate(0x10), 4)
@@ -408,6 +433,54 @@ class c_native_match:
         one = self._of(at)
         if one.m_moves.m_number == 27:
             one.m_drawn = one.m_glows = bool(on)
+        return 0
+
+    def _hears(self, channel):
+        def hear(source, number, *_):
+            if not number & 0x80000000:
+                self._of(self.m_ee.word(source + 4)).m_heard.append(
+                    (channel, number))
+            return 0
+        return hear
+
+    def _blow_voice(self, source, kind, *_):
+        """0x1E56F0"""
+        at = self.m_ee.word(source + 4)
+        number = signed_byte(self.m_ee.read(
+            BLOW_VOICES + 5 * self.m_ee.word(at + 0x528) + kind, 1)[0])
+        return self._hears(VOICE)(source, number & 0xFFFFFFFF)
+
+    def _hit_sound(self, source, kind, guarded, *_):
+        """0x1E5860"""
+        if kind == 9999:
+            return 0
+        ee = self.m_ee
+        number = ee.word(ee.word(source + 4) + 0x528)
+        return self._hears(COMMON)(source, ee.word(
+            ee.word(HIT_SOUNDS + 4 * number) + 8 * kind + 4 * (guarded & 255)))
+
+    def _triple(self, address):
+        return struct.unpack('<3f', self.m_ee.read(address, 12))
+
+    def _spark(self, kind, place, *_):
+        """0x2B8A80"""
+        self.m_sparks.append([SPARK, kind, 0, self._triple(place), number_of(
+            self.m_ee.m_floats[12])])
+        return 0
+
+    def _particle(self, _list, kind, group, *_):
+        """0x3899D0, 0x389B10: an effect; what is next says where."""
+        self.m_sparks.append([_list, kind, group, None, None])
+        return self.m_effect
+
+    def _puts(self, _effect, place, *_):
+        if self.m_sparks and self.m_sparks[-1][3] is None:  # not a moved one
+            self.m_sparks[-1][3] = self._triple(place)
+        return 0
+
+    def _sizes(self, _effect, size, *_):
+        if self.m_sparks and self.m_sparks[-1][4] is None:
+            self.m_sparks[-1][4] = self._triple(size)[0]
         return 0
 
     def _reaches(self, at, frame):
@@ -499,6 +572,9 @@ class c_native_match:
 
     def step(self, buttons):
         self.m_thrown.clear()
+        self.m_sparks.clear()
+        for fighter in self.m_fighters:
+            fighter.m_heard.clear()
         for fighter, held in zip(self.m_fighters, buttons):
             fighter.step(held)
         self.m_ee.call(LINE, self.m_line)
@@ -576,12 +652,27 @@ def of_model(fighter):
         safe=(fighter.m_safe, fighter.m_ungrabbed, fighter.m_unpushed),
         sword=(False, False) if fighter.m_sword is None else (
             fighter.m_sword.m_state != SHEATHED, fighter.m_sword.m_way > 0),
-        homes=fighter.homes_late())
+        homes=fighter.homes_late(), heard=heard(fighter.m_heard))
+
+
+def heard(sounds):
+    """What is up to chance is not compared."""
+    return sorted(str(sound) for sound in sounds if sound[0] != CRY or (
+        sound[1] not in (LIES, LIES + 1)))
+
+
+def flashed(sparks):
+    """What began, with its size where that is not up to chance."""
+    return sorted((what, kind, group, 0 if what == SPARK or (
+        kind, group) == (25, 1) else round((size or 1.0) + 1e-4, 2))
+        for what, kind, group, _place, size, *_turn in sparks)
 
 
 def differs(one, two, tolerance=2e-3):
-    if not isinstance(one, (tuple, list)):
-        return one != two
+    if not isinstance(one, tuple) or not isinstance(two, tuple):
+        if not isinstance(one, (tuple, list)) or isinstance(one, list) and (
+                not one or isinstance(one[0], str)):
+            return one != two
     if isinstance(one[0], int) and isinstance(two[0], int):
         return tuple(one) != tuple(two)
     return any(abs(a - b) > tolerance for a, b in zip(one, two))
@@ -716,6 +807,14 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
         native_camera.step()                # it tells who is mirrored
         for fighter in native.m_fighters:
             fighter.look()
+        theirs = flashed(
+            (SPARK if what == SPARK else EFFECT, *rest)
+            for what, *rest in native.m_sparks if (
+                what in (SPARK, EFFECTS) and rest[0] != TRAIL))
+        ours = flashed(one for right in fighters for one in right.m_sparks)
+        if theirs != ours:
+            raise AssertionError('frame %d: flashes %r, not %r (%r)' % (
+                frame, theirs, ours, [one.m_state for one in fighters]))
         for index, fighter in enumerate(fighters):
             if fighter.m_state == TURN and (
                     fighter.m_left > math.pi - TURN_STEP - 0.001):

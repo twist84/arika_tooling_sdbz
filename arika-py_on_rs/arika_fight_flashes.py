@@ -1,0 +1,103 @@
+"""The flashes and the dust of a match: effects that run where they began.
+
+`c_fighter.m_sparks` tells what begins in a frame. Hits name an entry of a
+table (0x2B8A80), which picks one or two effects of `eff/e00`; the others name
+the effect itself. `c_flashes` runs them and says what is where; nothing here
+draws.
+"""
+import math
+import random
+
+import numpy as np
+
+from arika_effects import c_effect
+from arika_fighter_homing import nose
+from arika_native_sound_data import EFFECTS, SPARK
+
+MODEL, FILE = 'eff/e00/e00z', 'eff/e00/e%05d.ebz'
+GUARDED, STAGE = 50, 200
+BY_HAND, SPREAD, RINGS = 4, 5, 21       # effects that the table names
+SIZE = 2.0
+TRAIL, AHEAD = 22, 7.5                  # 0x1E1230, 0x4F80B0
+
+
+def flashes(kind):
+    """0x4C85B0: effect, group and size of what a hit shows."""
+    if kind >= STAGE:
+        return [(10 + kind - STAGE, 0, SIZE)]
+    if kind >= GUARDED:
+        kind -= GUARDED
+        return [(7 if 8 <= kind < 16 else 6, 0, SIZE)] + (
+            [(SPREAD, 0, SIZE)] if kind >= 16 else [])
+    if kind < 16:
+        return [(BY_HAND, kind, SIZE)]
+    if kind < 20:
+        return [(BY_HAND, 12, SIZE), (SPREAD, 0, SIZE)]
+    if kind < 24:
+        return [(RINGS, 0, (0.5, 1.0, 1.5, 3.0)[kind - 20])]
+    return [(6 + (kind >= 32), 0, SIZE)] if kind < 40 else [
+        (6, 0, SIZE), (SPREAD, 0, SIZE)] if kind < 48 else [
+            (10 + kind - 48, 0, SIZE)]
+
+
+def turned(place, yaw=0.0, pitch=0.0, size=1.0):
+    """The matrix of something that looks somewhere."""
+    c, s = math.cos(yaw), math.sin(yaw)
+    out, lean = np.eye(4), np.eye(3)
+    lean[1:, 1:] = ((math.cos(pitch), -math.sin(pitch)),
+                    (math.sin(pitch), math.cos(pitch)))
+    out[:3, :3] = np.array(((c, 0, s), (0, 1, 0), (-s, 0, c))) @ lean * size
+    out[:3, 3] = place
+    return out
+
+
+class c_flashes:
+    def __init__(self, files, chooser=random):
+        self.m_files, self.m_chooser = files, chooser
+        self.m_running, self.m_trails = [], {}
+
+    def _effect(self, kind, group=0):
+        data = self.m_files.get(FILE % EFFECTS[kind])
+        return None if data is None else c_effect(
+            data, 1 << group, self.m_chooser)
+
+    def _start(self, kind, group, place):
+        effect = self._effect(kind, group)
+        if effect is not None and effect.m_tracks:
+            self.m_running.append((effect, place))
+
+    def clear(self):
+        self.m_running, self.m_trails = [], {}
+
+    def step(self, fighters):
+        """After each frame: new ones begin, and all go on."""
+        for index, fighter in enumerate(fighters):
+            for what, kind, group, place, size, turn in fighter.m_sparks:
+                for effect, part, wide in flashes(kind) if what == SPARK else (
+                        (kind, group, 1.0),):
+                    self._start(effect, part, turned(
+                        place, turn, size=size * wide))
+            self._trail(index, fighter)
+        self.m_running = [one for one in self.m_running if one[0].step()]
+
+    def _trail(self, index, fighter):
+        """0x1E12D0: the light around one who homes in goes along."""
+        if not fighter.m_trails:
+            self.m_trails.pop(index, None)
+            return
+        if index not in self.m_trails:
+            self.m_trails[index] = [self._effect(TRAIL), None]
+        size = fighter.m_moves.m_size
+        middle = fighter.reach(fighter, 'Center', (0.0, 0.0, 0.0))
+        trail = self.m_trails[index]
+        trail[1] = turned([a + b * AHEAD * size for a, b in zip(
+            middle, nose(fighter))], fighter.m_angle, fighter.m_tumble, size)
+        if trail[0] is not None and not trail[0].step():
+            trail[0] = None
+
+    def copies(self):
+        """(where the effect is, a `c_copy`) of all that is seen now."""
+        for effect, place in [*self.m_running, *self.m_trails.values()]:
+            if effect is not None:
+                for copy in effect.copies():
+                    yield place, copy
