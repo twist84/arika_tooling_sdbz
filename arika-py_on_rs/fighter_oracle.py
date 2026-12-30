@@ -970,8 +970,8 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
                         (0, 0, JUMP, GUARD, JUMP | GUARD))
         native.bones()
         native.m_discs = [
-            (fighters.index(shot.m_owner), shot) for shot in blasts.m_beams
-            if isinstance(shot, c_disc)] if blasts else ()
+            (fighters.index(shot.m_owner), shot) for shot in getattr(
+                blasts, 'm_beams', ()) if isinstance(shot, c_disc)]
         native.step(held)
         for two, hit, one, angle in step_match(
                 fighters, held, camera, meets,

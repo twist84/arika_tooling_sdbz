@@ -1054,7 +1054,7 @@ class c_fighter:
         """0x1D74A0: of the motion it plays, since that went on once."""
         return self.m_hung
 
-    def _hanging(self):
+    def motion_hits(self):
         """Those that the motion has, also before it went on."""
         record = self.m_action.m_records[self.m_action.m_index]
         return self.m_moves.m_hits.get(
@@ -1527,7 +1527,7 @@ class c_fighter:
                 (slot - 300 if slot >= 500 and slot < 600 else slot, index),
                 ()))
             self.m_whistles = [hit.m_first - WHISTLE_BEFORE for hit in (
-                self._hanging() if self.m_whistling and (
+                self.motion_hits() if self.m_whistling and (
                     self.m_moves.m_number, slot % 300, index) not in STILL
                 else ())]
             self.m_played = self.m_attack is not None
@@ -1547,6 +1547,6 @@ class c_fighter:
 
     def advance(self, speed=1.0):
         self.m_action.step(speed / 60)
-        self.m_hung = self._hanging()
+        self.m_hung = self.motion_hits()
         if self.m_state == ATTACK:
             self._cue()

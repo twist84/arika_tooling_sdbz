@@ -1467,7 +1467,7 @@ def _hurls(fighter, it, arm, twice):
             if frame >= 7:
                 gone, it.m_still = True, False
                 it.m_pull, it.m_drag = [0.0, -0.1, 0.0], [0.0] * 3
-                grip.m_hits = fighter.hits()
+                grip.m_hits = fighter.motion_hits()
                 grip.push(-3.0, 10.0)
                 it.enter(HIT, (SKIPS, slot, grip.damage(int(twice))))
         elif not turns:
