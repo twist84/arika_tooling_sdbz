@@ -641,8 +641,9 @@ class c_native_match:
     def _fires(self, _control, shot, *_):
         """The start of a shot: which record, and which hit it is at."""
         registers = self.m_ee.m_registers
-        entry = next(one for one in self.m_fired if one[1] == shot)
-        entry[2][:] = registers[10] & 0xFFFFFFFF, registers[9] & 0xFF
+        for _who, one, what in self.m_fired:        # none is of a throw
+            if one == shot:
+                what[:] = registers[10] & 0xFFFFFFFF, registers[9] & 0xFF
         return 0
 
     def fired(self, fighter):
