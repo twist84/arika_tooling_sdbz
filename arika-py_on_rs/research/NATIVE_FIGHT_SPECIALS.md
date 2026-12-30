@@ -100,7 +100,14 @@ guarding, adds 10 to the super gauge.
 | 48 | Android 16 | a grab with one, two or three throws |
 | 49 | Android 17 | a leap with a kick; pressing goes on with more |
 | 50 | Videl | flies at the opponent and kicks; pressing goes on twice |
+| 51 | Buu | a ball that grows while the button is held |
+| 52 | Buu | five lumps, larger the longer the button is held |
+| 53 | Buu | runs, up and down steer, and it bursts where he was |
 | 54 | Majin Vegeta | a ball that waits, flies and bursts |
+| 55 | King Piccolo | a shot, and another when one presses again |
+| 56 | King Piccolo | a kick through the air, heavy goes on with one more |
+| 57 | Ultimate Gohan | suddenly he is there, and strikes |
+| 58 | Ultimate Gohan | changes his sword |
 | 67, 93 | Frieza, Cyborg Frieza | three shots, or one, that turn under the opponent |
 | 71 | Gohan | flies at the opponent; light or heavy once more goes on |
 | 82 | Trunks | a dash through the opponent; heavy goes further and hits more |
@@ -120,9 +127,11 @@ guarding, adds 10 to the super gauge.
 | 116 | Android 16 | out of both arms into the floor, which bursts |
 | 117 | Android 17 | a ball around him, for all of the super gauge |
 | 118 | Videl | a shout that hits in front again and again |
+| 119 | Buu | a super that hits all around, again and again |
+| 120 | King Piccolo | the breath of `16`, again and again |
 | 134 | Goku, Vegeta, Gohan, Trunks | a Super Saiyan for the rest of the round |
 
-`79` of the `88` moves that fighters have without a card are there. The effect
+All `88` moves that fighters have without a card are there. The effect
 of a move is `eff/eNN/eNNmmm.ebz`, named after its slot on the ground.
 
 ## Beams
@@ -195,6 +204,20 @@ curve over the blow (`0x47ED00`). The fan, `MeshWeaponC`, stays at
 `WeaponNull` until `0x2D9EA0` puts it into the hand, for move `23` and for her
 ki blast. The clothes `8` and `9` hide both; the editor does not have those.
 
+## The two swords of Ultimate Gohan
+
+Move `58` (`0x361240`) changes `MeshWeaponB` for `MeshWeaponA` and back; the one
+that does not count is not seen. With the other one he walks 0.3 slower
+(`0x4FA3A0`), at half the pace of the motion (`0x38A7E0`), and move `37` has
+motions of its own (`0x38AB60`). Its streak is blue and 2.5 longer. A new round
+begins with the first one.
+
+## Effects of shots
+
+Some shots have no model: what one sees is an effect of the same number, as
+`e26288.ebz`, whose shapes are in `e26288z.mdl`. `FLARES` in `arika_shots.py` has
+them all. The ball of Buu and the shots of King Piccolo take theirs along.
+
 ## Parries
 
 A hit with `0x400` or `0x800` meets the opponent's blow of that moment and
@@ -219,7 +242,6 @@ the shots look was only judged by eye.
 
 ## Not there yet
 
-- The other 9 moves: some have a shot of their own, and some are throws.
 - The ring that 16 leaves on the floor (`0x3CD0D0`), the light around the leg
   of 17 as he kicks, and that 16 is without hands while they are off.
 - The one with a bomb on the back does not flash yet.

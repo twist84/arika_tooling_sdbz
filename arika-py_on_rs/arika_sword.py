@@ -10,6 +10,9 @@ import math
 # Which mesh the blade is, and the color of its streak (0x360E20, 0x4A95A0).
 SWORDS = {12: ('MeshSwordA', (1.0, 1.0, 1.0)),
           27: ('MeshWeaponB', (1.0, 0.5, 0.5))}
+OTHER = 'MeshWeaponA', (0.5, 0.5, 1.0)  # of 27, after his move 58
+LONGER = 2.5                            # and so much its streak (0x4A9580)
+HEAVIER, SLOWER = -0.3, 0.5             # a walk with it (0x4FA3A0, 0x4FA934)
 # The byte at +0x64. A caught one is in the hand until it is asked for again.
 CAUGHT, SHEATHED, DRAWN, RISES, WAITS, CALLED, FALLS = 0, 1, 2, 4, 8, 16, 32
 GLOWS, FADES = 0x40, 0x80               # the streak, at the same place
@@ -91,7 +94,14 @@ class c_sword:
     def __init__(self, number=12):
         self.m_blade, self.m_color = SWORDS[number]
         self.m_state, self.m_age, self.m_place = SHEATHED, 0, None
-        self.m_streak, self.m_way = c_streak(), -1
+        self.m_tip = TIP
+        self.m_streak, self.m_way, self.m_other = c_streak(), -1, False
+
+    def change(self):
+        """0x361240: to his other sword, and back."""
+        self.m_other = not self.m_other
+        self.m_blade, self.m_color = OTHER if self.m_other else SWORDS[27]
+        self.m_tip = *TIP[:2], TIP[2] + LONGER * self.m_other
 
     def in_hand(self):
         return self.m_state in (DRAWN, CAUGHT)

@@ -75,7 +75,8 @@ STARTS_OF_SHOTS = (
     0x3B90D0, 0x3B9CF0, 0x3BD070, 0x3BD880, 0x3BAB20, 0x3D1F30, 0x3CB150,
     0x3B7C80, 0x3B8980, 0x3C1330, 0x3D3BE0,
     0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130, 0x3BF410, 0x3ADE30, 0x3AAE40,
-    0x3BB6A0, 0x3BC3D0, 0x3D8960)
+    0x3BB6A0, 0x3BC3D0, 0x3D8960, 0x3D9BA0, 0x3DA730, 0x3DB300, 0x3DC090,
+    0x3DD420)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -185,6 +186,7 @@ class c_native_fighter:
             ee.m_stubs[nothing + 4 + offset] = lambda which, *_, at=place: (
                 self._float(which + at))
         self.m_action, self.m_ended = None, False
+        self.m_other_sword = False                  # of 27
         for offset in (0x2D0, 0x2E0, 0x2F0):
             ee.write_float(at + offset + 12, 1.0)
         x, y, z = position
@@ -435,6 +437,10 @@ class c_native_match:
             0x2EE070: lambda *_: 0, 0x2EDEF0: lambda *_: 0,
             0x1CB670: lambda *_: 0, 0x2EE470: lambda *_: 0xFFFFFFFF,
             0x2EE040: lambda at, *_: at + 0x30,
+            0x1F0B70: lambda *_: 0, 0x1F0CC0: lambda *_: 0,
+            0x361310: lambda at, *_: int(self._of(at).m_other_sword),
+            0x361240: self._changes, 0x360E20: self._takes,
+            0x1E4680: self._walks,
             0x2F06E0: lambda *_: 0, 0x2F09C0: lambda *_: 0,
             0x2F03F0: self._ring,
             0x31D5A0: self._stretched, 0x1FCC90: lambda *_: 0,
@@ -655,6 +661,25 @@ class c_native_match:
             one.m_drawn, one.m_glows = bool(on), False
         return 0
 
+    def _changes(self, at, which, *_):
+        """0x361240: the sword that counts now."""
+        self._of(at).m_other_sword = bool(which)
+        for place in (0x11C, 0x120):
+            self.m_ee.write_float(self.m_ee.word(at + 0x1878) + place, (
+                self.m_ee.read_float(0x4FA3A0) if which else 0.0))
+        return 0
+
+    def _walks(self, _state, at, *_):
+        """0x38A7E0: how fast the motion of a walk goes, as for 27."""
+        self.m_ee.m_floats[0] = bits(self.m_ee.read_float(
+            0x4FA934) if self._of(at).m_other_sword else 1.0)
+        return 0
+
+    def _takes(self, at, _which, how, *_):
+        """0x360E20: on the back, or in a hand."""
+        self._of(at).m_drawn = bool(how)
+        return 0
+
     def _to_float(self, value, *_):
         self.m_ee.m_floats[0] = value
         return 0
@@ -758,6 +783,12 @@ class c_native_match:
             nodes = ee.word(fighter.m_at + 0x7B0)
             ee.write(ee.word(nodes + 32) + 0x70, struct.pack(
                 '<4f', x, y, z, 1))
+            turn, = fighter._floats(0x2C4, 1)
+            c, s, ground = math.cos(turn), math.sin(turn), ee.word(
+                nodes + 28)
+            ee.write(ground + 0x70, struct.pack('<4f', x, y, z, 1))
+            ee.write(ground + 0xF0, struct.pack(
+                '<16f', c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, x, y, z, 1))
             ee.write(ee.word(nodes + 40) + 0xF0, struct.pack(
                 '<16f', 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1))
 

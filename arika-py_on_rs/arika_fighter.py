@@ -37,7 +37,8 @@ from arika_native_sound_data import (
 from arika_native_stage_break_runtime import quaternion_product
 from arika_pose import sample_native_track
 from arika_stage_walls import LIFTS, SOFT, side_of
-from arika_sword import GRIP, HAND, SHEATHED, SWORDS, TIP, c_sword
+from arika_sword import (
+    GRIP, HAND, HEAVIER, SHEATHED, SLOWER, SWORDS, c_sword)
 
 LEVEL = 0.0, 0.0, 0.0, 1.0                          # not turned at all
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8                  # while facing right
@@ -952,7 +953,7 @@ class c_fighter:
                 # 0x1CCEA0; out of a dash there is always time (0x312A40).
                 self.m_since += 1
             return
-        self.advance()
+        self.advance(SLOWER if state in WALKS and self._heavier() else 1.0)
         if state == STEERED:
             self._steer()
         self.drift()
@@ -1322,8 +1323,12 @@ class c_fighter:
 
     def reach(self, other, bone, offset):
         """Where a bone of another one is; else about where it stands."""
-        return self.m_reach(other, bone, offset) if self.m_reach else (
-            [a + b for a, b in zip(other.m_last, offset)])
+        if self.m_reach:
+            return self.m_reach(other, bone, offset)
+        (x, y, z), s, c = offset, math.sin(other.m_last_angle), math.cos(
+            other.m_last_angle)
+        return [a + b for a, b in zip(other.m_last, (
+            x * c + z * s, y, z * c - x * s))]
 
     def gain(self, amount):
         """0x1D0600: fill the super gauge."""
@@ -1396,7 +1401,8 @@ class c_fighter:
         if self.m_sword is not None and self.m_stop <= 0:
             self.m_sword.step(self._hand_place())
             self.m_sword.trail(
-                [self._hand_place(part) for part in (GRIP, TIP)],
+                [self._hand_place(part) for part in (
+                    GRIP, self.m_sword.m_tip)],
                 self.m_angle, self.m_moves.m_size)
 
     def _hand_place(self, offset=(0.0, 0.0, 0.0)):
@@ -1486,8 +1492,13 @@ class c_fighter:
             HOVER_FASTER if self.m_stance == HOVERING else WALK_FASTER)
         if self.m_boosts[1]:
             speed *= 1 + MORE_SPEED
+        if self._heavier():
+            speed *= 1 + HEAVIER
         self.halt()
         self.m_speed = [speed * math.sin(angle), 0.0, speed * math.cos(angle)]
+
+    def _heavier(self):
+        return self.m_sword is not None and self.m_sword.m_other
 
     def halt(self):
         self.m_speed, self.m_pull, self.m_drag = (

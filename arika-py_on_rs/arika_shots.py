@@ -43,10 +43,15 @@ MODELS = {2: ('e02244', 'e02245', 'e02340'),
           12: ('e12273', 'e12319', 'e12349'),
           22: ('e22276',), 23: ('e23282', 'e23353'),
           24: ('e25352', 'e24286', 'e24354'), 25: ('e25352',),
+          26: ('e26289',),
           27: ('e05255', 'e05344'),
-          28: ('e28355z',),
           29: ('e02244', 'e02245', 'e02340', 'e29291'),
-          30: ('e03252',)}
+          30: ('e03252', 'e03253')}
+# Effects of special moves that run where, or along with what, begins them.
+FLARES = {22: ('eff/e22/e22278',),
+          26: ('eff/e26/e26288', 'eff/e26/e26290', 'eff/e26/e26356'),
+          27: ('eff/e27/e27294', 'eff/e27/e27295'),
+          28: ('eff/e28/e28355',), 30: ('eff/e30/e30292',)}
 THINNER = 1.0, 0.8, 0.5                 # of a row, one after the other
 
 
@@ -99,6 +104,14 @@ class c_shot:
         """What the comparison with the original looks at."""
         return (self.m_data.m_at, self.m_began, self.m_bone, *self.m_offset,
                 self.m_tilt, self.m_turned)
+
+    def flare(self, name, group=0, along=False):
+        """0x389B10: an effect where it is, which maybe goes along."""
+        self.m_owner.m_flares.append((
+            name, self if along else self.lies(), group))
+
+    def lies(self):
+        return self.m_place, self.m_yaw, self.m_pitch, self.m_size[0]
 
     # -- the way it goes ----------------------------------------------------
 
@@ -1434,8 +1447,128 @@ class c_blade(c_returns):
 
 class c_shout(c_barrier):
     """0x3D8880: in front of who shouts, and it hits again and again."""
-    PARTS_BY = ()
+    PARTS_BY, SEEN = (), 'eff/e28/e28355'
 
     def __init__(self, *arguments, **more):
         super().__init__(*arguments, **more)
         self.m_life = self.m_data.m_life
+
+    def start(self, place):
+        """0x3DE1D0"""
+        super().start(place)
+        self.flare(self.SEEN)
+
+
+class c_globe(c_grows):
+    """0x3D9AD0: in front of who holds it, and larger the longer that is."""
+    SMALL, MOST, MORE, SEEN = 8.0, 16.0, 4 / 30, 'eff/e26/e26288'
+
+    def __init__(self, owner, data, hits, bone, offset, level=1, **more):
+        super().__init__(owner, data, hits, bone, offset, level, None, False,
+                         **more)
+
+    def start(self, place):
+        super().start(place)
+        self.flare(self.SEEN, along=True)
+
+    def rise(self):
+        """0x3D96F0"""
+        return self.m_level if self.m_hit_before else 2 if self.m_held else 4
+
+    def throw(self, record, pitch, yaw, power):
+        """0x3D9F30"""
+        self.m_pitch, self.m_yaw, self.m_first = pitch, yaw, record
+        self.m_held, self.m_hit_before, self.m_level = False, False, 3
+        self.m_life, self.m_count = record.m_life, int(3 * power) + 2
+        self.m_flags = record.m_flags
+        self.flare(self.SEEN, 1)
+
+    def pieces(self):
+        return c_shot.pieces(self)
+
+
+class c_splash(c_late):
+    """0x3DAB00: what a lump leaves where it ends."""
+    STAYS, WAITS = True, 5
+
+    def rise(self):
+        return self.m_level
+
+
+class c_lump(c_shot):
+    """0x3DA660: larger the longer it was held back."""
+    FASTER, LARGER = 4.0, 0.8
+
+    def __init__(self, owner, data, hits, bone, offset, level, power, burst,
+                 **more):
+        super().__init__(owner, data, hits, bone, offset, level, **more)
+        self.m_power, self.m_burst = power, burst
+        self._swells(0)
+
+    def _swells(self, frame):
+        """0x3DD0F0: from small to wide and long, in ten frames."""
+        wide, long = (0.1 + min(10, frame) * more for more in (0.19, 0.49))
+        size = 0.5 + 0.5 * self.m_power
+        self.m_size = wide * size, wide * size, long * size
+
+    def _pace(self):
+        return self.m_data.m_speed + self.FASTER
+
+    def fly(self):
+        super().fly()
+        self._swells(self.m_age)
+        if self.m_state == FADES:
+            self._end()
+
+    def meet(self, stage=False, body=False):
+        super().meet(stage, body)
+        self._end()
+
+    def _end(self):
+        """0x3DA340"""
+        self.m_state = ENDS
+        data = copy.copy(self.m_burst)
+        size = data.m_looks + self.LARGER * self.m_power
+        data.m_radius *= size
+        data.m_wide *= size
+        data.m_stage *= size
+        data.m_looks = size
+        self.m_after.append(c_splash(
+            self.m_owner, data, self.m_hits, self.m_bone,
+            level=self.m_began + 1, pitch=0.0))
+        self.m_owner.sound_far(40)
+
+
+class c_print(c_splash):
+    """0x3DB220: where somebody ran; it bursts a little later."""
+    WAITS = 11
+
+    def fly(self):
+        """0x3DAF00"""
+        super().fly()
+        if self.m_time == self.WAITS:
+            self.m_owner.sound_far(33)
+            self.flare('eff/e26/e26290')
+
+
+class c_howl(c_shout):
+    """0x3DBFB0: all around who howls."""
+    SEEN = 'eff/e26/e26356'
+
+
+class c_gale(c_breath):
+    """0x3DF730: the breath of a super, which hits again and again."""
+    WEAK, m_rises = 6, None
+
+    def rise(self):
+        """0x3DC620"""
+        return self.m_level
+
+
+class c_spat(c_first):
+    """0x3DD350: a shot of which only its two effects are seen."""
+
+    def start(self, place):
+        super().start(place)
+        for group in (1, 0):
+            self.flare('eff/e30/e30292', group, True)

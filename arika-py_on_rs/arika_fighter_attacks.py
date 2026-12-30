@@ -157,6 +157,8 @@ def in_the_air(fighter, heavy):
         fighter.sword(DRAWN)                    # 0x2E9660
     if not heavy or fighter.m_sword is None:
         fighter.sound(14)
+    else:                                       # 0x361D70
+        fighter.sound(0, OWN_FILE)
     while True:
         yield
         fighter.advance()

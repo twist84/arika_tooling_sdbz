@@ -13,6 +13,7 @@ import numpy as np
 from arika_effects import c_effect
 from arika_fighter_homing import nose
 from arika_native_sound_data import EFFECTS, SPARK
+from arika_shots import ENDS, GONE
 
 MODEL, FILE = 'eff/e00/e00z', 'eff/e00/e%05d.ebz'
 GUARDED, STAGE = 50, 200
@@ -55,6 +56,7 @@ class c_flashes:
     def __init__(self, files, chooser=random):
         self.m_files, self.m_chooser = files, chooser
         self.m_running, self.m_trails, self.m_glows = [], {}, {}
+        self.m_along = []                           # with a shot
 
     def _effect(self, kind, group=0):
         data = self.m_files.get(FILE % EFFECTS[kind])
@@ -68,6 +70,7 @@ class c_flashes:
 
     def clear(self):
         self.m_running, self.m_trails, self.m_glows = [], {}, {}
+        self.m_along = []                           # with a shot
 
     def step(self, fighters):
         """After each frame: new ones begin, and all go on."""
@@ -80,13 +83,18 @@ class c_flashes:
             for name, place, *group in fighter.m_flares:
                 data = self.m_files.get(name + '.ebz')
                 if data is not None:
+                    effect = c_effect(data, 1 << sum(group), self.m_chooser)
+                    if hasattr(place, 'lies'):          # it goes along
+                        self.m_along.append([effect, place, name + 'z'])
+                        continue
                     self.m_running.append((
-                        c_effect(data, 1 << sum(group), self.m_chooser),
-                        turned(place),
-                        name + 'z'))
+                        effect, turned(*place) if len(place) == 4 else (
+                            turned(place)), name + 'z'))
             self._trail(index, fighter)
             self._glow(index, fighter)
         self.m_running = [one for one in self.m_running if one[0].step()]
+        self.m_along = [one for one in self.m_along if (
+            one[1].m_state not in (ENDS, GONE) and one[0].step())]
 
     def _trail(self, index, fighter):
         """0x1E12D0: the light around one who homes in goes along."""
@@ -122,7 +130,9 @@ class c_flashes:
     def copies(self):
         """(where the effect is, a `c_copy`, whose shapes) of all seen now."""
         for effect, place, *model in [
-                *self.m_running, *self.m_trails.values(),
+                *self.m_running, *([effect, turned(*shot.lies()), name]
+                                   for effect, shot, name in self.m_along),
+                *self.m_trails.values(),
                 *self.m_glows.values()]:
             if effect is not None:
                 for copy in effect.copies():
