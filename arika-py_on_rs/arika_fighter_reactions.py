@@ -13,7 +13,8 @@ from arika_native_sound_data import (
     BATS, BLOWN as BLOWN_UP, CRY, ESCAPES as ESCAPING, HURT, HURT_MORE,
     LAUNCHED as UPWARDS, LIES)
 from arika_fighter_throws import (
-    BOUNCES as BOUNCED, FLOORED, HELD, SENT_DOWN, SKIPS, THROWN, held)
+    BOUNCES as BOUNCED, FLOORED, HELD, SENT_DOWN, SKIPS, SLAMMED, THROWN,
+    held)
 from arika_stage_walls import SOFT, side_of
 
 GUARD, UP, DOWN, BACK, AHEAD = 0x80, 1, 2, 4, 8
@@ -41,6 +42,7 @@ LIFTS = (0.0,) * 5 + (5.0,) * 6 + (7.0,) * 3 + (
 # 0x4A0D90: how a slam on the floor throws one up again: along, up, the pull.
 BOUNCES = ((0.12, 4.0, -0.11), (0.15, 3.5, -0.11), (0.5, 3.0, -0.11),
            (0.15, 2.2, -0.11))
+RINGS = 45, 79                          # how loud it is out of 16's arms
 # On a wall: frames on it, what three presses add, and how fast it goes then
 # (0x4F9850); then down: the speed and the pull.
 STUCK, PRESSES, HURRY, DROP = 120, 3, 4, (-0.5, -0.135)
@@ -68,7 +70,7 @@ def react(fighter, state, argument):
             return off_floor(fighter)
         if kind == THROWN:
             return thrown(fighter, hit, angle)
-        if kind == BOUNCED:
+        if kind in (BOUNCED, SLAMMED):
             return bounce(fighter, hit, angle)
         if kind == SENT_DOWN:
             return sent_down(fighter, hit)
@@ -301,7 +303,8 @@ def thrown(fighter, then, damage):
 
 def bounce(fighter, which, damage):
     """0x315A90, 0x315BD0: hits the floor and is thrown up by it."""
-    along, up, pull = BOUNCES[which]
+    slammed = fighter.m_reaction == SLAMMED
+    along, up, pull = BOUNCES[1 if slammed else which]
     fighter.m_careful = True
     fighter.keep_safe()
     phase = 0
@@ -317,8 +320,11 @@ def bounce(fighter, which, damage):
             fighter.m_speed = [-along * x, up, -along * z]
             fighter.m_pull = [0.0, pull, 0.0]
             fighter.play(177, 0, 0.02)
-            fighter.sound(45)                       # 0x315F30
-            fighter.effect(2)
+            if slammed:                             # 0x313560
+                fighter.m_other.sound(RINGS[which])
+            else:                                   # 0x315F30
+                fighter.sound(45)
+                fighter.effect(2)
             fighter.lose(damage)
         elif phase == 1 and fighter.m_speed[1] <= 1.1 + 1e-5:
             phase = 2

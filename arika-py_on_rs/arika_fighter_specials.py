@@ -15,7 +15,8 @@ import numpy as np
 from arika_beams import c_beam, c_beam_kind
 from arika_commands import c_command, c_pad
 from arika_fighter_homing import aim
-from arika_fighter_throws import HELD, SKIPS, c_grip
+from arika_fighter_throws import (
+    FLOORED, HELD, SKIPS, SLAMMED, THROWN, c_grip)
 from arika_limbs import TIP, grown
 from arika_native_shot_data import RECORDS
 from arika_native_sound_data import OWN, VOICE, VOICES
@@ -2889,13 +2890,363 @@ def leap_kick(fighter, heavy):
 
 
 OWN_SCRIPTS = {(29, 9): flurry_of_29}
+
+
+# How far apart 16 and what it lifts stand, and how fast they go up; a stop
+# for each of its throws (0x4F8294 to 0x4F82E0).
+LIFTS, FALLS, SLAMS = 2.9, -0.11, (0.0, -2.0, 0.0)
+
+
+class c_driver:
+    """0x20BFB0, 0x20C4D0, 0x20D420: up in the air and down on the head.
+
+    The first time one, the second time two and the third time three.
+    """
+
+    def __init__(self, fighter):
+        self.m_fighter, self.m_times, self.m_got = fighter, 0, False
+        self.m_slot = slot_of(fighter, 48)
+
+    def take(self, two):
+        """0x20E320"""
+        me = self.m_fighter
+        self.m_got, me.m_clutch = True, None
+        self.m_grip = grip = c_grip(me)
+        grip.m_slot, grip.m_spins = self.m_slot, True
+        grip.begin(4, 1, 5.6, 0.1)
+        grip.careful(True, True)
+        two.m_unwalled = True
+        me.sound(42)
+        if two.m_health > 0:
+            self.m_times = me.m_drivers
+            me.m_drivers = (me.m_drivers + 1) % 3
+
+    def frames(self, phase=None):
+        """One more frame of both, and which of the motion it is."""
+        self.m_grip.move()
+        return self.m_grip.frame()
+
+    def up(self, speed, pull, *who):
+        for one in who:
+            one.m_speed, one.m_pull = [0.0, speed, 0.0], [0.0, pull, 0.0]
+
+    def tosses(self, along, up, its_blend, ring):
+        """The other one goes up first, a bit further back."""
+        me, it = self.m_fighter, self.m_grip.m_it
+        me.sound(ring)
+        x, _y, z = me.toward_opponent()
+        it.m_speed = [along * x, up, along * z]
+        it.m_pull = [0.0, -0.08, 0.0]
+        self.m_grip.its(18, its_blend)
+        it.m_careful = True
+
+    def drops(self, hits, index, loud):
+        """0x20E0E0: let go, straight down on the floor."""
+        it = self.m_grip.m_it
+        self.m_grip.release()
+        it.m_speed, it.m_pull = list(SLAMS), [0.0, FALLS, 0.0]
+        it.m_careful = it.m_unwalled = False
+        it.enter(HIT, (SLAMMED, loud, self.m_grip.damage(index, hits)))
+
+    def halts(self):
+        self.m_fighter.halt()
+        self.m_grip.m_it.halt()
+
+    def ends(self):
+        """What is left once the other one flies."""
+        me = self.m_fighter
+        while True:
+            yield
+            self.m_grip.move()
+            if me.m_action.m_finished:
+                me.come_to_rest()
+
+    def first(self):
+        """0x20BFB0"""
+        me, grip = self.m_fighter, self.m_grip
+        it, hits, phase = grip.m_it, me.motion_hits(), 0
+        while phase < 30:
+            yield
+            frame = self.frames()
+            if phase == 0:
+                phase = 1
+                me.sound(13, VOICE)
+            if phase == 1 and frame >= 20:
+                phase = 10
+                self.up(LIFTS, FALLS, me, it)
+                me.sound(10)
+            elif phase == 10 and frame >= 50:
+                phase = 11
+                grip.careful(False, False)
+                it.m_unwalled = False
+            elif phase == 11 and (me.m_grounded or it.m_grounded):
+                phase = 20
+                self.halts()
+                grip.mine(6, advance=False)
+                grip.its(3, advance=False)
+                me.sound(10, VOICE)
+                if self.m_times:
+                    grip.hurt(self.m_times, hits)
+                    yield from self.second()
+                    return
+            elif phase == 20 and frame >= 2:
+                phase = 30
+                self.drops(hits, 0, 0)
+        yield from self.ends()
+
+    def second(self):
+        """0x20C4D0"""
+        me, grip = self.m_fighter, self.m_grip
+        it, phase, waits, hits = grip.m_it, 1, 0, ()
+        while phase < 31:
+            yield
+            frame = self.frames()
+            if phase == 1 and frame >= 3:
+                phase = 2
+                self.tosses(-0.25, 3.65, 0.0, 45)
+                x, _y, z = me.ahead()
+                far = 7.5 * me.m_moves.m_size
+                it.m_position = [me.m_position[0] + far * x, me.m_position[1],
+                                 me.m_position[2] + far * z]
+            elif phase == 2 and frame >= 5:
+                phase, waits = 3, 0
+                grip.mine(10, 0.03333334)
+                hits, me.m_careful = me.motion_hits(), True
+            elif phase == 3:
+                waits += 1
+                if waits >= 10:
+                    phase, waits = 10, 0
+                    self.up(3.75, FALLS, me)
+                    me.sound(14, VOICE)
+                    me.sound(10)
+            elif phase == 10:
+                waits += 1
+                if waits >= 15:
+                    phase = 11
+                    it.enter(HELD)
+                    it.m_speed, it.m_pull = list(me.m_speed), list(me.m_pull)
+                    grip.mine(15, 0.05, False)
+                    grip.its(7, 0.05, False)
+                    grip.careful(False, False)
+                    me.sound(42)
+            elif phase == 11 and frame >= 3:
+                phase = 20
+                s, _y, c = me.ahead()
+                size = me.m_moves.m_size
+                it.m_position = [
+                    me.m_position[0] + size * (1.2 * s + 1.65 * c),
+                    me.m_position[1] + size * 18.74,
+                    me.m_position[2] + size * (1.2 * c - 1.65 * s)]
+            elif phase == 20 and frame >= 12:
+                phase = 21
+                me.sound(43)
+            elif phase == 21 and (me.m_grounded or it.m_grounded):
+                phase = 22
+                self.halts()
+                grip.mine(17, advance=False)
+                grip.its(9, advance=False)
+                me.sound(13, VOICE)
+            elif phase == 22:
+                phase = 30
+                grip.turn()
+                if self.m_times >= 2:
+                    grip.hurt(1, hits)
+                    yield from self.third()
+                    return
+            elif phase == 30 and (frame >= 4 or grip.its_over()):
+                phase = 31
+                self.drops(hits, 0, 1)
+        yield from self.ends()
+
+    def third(self):
+        """0x20D420"""
+        me, grip = self.m_fighter, self.m_grip
+        it, phase, waits, hits = grip.m_it, 1, 0, ()
+        while phase < 31:
+            yield
+            frame = self.frames()
+            if phase == 1 and frame >= 4:
+                phase = 2
+                self.tosses(-0.55, 3.0, 0.5, 79)
+            elif phase == 2 and frame >= 15:
+                phase = 3
+                grip.mine(19)
+                hits, me.m_careful = me.motion_hits(), True
+            elif phase == 3 and (frame >= 5 or grip.over()):
+                phase, waits = 10, 0
+                self.up(LIFTS, FALLS, me)
+                me.sound(15, VOICE)
+                me.sound(10)
+            elif phase == 10:
+                waits += 1
+                if waits >= 14:
+                    phase = 20
+                    it.enter(HELD)
+                    it.m_speed, it.m_pull = list(me.m_speed), list(me.m_pull)
+                    grip.mine(21, 0.05)
+                    grip.its(12, 0.05)
+                    x, y, z = me.m_position
+                    it.m_position = [x, y + 18.1 * me.m_moves.m_size, z]
+                    grip.careful(False, False)
+                    me.sound(42)
+            elif phase == 20 and me.m_grounded:
+                phase = 21
+                self.halts()
+                grip.mine(23, advance=False)
+                grip.its(14, advance=False)
+                me.effect(21, size=2.5)
+                me.sound(80)
+                me.sound(17)
+                me.sound(16, VOICE)
+                grip.hurt(0, hits)
+            elif phase == 21:
+                phase = 22
+                grip.turn()
+            elif phase == 22 and frame >= 49:
+                phase = 30
+                x, _y, z = me.ahead()
+                it.m_speed = [2.0 * x, 1.2, 2.0 * z]
+                it.m_pull = [0.0, FALLS, 0.0]
+                me.sound(43)
+            elif phase == 30 and grip.its_over():
+                phase = 31
+                grip.release()
+                it.m_careful = it.m_unwalled = False
+                it.play(158, 1, 1.0)
+                it.enter(HIT, (THROWN, 19, 0))
+                it.keep_safe(480)
+        yield from self.ends()
+
+
+def driver(fighter, heavy):
+    """0x20BD80, 0x20BF10: a grab with both arms."""
+    fighter.m_careful = False
+    fighter.face()
+    arms = c_driver(fighter)
+    fighter.play(arms.m_slot, 24 if heavy else 0, 0.02)
+    fighter.sound(6, VOICE)
+    fighter.m_clutch = arms.take
+    while True:
+        yield
+        if arms.m_got:
+            break
+        fighter.advance()
+        fighter.drift()
+        if fighter.m_action.m_finished:
+            fighter.come_to_rest()
+    once = arms.first()
+    next(once)
+    yield from once
+
+
+# How fast 18 flies, how far up or down it goes, and how fast it turns there.
+FLIES, STEEPEST = (2.0, 2.5), math.pi / 4
+STEEPER, LEVELS = math.radians(9), math.radians(6)
+
+
+def nears(angle, goal, step):
+    """0x2099A0"""
+    angle = min(goal, angle + step) if angle < goal else (
+        max(goal, angle - step))
+    return max(-STEEPEST, min(STEEPEST, angle))
+
+
+def crush(fighter, heavy):
+    """0x2091A0, 0x2094B0: flies at the opponent and takes it down."""
+    slot, speed = slot_of(fighter, 44), FLIES[heavy]
+    fighter.face()
+    fighter.play(slot, 4 if heavy else 0, 0.02)
+    fighter.m_careful = True
+    fighter.sound(19, VOICE)
+    fighter.gain(3)
+    grips = []
+
+    def take(two):
+        """0x20A070"""
+        grip = c_grip(fighter)
+        fighter.m_clutch, fighter.m_tumble = None, 0.0
+        grip.m_slot, grip.m_spins = slot, True
+        grip.begin(11, 8, 9.0, turns=True)
+        fighter.advance()
+        grip.careful(True, True)
+        fighter.sound(42)
+        grips.append(grip)
+    fighter.m_clutch, phase, pitch = take, 0, 0.0
+    while True:                                     # 0x2094B0
+        yield
+        if grips:
+            break
+        if phase == 2:
+            goal = fighter.above()
+            pitch = nears(pitch, goal, STEEPER)
+            along(fighter, pitch, speed, 0.0)
+            fighter.m_tumble = nears(fighter.m_tumble, goal, STEEPER)
+        elif phase == 10:
+            left = abs(fighter.m_tumble) - LEVELS
+            fighter.m_tumble = math.copysign(max(0.0, left), fighter.m_tumble)
+            phase += left <= 0
+        fighter.advance()
+        if phase:
+            fighter.turn(math.radians(0.5))
+        fighter.drift()
+        if phase == 0 and fighter.m_action.frame >= 9:
+            phase = 1
+        elif phase == 1 and fighter.m_action.m_finished:
+            phase = 2
+            fighter.face()
+            pitch = max(-STEEPEST, min(STEEPEST, fighter.above()))
+            along(fighter, pitch, speed, 0.0)
+            fighter.play(slot, 5 if heavy else 1, 0.02)
+            fighter.sound(53)
+        elif phase == 2 and fighter.m_action.frame >= 25:
+            phase = 10
+            now = list(fighter.m_speed)
+            along(fighter, fighter.m_tumble, speed, speed / 10)
+            fighter.m_speed = now
+        elif phase in (10, 11) and fighter.m_action.m_finished:
+            fighter.come_to_rest()
+    yield from _crushes(fighter, *grips)
+
+
+def _crushes(fighter, grip):
+    """0x209A30"""
+    it, phase, first = grip.m_it, 0, True
+    while True:
+        if not first:
+            yield
+        first = False
+        grip.move()
+        if phase == 0 and grip.frame() >= 15:
+            phase = 1
+            fighter.sound(33, VOICE)
+        elif phase == 1 and grip.frame() >= 70:
+            phase = 2
+            fighter.m_speed, it.m_speed = [0.0, -5.0, 0.0], [0.0, -5.0, 0.0]
+            grip.careful(False, False)
+        elif phase == 2 and (fighter.m_grounded or it.m_grounded):
+            phase = 3
+            fighter.m_speed = [0.0, -0.1, 0.0]
+            grip.mine(13)
+            it.m_speed, it.m_pull = [0.0, 1.5, 0.0], [0.0, -0.15, 0.0]
+            it.m_careful = it.m_rising = False
+            it.enter(HIT, (THROWN, FLOORED, 0))
+            grip.its(10)
+            grip.hurt(0, fighter.motion_hits())
+            fighter.effect(2)
+            fighter.sound(9)
+            grip.release()
+        elif phase == 3 and grip.over():
+            fighter.come_to_rest()
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
            20: combination, 31: disc, 32: scatter, 33: wave(33),
            34: afterimage, 35: bomb, 36: waves, 37: cuts, 39: cells_shots,
-           40: aside, 41: drain, 42: photon, 43: twins_kick, 45: hell_flash,
-           46: tackle, 47: stomp, 49: leap_kick, 54: burst_ball,
+           40: aside, 41: drain, 42: photon, 43: twins_kick, 44: crush,
+           45: hell_flash, 46: tackle, 47: stomp, 48: driver,
+           49: leap_kick, 54: burst_ball,
            67: stalkers, 71: charge, 82: through, 91: parry, 93: stalkers,
            95: fan, 103: final_flash, 104: great_wave, 105: death_ball,
            106: drill, 107: masenko, 108: power_up, 109: returning,

@@ -434,6 +434,7 @@ class c_fighter:
         self.m_state, self.m_stance, self.m_timer = STAND, GROUND, 0
         self.m_grounded, self.m_rising = True, False
         self.m_careful = False                      # flag 8
+        self.m_unwalled = False                     # flag 0x10: no walls
         self.m_mirrored = False                     # the camera is behind
         self.m_away = False                         # its back to the opponent
         self.m_seen = [(0, 0)] * 3                  # newest first
@@ -473,6 +474,7 @@ class c_fighter:
         self.m_sword = c_sword(moves.m_number) if (
             moves.m_number in SWORDS) else None
         self.m_tumble = 0.0                         # turned head over heels
+        self.m_drivers = 0                          # what the next of 16 does
         self.m_trails = False                       # light while it homes in
         self.m_super, self.m_first = 0, False       # is the first hit over?
         self.m_counts = True                        # while a round goes on
@@ -757,6 +759,11 @@ class c_fighter:
         """0x302750: where the opponent was a frame ago."""
         x, _y, z = (b - a for a, b in zip(self.m_last, self.m_other.m_last))
         return math.atan2(x, z)
+
+    def above(self):
+        """0x302750: how steep it was up to the opponent, down is more."""
+        x, y, z = (b - a for a, b in zip(self.m_last, self.m_other.m_last))
+        return -math.atan2(y, math.hypot(x, z))
 
     def enter_later(self, state, argument=None):
         """0x1CC120: once it does not stand still any more after a hit."""
@@ -1515,7 +1522,7 @@ class c_fighter:
         True when a wall was there.
         """
         x, y, z = self.m_position
-        stop = self.m_wall and self.m_wall(
+        stop = self.m_wall and not self.m_unwalled and self.m_wall(
             self.m_last, self.m_position, self.m_moves.m_wide)
         self.m_side = stop or None
         if max(abs(a - b) for a, b in zip(
