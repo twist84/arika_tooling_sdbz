@@ -104,6 +104,12 @@ class c_skeleton:
         """The matrix of the whole fighter: its place, turn and size."""
         x, y, z = fighter.m_position
         size, half = fighter.m_moves.m_size, fighter.m_angle / 2
+        if fighter.m_turn is not None:              # around its middle
+            return turned(dict(
+                translation=(x, y, z), rotation=fighter.m_turn,
+                scale=(size,) * 3)) @ turned(dict(
+                    translation=(0, (fighter.m_bob - FEET) / size, 0),
+                    rotation=(0, 0, 0, 1), scale=(1, 1, 1)))
         return turned(dict(
             translation=(x, y - FEET + fighter.m_bob, z),
             rotation=(0, math.sin(half), 0, math.cos(half)),

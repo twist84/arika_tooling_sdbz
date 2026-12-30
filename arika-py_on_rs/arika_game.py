@@ -100,6 +100,7 @@ class c_run:
                          for chance in STRONGER]
         self.m_rating = c_rating(level, chooser)
         self.m_place = self.m_times = 0
+        self.m_known = ()               # the fighters that are free
 
     def last(self):
         """Is this the last opponent (0x3EBAB0)?"""

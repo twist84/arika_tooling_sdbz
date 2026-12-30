@@ -111,6 +111,14 @@ for _slot in (100, 400, 700):
         for part in (20, 21, 22)})
     ACTIONS.update({_slot + part: ((_slot + part, 0, 0.0, -1.0, HOLD),)
                     for part in (122, 123)})
+# Those of the two scenes that only the last match has.
+ACTIONS.update({
+    51: ((51, 0, 0.0, -1.0, LOOP), (51, 1, 0.0, -1.0, NEXT),
+         (51, 2, 0.0, -1.0, LOOP)),
+    57: ((57, 0, 0.0, -1.0, NEXT), (57, 1, 0.0, -1.0, LOOP)),
+    **{_slot: ((_slot, 0, 0.0, 4.0, NEXT), (_slot, 0, 5.0, -1.0, NEXT),
+               (_slot, 1, 0.0, -1.0, LOOP), (_slot, 2, 0.0, -1.0, HOLD))
+       for _slot in (736, 737)}})
 ACTIONS[121] += (121, 3, 0.0, -1.0, HOLD), (121, 4, 0.0, -1.0, LOOP)
 # Grabbing, and what one plays who was thrown.
 for _slot in (175, 225, 525):
@@ -156,6 +164,13 @@ OWN_ACTIONS.update({
 OWN_ACTIONS[22][233] = tuple(
     (233, _part, 0.0, -1.0, LOOP if _part == 3 else NEXT)
     for _part in (0, 1, 1, 1, 2, 3))
+OWN_ACTIONS[22].update({
+    51: (*ACTIONS[51], (51, 3, 0.0, -1.0, LOOP), (51, 4, 0.0, -1.0, NEXT),
+         (51, 5, 0.0, -1.0, LOOP), (51, 6, 0.0, -1.0, NEXT),
+         (51, 7, 0.0, -1.0, LOOP)),
+    57: (*ACTIONS[57], (57, 2, 0.0, -1.0, HOLD), (57, 3, 0.0, -1.0, LOOP),
+         (57, 4, 0.0, -1.0, NEXT), (57, 5, 0.0, -1.0, LOOP),
+         (57, 6, 0.0, -1.0, NEXT), (57, 7, 0.0, -1.0, LOOP))})
 for _slot in (200, 500):
     OWN_ACTIONS[3][_slot] = _paced(_slot, (7.0, 1.0), (-1.0, 0.7273))
     OWN_ACTIONS[30][_slot] = _paced(

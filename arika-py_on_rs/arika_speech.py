@@ -13,6 +13,7 @@ from arika_faces import parse_face
 from arika_native_speech_data import LINES
 
 ARRIVES, HAS_WON, HAS_LOST = 'arrives', 'has won', 'has lost'
+SCENE = 'scene'             # what Cell says in scenes of his own
 BEGINS = 3                  # the frame of a scene in which it is ready
 BLOCK, SAMPLES = 16, 28     # bytes, and what they are
 
@@ -32,19 +33,20 @@ def pick(number, other, lot=random.random):
     return {ARRIVES: first, HAS_WON: (won, lips), HAS_LOST: lost}, way
 
 
-def lasts(files, name):
+def lasts(files, name, line=0):
     """The frames of the picture that a line takes; 0 when it is not there."""
     data = files.get(name + '.ase')
     if data is None:
         return 0
-    _index, rate, payload = next(iter(ase_samples(data)))
+    rate, payload = next(((rate, payload) for index, rate, payload in (
+        ase_samples(data)) if index == line), (0, b''))
     return int(60 * len(payload) // BLOCK * SAMPLES / rate) if rate else 0
 
 
 class c_face:
     """The face of a fighter; `m_shows` is what it does in this frame."""
 
-    KINDS = ARRIVES, HAS_WON, HAS_LOST      # the groups of a file
+    KINDS = ARRIVES, HAS_WON, HAS_LOST, SCENE   # the groups of a file
 
     def __init__(self, programs=None, seed=None):
         """`programs` are from `face_programs`; without, it only blinks."""

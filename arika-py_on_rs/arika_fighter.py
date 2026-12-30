@@ -512,6 +512,7 @@ class c_fighter:
         self.m_specials = c_specials(moves.m_number)
         self.m_computer = None                      # who plays it, if so
         self.m_rating = None                        # of who plays it
+        self.m_turn = None                          # any way, in some scenes
         self.m_sees = lambda: (None, ())    # seconds left, shots of the other
         self.m_connected = False                    # its blow met something
         self.m_touched = self.m_farthest = False    # no way ahead, or back

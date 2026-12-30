@@ -11,9 +11,11 @@ import numpy as np
 import arika_fight as fight
 from arika_fighter import DOWN, JUMP, LIGHT
 from arika_game import c_run
+from arika_last_fight import CELL, ENDING, ENTER, RING, c_cell_arrives
 from arika_native_fight_data import STARTS
 from arika_native_select_flow import c_native_select_flow
-from arika_rounds import FIGHT
+from arika_rounds import FIGHT, LEAVE
+from arika_scenes import LOSER, entrance_script, stage_script, winner_script
 
 ARCHIVE = os.environ.get('SDBZ_EU_BETA_DATA')       # folder of INFO.DAT
 HAS_WGPU = importlib.util.find_spec('wgpu') is not None
@@ -165,6 +167,37 @@ class c_match_tests(unittest.TestCase):
             self.assertEqual((run.m_place, run.m_times), (0, times))
             self.assertEqual(match.dark(), 1.0)
             self.assertFalse(match.white())
+
+    def test_the_last_match_has_its_own_scenes(self):
+        numbers, stage = (5, CELL), RING
+        files = read_files(fight.needed(stage, numbers) + [
+            stage_script(stage), LOSER, ENTER + '.ase', ENDING + '.ase', *(
+                script(number) for number in numbers
+                for script in (entrance_script, winner_script))])
+        run = c_run(5, chooser=random.Random(1))
+        run.m_place = 6
+        match = fight.c_fight(files, stage, numbers, scenes=True, run=run)
+        self.assertIsInstance(match.last_scene(), c_cell_arrives)
+        self.assertFalse(match.pauses())
+        spoken = 0
+        for _frame in range(600):
+            match.step()
+            spoken += match.speech() is not None and (
+                match.speech().speaks())
+            if match.m_before is None:
+                break
+        self.assertGreater(spoken, 100)
+        self.assertIsNone(match.last_scene())
+        self.assertTrue(match.pauses())
+        match.m_rounds.m_phase, match.m_rounds.m_ended = LEAVE, 0
+        match.m_rounds.m_next = True
+        match._leaves()
+        self.assertIsNotNone(match.m_finale)
+        self.assertTrue(run.over())
+        self.assertIsNone(match.m_result)
+        for frame in range(100):
+            match.step((LIGHT if frame == 60 else 0, 0))
+        self.assertEqual(match.m_result, fight.NEXT)
 
     def test_missing_files_are_named(self):
         with self.assertRaisesRegex(ValueError, 's01a.stg'):

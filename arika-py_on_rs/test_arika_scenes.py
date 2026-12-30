@@ -345,7 +345,7 @@ class c_original_tests(unittest.TestCase):
         for number in NUMBERS:
             own = read_own(self.m_reader, number)
             ours = {**data.ACTIONS, **data.OWN_ACTIONS[number]}
-            for slot in (55, 232, 233, 235):
+            for slot in (51, 55, 57, 232, 233, 235, 736, 737):
                 place = own.get(0x800 + 4 * slot) or struct.unpack(
                     '<I', self.m_reader.read(ACTION_TABLE + 4 * slot, 4))[0]
                 for index, one in enumerate(ours[slot]):

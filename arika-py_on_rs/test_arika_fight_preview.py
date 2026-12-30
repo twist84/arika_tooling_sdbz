@@ -35,7 +35,7 @@ class c_nothing:
         self.m_steps, self.m_drawn = [], []
         self.m_fighters = [self, self]
         self.m_rounds = self.m_words = self
-        self.m_result = None
+        self.m_result = self.m_finale = None
         self.m_numbers, self.m_computers = (4, 26), (None, None)
 
     def camera(self):

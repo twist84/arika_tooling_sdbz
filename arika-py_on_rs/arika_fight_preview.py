@@ -239,6 +239,8 @@ class c_fight_bar(W.QWidget):
         self.m_colors, self.m_mode = colors, mode
         self.stop()
         self.m_run = run
+        if run is not None:
+            run.m_known = self.m_known
         for widget in self.m_free_choice:
             widget.setEnabled(run is None)
         self.m_loading = c_loading.of(
@@ -529,8 +531,9 @@ class c_fight_bar(W.QWidget):
             self.open(match['stage'], match['fighters'], self.m_colors,
                       self.m_mode, run)
         elif result == GIVE_UP or run.over():
+            rolled = self.m_fight.m_finale is not None
             self.stop()
-            self.m_over = c_game_over() if result == GIVE_UP else (
+            self.m_over = c_game_over() if result == GIVE_UP or rolled else (
                 c_credits(self.m_known))
             self.setVisible(True)
             self.m_timer.start()

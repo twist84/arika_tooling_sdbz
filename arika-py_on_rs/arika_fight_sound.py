@@ -119,7 +119,9 @@ class c_fight_sound:
                 self.m_sound.hush()
             self.m_speech = speech
         if speech is not None and speech.m_begins is not None:
-            self.m_sound.say(speech.m_begins)
+            self.m_sound.say(*(
+                (speech.m_begins, speech.m_line) if getattr(
+                    speech, 'm_line', 0) else (speech.m_begins,)))
 
     def _music(self, fight):
         run = fight.m_run
@@ -127,6 +129,8 @@ class c_fight_sound:
             return BOSS if run is not None and run.last() else ENTRANCES
         if fight.m_asks is not None:
             return ASKING
+        if fight.m_finale is not None:
+            return ENDING if fight.m_finale.m_credits is None else CREDITS
         words = fight.m_rounds.m_words
         if words.m_what == WINNER or fight.m_after is not None:
             return None if words.m_value == LOST else VICTORY

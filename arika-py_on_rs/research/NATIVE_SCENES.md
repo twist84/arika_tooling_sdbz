@@ -67,6 +67,26 @@ points, with handles from the points next to them (`0x30B3D0`).
   under YOU LOSE with action 235 and the camera of `lse00` around it.
 - Which way a winner cheers belongs to what it says, see below.
 
+## The last match
+
+Two scenes are not scripts but code of stage 7 (`arika_last_fight.py`). State 59
+runs both; the stage does what flag `0x20000` or `0x40000` at its `+4` asks for.
+
+- **Cell arrives** (app 16, `0x2924E0`) in the place of the stage and both
+  entrances, before the last match of the original game. He floats above, clears the
+  ground with ten blasts, comes down and speaks (`ply/p22/voi/enter`).
+- **The ending** (app 17, `0x294EC0`) after that match is won. He speaks four times
+  (`voi/ending`, lips from the fourth group), and blows up while the other one gets
+  away. A second later the credits roll while the camera looks around (`0x4B3740`).
+
+Each goes from one camera film to the next (`0x1C61D0`): keys of the eye, of what it
+looks at, of how it leans and of its angle. The eye and the target bend through four
+keys at a time (`0x1C1030`). What moves goes straight from key to key, but takes only
+one key further in a frame (`0x291730`). The meshes are in `stg/se07`.
+
+`last_fight_oracle.py` runs the original code beside ours. Not there yet: the
+trembling, and the explosions where the ten blasts land.
+
 ## What is said
 
 `ply/pNN/voi` has the lines, one in each file. `0x1F5870` picks three when the
@@ -92,7 +112,7 @@ and that of the winner with its words. Who loses against the computer hears none
 
 - The game wants its button 0x10 for scenes, and only that of the player who
   arrives. Here any button of either does it.
-- Nothing trembles yet, and fighter 29 cannot be looked at from closer with the shoulder buttons.
+- Nothing trembles yet (`0x2B0380`), and fighter 29 cannot be looked at from closer with the shoulder buttons.
 - After the scene the same match begins again, without the scenes before it.
 - When both win the last round there is no scene, only DRAW GAME; how the game
   goes on was not traced.

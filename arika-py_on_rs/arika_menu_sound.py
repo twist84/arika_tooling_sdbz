@@ -216,9 +216,9 @@ class c_menu_mixer:
             if hum['level'] <= 0:
                 del self.m_hums[channel]
 
-    def say(self, name):
-        """A file that is one line, in the middle, as loud as it gets."""
-        wave = self.wave(name, 0)
+    def say(self, name, line=0):
+        """A line of a file, in the middle, as loud as it gets."""
+        wave = self.wave(name, line)
         if wave is not None:
             self.m_voice = [wave, 0]
 
@@ -381,9 +381,9 @@ class c_menu_sound:
     def silence(self):
         self.m_mixer.silence()
 
-    def say(self, name):
+    def say(self, name, line=0):
         if self.m_sink is not None:
-            self.m_mixer.say(name)
+            self.m_mixer.say(name, line)
 
     def hush(self):
         self.m_mixer.hush()

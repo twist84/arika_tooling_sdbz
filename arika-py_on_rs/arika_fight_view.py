@@ -19,6 +19,7 @@ from arika_effects import ADDS, CLEAR, DARKENS
 from arika_fight_body import MIDDLE
 from arika_fight import c_eyes, fighter_file, stage_files
 from arika_fight_flashes import MODEL, c_flashes
+from arika_last_fight import MODELS as LAST_MODELS, PIECES as COME_AND_GO, RING
 from arika_limbs import CHICHI, STAFF, TAIL, staff
 from arika_fighter_specials import GLOWS
 from arika_models import build_gltf, local_matrix, parse_model
@@ -213,8 +214,9 @@ class c_fight_view:
             model_data=files[looks + '.mdl'], texture_data=files[
                 looks + '.pix'])
         document = self._as_new(document.to_document(), files[ground + '.stg'])
-        self.m_stage = c_actor(render, document, True, None if (
-            fight.m_planet is None) else self._part(document))
+        self.m_stage = c_actor(render, document, True, self._part(
+            document) if fight.m_planet is not None else self._piece(
+                document) if fight.m_stage == RING else None)
         self.m_sky = [value / 255 for value in STAGE_CLASS_RGB[
             'CStage%02d' % fight.m_stage][0]]
         self.m_bodies = [
@@ -234,6 +236,12 @@ class c_fight_view:
         self.m_shots = {name: self._model(files, shot_model(name))
                         for number in set(fight.m_numbers)
                         for name in SHOT_MODELS.get(number, ())}
+        self.m_extras = {
+            (index, batch['name']): batch
+            for index, names in enumerate(LAST_MODELS)
+            if fight.m_stage == RING for name in names
+            if name + '.mdl' in files
+            for batch in self._model(files, name).m_batches}
         self.m_streaks = [
             self._streak(files) if fighter.m_sword is not None and (
                 STREAK in files) else None for fighter in fight.m_fighters]
@@ -247,6 +255,41 @@ class c_fight_view:
             for batch in self._model(files, name).m_batches}
         self.m_eyes, self.m_seen = c_eyes(), fight.camera()
         self.restart()
+
+    @staticmethod
+    def _piece(document):
+        """Which pieces of the ring come and go in the last scenes."""
+        nodes, whose = document['nodes'], {}
+
+        def mark(index, name):
+            name = nodes[index].get('name') if nodes[index].get(
+                'name') in COME_AND_GO else name
+            whose[index] = name
+            for child in nodes[index].get('children', ()):
+                mark(child, name)
+        for root in document['scenes'][0]['nodes']:
+            mark(root, None)
+        return whose.get
+
+    def _draw_last(self, matrix, last):
+        """What only the two scenes of the last match have."""
+        which = int(last is self.m_fight.m_finale)
+        for mesh in last.m_meshes:
+            batch = self.m_extras.get((which, mesh.m_name))
+            if batch is None or not mesh.m_shown or not all(mesh.m_size):
+                continue
+            at = place_matrix(mesh.m_place, mesh.m_turn, mesh.m_size)
+            if mesh.m_on is not None:
+                body = self.m_bodies[mesh.m_on]
+                at = body.m_world @ body.m_actor.m_worlds[
+                    body.m_names['Chest']] @ at
+            self.m_renderer.draw(batch, matrix @ at, (1, 1, 1, 1),
+                                 mesh.m_how, 0.0)
+        for blast in last.m_blasts:
+            for batch in self.m_balls[self.m_fight.m_numbers[1],
+                                      None].m_batches:
+                self.m_renderer.draw(batch, matrix @ place_matrix(
+                    blast.m_place), (1, 1, 1, 1), 'light', 0.0)
 
     def _ball(self, files, number, kind):
         return self._model(files, look(number, kind))
@@ -454,7 +497,11 @@ class c_fight_view:
         self.m_seen = camera or fight.camera()
         matrix = camera_matrix(*self.m_seen)
         parts = fight.m_planet.parts() if fight.m_planet else {}
+        last = fight.last_scene()
+        gone = last.m_gone if last is not None else ()
         for batch in self.m_stage.m_batches:
+            if batch['part'] in gone:
+                continue
             place = parts.get(batch['part'])
             render.draw(batch, matrix if place is None else matrix @ place,
                         how='front', limit=0.5)
@@ -471,6 +518,8 @@ class c_fight_view:
                     if 'bones' not in batch:
                         place = place @ body.m_actor.m_worlds[batch['node']]
                     render.draw(batch, place, limit=0.5)
+        if last is not None:
+            self._draw_last(matrix, last)
         self._draw_blasts(matrix)
         self._draw_streaks(matrix)
         self._draw_flashes(matrix)
