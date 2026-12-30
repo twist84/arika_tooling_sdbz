@@ -12,7 +12,8 @@ its own (15, `0x406D20` to `0x408000`). `arika_training.py` does the same;
 - 20 frames after the last hit health comes back, 3 a frame, and so does the
   super gauge when it is on "Default" (`0x407C80`). The frames only count
   while neither is hit, held, down or guarding.
-- Select makes both stand still where they are (`0x407150`); Backspace here.
+- Select makes both stand still where they are and repairs what broke
+  (`0x407150`); Backspace here.
 - ATK is the last hit and the highest one, Total ATK the last combo and the
   highest one. A new record blinks for 30 frames (`0x4072A0`).
 - The history has up to 20 entries, one each time that something else is held:
@@ -51,7 +52,6 @@ go back to where they began (`0x407920`).
 
 ## Open
 
-- The obstacles do not break here yet, so their strength changes nothing.
 - One in the middle can hide both fighters. Whether the game does something
   about that was not looked up.
 - The marks around a row of the obstacle page are an empty part of its

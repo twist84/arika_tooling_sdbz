@@ -87,7 +87,7 @@ one key further in a frame (`0x291730`). The meshes are in `stg/se07`.
 The ten blasts (`0x2919B0`) are ordinary shots of record `0x4AD8C0`, and meet what
 all shots do (`NATIVE_FIGHT_BLASTS.md`). The hit comes from Cell's motion 57, 2:
 spark 23 and 200 damage, more than the 130 hit points of a tank. Seven break one
-(`NATIVE_STAGE_BREAK_EFFECTS.md`), with the smoke `se00028`; three meet a wall. Only
+(`NATIVE_STAGE_BREAK_EFFECTS.md`), with the dust of `NATIVE_FIGHT_BREAKS.md`; three meet a wall. Only
 the first few are near enough to what the camera looks at to be heard. The code puts
 the tanks back only for another try and the next opponent of Z Survivor
 (`0x23F850`), so they stay broken in the match.

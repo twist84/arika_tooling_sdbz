@@ -13,7 +13,7 @@ This covers what plays when a
 | Debris model group, sounds, shake flags, particle IDs | Recovered for every class |
 | Shake motion | Recovered |
 | Debris motion | Recovered for all 143 classes that make debris |
-| Particle effects | **ID and position only** |
+| Particle effects | [Recovered](NATIVE_FIGHT_BREAKS.md) |
 
 The two remaining classes, `CStg03KarinTowerFunc` and `CStg06PuarBreakFunc`,
 make no debris and belong to objects that cannot break. Between them the ten
@@ -205,7 +205,6 @@ piece may settle one bounce sooner or later.
 
 ## Still unresolved
 
-- What the particle IDs look like (`0x28FC10`).
 - Which sound files the cues play.
 - The game's own frame time, which sets how fast pieces move.
 - Nothing here has been observed in a running game.

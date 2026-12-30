@@ -70,8 +70,7 @@ was not looked up.
 ## Not played yet
 
 The swing out of a blow, and from guarding with a skill; blasts of skills
-(records 2 and 3); sparks, trails, bursts and sounds. Things on the stage that
-break do not stop a blast.
+(records 2 and 3); sparks, trails, bursts and sounds.
 
 
 ## What shots meet on the stage
@@ -91,5 +90,5 @@ sound 11 of the stage, heard up to 100 from what the camera looks at (`0x2AF1C0`
 
 `compare_shots` of `stage_walls_oracle.py` runs the original for whole flights: about
 one in a hundred differs, when it grazes a corner. On the planet all objects have
-flags 2 and 4; what the game does there instead was not looked up. What breaks stops
-our shots but does not break in a match yet.
+flags 2 and 4; what the game does there instead was not looked up. What a shot
+breaks is in `NATIVE_FIGHT_BREAKS.md`.
