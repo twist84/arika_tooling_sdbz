@@ -69,8 +69,11 @@ guarding, adds 10 to the super gauge.
 | 7 | Vegeta, Majin Vegeta | a shot for each press of light or heavy |
 | 8, 95 | Vegeta, Majin Vegeta | five shots from one side to the other |
 | 9 | Vegeta, Majin Vegeta | a row of blows; Vegeta's ends unless the first hit |
+| 10, 91 | Vegeta, Majin Vegeta | a parry: stops a blow and strikes back |
+| 11 | Frieza | glides around the opponent and shoots, until the ki is used up |
 | 12 | Frieza, Cyborg Frieza | to one of four places around the opponent |
 | 13 | Frieza, Cyborg Frieza | a disc; beside the opponent it turns a corner |
+| 14 | Frieza | five from below that wait, and go where the other was |
 | 15 | Piccolo, King Piccolo | a long arm that takes a foot; hurls back, or swings and spits |
 | 16 | Piccolo | a burst in front of the hand |
 | 17 | Piccolo | a field around him; held back it lasts longer |
@@ -79,10 +82,12 @@ guarding, adds 10 to the super gauge.
 | 31 | Krillin | a disc that cuts through everybody; held up long it cuts deeper |
 | 32 | Krillin | a ball that comes apart in the air; five fires where it lands |
 | 34 | Krillin | an afterimage; dash, jump, home in or go on from it |
+| 35 | Cyborg Frieza | a bomb that sticks; the command once more sets it off |
 | 39 | Cell | up to three shots, heavy ones in pairs |
 | 43 | Android 17, 18 | a kick |
 | 45 | Android 16 | a shot out of his arm |
 | 54 | Majin Vegeta | a ball that waits, flies and bursts |
+| 67, 93 | Frieza, Cyborg Frieza | three shots, or one, that turn under the opponent |
 | 71 | Gohan | flies at the opponent; light or heavy once more goes on |
 | 103 | Vegeta, Majin Vegeta | Final Flash; pressing on makes it denser |
 | 104 | Goku | a great Kamehameha; pressing on makes it longer |
@@ -95,7 +100,7 @@ guarding, adds 10 to the super gauge.
 | 114 | Cell | shots for 70 frames; pressing on hurries them |
 | 134 | Goku, Vegeta, Gohan, Trunks | a Super Saiyan for the rest of the round |
 
-`47` of the `88` moves that fighters have without a card are there. The effect
+`54` of the `88` moves that fighters have without a card are there. The effect
 of a move is `eff/eNN/eNNmmm.ebz`, named after its slot on the ground.
 
 ## Beams
@@ -140,6 +145,13 @@ up, and a shot follows it. Both buttons reach farthest, once in a round.
 How far an arm is raised toward the opponent is only about right: the
 original looks at the chest and the shin, here it is the middle of both.
 
+## Parries
+
+A hit with `0x400` or `0x800` meets the opponent's blow of that moment and
+nobody's body (`0x2AE060`): each sphere belongs to a sort, and each sort of hit
+leaves some of them out. Then a blow that landed in the same frame is
+forgotten, both stand still, and nobody is hurt (`0x1CC464`).
+
 ## Supers
 
 They cost 80 of the super gauge. All stand still for 50 frames
@@ -157,8 +169,8 @@ the shots look was only judged by eye.
 
 ## Not there yet
 
-- The other 41 moves: many have a shot of their own, some are throws, and
-  parries look for blows and not for bodies.
+- The other 34 moves: many have a shot of their own, and some are throws.
+- The one with a bomb on the back does not flash yet.
 - Moves and skills from cards, the camera and the darker stage of supers, the
   messages for a move just in time, and going on from one move into the next.
 - The golden light on a Super Saiyan's body; only the hair changes.

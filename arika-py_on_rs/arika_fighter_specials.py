@@ -9,6 +9,8 @@ stand in the way of others. From the EU-beta ELF, like
 """
 import math
 
+import numpy as np
+
 from arika_beams import c_beam, c_beam_kind
 from arika_commands import c_command, c_pad
 from arika_fighter_homing import aim
@@ -19,11 +21,11 @@ from arika_native_sound_data import OWN, VOICE, VOICES
 from arika_native_special_data import (
     OWN_SPECIAL_ACTIONS, SPECIAL_ACTIONS, SPECIALS)
 from arika_shots import (
-    c_beamlet, c_breath, c_bursts, c_circler, c_comet, c_corner, c_disc,
-    c_drill, c_first, c_grows, c_lengthens, c_lob, c_mine, c_ray, c_returns,
-    c_shot, c_spit)
+    c_beamlet, c_bomb, c_breath, c_bursts, c_circler, c_comet, c_corner,
+    c_disc, c_drill, c_first, c_grows, c_lengthens, c_lob, c_mine, c_ray,
+    c_returns, c_rises, c_seeker, c_shot, c_spit, c_under)
 
-BACK = 4
+UP, DOWN, BACK, AHEAD = 1, 2, 4, 8
 STAND, HIT, SPECIAL = 0, 36, 54
 LIGHT, HEAVY, GUARD = 0x100, 0x40, 0x80
 GROUND, AIR, HOVERING = 0, 1, 2
@@ -104,7 +106,12 @@ def special(fighter, place):
         fighter.hover_flash()
         fighter.m_stance = HOVERING
     fighter.m_since = 0
-    fighter.halt()
+    if fighter.m_glides and fighter.m_moves.m_number == 9:
+        fighter.m_pull = [0.0] * 3
+        fighter.m_drag = [GLIDES_OUT * part for part in fighter.m_speed]
+        fighter.m_glides = False
+    else:
+        fighter.halt()
     script = OWN_SCRIPTS.get((fighter.m_moves.m_number, kind), SCRIPTS[
         kind])(fighter, bool(fighter.m_specials.m_used.m_strength))
     next(script)
@@ -1857,19 +1864,231 @@ def power_up(fighter, heavy):
             fighter.come_to_rest()
 
 
+def parry(fighter, _heavy):
+    """0x1F9D20: it waits for a blow, and stops it."""
+    slot, elder = slot_of(fighter, fighter.m_kind), fighter.m_kind == 91
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.sound(10 if elder else 9, VOICE)
+    if not elder and fighter.m_moves.m_number == 2:
+        fighter.gain(1)
+    phase = 0
+    while True:
+        yield
+        frame = fighter.m_action.frame
+        if phase == 0 and fighter.m_parried:
+            phase = 1
+            fighter.play(slot, 2, 0.02)
+            fighter.sound(17, VOICE)
+            fighter.advance()
+            fighter.drift()
+            continue
+        if phase == 1 and frame >= 5:
+            phase = 2
+            fighter.sound(22)
+        fighter.advance()
+        fighter.drift()
+        if fighter.m_action.m_finished if phase == 0 else (
+                phase == 2 and fighter.m_action.frame >= 41):
+            fighter.come_to_rest()
+
+
+RIDE_SPEED, RIDE_TURNS = 1.1, math.radians(4)
+RIDE_KI = {True: 1 / 3, False: 1 / 6}               # on the ground or not
+# To which side of the opponent it goes, by up, down, back and ahead.
+RIDE_WAYS = {UP: 90, DOWN: 270, BACK: 180, UP | BACK: 135, DOWN | BACK: 225,
+             AHEAD: 0, UP | AHEAD: 45, DOWN | AHEAD: 315}
+
+
+def ride(fighter, _heavy):
+    """0x1FA0D0, 0x1FA370: glides around for as long as the ki lasts."""
+    slot, low = slot_of(fighter, 11), fighter.m_stance == GROUND
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.m_specials.reset()
+    says(fighter, 8)
+    fighter.pay(20.0)
+    fighter.gain(3)
+    phase = frames = 0
+    way, waits, hums, hits = fighter.m_angle, 20, 15, ()
+
+    def goes():
+        fighter.m_speed = [RIDE_SPEED * math.sin(way), 0.0,
+                           RIDE_SPEED * math.cos(way)]
+    while True:
+        yield
+        if phase == 1:
+            if low:
+                hums -= 1
+                if hums <= 0:
+                    hums = 15
+                    fighter.sound(2, OWN)
+            fighter.pay(RIDE_KI[low])
+            fighter.m_ki = float(np.float32(fighter.m_ki))
+            if fighter.m_ki <= 0:
+                phase = 2
+                fighter.halt()
+                fighter.play(slot, 4, 0.02)
+                fighter.advance()
+                fighter.drift()
+                fighter.m_glides = fighter.m_open = False
+                continue
+            held = fighter.m_seen[0][1]
+            if held & 15 in RIDE_WAYS and not held & GUARD:
+                goal = wrap(aim(fighter)[1] + math.radians(
+                    RIDE_WAYS[held & 15]))
+                off = math.fmod(goal - way, math.tau)   # so it may overshoot
+                way = goal if abs(off) <= RIDE_TURNS else (
+                    way + RIDE_TURNS * (
+                        1 if off % math.tau < math.pi else -1))
+                goes()
+        fighter.advance()
+        fighter.drift()
+        if phase == 0:
+            frames += 1
+            if frames >= 8:
+                phase = 1
+                fighter.m_glides = fighter.m_open = True
+                hits = fighter.hits()
+                goes()
+        elif phase == 1:
+            fighter.m_angle = wrap(way)
+            waits -= 1
+            pressed = fighter._pressed(LIGHT | HEAVY)
+            if waits <= 0 and pressed:
+                waits = 25
+                shoot(fighter, c_seeker, 0x4ADD90 + 72 * (
+                    not pressed & LIGHT), HEAD, (1.3, -1.7, 0.0), hits=hits,
+                    turn=aim(fighter)[1] - way, look='e09248')
+                fighter.sound(37)
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+# When each of the five leaves the ground, and how far ahead (0x4F81B0,
+# 0x47E0C8); how much earlier the motion ends, by stance and strength.
+RISING = (22, 14.0), (26, 10.0), (30, 6.0), (34, 12.0), (38, 8.0)
+RISING_ENDS = -2, -1, -4, -3
+
+
+def rising(fighter, heavy):
+    """0x1FBC00, 0x1FBDF0: five from below that wait, and go."""
+    low = fighter.m_stance == GROUND
+    fighter.face()
+    fighter.play(slot_of(fighter, 14), 3 * heavy, 0.02)
+    fighter.gain(2)
+    done, fighter.m_out = 0, []
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if done < len(RISING) and frame >= RISING[done][0]:
+            fighter.m_out.append(shoot(
+                fighter, c_rises, 0x4ADED0 + 72 * heavy, AT_FEET,
+                (0.0, 0.0, RISING[done][1]), index=done, late=heavy,
+                look='e09251'))
+            if not done:
+                says(fighter, 11)
+            fighter.sound(3, OWN)
+            done += 1
+        elif done == len(RISING) and (
+                frame >= fighter.m_action.length + RISING_ENDS[
+                    heavy + 2 * (not low)] or fighter.m_action.m_finished):
+            fighter.come_to_rest()
+
+
+STALKERS = 12, 20, 28                               # 0x4F8308
+
+
+def stalkers(fighter, heavy):
+    """0x211430, 0x211670: they turn when they are under the opponent."""
+    one = fighter.m_kind == 93
+    fighter.face()
+    fighter.play(slot_of(fighter, fighter.m_kind), 2 * heavy, 0.02)
+    fighter.gain(2 if one else 3)
+    done = 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        if done < (1 if one else 3):
+            if fighter.m_action.frame >= STALKERS[done]:
+                if one:
+                    fighter.sound(22, VOICE)
+                elif not done:
+                    fighter.sound(16, VOICE)
+                shoot(fighter, c_under, 0x4AF140 + 72 * heavy, RIGHT_HAND,
+                      (0.0, 0.0, -2.0), waits=14 if one else 10,
+                      look='e09304', spin=20)
+                fighter.sound(52)
+                done += 1
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+def bomb(fighter, heavy):
+    """0x22BAB0, 0x22BC80: throws one, and the next time it goes off."""
+    slot = slot_of(fighter, 35)
+    fighter.halt()
+    if burning(fighter):
+        fighter.play(slot, 6, 0.02)
+        fighter.sound(LETS_GO_OFF[1], VOICE)
+        told = False
+        while True:
+            yield
+            fighter.advance()
+            fighter.drift()
+            if not told and fighter.m_action.frame >= 6:
+                told = True
+                for one in fighter.m_out:
+                    one.m_told = True
+                fighter.sound(62)
+            elif told and fighter.m_action.m_finished:
+                fighter.come_to_rest()
+    fighter.face()
+    fighter.play(slot, 3 * heavy, 0.02)
+    fighter.sound(LETS_GO_OFF[0], VOICE)
+    fighter.gain(3)
+    thrown = False
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        if not thrown:
+            if fighter.m_action.frame >= 14:
+                thrown, record = True, 0x4B1270 + 144 * heavy
+                fighter.m_out = [shoot(
+                    fighter, c_bomb, record, RIGHT_HAND, (0.5, 1.0, 0.0),
+                    burst=RECORDS[record + 72], look='e11272',
+                    spin=(0, 4, 0),
+                    pitch=math.radians(-50 if heavy else -70))]
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+LETS_GO_OFF = 19, 12                                # 0x47CF24
+GLIDES_OUT = -0.02857143                            # 0xBCEA0EA1
+
+
 OWN_SCRIPTS = {(29, 9): flurry_of_29}
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
-           9: flurry, 12: vanish, 13: cutter, 15: reach_out, 16: breath,
-           17: mine, 18: masenko_beam, 20: combination, 31: disc,
-           32: scatter, 33: wave(33), 34: afterimage, 39: cells_shots,
-           43: twins_kick, 45: hell_flash, 54: burst_ball, 71: charge,
-           95: fan, 103: final_flash, 104: great_wave, 105: death_ball,
-           106: drill, 107: masenko, 108: power_up, 109: returning,
-           111: circle_of_discs, 114: cells_storm, 134: transform}
+           9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
+           14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
+           20: combination, 31: disc, 32: scatter, 33: wave(33),
+           34: afterimage, 35: bomb, 39: cells_shots, 43: twins_kick,
+           45: hell_flash, 54: burst_ball, 67: stalkers, 71: charge,
+           91: parry, 93: stalkers, 95: fan, 103: final_flash,
+           104: great_wave, 105: death_ball, 106: drill, 107: masenko,
+           108: power_up, 109: returning, 111: circle_of_discs,
+           114: cells_storm, 134: transform}
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 114, 134}
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES
 NEEDS = {6: lambda fighter: fighter.m_health >= 2,
+         11: lambda fighter: fighter.m_ki >= 20 and not (
+             fighter.m_state == SPECIAL and fighter.m_kind == 11),
+         14: lambda fighter: not burning(fighter),
          32: lambda fighter: not burning(fighter),
          134: lambda fighter: not fighter.m_super_form}

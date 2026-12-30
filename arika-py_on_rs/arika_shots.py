@@ -16,7 +16,7 @@ STARTS, FLIES, HITS, FADES, ENDS, GONE = (
     'starts', 'flies', 'hits', 'fades', 'ends', 'gone')
 # Of a record (0x4AD490 and on): what the shot can do.
 STEERED, FOLLOWS = 0x400, 0x800
-HIT, THROWN = 36, 51                    # states of a fighter
+HIT, THROWN, GUARDS = 36, 51, (43, 44)  # states of a fighter
 CLEAR = 2.0                             # 256 of 128: goes around (8 bits)
 NEAR = 10.0                             # so close it does not turn
 HIGH = 10.0                             # what it aims at, above the feet
@@ -37,8 +37,9 @@ MODELS = {2: ('e02244', 'e02245', 'e02340'),
           3: ('e03252', 'e03253', 'e03254', 'e03343'),
           4: ('e04268', 'e04269'),
           5: ('e05255', 'e05308', 'e05344'),
-          9: ('e09250', 'e09342'), 10: ('e10346',),
-          11: ('e09250', 'e09342'), 22: ('e22276',), 23: ('e23282',),
+          9: ('e09248', 'e09250', 'e09251', 'e09304', 'e09342'), 10: ('e10346',),
+          11: ('e09250', 'e09304', 'e09342', 'e11272'),
+          22: ('e22276',), 23: ('e23282',),
           27: ('e05255', 'e05344'),
           29: ('e02244', 'e02245', 'e02340', 'e29291'),
           30: ('e03252',)}
@@ -966,3 +967,234 @@ class c_comet(c_shot):
                 long = age * 0.05 + 0.0075 * age * (age - 1)
                 rings.append((0.0, -0.1 * age, (wide, wide, long), 1.0))
         return rings
+
+
+class c_rises(c_shot):
+    """0x3B88B0: comes up in front, waits, and goes where the other was."""
+    # How many frames it goes up, how much sooner it is ready, and which of
+    # its shapes it has (0x4ADEF0); after how many frames it goes.
+    ROWS = (10, 0, 'A'), (12, 4, 'B'), (8, 8, 'C'), (4, 12, 'A'), (6, 16, 'B')
+    LEAVES, UP, SWINGS, TURN = (60, 20), 1.1, 2.0, math.radians(5)
+    m_rises = None
+
+    def __init__(self, *arguments, index=0, late=False, **more):
+        super().__init__(*arguments, **more)
+        self.m_grows, sooner, self.m_shape = self.ROWS[index]
+        self.m_leaves = self.LEAVES[late]
+        self.m_ready = self.m_leaves - sooner
+        self.m_phase = self.m_time = 0
+        self.m_low = self.m_angle = 0.0
+        self.m_going = None
+
+    def fired(self):
+        return (self.m_data.m_at, self.m_began, 0, *(0.0,) * 5)
+
+    def rise(self):
+        return self.m_level
+
+    def start(self, place):
+        super().start(place)
+        self.m_solid = False
+
+    def shows(self, name):
+        return name in ('BdA' + self.m_shape, 'BlA' + self.m_shape)
+
+    def busy(self):
+        return self.m_state != GONE
+
+    def fly(self):
+        """0x3B8CE0"""
+        if self.m_owner.m_state in (HIT, THROWN):
+            self.m_state, self.m_solid = FADES, False
+            return
+        self.m_time += 1
+        if self.m_phase == 3:
+            super().fly()
+            return
+        x, y, z = self.m_from = self.m_place
+        if self.m_phase == 0:
+            y += self.UP
+            if self.m_time >= self.m_grows:
+                self.m_phase, self.m_low, self.m_solid = 1, y, True
+        else:
+            if self.m_phase == 1 and self.m_time >= self.m_ready:
+                self.m_phase, self.m_going = 2, self._goal()
+            self.m_angle += self.TURN
+            y = self.m_low + self.SWINGS * math.sin(self.m_angle)
+        self.m_place = np.array((x, y, z))
+        if self.m_phase == 2 and self.m_time >= self.m_leaves:
+            self.m_phase = 3
+            x, y, z = self.m_going - self.m_place
+            self.m_pitch = math.atan2(-y, math.hypot(x, z))
+            self.m_yaw = math.atan2(x, z)
+
+
+class c_under(c_shot):
+    """0x3C1260: under or over the opponent it turns to it."""
+    NEAR, m_rises = 4.0, None
+
+    def __init__(self, *arguments, waits=10, **more):
+        super().__init__(*arguments, **more)
+        self.m_phase, self.m_waits, self.m_stands = 0, waits, False
+
+    def rise(self):
+        return self.m_level
+
+    def fly(self):
+        slower = self.m_slower
+        self.m_slower = 0.0 if self.m_stands else slower
+        super().fly()
+        self.m_slower = slower
+
+    def step(self):
+        """0x3C1470: first where to, and then the way."""
+        if self.m_state == FLIES:
+            if self.m_phase == 0:
+                x, y, z = self._goal() - self.m_place
+                if math.hypot(x, z) <= self.NEAR:
+                    self.m_phase, self.m_stands = 1, True
+                    self.m_pitch = math.pi / 2 * (-1 if y >= 0 else 1)
+            elif self.m_phase == 1:
+                self.m_waits -= 1
+                if self.m_waits <= 0:
+                    self.m_phase, self.m_stands = 2, False
+        super().step()
+
+
+class c_seeker(c_shot):
+    """0x3B7BB0: straight at the opponent, and longer the further it is."""
+    LONG, m_rises = 42.5, None
+
+    def fired(self):
+        return (*super().fired()[:-1], 0.0)
+
+    def __init__(self, *arguments, **more):
+        super().__init__(*arguments, **more)
+        self.m_far = 0.0
+
+    def rise(self):
+        return self.m_level
+
+    def start(self, place):
+        super().start(place)
+        self.m_begin = self.m_place
+
+    def fly(self):
+        """0x3B7FF0"""
+        super().fly()
+        self.m_far = min(1.0, float(np.linalg.norm(
+            self.m_place - self.m_begin)) / self.LONG)
+
+    def part(self, name):
+        if name == 'BdAA':
+            return 0.0, (1.0, 1.0, max(0.01, self.m_far)), 1.0
+        if name == 'BdBA':
+            return 0.0, (2 * (1 - self.m_far),) * 3, 1.0
+        return super().part(name)
+
+
+class c_bomb(c_falling):
+    """0x3D3B10: sticks to whom it meets, and waits for a word."""
+    PULL, LASTS, HURRIES, m_rises = -0.08, 600, 180, None
+    FALLS, WAITS = 0.8, 12              # how fast it falls off, how long
+
+    def __init__(self, *arguments, burst=None, **more):
+        super().__init__(*arguments, **more)
+        self.m_burst, self.m_told, self.m_phase = burst, False, 'flies'
+        self.m_left, self.m_time, self.m_next = self.LASTS, 0, 60
+
+    def fired(self):
+        return (*super().fired()[:-2], 0.0, self.m_turned)
+
+    def rise(self):
+        return self.m_level
+
+    def shows(self, name):
+        return name == 'BdAA'
+
+    def bursts(self, late=0):
+        """0x3D3F80"""
+        self.m_state, self.m_solid = GONE, False
+        self.m_after.append(c_blown(
+            self.m_owner, self.m_burst, self.m_hits, self.m_bone,
+            (0.0, 0.0, 0.0), self.m_level + 1, waits=late,
+            look=self.m_look, pitch=0.0))
+        self.m_owner.sound_far(33)
+
+    def meet(self, stage=False, body=False):
+        """0x3D4B90"""
+        super().meet(stage, body)
+        if body:
+            self.m_state, self.m_phase = FLIES, 'met'
+        else:
+            self.bursts(10 if stage else 0)
+
+    def step(self):
+        """0x3D8820, 0x3D4BE0"""
+        if self.m_state != FLIES:
+            super().step()
+        elif self.m_phase == 'flies':
+            if self.m_told:
+                self.bursts()
+            else:
+                super().step()
+        elif self.m_phase == 'falls':
+            self._falls()
+        elif self.m_phase == 'drops':
+            self._drops()
+        else:
+            self._sticks()
+
+    def _sticks(self):
+        one = self.m_target
+        if self.m_phase == 'met':
+            if one.m_state in GUARDS:
+                self._falls()
+                return
+            self.m_phase = 'sticks'
+            one.sound_far(60)
+        self.m_from = self.m_place = np.array(self.m_owner.reach(
+            one, 'Chest', (0.0, -1.5, 0.0)))
+        self.m_time += 1
+        if self.m_next < self.m_time:
+            self.m_next += 60 if self.m_left > self.HURRIES else 15
+            one.sound_far(61)
+        if self.m_owner.m_state in (HIT, THROWN):
+            self.m_phase = 'falls'
+            return
+        self.m_left -= 1
+        if self.m_told or self.m_left <= 0:
+            self.bursts()
+
+    def _falls(self):
+        """0x3D4F04: off somebody who guards, or when its owner is hit."""
+        self.m_phase, self.m_life = 'drops', self.WAITS
+        self.m_yaw = self.m_target.m_angle + math.pi
+        self.m_pitch = math.radians(-60)
+        self.m_move = self.ahead() * self.FALLS
+        self._drops()
+
+    def _drops(self):
+        super().fly()
+        self.m_life -= 1
+
+
+class c_blown(c_field):
+    """0x3D3610: the burst of the bomb; its hit ends before it does."""
+    STAYS, OVER, m_rises = True, 25, None
+    PARTS_BY = ((('Bdab',), None, 0x4B0CB0, 0x4B0D30),)
+
+    def __init__(self, *arguments, waits=0, **more):
+        super().__init__(*arguments, **more)
+        self.m_waits, self.m_time, self.m_solid = waits, 0, False
+
+    def rise(self):
+        return self.m_level
+
+    def fly(self):
+        """0x3D28A0"""
+        self.m_time += 1
+        self.m_solid = self.m_waits <= self.m_time < self.OVER
+        super().fly()
+        if self.m_life <= 0:
+            self.m_state = ENDS

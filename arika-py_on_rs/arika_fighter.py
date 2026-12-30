@@ -20,7 +20,8 @@ from arika_fighter_reactions import (
 from arika_fighter_throws import (
     FLYING, GRABBED, GRABS, HELD, MAY_GRAB, THROWS, grab, throw)
 from arika_fighter_specials import SPECIAL, actions, c_specials, special
-from arika_hits import FOR_THROWS, GRABBING, HOLDS_NOTHING
+from arika_hits import (
+    FOR_THROWS, GRABBING, HOLDS_NOTHING, NO_BLOW, PARRIES)
 from arika_native_fight_data import (
     ACTIONS, AGAIN, ATTACK_ENDS, BACK_DASH_SPEED, BARS, BRISK, BRISK_SPEED,
     DASH_KI, DASH_SPEED, FALL_PULL, FALL_SPEED, FIGHTERS, HEIGHT,
@@ -272,6 +273,15 @@ def exchange(fighters, meets, blasts=None):
     """0x2ADAF0, 0x1CC220: whose blows meet the other, and what they do."""
     met, points = [], {}
     for one, two in (fighters, fighters[::-1]):
+        hit = one.waits_for()
+        point = hit is not None and two.swings() and meets(one, two, hit)
+        if point:
+            # 0x2AE1A0: also what met it in this frame is gone.
+            one.m_parried = one.m_struck = two.m_struck = True
+            met = [entry for entry in met if entry[0] is not one]
+            met.append((two, hit, one, one.m_angle))
+            points[id(two)] = None if point is True else point
+            one.keep_safe()
         hit = one.strikes()
         point = hit is not None and not two.m_safe and not (
             hit.m_flags & GRABBING and two.m_ungrabbed) and (
@@ -450,6 +460,7 @@ class c_fighter:
         self.m_clutch = None                # what its hand does in a move
         self.m_reaction, self.m_once = None, False  # done in this round
         self.m_hung = ()                    # the hits of its motion
+        self.m_glides = self.m_parried = False      # of Frieza, Vegeta
         self.m_boosts = [0, 0]              # frames of more power, and speed
         self.m_touch = None                 # what a move does when it hits
         self.m_out = []                     # shots it has to wait for
@@ -808,6 +819,7 @@ class c_fighter:
             self.m_news.append(('free',))
         self.m_stop, self.m_stops, self.m_tumble = 0, [], 0.0
         self.m_clutch = self.m_touch = None
+        self.m_parried = False
         if state in (RECOVER, LIE, *ESCAPES):
             self.m_blown = self.m_slammed = False
         if before == HIT:                           # 0x1CD410
@@ -1084,6 +1096,25 @@ class c_fighter:
         return None if frame < hit.m_first or not hit.m_spheres or (
             not again and hit.m_flags & (FOR_THROWS | HOLDS_NOTHING)) else hit
 
+    def _now(self):
+        """The hit that counts now, whomever it met."""
+        frame = self.m_action.frame
+        hit = next((hit for hit in self.hits()[max(
+            self.m_hit, self.m_level):] if hit.m_last >= frame), None)
+        return hit if hit is not None and hit.m_first <= frame else None
+
+    def waits_for(self):
+        """0x2AE060: a hit that meets blows and nobody's body."""
+        hit = self._now() if self.m_state == SPECIAL else None
+        return hit if hit is not None and hit.m_flags & PARRIES and (
+            not self.m_struck) else None
+
+    def swings(self):
+        """0x1CFBC0: its blow of now, which is what a parry looks for."""
+        hit = self._now()
+        return None if hit is None or hit.m_flags & NO_BLOW or (
+            not hit.m_spheres) else hit
+
     def grabs(self, two, hit, struck=False):
         """0x1DB290: what the hand touched, unless a blow came first."""
         if self.m_clutch is not None:               # 0x30D180, 0x1FCA10
@@ -1166,6 +1197,15 @@ class c_fighter:
         Who only threw what `flew` does not stand still for it.
         """
         if self.m_safe:
+            return
+        if hit.m_flags & PARRIES:                   # 0x1CC464
+            self.stop(hit.m_stop)
+            one.stop(hit.m_stop)
+            one.sound(22)
+            place = self.m_position if point is None else point
+            one.m_sparks.append((EFFECT, 13, 0, tuple(place), 3.0, 0.0))
+            one.gain(hit.m_reward)
+            self.gain(hit.m_reward * 0.25)
             return
         guarded = hit.m_breaks != 3 and (self.m_state == GUARDED or (
             self.m_state == BLOCK and abs(wrap(

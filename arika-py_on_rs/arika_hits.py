@@ -20,6 +20,8 @@ ALWAYS = (0, 9999)
 FOR_THROWS = 0xD00                              # flags of another kind of hit
 GRABBING = 0x100                                # one that begins a throw
 HOLDS_NOTHING = 0x1000000
+PARRIES = 0xC00                                 # meets blows, not bodies
+NO_BLOW = 0x9000D80                             # what a parry cannot meet
 
 
 class c_hit:

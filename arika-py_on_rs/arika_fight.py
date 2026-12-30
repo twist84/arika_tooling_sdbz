@@ -15,7 +15,7 @@ from arika_fight_body import c_skeleton
 from arika_fight_camera import c_fight_camera, turn
 from arika_fighter import (
     GUARD, HEAVY, JUMP, LIGHT, c_fighter, c_moves, step_match)
-from arika_hits import c_hits, touch
+from arika_hits import PARRIES, c_hits, touch
 from arika_models import parse_motions
 from arika_native_fight_data import CHEERS, HEIGHT, START_APART, STARTS
 from arika_rounds import CHEER, SECONDS, WINS, c_rounds
@@ -291,6 +291,9 @@ class c_fight:
 
     def _meets(self, one, two, hit):
         """0x2ADCE0, 0x2AE460: spheres of a blow on spheres of a body."""
+        if hit.m_flags & PARRIES:
+            return touch(self._blow(one, hit), self._blow(
+                two, two.swings()))
         return touch(self._blow(one, hit), self._body(two))
 
     def _skeleton(self, fighter):
