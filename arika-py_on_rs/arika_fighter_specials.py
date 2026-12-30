@@ -3248,14 +3248,14 @@ def _crushes(fighter, grip):
 # Around the opponent, by the way (0x481B70): how fast, how much slower each
 # frame at the end, for how long, and which way at first; what that and the
 # fighter turn in a frame.
-AROUND = ((2.0, 0.2, 25, 1.396263, -0.0907571, -0.1256637),
-          (2.0, 0.2, 25, -1.396263, 0.0907571, 0.1256637))
+ARCS = ((2.0, 0.2, 25, 1.396263, -0.0907571, -0.1256637),
+        (2.0, 0.2, 25, -1.396263, 0.0907571, 0.1256637))
 
 
 def around(fighter, _heavy):
     """0x218F10, 0x219160: in an arc to the side, and a blow on the way."""
     slot, which = slot_of(fighter, 84), fighter.m_specials.which()
-    speed, brake, left, aside, bends, turns = AROUND[which]
+    speed, brake, left, aside, bends, turns = ARCS[which]
     fighter.face()
     fighter.play(slot, 3 * which, 0.02)
     fighter.m_still = True
@@ -3465,7 +3465,6 @@ def flying_kicks(fighter, heavy):
                 fighter.come_to_rest()
 
 
-BLADE = 'MeshWeaponC'                    # what Chi-Chi throws
 # Of each blow with the staff: how it grows (0x47ED00), by the frame.
 STAFFS = (((77, 0.0), (81, 1.0), (84, 1.0), (90, 0.0), (999, 0.0)),
           ((77, 0.0), (81, 1.0), (90, 1.0), (97, 0.0), (999, 0.0)),
@@ -3580,7 +3579,7 @@ def staff(fighter, heavy):
 
 
 def blade(fighter, heavy):
-    """0x201A90, 0x201B80: throws what is on her head; it comes back."""
+    """0x201A90, 0x201B80: throws a blade; it comes back."""
     fighter.face()
     fighter.play(slot_of(fighter, 22), 3 * heavy, 0.02)
     fighter.gain(3)
@@ -3593,14 +3592,14 @@ def blade(fighter, heavy):
             if fighter.m_action.frame >= 13:
                 thrown = True
                 shoot(fighter, c_blade, record, AT_FEET, (0.0, 10.0, 8.0),
-                      back=RECORDS[record + 144], look=BLADE,
-                      spin=(0, 24, 0))
+                      back=RECORDS[record + 144], look='e10346',
+                      spin=(30, 0, 0))
                 fighter.sound(35, VOICE)
         elif fighter.m_action.m_finished:
             fighter.come_to_rest()
 
 
-def fan(fighter, heavy):
+def whirlwind(fighter, heavy):
     """0x201F40, 0x202010: a wind that is slow at first, or at last."""
     fighter.face()
     fighter.play(slot_of(fighter, 23), 3 * heavy, 0.02)
@@ -3660,7 +3659,7 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
            20: combination, 21: staff, 22: blade,
-           23: fan, 31: disc, 32: scatter, 33: wave(33),
+           23: whirlwind, 31: disc, 32: scatter, 33: wave(33),
            34: afterimage, 35: bomb, 36: waves, 37: cuts, 39: cells_shots,
            40: aside, 41: drain, 42: photon, 43: twins_kick, 44: crush,
            45: hell_flash, 46: tackle, 47: stomp, 48: driver,

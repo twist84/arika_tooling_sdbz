@@ -1411,10 +1411,25 @@ class c_gust(c_shot):
 
 
 class c_blade(c_returns):
-    """0x3BB5C0: what Chi-Chi has on her head, and where it was before."""
+    """0x3BB5C0: a blade, and faintly where it was some frames before."""
+    BEFORE = (2, 50 / 255), (5, 30 / 255)
+
+    def start(self, place):
+        super().start(place)
+        self.m_places = [self.m_place] * 6
 
     def rise(self):
         return self.m_level
+
+    def fly(self):
+        super().fly()
+        self.m_places = [self.m_place, *self.m_places[:5]]
+
+    def seen(self, name):
+        (_ahead, turned, size, clear), = super().seen(name)
+        return [(0.0, turned, size, clear)] + [
+            (-math.dist(self.m_place, self.m_places[index]), turned, size,
+             clear * part) for index, part in self.BEFORE]
 
 
 class c_shout(c_barrier):

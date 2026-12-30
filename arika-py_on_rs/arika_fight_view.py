@@ -33,6 +33,12 @@ from arika_wish_view import (
 HEAD = 'Head'
 # What is on a head, and would hang before one's own eyes.
 GOLDEN = 'MeshHairS'                    # as a Super Saiyan
+# The staff of Chi-Chi is two halves, of which one grows; and her fan. Where
+# the staff hangs and how it is turned there (0x4934C0, 0x493510).
+CHICHI, STAFF, FAN = 10, ('MeshWeaponA', 'MeshWeaponB'), 'MeshWeaponC'
+STOWED = 'Chest', (0.0, -1.0, 0.0), (0.0, -1.0, 0.0)
+HELD_STAFF = HAND, (0.823, 0.219, 0.154), (-0.2332, 0.0987, -3.1025)
+SHORT = 0.5, 0.3
 ON_HEAD = ('MeshHair', GOLDEN, 'LMeshTentacle', 'RMeshTentacle',
            'MeshTentacle',
            'MeshLEarring', 'MeshREarring', 'MeshPotara')
@@ -40,6 +46,14 @@ ON_HEAD = ('MeshHair', GOLDEN, 'LMeshTentacle', 'RMeshTentacle',
 MIXED = {(CLEAR, True): 'clear', (ADDS, True): 'light',
          (DARKENS, True): 'dark', (CLEAR, False): 'clear over',
          (ADDS, False): 'over', (DARKENS, False): 'dark over'}
+
+
+def quaternion(angles):
+    """About x, then y, then z."""
+    (a, b, c), (x, y, z) = ([turn(angle / 2) for angle in angles]
+                            for turn in (math.cos, math.sin))
+    return (c * x * b - z * a * y, z * x * b + c * a * y,
+            z * a * b - c * x * y, z * x * y + c * a * b)
 
 
 class c_body:
@@ -58,6 +72,8 @@ class c_body:
         self.m_motions = skeleton.m_motions
         self.m_hands, self.m_open = resolve_hands(model), (0, 0)
         self.m_shown = shown_parts(self.m_actor.names(), number)
+        if number == CHICHI:                        # 0x2D92B0
+            self.m_shown |= {*STAFF, FAN}
         face = resolve_faces(model)[0]
         self.m_face = face['mesh']['name']
         for batch in self.m_actor.m_batches:
@@ -127,6 +143,8 @@ class c_body:
                 worlds[parent] @ local)
         if fighter.m_sword is not None:
             self._place_sword(fighter.m_sword, fighter, worlds)
+        if fighter.m_moves.m_number == CHICHI:
+            self._place_staff(fighter, worlds)
         self.m_actor.m_worlds = worlds
         head = self.m_world @ worlds[self.m_names[HEAD]]
         turn = head[:3, :3] @ self.m_upright
@@ -147,6 +165,21 @@ class c_body:
             return
         for batch in self.m_actor.m_batches:
             if batch['name'] == sword.m_blade:
+                worlds[batch['node']] = place
+
+    def _place_staff(self, fighter, worlds):
+        """0x2D9900, 0x2D9EA0: on the back and the hip, or in the hand."""
+        long = fighter.m_staff
+        bone, offset, turned = STOWED if long is None else HELD_STAFF
+        for name, size in zip(STAFF, SHORT if long is None else (1.0, long)):
+            self._hang(worlds, name, worlds[self.m_names[bone]] @ (
+                place_matrix(offset, quaternion(turned), (1.0, 1.0, size))))
+        if fighter.m_fan:
+            self._hang(worlds, FAN, worlds[self.m_names[HAND]])
+
+    def _hang(self, worlds, name, place):
+        for batch in self.m_actor.m_batches:
+            if batch['name'] == name:
                 worlds[batch['node']] = place
 
     def parts(self, headless=False):

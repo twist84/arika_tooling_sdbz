@@ -53,7 +53,10 @@ class c_long(c_lengths):
               **dict.fromkeys((279, 579, 352, 652, 353, 653), 60),
               **dict.fromkeys((283, 583, 284, 584, 286, 586), 45),
               **dict.fromkeys((354, 654), 120),
-              **dict.fromkeys((281, 581, 285, 585), 74),
+              **dict.fromkeys((281, 581, 285, 585, 331, 631), 74),
+              **dict.fromkeys((258, 558), 125), 355: 110, 655: 110,
+              **dict.fromkeys((259, 559, 260, 560), 55),
+              **dict.fromkeys((287, 587, 321, 621), 57),
               **dict.fromkeys((342, 642, 344, 644), 200),
               **dict.fromkeys((340, 640, 351, 651), 150)}
 
@@ -105,7 +108,8 @@ class c_reach_hits(c_shot_hits):
 GRIPS = {(281, 0): ((11, 25, 0),), (281, 2): ((0, 0, 23), (0, 0, 11)),
          (285, 0): ((14, 17, 0),), (285, 23): ((14, 17, 0),),
          (285, 4): ((1, 2, 15), (2, 3, 5), (3, 4, 5)),
-         (285, 10): ((1, 2, 16), (2, 3, 5)), (285, 18): ((1, 1, 19),)}
+         (285, 10): ((1, 2, 16), (2, 3, 5)), (285, 18): ((1, 1, 19),),
+         (331, 0): ((11, 25, 0),), (331, 2): ((0, 0, 23), (0, 0, 11))}
 
 
 class c_grip_hits(c_shot_hits):
@@ -113,11 +117,12 @@ class c_grip_hits(c_shot_hits):
 
     def __missing__(self, key):
         slot, part = key
-        if slot % 300 not in (281, 285):
+        slot -= 300 * (slot > 500)
+        if slot not in (281, 285, 331):
             return super().__missing__(key)
         self[key] = [a_hit(first=first, last=last, damage=damage, flags=(
             0x30000103 if damage else 0x103)) for first, last, damage in (
-                GRIPS.get((slot % 300, part), ()))]
+                GRIPS.get((slot, part), ()))]
         return self[key]
 
 
@@ -243,6 +248,25 @@ class c_special_tests(unittest.TestCase):
         play(fighters, [JUMP] * 3 + [0] * 12 + enter(RUSHES, LIGHT, after=2))
         self.assertEqual((one.m_state, one.m_stance), (SPECIAL, HOVERING))
 
+    def test_every_name_is_given_once(self):
+        """A second one of the same name would take the place of the first."""
+        import ast
+        import arika_fighter_specials
+        import arika_shots
+        for module in (arika_fighter_specials, arika_shots):
+            names = []
+            with open(module.__file__, encoding='utf-8') as file:
+                for part in ast.parse(file.read()).body:
+                    if isinstance(part, ast.Assign):
+                        names += [name.id for goal in part.targets
+                                  for name in ast.walk(goal)
+                                  if isinstance(name, ast.Name)]
+                    elif isinstance(part, (ast.FunctionDef, ast.ClassDef)):
+                        names.append(part.name)
+                    elif isinstance(part, (ast.Import, ast.ImportFrom)):
+                        names += [one.asname or one.name for one in part.names]
+            self.assertEqual(sorted(names), sorted(set(names)))
+
     def test_moves_without_a_script_never_begin(self):
         for number, rows in data.SPECIALS.items():
             self.assertLessEqual(
@@ -296,12 +320,14 @@ class c_special_tests(unittest.TestCase):
                 (29, 54, 2), (4, 31, 1), (4, 32, 3), (4, 111, 10),
                 (5, 18, 1), (27, 18, 1), (9, 14, 5), (9, 67, 3),
                 (11, 93, 1), (12, 36, 1), (22, 40, 4), (24, 42, 1),
-                (25, 42, 1), (24, 115, 3), (25, 115, 3)):
+                (25, 42, 1), (24, 115, 3), (25, 115, 3),
+                (10, 22, 1)):
             hurt, seen = self._shoots(
                 number, kind, apart=25.0 if kind == 32 else 40.0)
             self.assertGreater(hurt, 0, (number, kind))
             self.assertGreaterEqual(seen, min(2, count), (number, kind))
-        self.assertGreater(self._shoots(23, 116, apart=15.0)[0], 0)
+        for number, kind in ((23, 116), (28, 118)):
+            self.assertGreater(self._shoots(number, kind, apart=15.0)[0], 0)
         self.assertEqual(self._shoots(3, 16)[0], 0)         # too far
         self.assertGreater(self._shoots(3, 16, apart=20.0)[0], 0)
 
@@ -336,7 +362,8 @@ class c_special_tests(unittest.TestCase):
             self.assertEqual([one.m_state for one in fighters], [0, 0])
 
     def test_the_grabs_of_two_androids(self):
-        for number, kind, ways in ((25, 44, None), (23, 48, (1, 8, 2, 4, 1))):
+        for number, kind, ways in ((25, 44, None), (28, 94, None), (
+                23, 48, (1, 8, 2, 4, 1))):
             fighters = pair((number, 1), 8.0)
             for fighter in fighters:
                 fighter.m_moves.m_hits = c_grip_hits()
@@ -355,6 +382,16 @@ class c_special_tests(unittest.TestCase):
                 lost.append(health - fighters[1].m_health)
             self.assertGreater(lost[0], 0)
             self.assertEqual(lost, sorted(set(lost)))   # more each time
+
+    def test_the_staff_grows_while_held(self):
+        for held, long in ((0, 1.1), (60, 4.0)):
+            (one, two), longest = pair((10, 1), 40.0), 0.0
+            for buttons in enter((2, 10, 8), LIGHT) + [LIGHT] * held + (
+                    [0] * 200):
+                step_match([one, two], (buttons, 0), None, near, None, None)
+                longest = max(longest, one.m_staff or 0.0)
+            self.assertEqual(longest > 3.0, long > 3.0)
+            self.assertIsNone(one.m_staff)          # on her back again
 
     def test_a_barrier_needs_the_whole_gauge(self):
         for gauge in (239, 240):
@@ -531,13 +568,13 @@ class c_original_special_tests(unittest.TestCase):
             script=lambda index, frame: 0 if index else script[frame],
             hits=c_blows(lambda: a_hit(first=5, last=30)), meets=near)
 
-    def _fires(self, numbers, script, apart):
+    def _fires(self, numbers, script, apart, gauge=240):
         from fighter_oracle import compare
         return compare(
             self.m_elf, numbers, frames=len(script), lengths=c_long(),
             positions=((-apart, 0, 0), (apart, 0, 0)),
             script=lambda index, frame: 0 if index else script[frame],
-            hits=c_shot_hits(), meets=near, blasts=shots, gauge=240)
+            hits=c_shot_hits(), meets=near, blasts=shots, gauge=gauge)
 
     def test_moves_without_shots(self):
         leap = [JUMP] * 3 + [0] * 14
@@ -750,6 +787,45 @@ class c_original_special_tests(unittest.TestCase):
                 [way & ~0x20 for way in row[2:-1]], button) + after + (
                     [0] * 150), 15))
 
+    def test_what_fills_the_super_gauge(self):
+        for number, kind, after in (
+                (25, 44, 40), (28, 94, 40), (24, 42, 40), (23, 46, 60),
+                (28, 50, 60), (10, 21, 40), (10, 22, 30), (10, 23, 30)):
+            row = dict(data.SPECIALS[number])[kind][0]
+            self._fires((number, 1), enter(
+                [way & ~0x20 for way in row[2:-1]], LIGHT, after=after), 40,
+                30)
+
+    def test_the_staff_of_chichi(self):
+        for button, leaps, after in (
+                (LIGHT, False, [LIGHT] * 40 + [0] * 10 + [0, 0, HEAVY] * 60),
+                (HEAVY, False, [HEAVY] * 20 + [0] * 90 + [0, 0, HEAVY] * 3),
+                (HEAVY, True, [HEAVY] * 90 + [0, 0, HEAVY] * 45)):
+            script = [JUMP] * 3 + [0] * 14 if leaps else []
+            self.assertIn(SPECIAL, self._fires((10, 1), script + enter(
+                (2, 10, 8), button) + after + [0] * 90, 6))
+
+    def test_shots_of_chichi_and_videl(self):
+        for number, kind, button, leaps in (
+                (10, 22, LIGHT, False), (10, 22, HEAVY, True),
+                (10, 23, LIGHT, True), (10, 23, HEAVY, False),
+                (28, 118, LIGHT, False), (28, 118, HEAVY, True)):
+            self._held((number, 1), kind, button, 0, leaps)
+
+    def test_the_kicks_of_videl(self):
+        for button, leaps, after in (
+                (HEAVY, False, [0, 0, LIGHT] * 45), (LIGHT, True, [])):
+            script = [JUMP] * 3 + [0] * 14 if leaps else []
+            self.assertIn(SPECIAL, self._fires((28, 1), script + enter(
+                (2, 10, 8), button) + after + [0] * 150, 6))
+
+    def test_around_the_opponent(self):
+        for which, after in ((0, []), (1, [0] * 16 + [LIGHT] * 2), (
+                0, [0] * 18 + [HEAVY] * 2), (0, [0] * 14 + [GUARD] * 30)):
+            way = dict(data.SPECIALS[28])[84][which][2:-1]
+            self.assertIn(SPECIAL, self._fires((28, 1), enter(
+                [part & ~0x20 for part in way], JUMP) + after + [0] * 130, 6))
+
     def _grip(self, number, script, apart=4, meets=near):
         from fighter_oracle import compare
         return compare(
@@ -758,12 +834,12 @@ class c_original_special_tests(unittest.TestCase):
             script=lambda index, frame: 0 if index else script[frame],
             hits=c_grip_hits(), meets=meets, blasts=shots, gauge=240)
 
-    def test_the_grab_of_18(self):
-        row = dict(data.SPECIALS[25])[44][0]
-        ways = [way & ~0x20 for way in row[2:-1]]
+    def test_the_grabs_of_18_and_videl(self):
+        ways = 2, 6, 4
         self.assertNotIn(51, self._grip(25, enter(ways, LIGHT, after=150), 40))
-        for button, leaps in ((LIGHT, False), (HEAVY, False), (HEAVY, True)):
-            self.assertIn(51, self._grip(25, (
+        for number, button, leaps in (
+                (25, LIGHT, False), (28, HEAVY, False), (25, HEAVY, True)):
+            self.assertIn(51, self._grip(number, (
                 [JUMP] * 3 + [0] * 14 if leaps else []) + enter(
                     ways, button, after=250), meets=lambda *_: True))
 
@@ -827,11 +903,11 @@ class c_original_special_tests(unittest.TestCase):
         from blasts_oracle import compare_shot, thrown_up
         from arika_native_shot_data import RECORDS
         from arika_shots import (
-            c_barrier, c_beamlet, c_blown, c_bomb, c_breath, c_bursts,
-            c_circler, c_corner, c_crater, c_cross, c_dashes, c_disc, c_drill,
-            c_first, c_flash_down, c_lengthens, c_lob, c_mine, c_past,
-            c_pillar, c_pulses, c_ray, c_returns, c_rises,
-            c_scatters, c_seeker, c_spit, c_under, c_wave)
+            c_barrier, c_beamlet, c_blade, c_blown, c_bomb, c_breath,
+            c_bursts, c_circler, c_corner, c_crater, c_cross, c_dashes,
+            c_disc, c_drill, c_first, c_flash_down, c_gust, c_lengthens,
+            c_lob, c_mine, c_past, c_pillar, c_pulses, c_ray, c_returns,
+            c_rises, c_scatters, c_seeker, c_shout, c_spit, c_under, c_wave)
         seen, fire, up = set(), RECORDS[0x4AC020], math.radians(-31.5)
         half = math.radians(45)
         for control, record, kind in (
@@ -851,6 +927,12 @@ class c_original_special_tests(unittest.TestCase):
                 (0x3DE390, 0x4B1AD0, {'shot': c_bursts, 'burst': RECORDS[
                     0x4B1B18]}),
                 (0x3BF330, 0x4AEBB8, {'shot': c_pulses}),
+                (0x3BB5C0, 0x4AE3C0, {'shot': c_blade, 'back': RECORDS[
+                    0x4AE450]}),
+                (0x3BC2F0, 0x4AE4E0, {'shot': c_gust, 'level': 2}),
+                (0x3BC2F0, 0x4AE528, {
+                    'shot': c_gust, 'heavy': True, 'level': 2}),
+                (0x3D8880, 0x4B19E0, {'shot': c_shout}),
                 (0x3ADCE0, 0x4ACC10, {'shot': c_barrier, 'lasts': 90}),
                 (0x3AAD70, 0x4AC7B0, {
                     'shot': c_flash_down, 'burst': RECORDS[0x4ACBC0],
