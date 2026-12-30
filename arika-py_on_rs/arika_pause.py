@@ -9,16 +9,21 @@ from arika_native_commands_data import COMMANDS, PIECES
 from arika_native_options_data import TEXTURES as OPTIONS_TEXTURES, WHITE
 from arika_native_options_menu import (
     ARROW, CANCEL_SOUND, CENTRE, CONFIRM_SOUND, CURSOR_SOUND, OPENING,
-    SHOWN, _c_keys_page, _c_manager, _c_page, _c_window, default_settings,
-    sprite, text_width)
+    SHOWN, _c_keys_page, _c_manager, _c_page, _c_settings_page, _c_window,
+    default_settings, sprite, text_width)
+from arika_training import (
+    AFTER_ESCAPE, AFTER_GUARD, AFTER_HIT, AFTER_RISING, ESCAPING, GUARDING,
+    NEVER, NOTHING, RISING, ROOM)
 
 TEXTURES = {'window': OPTIONS_TEXTURES['window'],
             'buttons': OPTIONS_TEXTURES['buttons'],
             'pause': ('dis/d01/d01t1002.pix', 0),
             'arrows': ('dis/d01/d01t1004.pix', 0),
-            'words': ('dis/d02/d02t1202.pix', 0)}
+            'words': ('dis/d02/d02t1202.pix', 0),
+            'crates': ('dis/d01/d01t1101.pix', 0)}
 ROWS = ('Command List', 'Key Config', 'Character Select', 'Main Menu',
         'Return to Game')                                   # 0x4FC140
+DIMMED = 0.4, 0.4, 0.4, 1.0             # 0x4A60E0
 QUESTIONS = 'return to character select?', 'return to main menu?'
 HINT, HINT_SIZE = '(Commands are listed for facing right)', 0.65
 GREY = 0x40 / 255, 0x40 / 255, 0x40 / 255, 1.0
@@ -302,6 +307,186 @@ class _c_commands_page(_c_page):
                     HINT_SIZE, HINT, GREY))
 
 
+def _choice(label, key, choices, message=''):
+    return dict(kind='choice', label=label, key=key, choices=choices,
+                default=0, message=message)
+
+
+def _action(label, action):
+    return dict(kind='action', label=label, action=action, message='')
+
+
+GAUGE = 'Default', '\u221e', '0'
+ANSWERS = ('Do Nothing', 'Light Attack', 'Strong Attack', 'Super', 'Ultimate')
+# 0x4FC2C8: what one can do in training.
+TRAINING_ROWS = (
+    _action('Command List', 'commands'), _action('Data Reset', 'reset'),
+    _choice('Opponent', 'opponent', ('COM', 'Player')),
+    _action('Opponent Status', 'status'),
+    _choice('Display', 'display', (
+        'Full Display', 'ATK', 'Command History', 'Off')),
+    _choice('Ultimate Gauge', 'super', GAUGE),
+    _choice('Action Gauge', 'ki', GAUGE[:2]),
+    _action('Obstacle Options', 'crates'), _action('Key Config', 'keys'),
+    _action('Character Change', SELECT), _action('Main Menu', MENU),
+    _action('Return to Game', GOES_ON))
+# 0x4FC33C, with what it says about each (0x4FC3C0).
+STATUS_ROWS = (
+    _choice('After Knockdown', AFTER_HIT, ANSWERS, 'Movement After Knockdown'),
+    _choice('Guard', GUARDING, ('Auto-Guard', 'No Guard', 'All-Guard'),
+            'Guard Settings'),
+    _choice('After Guard', AFTER_GUARD, ANSWERS, 'Movement After Guarding'),
+    _choice('Block', ESCAPING, (
+        'Do Nothing', 'Upper Block', 'Back Block', 'Right Block',
+        'Left Block', 'Random'), 'Block Settings'),
+    _choice('After Block', AFTER_ESCAPE, ANSWERS, 'Movement After Blocking'),
+    _choice('Move Boost', RISING, (
+        'Location', 'Front Movement', 'Back Movement', 'Right Movement',
+        'Left Movement', 'Random'), 'Get Up Settings'),
+    _choice('After Move Boost', AFTER_RISING, ANSWERS,
+            'Movement After Getting Up'),
+    dict(kind='back', label='Return', message='Return to Options'))
+
+
+class _c_choices_page(_c_settings_page):
+    """Rows of which some have a value beside them."""
+
+    def __init__(self, menu, rows, columns, message):
+        self.m_name, self.m_rows = '', rows
+        self.m_data = dict(rows=rows, columns=columns, title='')
+        _c_page.__init__(
+            self, menu, _c_window(columns, len(rows)), message)
+
+    def values(self):
+        return self.m_menu.m_training
+
+    def choices(self, row):
+        return tuple(range(len(row['choices'])))
+
+    def begin(self):
+        self._go(self.m_row if self.m_kept else 0)
+        window = self.m_window
+        self.m_x = 256 - (window.m_width + 16) / 2
+        self.m_y = 224 - (window.m_height + 16) / 2
+
+    m_kept = False
+
+    def changed(self, row, value):
+        self.m_menu.m_tell(row['key'])
+
+
+class _c_training_page(_c_choices_page):
+    """0x33E650"""
+
+    m_kept = True                       # where one was, coming back
+
+    def __init__(self, menu):
+        super().__init__(menu, TRAINING_ROWS, 0x22, False)
+        self.m_pages = dict(
+            commands=_c_commands_page(menu), keys=_c_keys_page(menu),
+            status=_c_status_page(menu), crates=_c_crates_page(menu))
+        self.m_ask = _c_ask_page(menu, 0)
+
+    def disabled(self, row):
+        return row.get('action') == 'status' and (
+            not self.values().partner())
+
+    def run(self, pressed):
+        if 'start' in pressed and not self.m_lock:
+            return True
+        return super().run(pressed)
+
+    def _confirm(self, row):
+        if row.get('action') == GOES_ON:
+            self.sound(CONFIRM_SOUND)
+            self.close()
+        else:
+            super()._confirm(row)
+
+    def act(self, action):
+        if action == 'reset':
+            self.m_menu.m_tell(action)
+        elif action in self.m_pages:
+            self.open_child(self.m_pages[action])
+        else:
+            self.m_ask.m_kind = (SELECT, MENU).index(action)
+            self.open_child(self.m_ask)
+
+
+class _c_status_page(_c_choices_page):
+    """0x3403A0"""
+
+    def __init__(self, menu):
+        super().__init__(menu, STATUS_ROWS, 0x22, True)
+
+    def disabled(self, row):
+        """0x340480, 0x3404C8: after what never happens."""
+        values, key = self.values(), row.get('key')
+        return key == AFTER_GUARD and values[GUARDING] == NEVER or (
+            key == AFTER_ESCAPE and values[ESCAPING] == NOTHING)
+
+
+class _c_crates_page(_c_choices_page):
+    """0x33F110: what stands in the room, in pictures.
+
+    Its marks around a row are an empty part of the picture in the beta, so
+    the pointer of the other pages shows the row here.
+    """
+
+    TILES = (126.0, 88, 168), (210.0, 0, 88)        # y, rows of the picture
+    POINTERS = 153.0, 241.0, 311.0
+    LENGTHS = 0.0, 8.0, 16.0, 23.75                 # of the bar, by strength
+
+    def __init__(self, menu):
+        super().__init__(menu, tuple(
+            _choice('', key, choices) for key, choices in zip(ROOM, (
+                ('None', 'Central', 'Dotted'), ('Box', 'Pillar', 'Stand'),
+                ('Low', 'Medium', 'High', 'Indestructible')))), 0, False)
+        self.m_window = _c_window(size=(240.0, 294.0))
+
+    def begin(self):
+        self._go(0)
+        self.m_x, self.m_y = 128.0, 80.0
+
+    def disabled(self, row):
+        """0x33FEE0: without any, the others do not matter."""
+        return row['key'] != ROOM[0] and not self.values()[ROOM[0]]
+
+    def draw_rows(self, out):
+        """0x33F6B0, 0x33FD90"""
+        spread, shape, strength = (self.values()[key] for key in ROOM)
+        none = self.disabled(self.m_rows[1])
+        light = DIMMED if none else WHITE
+        out.append(sprite('crates', 153.0, 92.0, 100, (0, 224, 208, 256)))
+        for (y, top, bottom), chosen, bright in zip(
+                self.TILES, (spread, shape), (WHITE, light)):
+            for index in range(3):
+                out.append(sprite(
+                    'crates', 136.0 + 80 * index, y, 90,
+                    (80 * index, top, 80 * index + 80, bottom),
+                    bright if index == chosen else DIMMED))
+        out.append(sprite('crates', 136.0, 302.0, 90, (0, 168, 240, 224),
+                          light))
+        out.append(sprite('window', 160.0, 334.0, 100, (32, 48, 40, 64),
+                          light, (self.LENGTHS[strength], 1.0)))
+        ink = (0.15, 0.15, 0.15, 1.0) if none else (0.35, 0.35, 0.35, 1.0)
+        age = self.m_window.m_age
+        if self.m_row == 2 and not none:
+            sway = 3.0 * math.sin(math.fmod(age, 30.0) * math.tau / 30.0)
+            if strength:
+                out.append(sprite('window', 184.0 - sway, 311.0, 100,
+                                  (0, 48, 16, 64), ink))
+            if strength < 3:
+                out.append(sprite('window', 312.0 + sway, 311.0, 100,
+                                  (16, 48, 0, 64), ink))
+        out.append(('text', 211.0, 311.0, 0.75,
+                    self.m_rows[2]['choices'][strength], ink))
+        out.append(('text', 141.0, 367.0, 0.75,
+                    'Set appearance conditions.', WHITE))
+        out.append(sprite('window', 118.0, self.POINTERS[self.m_row], 101,
+                          (16, 48, 31, 64)))
+
+
 class _c_no_title:
     """Only the options show the name of a page (0x334D70)."""
 
@@ -322,7 +507,10 @@ class c_pause:
         self.m_title, self.m_result = _c_no_title(), None
         self.m_shade, self.m_left = 0.0, None
         self.m_manager = _c_manager()
-        self.m_manager.start(_c_pause_page(self, player), 144.0, 160.0)
+        self.m_manager.start(self._first(player), 144.0, 160.0)
+
+    def _first(self, player):
+        return _c_pause_page(self, player)
 
     def available(self, row):
         return tuple(range(len(row['choices'])))
@@ -351,3 +539,21 @@ class c_pause:
         out = []
         self.m_manager.draw(out)
         return out
+
+
+class c_training_pause(c_pause):
+    """That of training (0x33E140); `tell` hears what was changed."""
+
+    def __init__(self, numbers, training, tell, settings=None):
+        self.m_training, self.m_tell = training, tell
+        super().__init__(numbers, settings)
+
+    def _first(self, _player):
+        return _c_training_page(self)
+
+    def step(self, pressed=(), second=()):
+        left = self.m_left
+        sounds = super().step(pressed, second)
+        if left is None and self.m_left is not None:    # 0x33E930
+            self.m_tell('crates')
+        return sounds

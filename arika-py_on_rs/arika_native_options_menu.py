@@ -437,7 +437,8 @@ class _c_settings_page(_c_page):
 
     def _go(self, row):
         self.m_row = row
-        self.m_message.m_text = self.m_rows[row]['message']
+        if self.m_message is not None:
+            self.m_message.m_text = self.m_rows[row]['message']
 
     def choices(self, row):
         """The texts and stored values a choice row offers right now."""

@@ -17,9 +17,11 @@ from arika_native_card_data import FIGHTERS
 from arika_native_computer_data import SKILLS
 from arika_native_fight_data import STARTS
 from arika_native_loading import (
-    NEXT_STAGE, ORIGINAL, SURVIVOR, VERSUS, shown_fighter)
+    NEXT_STAGE, ORIGINAL, SURVIVOR, TRAINING, VERSUS, shown_fighter)
 from arika_options_menu_preview import SCREEN, c_options_menu_view
-from arika_pause import GOES_ON, MENU, TEXTURES, c_pause
+from arika_pause import (
+    GOES_ON, MENU, TEXTURES, c_pause, c_training_pause)
+from arika_training import STAGE, c_training
 from arika_wish_view import HEIGHT
 
 ALONE = ORIGINAL, SURVIVOR              # against the computer
@@ -51,7 +53,8 @@ HELP = ('Player 1: arrows, Space jumps, X guards, Z and V attack. Player 2:'
         'and attack together flies at the other for 20 ki, guard breaks it '
         'off; while guarding, back and then ahead bats a blast back. Both '
         'attacks together, close to the other, throw; hold back to throw '
-        'behind you. C changes the camera. Free camera: drag to turn, Shift'
+        'behind you. In training, Backspace makes both stand still. '
+        'C changes the camera. Free camera: drag to turn, Shift'
         ' drag to move, wheel to zoom, W A S D Q E to fly. Any button '
         'leaves a scene before the match. Enter opens the pause menu, P '
         'stops the picture, Escape leaves.')
@@ -82,6 +85,7 @@ class c_fight_bar(W.QWidget):
         self.m_menu = None                      # the pause menu
         self.m_pressed, self.m_settings = [], None
         self.m_known = ()                       # the fighters that are free
+        self.m_training = c_training()          # what was chosen for it
         self.m_mode, self.m_letters = VERSUS, c_options_menu_view(
             TEXTURES)
         self.m_sound = c_fight_sound(None)      # who owns the bar gives it one
@@ -237,12 +241,15 @@ class c_fight_bar(W.QWidget):
             self.m_stage.setCurrentIndex(max(0, self.m_stage.findData(stage)))
             self.m_place.setCurrentIndex(0)
         self.m_colors, self.m_mode = colors, mode
+        if mode == TRAINING:
+            self.m_stage.setCurrentIndex(self.m_stage.findData(STAGE))
         self.stop()
         self.m_run = run
         if run is not None:
             run.m_known = self.m_known
         for widget in self.m_free_choice:
-            widget.setEnabled(run is None)
+            widget.setEnabled(run is None and (
+                mode != TRAINING or widget in self.m_who))
         self.m_loading = c_loading.of(
             self.m_files, self.m_stage.currentData(),
             shown_fighter(mode, self.numbers()), self._maker(),
@@ -265,12 +272,14 @@ class c_fight_bar(W.QWidget):
 
         scenes, computers = self.m_scenes.isChecked(), self.computers()
         run = self.m_run
+        training = self.m_training if self.m_mode == TRAINING else None
         versus = None if any(rank is not None for rank in computers) else (
             self.m_mode == VERSUS)
 
         def make():
             fight = c_fight(files, stage, numbers, place, scenes=scenes,
-                            versus=versus, computers=computers, run=run)
+                            versus=versus, computers=computers, run=run,
+                            training=training)
             return fight, c_fight_view(files, fight, colors, scale)
         return make
 
@@ -448,6 +457,10 @@ class c_fight_bar(W.QWidget):
         elif key == Key.Key_C:
             self.m_camera.setCurrentIndex(
                 (self.m_camera.currentIndex() + 1) % self.m_camera.count())
+        elif key == Key.Key_Backspace:              # Select of the pad
+            if self.m_fight.m_training is None:
+                return False
+            self.m_fight.back()
         elif key == Key.Key_P:
             self.m_pause.toggle()
         else:
@@ -461,6 +474,11 @@ class c_fight_bar(W.QWidget):
             return False
         self.m_held.clear()
         self.m_pressed.clear()
+        if fight.m_training is not None:
+            self.m_menu = c_training_pause(
+                fight.m_numbers, fight.m_training, fight.train,
+                self.m_settings)
+            return True
         # Two computers never meet in the game: then both lists are shown.
         watched = None not in fight.m_computers
         self.m_menu = c_pause([
