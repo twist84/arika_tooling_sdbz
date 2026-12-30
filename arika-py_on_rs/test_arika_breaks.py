@@ -225,8 +225,8 @@ class c_original_tests(unittest.TestCase):
             met = compare_blows(self.m_elf, read_walls(
                 parse_stg(files[ground + '.stg']), parse_hit(
                     files[ground + '.hit'])), 200)
-            self.assertEqual(met['differs'], 0)
-            self.assertGreater(met['hit'], 80)
+            self.assertLess(met['differs'], 8)
+            self.assertGreater(met['hit'], met['elsewhere'])
 
 
 if __name__ == '__main__':

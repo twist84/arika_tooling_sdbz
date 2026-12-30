@@ -184,6 +184,12 @@ class c_hit_object:
         gap = sub(self.m_center, nearest(self.m_center, start, end))
         return dot(gap, gap) <= (2 * radius + self.m_radius) ** 2
 
+    def hides(self, start, middle, radius):
+        """0x1AB230: is it in the way from a point to a ball?"""
+        return self.near(start, middle, radius) and any(
+            polygon.reached(start, middle, radius)
+            for polygon in self.m_polygons)
+
     def rest(self, start, end, radius):
         """0x1A5FC0 for floors: the ball sits on top, or None."""
         found = touch = facing = None
@@ -320,13 +326,14 @@ class c_stage_walls:
                 if not self._spared(one, NOT_SHOTS)
                 for found in self._struck(one, start, end, radius, way)]
 
-    def smash(self, start, middle, radius, known=()):
-        """What a ball of a blow meets: things that break (0x1AC110)."""
-        return [one for one in self._around(EVENT, start, middle, radius)
-                if one.m_flags & BREAKS and one not in known and one.near(
-                    start, middle, radius) and any(
-                        polygon.reached(start, middle, radius)
-                        for polygon in one.m_polygons)]
+    def smash(self, middle, hand, radius):
+        """What the ball of a blow meets on the way to a hand: things that
+        break, and where (0x2AE3E0)."""
+        for one in self._around(EVENT, middle, hand, radius):
+            met = one.m_flags & BREAKS and self._touched(
+                one, middle, hand, radius)
+            if met:
+                yield one, met[0]
 
     def crowded(self, place, radius):
         """Is anything so close?"""
@@ -340,12 +347,22 @@ class c_stage_walls:
         and what the game does there instead was not looked up."""
         return one.m_flags & mark and not self.m_marked
 
+    def _struck(self, one, start, end, radius, way):
+        """0x3D1450: a shot comes from behind a face, or moves against it."""
+        met = self._touched(one, start, end, radius)
+        if met and (dot(met[1], sub(start, met[0])) < 0 or (
+                dot(met[1], way) < 0)):
+            yield one, met[0]
+
     @staticmethod
-    def _struck(one, start, end, radius, way):
-        """0x1A9DC0: each polygon that is touched ends the way earlier."""
+    def _touched(one, start, end, radius):
+        """0x1A9DC0: where a ball meets it, and which way that faces.
+
+        Each polygon that is touched ends the way earlier.
+        """
         if not one.near(start, end, radius):
-            return
-        last, spot, normal = 1.0, None, None
+            return None
+        way, last, spot, normal = sub(end, start), 1.0, None, None
         for polygon in one.m_polygons:
             heights = polygon.height(start), polygon.height(end)
             if min(heights) > radius or max(heights) < -radius:
@@ -360,9 +377,7 @@ class c_stage_walls:
             else:
                 normal = polygon.m_normal
             spot = touch
-        if spot is not None and (
-                dot(normal, sub(start, spot)) < 0 or dot(normal, way) < 0):
-            yield one, spot
+        return None if spot is None else (spot, normal)
 
     def floor(self, start, end, radius=1.5):
         start, end, found = tuple(start), tuple(end), None

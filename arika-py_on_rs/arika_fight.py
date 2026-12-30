@@ -344,27 +344,21 @@ class c_fight:
     def _smash(self, one, hit):
         """0x2AE200: a blow meets things that break, each once.
 
-        It counts from the left hand to each ball of the blow. The game looks
-        for no spot, and uses what it has left of others; here it is the
-        closest point.
+        Each of its balls is swept to the left hand.
         """
         if hit.m_flags & (NO_STAGE | NEITHER):
             return
-        start = None
+        hand = None
         for middle, radius in self._blow(one, hit):
-            if len(one.m_smashed) >= MOST_THINGS:
-                return
-            start = start or tuple(self._hand(one, 'LHand', (0, 0, 0)))
+            hand = hand or tuple(self._hand(one, 'LHand', (0, 0, 0)))
             middle = tuple(float(value) for value in middle)
-            for thing in self.m_walls.smash(start, middle, radius):
+            for thing, spot in self.m_walls.smash(middle, hand, radius):
+                if len(one.m_smashed) >= MOST_THINGS:
+                    return
                 if thing.m_control in one.m_smashed or (
-                        thing.m_control is None) or (
-                            len(one.m_smashed) >= MOST_THINGS):
+                        thing.m_control is None):
                     continue
                 one.m_smashed.append(thing.m_control)
-                spot = min((polygon.closest(middle)[0]
-                            for polygon in thing.m_polygons),
-                           key=lambda place: math.dist(place, middle))
                 self._hurt(one, hit, thing.m_control, spot, (
                     math.sin(one.m_angle), 0.0, math.cos(one.m_angle)))
                 one.m_sparks.append((SPARK, hit.m_spark, 0, spot, 1.0, 0.0))
