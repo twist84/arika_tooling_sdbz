@@ -9,15 +9,17 @@ import math
 
 import numpy as np
 
+from arika_native_shot_curves import CURVES
+
 
 STARTS, FLIES, HITS, FADES, ENDS, GONE = (
     'starts', 'flies', 'hits', 'fades', 'ends', 'gone')
 # Of a record (0x4AD490 and on): what the shot can do.
 STEERED, FOLLOWS = 0x400, 0x800
 HIT, THROWN = 36, 51                    # states of a fighter
+CLEAR = 2.0                             # 256 of 128: goes around (8 bits)
 NEAR = 10.0                             # so close it does not turn
 HIGH = 10.0                             # what it aims at, above the feet
-FADE = 0.1
 
 
 def follow(angle, wanted, step, widest):
@@ -31,7 +33,8 @@ def follow(angle, wanted, step, widest):
 
 
 # The models of the shots of each fighter: named after the motions.
-MODELS = {2: ('e02244', 'e02245', 'e02340'), 5: ('e05344',),
+MODELS = {2: ('e02244', 'e02245', 'e02340'),
+          3: ('e03253', 'e03254', 'e03343'), 5: ('e05344',),
           9: ('e09250', 'e09342'), 10: ('e10346',),
           11: ('e09250', 'e09342'), 22: ('e22276',), 23: ('e23282',),
           27: ('e05344',), 29: ('e02244', 'e02245', 'e02340', 'e29291')}
@@ -57,6 +60,8 @@ class c_shot_kind:
 
 class c_shot:
     m_kind, m_rises = 'shot', 'last'        # at which hit the next level
+    FADE = 0.1                              # less to be seen in a frame
+    STAYS = False                           # goes on after its last hit
 
     def __init__(self, owner, data, hits, bone, offset=(0.0, 0.0, 0.0),
                  level=1, look=None, turn=0.0, pitch=None, spin=0.0):
@@ -75,6 +80,7 @@ class c_shot:
         self.m_life, self.m_count = data.m_life, data.m_count
         self.m_flags = data.m_flags         # stay when the record changes
         self.m_state, self.m_solid, self.m_wait = STARTS, True, 0
+        self.m_spent = False
         self.m_slower = 1.0
         self.m_shown, self.m_size = 1.0, (data.m_looks,) * 3
         self.m_place = self.m_from = None
@@ -120,7 +126,7 @@ class c_shot:
                     self.m_state, self.m_solid = FLIES, True
                     self.m_slower = 1.0
         elif self.m_state == FADES:
-            self.m_shown -= FADE
+            self.m_shown -= self.FADE
             if self.m_shown <= 1e-6:
                 self.m_state = GONE
         elif self.m_state == ENDS:
@@ -159,6 +165,8 @@ class c_shot:
         if self.m_count > 0:
             self.m_state, self.m_wait = HITS, self.m_data.m_pause
             self.m_slower = 0.0 if stage else 0.1
+        elif self.STAYS:                            # 0x3DC620
+            self.m_solid = True
         else:
             self.m_state = ENDS
 
@@ -181,8 +189,20 @@ class c_shot:
         return self.m_level + first
 
     def hit(self):
-        return self.m_hits[self.m_level] if (
+        return self.m_hits[self.m_level] if not self.m_spent and (
             self.m_level < len(self.m_hits)) else None
+
+    def touch(self):
+        """0x3CFA20: whom it hurt last is not hurt again."""
+        self.m_spent = self.STAYS and self.m_count <= 1
+
+    def part(self, _name):
+        """How a part of its model is turned, how large it is, how clear."""
+        return 0.0, (1.0,) * 3, 1.0
+
+    def copies(self, _name):
+        """How far ahead of its place a part of its model is seen."""
+        return (0.0,)
 
     def pieces(self):
         return [] if self.m_place is None else [(self.m_from, self.m_place)]
@@ -437,3 +457,159 @@ class c_bursts(c_shot):
             self.m_owner, self.m_burst, self.m_hits, self.m_bone, level=2,
             pitch=0.0))
         self.m_owner.sound_far(40)
+
+
+class c_curve:
+    """0x3A4660: a number that changes by key frames."""
+    VALUE, SPEED, MORE, LAST, AGAIN = 2, 4, 8, 1, 16
+
+    def __init__(self, keys):
+        self.m_keys, self.m_next, self.m_time = keys, 0, 0
+        self.m_value = self.m_speed = self.m_more = 0.0
+
+    def step(self):
+        if self.m_next < len(self.m_keys):
+            value, speed, more, since, flags = self.m_keys[self.m_next]
+            if self.m_time >= since:
+                if flags & self.VALUE:
+                    self.m_value = value
+                if flags & self.SPEED:
+                    self.m_speed = speed
+                if flags & self.MORE:
+                    self.m_more = more
+                self.m_next += 1
+                if flags & self.LAST and flags & self.AGAIN:
+                    self.m_next = self.m_time = 0
+        self.m_value += self.m_speed
+        self.m_speed += self.m_more
+        self.m_time += 1
+
+
+class c_field(c_shot):
+    """What stays where it is; its parts grow, turn and fade by curves."""
+    PARTS_BY = ()                   # names, and curves: turn, size, how clear
+
+    def __init__(self, *arguments, **more):
+        super().__init__(*arguments, **more)
+        self.m_parts = []
+        self._by(self.PARTS_BY)
+
+    def _by(self, parts):
+        self.m_parts = [(names, [None if place is None else c_curve(
+            CURVES[place]) for place in places]) for names, *places in parts]
+
+    def fly(self):
+        super().fly()
+        self._curves()
+
+    def _curves(self):
+        for _names, curves in self.m_parts:
+            for curve in curves:
+                if curve is not None:
+                    curve.step()
+
+    def part(self, name):
+        for names, (turn, size, clear) in self.m_parts:
+            if name in names:
+                return (turn.m_value if turn else 0.0, (
+                    size.m_value,) * 3 if size else (1.0,) * 3, min(
+                        1.0, clear.m_value % CLEAR) if clear else 1.0)
+        return super().part(name)
+
+
+class c_breath(c_field):
+    """0x3A3F10: a burst out of the mouth; it takes other shots along."""
+    STAYS, WEAK = True, 5
+    PARTS_BY = (
+        (('HdAA', 'HdBA'), None, 0x4AB5E0, 0x4AB6E0),
+        (('HdAB', 'HdAC', 'HdAD', 'HdAE', 'HdBB', 'HdBC', 'HdBD', 'HdBE'),
+         None, 0x4AB660, 0x4AB6E0))
+
+    def fly(self):
+        super().fly()
+        if self.m_life <= self.WEAK:
+            self.m_solid = False
+        if self.m_life <= 0:
+            self.m_state = ENDS
+
+
+class c_mine(c_field):
+    """0x3A4E00: longer and larger the longer it was held back."""
+    FADE, GROWS, m_rises = 1 / 15, 0.62, None
+    LIGHT = ((('HdAA',), 0x4AB8B0, 0x4AB8F0, 0x4ABA30),
+             (('HdBA',), None, 0x4AB9B0, 0x4ABA60))
+    HEAVY = ((('HdAA',), 0x4AB8B0, 0x4AB8F0, 0x4ABA90),
+             (('HdBA',), None, 0x4AB9B0, 0x4ABAC0))
+    AWAY = ((('HdAA',), 0x4B2090, 0x4B20D0, None),
+            (('HdBA',), None, 0x4B2150, 0x4B2190))
+
+    def __init__(self, owner, data, hits, bone, offset, level, heavy, held,
+                 **more):
+        super().__init__(owner, data, hits, bone, offset, level, **more)
+        self._by(self.HEAVY if heavy else self.LIGHT)
+        least = 50 if heavy else 40
+        self.m_life = least + 5 * (held // 6)
+        self.m_size = (data.m_looks + self.GROWS * (
+            self.m_life - least) / least,) * 3
+        self.m_gone = False
+
+    def rise(self):
+        return self.m_level
+
+    def step(self):
+        super().step()
+        if self.m_state == ENDS:                    # 0x3DC760
+            self.m_state = FADES
+        if self.m_state == FADES:
+            if not self.m_gone:
+                self.m_gone = True
+                clear = self.m_parts[0][1][2]
+                self._by(self.AWAY)
+                self.m_parts[0][1][2] = clear       # goes down with it
+            self._curves()
+
+
+class c_drill(c_shot):
+    """0x3B4EE0: a long beam that goes through everybody."""
+    STAYS, FADE, LONG, WHOLE = True, 1 / 30, 97.6, 182.6
+    RINGS, APART, LATER = 'BdBA', 13.0, 4
+
+    def start(self, place):
+        super().start(place)
+        self.m_begin = self.m_place
+
+    def rise(self):
+        return self.m_level + (0 if self.m_hit_before else 3)
+
+    def step(self):
+        super().step()
+        if self.m_state == FADES:                   # 0x3B5DB0: goes on
+            self.m_place = self.m_place + self.ahead() * self.m_data.m_speed
+
+    def _far(self):
+        return float(np.linalg.norm(self.m_place - self.m_begin))
+
+    def pieces(self):
+        """0x3B5AA0: as long as it has come, up to its whole length."""
+        if self.m_place is None:
+            return []
+        most = self.LONG * self.m_data.m_looks
+        tail = self.m_begin if self._far() < most else (
+            self.m_place - self.ahead() * most)
+        return [(tail, self.m_place)]
+
+    def part(self, name):
+        """0x3B5560, 0x3B58F0"""
+        if name == self.RINGS:
+            return math.radians(13.33) * self.m_age, (1.0,) * 3, 1.0
+        long = min(1.0, self._far() / (self.WHOLE * self.m_data.m_looks))
+        return math.radians(10) * self.m_age, (1.0, 1.0, (
+            long if name.startswith('Bd') else 1.0)), 1.0
+
+    def copies(self, name):
+        """0x3B5870: rings behind its head, one after the other."""
+        if name != self.RINGS:
+            return super().copies(name)
+        most, wait = (6, 5) if self.m_level == 3 else (8, self.LATER)
+        return [-self.APART * ring for ring in range(
+            min(most, 1 + self.m_age // wait))]

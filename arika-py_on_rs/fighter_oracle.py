@@ -70,7 +70,7 @@ SWINGS = {26, 27, 53, 54}               # where +0x698 counts
 # 0x3B7920, 0x3B1D70 and so on: what begins each kind of shot.
 STARTS_OF_SHOTS = (
     0x3B7920, 0x3B1D70, 0x3DE460, 0x3C9970, 0x3CA120, 0x3C8E50, 0x3BFF30,
-    0x3B8220, 0x3D3BE0)
+    0x3B8220, 0x3D3BE0, 0x3A3F70, 0x3A4F30, 0x3B4FB0)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -523,11 +523,11 @@ class c_native_match:
         ee.m_registers = registers
         ee.m_floats[:] = floats
 
-    def _lets_go(self, source, which, *_):
+    def _lets_go(self, source, which, place, *_):
         """0x1E5570"""
         number = signed_byte(self.m_ee.read(
             LETS_GO + 124 * which + 4 * self.m_ee.word(
-                self.m_ee.word(source + 4) + 0x528), 1)[0])
+                self.m_ee.word(source + 4) + 0x528) + place, 1)[0])
         return self._hears(VOICE)(source, number & 0xFFFFFFFF)
 
     def _hit_sound(self, source, kind, guarded, *_):

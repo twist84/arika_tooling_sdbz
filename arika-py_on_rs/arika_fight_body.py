@@ -43,10 +43,11 @@ class c_skeleton:
             if name in rest and name != 'Trans'})
         self.m_playing, self.m_action, self.m_time = None, None, None
         self.m_tumble, self.m_last, self.m_limbs = 0.0, None, {}
+        self.m_arm = None
 
     def step(self, fighter):
         """Follow the action of the fighter by one frame."""
-        self.m_tumble = fighter.m_tumble
+        self.m_tumble, self.m_arm = fighter.m_tumble, fighter.m_arm
         self.m_last = self.world(fighter)
         action = fighter.m_action
         record = action.m_segments[action.m_index]['record']
@@ -75,6 +76,11 @@ class c_skeleton:
 
         And some limbs grow for a while (`arika_limbs.py`).
         """
+        if self.m_arm is not None and name == self.m_arm[0]:    # 0x1FC900
+            half = self.m_arm[1] / 2
+            return local @ turned(dict(
+                translation=(0, 0, 0), scale=(1, 1, 1),
+                rotation=(0, math.sin(half), 0, math.cos(half))))
         if name in self.m_limbs:
             return local @ np.diag((*self.m_limbs[name], 1.0))
         if name != MIDDLE or not self.m_tumble:

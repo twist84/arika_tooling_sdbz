@@ -17,8 +17,8 @@ from arika_native_sound_data import OWN, VOICE, VOICES
 from arika_native_special_data import (
     OWN_SPECIAL_ACTIONS, SPECIAL_ACTIONS, SPECIALS)
 from arika_shots import (
-    c_bursts, c_corner, c_first, c_grows, c_lengthens, c_ray, c_returns,
-    c_shot)
+    c_breath, c_bursts, c_corner, c_drill, c_first, c_grows, c_lengthens,
+    c_mine, c_ray, c_returns, c_shot)
 
 STAND, HIT, SPECIAL = 0, 36, 54
 LIGHT, HEAVY, GUARD = 0x100, 0x40, 0x80
@@ -336,10 +336,11 @@ GREAT = (c_beam_kind(3.0, 4.0, 4.0, 2.0, most=10),
          c_beam_kind(3.0, 6.0, 6.0, 3.0, most=10))
 # What is around one: the effect, on which bone, how far out, which group.
 GATHERS = 'eff/e01/e01240', 'RForearm', 3.5, 1
-LEFT_ARM, LEFT_HAND, RIGHT_ARM = 11, 12, 14
+MIDDLE, LEFT_ARM, LEFT_HAND, RIGHT_ARM = 5, 11, 12, 14
 RIGHT_HAND, AT_FEET = 15, 4             # of `BONES`
 LETS_GO = {1: 23, 4: 21}                # 0x47CBC0: with which shout
 LETS_GO_ON = {2: 12}                    # 0x47CC3C
+LETS_GO_TWICE = {3: (19, 13), 30: (-1, 13)}         # 0x47CCC4
 
 
 def fire(fighter, kind, pieces, bone, offset=(0.0, 0.0, 0.0), level=1):
@@ -1161,15 +1162,186 @@ def cutter(fighter, heavy):
             fighter.come_to_rest()
 
 
+def _raised(fighter):
+    """0x1FC7A0: how far an arm is raised to point at the opponent."""
+    x, y, z = (b - a for a, b in zip(
+        fighter.m_position, fighter.m_other.m_position))
+    return max(-math.pi / 4, min(math.pi / 4, math.atan2(
+        -y, math.hypot(x, z))))
+
+
+class c_arm:
+    """The left arm of who points at the opponent, and then sinks again."""
+    BONE = 'LBicep'
+
+    def __init__(self, fighter):
+        self.m_fighter, self.m_angle, self.m_less = fighter, 0.0, 0.0
+
+    def raise_(self):
+        self.m_angle = _raised(self.m_fighter)
+
+    def sinks(self, frames):
+        self.m_less = self.m_angle / frames
+
+    def step(self, sinking=False):
+        if sinking:
+            self.m_angle -= self.m_less
+        self.m_fighter.m_arm = self.BONE, self.m_angle
+
+
+# When it ends (0x47E470): low and high, light and heavy.
+BREATH_ENDS = 52, 57, 51, 55
+
+
+def breath(fighter, heavy):
+    """0x1FEA90, 0x1FEB90: a burst in front of the hand."""
+    low, arm = fighter.m_stance == GROUND, c_arm(fighter)
+    fighter.face()
+    fighter.play(slot_of(fighter, 16), int(heavy), 0.02)
+    fighter.gain(2)
+    fighter.sound(17, VOICE)
+    phase, end = 0, BREATH_ENDS[(0 if low else 2) + heavy]
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0:
+            arm.raise_()
+        arm.step(phase == 2)
+        if phase == 0:
+            if frame >= 14:
+                phase = 1
+                fighter.sound(58)
+                shoot(fighter, c_breath, 0x4AB820 + 72 * heavy, LEFT_HAND,
+                      (-1.0, -1.0, 0.0), look='e03253')
+        elif phase == 1:
+            if frame >= 29:
+                phase = 2
+                arm.sinks(end - 29)
+        elif frame >= end or fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+MINE_LEAVES, MINE_ENDS, MINE_WAITS = (5, 7), (40, 38), 90       # 0x47E620
+
+
+def mine(fighter, heavy):
+    """0x1FF090, 0x1FF180: held back it lasts longer and hits once more."""
+    low, slot = fighter.m_stance == GROUND, slot_of(fighter, 17)
+    button = HEAVY if heavy else LIGHT
+    fighter.face()
+    fighter.play(slot, 4 if heavy else 0, 0.02)
+    first, second = LETS_GO_TWICE[fighter.m_moves.m_number]
+    fighter.sound(first, VOICE)
+    fighter.gain(3)
+    phase = held = 0
+    while True:
+        yield
+        holds = bool(fighter.m_seen[0][0] & button)
+        if phase == 1 and holds:
+            held += 1
+        fighter.advance(1 + held / MINE_WAITS if (
+            phase == 1 and holds) else 1.0)
+        fighter.drift()
+        if phase == 0:
+            if not fighter.m_action.m_finished:
+                continue
+            if holds:
+                phase = 1
+                fighter.play(slot, 1, 0.02)
+                fighter.sound(57)
+            else:
+                phase = 2
+                fighter.play(slot, 5 if heavy else 2, 0.02)
+        elif phase == 1:
+            if not holds or held >= MINE_WAITS:
+                phase = 2
+                fighter.play(slot, 5 if heavy else 2, 0.02)
+        elif phase == 2:
+            if fighter.m_action.frame >= MINE_LEAVES[heavy]:
+                phase = 3
+                fighter.sound(second, VOICE)
+                fighter.sound(58)
+                shoot(fighter, c_mine, 0x4ABC30 + 72 * (
+                    2 * heavy + (held >= MINE_WAITS)), MIDDLE,
+                    heavy=heavy, held=held, look='e03254')
+        elif fighter.m_action.frame > MINE_ENDS[not low]:
+            fighter.come_to_rest()
+
+
+DRILL_WAITS, DRILL_LARGER = 160, 70
+DRILL_SINKS, DRILL_ENDS = (75, 72), (90, 89)
+
+
+def drill(fighter, heavy):
+    """0x21C930, 0x21CA30: the longer it is held, the larger the beam."""
+    low, slot = fighter.m_stance == GROUND, slot_of(fighter, 106)
+    button, arm = HEAVY if heavy else LIGHT, c_arm(fighter)
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.keep_safe(11)
+    phase = held = 0
+    while True:
+        yield
+        holds = bool(fighter.m_seen[0][0] & button)
+        speed = 1.0
+        if 1 <= phase <= 4 and holds:
+            held += 1
+            speed = 2.8 if held >= 140 else 1.5 if held >= 70 else 0.5
+        fighter.advance(speed)
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0:
+            if fighter.m_action.m_finished:
+                phase = 1
+                fighter.play(slot, 1, 0.02)
+                fighter.stop_time('Head')
+                fighter.spend(80)
+                fighter.sound(22, VOICE)
+            continue
+        if phase == 1:
+            phase = 2
+            fighter.sound(68)
+        if phase == 2 and held >= DRILL_WAITS - 20:
+            phase = 4
+            fighter.sound(46)
+        if phase in (2, 4):
+            if holds and held < DRILL_WAITS:
+                continue
+            phase, frame = 5, 0
+            fighter.play(slot, 2, 0.02)
+            fighter.sound(23, VOICE)
+            arm.raise_()
+            x, _y, z = (b - a for a, b in zip(
+                fighter.m_position, fighter.m_other.m_position))
+            way = math.atan2(x, z)
+            off = wrap(fighter.m_angle - way)
+            if abs(off) > math.pi / 3:
+                way = wrap(way + math.copysign(math.pi / 3, off))
+            fighter.m_angle = way
+        if phase == 5 and frame >= 3:
+            phase = 6
+            kind = 2 if held >= DRILL_WAITS else held >= DRILL_LARGER
+            shoot(fighter, c_drill, 0x4AD7B0 + 72 * kind, LEFT_HAND,
+                  level=kind + 1, look='e03343')
+            fighter.sound(32, OWN)
+            arm.sinks(DRILL_ENDS[not low] - DRILL_SINKS[not low])
+        arm.step(phase == 6 and frame >= DRILL_SINKS[not low])
+        if phase == 6 and (frame >= DRILL_ENDS[not low]
+                           or fighter.m_action.m_finished):
+            fighter.come_to_rest()
+
+
 OWN_SCRIPTS = {(29, 9): flurry_of_29}
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
-           9: flurry, 12: vanish, 13: cutter, 20: combination, 33: wave(33),
-           34: afterimage, 39: cells_shots, 43: twins_kick, 45: hell_flash,
-           54: burst_ball, 95: fan, 103: final_flash, 104: great_wave,
-           105: death_ball, 107: masenko, 109: returning, 114: cells_storm,
-           134: transform}
+           9: flurry, 12: vanish, 13: cutter, 16: breath, 17: mine,
+           20: combination, 33: wave(33), 34: afterimage, 39: cells_shots,
+           43: twins_kick, 45: hell_flash, 54: burst_ball, 95: fan,
+           103: final_flash, 104: great_wave, 105: death_ball, 106: drill,
+           107: masenko, 109: returning, 114: cells_storm, 134: transform}
 FOR_SUPERS = 80                         # of the super gauge
-SUPERS = {103, 104, 105, 107, 109, 114, 134}
+SUPERS = {103, 104, 105, 106, 107, 109, 114, 134}
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES
 NEEDS = {6: lambda fighter: fighter.m_health >= 2,

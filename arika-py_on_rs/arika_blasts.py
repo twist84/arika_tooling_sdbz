@@ -349,6 +349,8 @@ class c_blasts:
             pitch = beam.m_pitch if hit.m_flags & LEANS else 0.0
             self.m_met.append((fighter, hit, beam.m_owner, beam.m_yaw, pitch))
             fighter.take(hit, beam.m_owner, beam.m_yaw, True, point, pitch)
+            if hasattr(beam, 'touch'):
+                beam.touch()
         if point is not None:
             beam.meet()
         elif any(self._stops(*piece, beam.m_data.m_stage)

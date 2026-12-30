@@ -306,7 +306,7 @@ def step_match(fighters, buttons, camera=None, meets=None, pose=None,
     for fighter in fighters:                    # one may tell for the other
         fighter.m_news, fighter.m_heard, fighter.m_sparks = [], [], []
         fighter.m_far = []
-        fighter.m_flares = []
+        fighter.m_flares, fighter.m_arm = [], None
     for fighter, held in zip(fighters, buttons):
         fighter.step(held)
     push_apart(*fighters)
@@ -441,6 +441,7 @@ class c_fighter:
         self.m_reach = None                         # tells where a bone is
         self.m_heard, self.m_sparks = [], []        # sounds, flashes
         self.m_far = []                     # those of what it threw
+        self.m_arm = None                   # a bone, and how far it is raised
         self.m_cues, self.m_whistles = [], []       # those of its motion
         self.m_whistling = self.m_played = False
         self.m_sword = c_sword(moves.m_number) if (

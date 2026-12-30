@@ -13,7 +13,7 @@ import numpy as np
 STARTS, FLIES, HITS, ENDS, GONE = 'starts', 'flies', 'hits', 'ends', 'gone'
 GROWS, WHOLE = 1, 2
 # By 0x3CFDC0.
-BONES = {4: 'Ground', 7: 'Head', 11: 'LForearm', 12: 'LHand',
+BONES = {4: 'Ground', 5: 'Center', 7: 'Head', 11: 'LForearm', 12: 'LHand',
          14: 'RForearm', 15: 'RHand'}
 CONE = math.pi / 4
 HIGH = 10.0                             # what it aims at, above the feet
