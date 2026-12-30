@@ -1,0 +1,353 @@
+"""The pause menu of a match (0x3E84D0), with its command list.
+
+`c_pause` runs over a match that stands still. It uses the windows and the key
+page of the options menu, and draws in the same way.
+"""
+import math
+
+from arika_native_commands_data import COMMANDS, PIECES
+from arika_native_options_data import TEXTURES as OPTIONS_TEXTURES, WHITE
+from arika_native_options_menu import (
+    ARROW, CANCEL_SOUND, CENTRE, CONFIRM_SOUND, CURSOR_SOUND, OPENING,
+    SHOWN, _c_keys_page, _c_manager, _c_page, _c_window, default_settings,
+    sprite, text_width)
+
+TEXTURES = {'window': OPTIONS_TEXTURES['window'],
+            'buttons': OPTIONS_TEXTURES['buttons'],
+            'pause': ('dis/d01/d01t1002.pix', 0),
+            'arrows': ('dis/d01/d01t1004.pix', 0),
+            'words': ('dis/d02/d02t1202.pix', 0)}
+ROWS = ('Command List', 'Key Config', 'Character Select', 'Main Menu',
+        'Return to Game')                                   # 0x4FC140
+QUESTIONS = 'return to character select?', 'return to main menu?'
+HINT, HINT_SIZE = '(Commands are listed for facing right)', 0.65
+GREY = 0x40 / 255, 0x40 / 255, 0x40 / 255, 1.0
+# How a pause ends.
+GOES_ON, SELECT, MENU = 'goes on', 'select', 'menu'
+FADES, SHADE = 5, 0.5
+PLAYERS = (0, 96, 56, 128), (56, 96, 112, 128)      # 0x4A48C0
+PAUSE = 0, 64, 128, 96
+SEEN, HIGH, WIDE = 4, 64, 240       # moves in a list, and their boxes
+# The frame around both lists and that around each one: which corner or edge,
+# where, and how far it is stretched (0x33DB60, 0x33DEB0).
+FRAME = {0: (0, 0, 8, 8), 1: (8, 0, 9, 8), 2: (56, 0, 64, 8),
+         3: (0, 8, 8, 9), 4: (8, 8, 9, 9), 5: (56, 8, 64, 9),
+         6: (8, 16, 16, 24), 7: (16, 16, 17, 24), 8: (24, 16, 32, 24),
+         9: (8, 32, 16, 40), 11: (24, 32, 32, 40), 12: (0, 40, 8, 48),
+         13: (56, 40, 64, 48)}
+AROUND = ((0, 0, 0, 1, 1), (1, 8, 0, 496, 1), (2, 504, 0, 1, 1),
+          (3, 0, 8, 1, 320), (4, 8, 8, 496, 16), (5, 504, 8, 1, 320),
+          (4, 8, 312, 496, 16), (12, 0, 328, 1, 1), (7, 8, 328, 496, 1),
+          (13, 504, 328, 1, 1))
+INSIDE = ((6, 0, 0, 1, 1), (7, 8, 0, 232, 1), (8, 240, 0, 1, 1),
+          (5, 0, 8, 1, 272), (3, 240, 8, 1, 272), (9, 0, 280, 1, 1),
+          (1, 8, 280, 232, 1), (11, 240, 280, 1, 1))
+
+
+def draw_command(out, command, x, y, z=73.0):
+    """0x3394F0: from right to left, each piece around its middle."""
+    for piece in reversed(command):
+        for rect in ((42, 82, 46, 98), PIECES[3], (0, 82, 4, 98)) if (
+                piece == 3) else (PIECES[piece],):
+            wide = abs(rect[2] - rect[0])
+            if 26 <= piece <= 29:
+                wide = abs(rect[3] - rect[1])
+            word, arrow = piece < 8, 8 <= piece < 30
+            out.append(sprite(
+                'words' if word else 'arrows' if arrow else 'window',
+                x - wide / 2, y - 3 * arrow, z, rect,
+                angle=math.pi / 2 if 26 <= piece <= 29 else 0.0,
+                anchor=CENTRE))
+            x -= wide
+
+
+class _c_title_window(_c_window):
+    """One with a title over its rows."""
+
+    def __init__(self, columns, rows, pad, player):
+        super().__init__(columns, rows)
+        self.m_pad, self.m_player = pad, player
+        self.m_height += pad
+        self.m_style = 24 * player
+
+    def text(self, out, text, row, color=WHITE, column=0, align='left',
+             offset=0.0):
+        super().text(out, text, row, color, column, align, offset + self.m_pad)
+
+    def cursor(self, out, row):
+        """The pointer beside a row that lies `m_pad` lower."""
+        before = len(out)
+        super().cursor(out, row)
+        kind, texture, x, y, *rest = out[before]
+        out[before] = kind, texture, x, y + self.m_pad, *rest
+
+    def title(self, out, x):
+        for picture, aside in ((PLAYERS[self.m_player], 0), (PAUSE, 57)):
+            out.append(sprite('pause', self.m_x + x + aside, self.m_y + 10,
+                              83.0, picture))
+
+
+class _c_rows_page(_c_page):
+    """Rows of which one is chosen; `choose` tells what that does."""
+
+    ROWS = ()
+
+    def move(self, pressed):
+        row = (self.m_row + ('down' in pressed) - ('up' in pressed)) % len(
+            self.ROWS)
+        if row != self.m_row:
+            self.m_row = row
+            self.sound(CURSOR_SOUND)
+
+    def run(self, pressed):
+        if self.m_lock:
+            self.m_lock -= 1
+            return False
+        if 'confirm' in pressed:
+            self.sound(CONFIRM_SOUND)
+            return self.choose(self.m_row)
+        if 'cancel' in pressed:
+            self.sound(CANCEL_SOUND)
+            return self.back()
+        self.move(pressed)
+        return False
+
+
+class _c_pause_page(_c_rows_page):
+    """0x338CD0"""
+
+    ROWS = ROWS
+
+    def __init__(self, menu, player):
+        super().__init__(menu, _c_title_window(0x17, len(ROWS), 38, player),
+                         message=False)
+        self.m_ask = _c_ask_page(menu, player)
+        self.m_keys = _c_keys_page(menu)
+        self.m_commands = _c_commands_page(menu)
+
+    def run(self, pressed):
+        if 'start' in pressed and not self.m_lock:  # 0x338F40
+            return True
+        return super().run(pressed)
+
+    def choose(self, row):
+        """0x339020"""
+        if row == 4:
+            return True
+        if row in (2, 3):
+            self.m_ask.m_kind = row - 2
+        self.open_child((self.m_commands, self.m_keys, self.m_ask, self.m_ask)[
+            row])
+        return False
+
+    def back(self):
+        return True
+
+    def draw_frame(self, out):
+        super().draw_frame(out)
+        if self.m_window.m_phase == SHOWN:
+            self.m_window.title(out, 18)
+
+    def draw_rows(self, out):
+        self.m_window.cursor(out, self.m_row)
+        for row, label in enumerate(ROWS):
+            self.m_window.text(out, label, row)
+
+
+class _c_ask_page(_c_rows_page):
+    """Is it really over? (0x3598C0)"""
+
+    ROWS = 'Yes', 'No'
+    ASIDE = 106.0
+
+    def __init__(self, menu, player):
+        super().__init__(menu, _c_title_window(0x22, 2, 78, player),
+                         message=False)
+        self.m_kind = 0
+
+    def begin(self):
+        self.m_row = 1
+        window = self.m_window
+        self.m_x = 256 - (window.m_width + 16) / 2
+        self.m_y = 0.6 * 448 - (window.m_height + 16) / 2
+
+    def choose(self, row):
+        if row == 0:
+            self.m_menu.m_result = (SELECT, MENU)[self.m_kind]
+            self.m_parent = None                    # nothing opens again
+        return True
+
+    def back(self):
+        return True
+
+    def draw_frame(self, out):
+        super().draw_frame(out)
+        if self.m_window.m_phase == SHOWN:
+            self.m_window.title(out, 67)
+
+    def draw_rows(self, out):
+        window, line = self.m_window, self.m_window.m_line
+        for index, text in enumerate(('Quit game and', QUESTIONS[
+                self.m_kind])):
+            window.text(out, text, index, align='centre',
+                        offset=-4 - 2 * line)
+        x = window.m_x
+        for row, text in enumerate(self.ROWS):
+            window.m_x = x + self.ASIDE
+            window.text(out, text, row)
+            if row == self.m_row:
+                window.m_x -= 4
+                window.cursor(out, row)
+        window.m_x = x
+
+
+class c_command_list:
+    """The moves of one fighter, four at a time (0x33C310, 0x33CFB0)."""
+
+    def __init__(self, x, y, number, player):
+        self.m_x, self.m_y, self.m_style = x, y, 24 * player
+        self.m_moves = COMMANDS.get(number, ())
+        self.m_first = self.m_next = 0
+        self.m_down, self.m_phase, self.m_age, self.m_off = True, 0, 0, 0
+
+    def scroll(self, way):
+        """False when there is nothing more, or it still moves."""
+        following = self.m_next + way
+        if self.m_phase or not way or not (
+                0 <= following <= len(self.m_moves) - SEEN):
+            return False
+        self.m_down, self.m_next = way > 0, following
+        self.m_phase, self.m_age, self.m_off = 1, 0, 0
+        return True
+
+    def step(self):
+        self.m_age += 1
+        away = -1 if self.m_down else 1
+        if self.m_phase == 1 and self.m_age < 2:
+            self.m_off += away * (1 + self.m_age)
+        elif self.m_phase == 1:
+            self.m_first, self.m_off, self.m_phase = (
+                self.m_next, -4 * away, 2)
+        elif self.m_phase == 2:
+            self.m_off += away
+            if self.m_off == 0:
+                self.m_phase = 0
+
+    def draw(self, out):
+        x, y = self.m_x, self.m_y + self.m_off
+        boxes = [(y, (72, 8, 73, 24), 1)]
+        for index in range(SEEN):
+            top = y + 16 + HIGH * index
+            boxes += [(top, (72, 0, 73, 8), 1), (top + 8, (72, 8, 73, 9), 48),
+                      (top + 56, (72, 16, 73, 23), 1)]
+        boxes.append((y + 16 + HIGH * SEEN, (72, 0, 73, 16), 1))
+        for top, (left, up, right, down), tall in boxes:
+            out.append(sprite('window', x, top, 70.0, (
+                left, up + self.m_style, right, down + self.m_style),
+                scale=(WIDE, tall)))
+        if self.m_first > 0:
+            out.append(sprite('window', x + WIDE / 2, self.m_y + 16, 75.0,
+                              ARROW, angle=-math.pi / 2, anchor=CENTRE))
+        if self.m_first < len(self.m_moves) - SEEN:
+            out.append(sprite('window', x + WIDE / 2, self.m_y + 272, 75.0,
+                              ARROW, angle=math.pi / 2, anchor=CENTRE))
+        for index, (name, command) in enumerate(
+                self.m_moves[self.m_first:self.m_first + SEEN]):
+            top = y + 24 + HIGH * index
+            out.append(('text', x + 8, top, 0.75, name, WHITE))
+            draw_command(out, command, x + WIDE - 10, top + 35)
+
+
+class _c_commands_page(_c_page):
+    """The lists of both; who the computer plays has none (0x33CAB0)."""
+
+    def __init__(self, menu):
+        super().__init__(menu, _c_window(), message=False)
+        self.m_lists = ()
+
+    def open(self):
+        self.m_window.set_phase(OPENING)
+        self.m_lists = [c_command_list(x, 112.0, number, player)
+                        for player, (x, number) in enumerate(zip(
+                            (12.0, 260.0), self.m_menu.m_numbers))]
+
+    def run(self, pressed):
+        if self.m_lock:
+            self.m_lock -= 1
+            return False
+        for one, held in zip(self.m_lists, (pressed, self.m_menu.m_second)):
+            if one.scroll(('down' in held) - ('up' in held)):
+                self.sound(CURSOR_SOUND)
+            one.step()
+        if 'cancel' in pressed or 'confirm' in pressed:
+            self.sound(CANCEL_SOUND)
+            return True
+        return False
+
+    def draw_frame(self, out):
+        pass
+
+    def draw_rows(self, out):
+        for pieces, x, y in ((AROUND, 0, 88), (INSIDE, 8, 112),
+                             (INSIDE, 256, 112)):
+            for piece, across, down, wide, tall in pieces:
+                out.append(sprite('window', x + across, y + down, 80.0,
+                                  FRAME[piece], scale=(wide, tall)))
+        for x, rect in ((60, (0, 32, 40, 64)), (100, (0, 0, 128, 32)),
+                        (312, (40, 32, 80, 64)), (352, (0, 0, 128, 32))):
+            out.append(sprite('pause', x, 88, 85.0, rect))
+        for one in self.m_lists:
+            one.draw(out)
+        out.append(('text', 256 - text_width(HINT, HINT_SIZE) / 2, 400.0,
+                    HINT_SIZE, HINT, GREY))
+
+
+class _c_no_title:
+    """Only the options show the name of a page (0x334D70)."""
+
+    def show(self, _name=None):
+        pass
+
+    hide = show
+
+
+class c_pause:
+    """`step` until `m_result` is set and `done()`."""
+
+    def __init__(self, numbers, settings=None, player=0):
+        """`numbers` are the fighters, None for one that a computer plays."""
+        self.m_numbers = tuple(numbers)
+        self.m_settings = settings or default_settings()
+        self.m_second, self.m_sounds, self.m_events = frozenset(), [], []
+        self.m_title, self.m_result = _c_no_title(), None
+        self.m_shade, self.m_left = 0.0, None
+        self.m_manager = _c_manager()
+        self.m_manager.start(_c_pause_page(self, player), 144.0, 160.0)
+
+    def available(self, row):
+        return tuple(range(len(row['choices'])))
+
+    def step(self, pressed=(), second=()):
+        """One frame; returns the sounds."""
+        self.m_sounds, self.m_events = [], []
+        self.m_second = frozenset(second)
+        if self.m_left is None:
+            self.m_shade = min(SHADE, self.m_shade + SHADE / FADES)
+            self.m_manager.update(frozenset(pressed))
+            if not (self.m_manager.busy() or self.m_manager.m_switch):
+                self.m_result = self.m_result or GOES_ON
+                self.m_left = FADES
+        elif self.m_left:
+            self.m_left -= 1
+            part = self.m_left / FADES
+            self.m_shade = SHADE * part if self.m_result == GOES_ON else (
+                1 - (1 - SHADE) * part)
+        return self.m_sounds
+
+    def done(self):
+        return self.m_left == 0
+
+    def draw(self):
+        out = []
+        self.m_manager.draw(out)
+        return out

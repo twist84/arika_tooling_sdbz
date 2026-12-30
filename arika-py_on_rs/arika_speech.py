@@ -47,7 +47,7 @@ class c_face:
     KINDS = ARRIVES, HAS_WON, HAS_LOST      # the groups of a file
 
     def __init__(self, programs=None, seed=None):
-        """`programs` are what `face_programs` reads; without, it only blinks."""
+        """`programs` are from `face_programs`; without, it only blinks."""
         self.m_programs = programs or []
         self.m_player = c_face_player(
             seed=random.getrandbits(32) if seed is None else seed)

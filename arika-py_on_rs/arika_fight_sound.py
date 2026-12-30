@@ -138,6 +138,11 @@ class c_fight_sound:
             fighter.m_moves.m_number for fighter in fight.m_fighters)
         return RIVALS.get(numbers, STAGES.get(fight.m_stage, 1))
 
+    def click(self, sounds):
+        """What a menu over the match sounds like."""
+        if sounds and self.m_sound is not None and self.m_sound.start():
+            self.m_sound.play(sounds)
+
     def scene(self, music):
         """What is heard on a screen after a match."""
         if self.m_sound is not None and self.m_sound.start():

@@ -35,7 +35,7 @@ from arika_native_cards import c_fade
 from arika_options_menu_preview import c_options_menu_bar
 from arika_fight_preview import SELECT, TITLE, c_fight_bar
 from arika_fight_sound import c_fight_sound
-from arika_native_loading import ORIGINAL, VERSUS
+from arika_native_loading import VERSUS
 from arika_menu_frame_match import normalize_reference, rank_samples
 from PIL import Image
 
@@ -852,7 +852,7 @@ class c_menu_editor(W.QWidget):
                 self.close_fight()
             return
         run, self.m_fight.m_run = self.m_fight.m_run, None
-        if not self.open_submenu(SELECT_APP_ID, ORIGINAL, run=run,
+        if not self.open_submenu(SELECT_APP_ID, self.m_fight.m_mode, run=run,
                                  choose=where == SELECT):
             self.close_fight()
 
@@ -866,6 +866,7 @@ class c_menu_editor(W.QWidget):
         for bar in (self.m_boot, self.m_options, self.m_card_screens):
             bar.stop()
         self.m_fight.m_known = self.m_store.fighters()
+        self.m_fight.m_settings = self.m_store.m_settings
         if not self.m_fight.open(stage, fighters, colors, mode, run):
             self.update_navigation_status(self.m_fight.m_failed)
             self.resume()

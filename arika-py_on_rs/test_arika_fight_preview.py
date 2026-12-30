@@ -36,6 +36,7 @@ class c_nothing:
         self.m_fighters = [self, self]
         self.m_rounds = self.m_words = self
         self.m_result = None
+        self.m_numbers, self.m_computers = (4, 26), (None, None)
 
     def camera(self):
         return self.SEEN
@@ -49,6 +50,9 @@ class c_nothing:
 
     def dark(self):
         return 0.0
+
+    def pauses(self):
+        return True
 
     def white(self):
         return False
@@ -146,6 +150,45 @@ class c_bar_tests(unittest.TestCase):
                 self.m_bar.step()
             self.assertEqual(led, [preview.TITLE])
             self.assertFalse(self.m_bar.active())
+
+    def _press(self, *keys, frames=25):
+        for key in keys:
+            QTest.keyClick(self.m_canvas, getattr(C.Qt.Key, 'Key_' + key))
+            for _frame in range(frames):
+                self.m_bar.step()
+
+    def test_the_pictures_of_the_menus_are_kept(self):
+        wanted = {path for path, _index in preview.TEXTURES.values()}
+        self.m_bar.load_archive_assets(dict.fromkeys(
+            [*wanted, 'dis/d05/other.pix'], b''))
+        self.assertEqual(set(self.m_bar.m_files), wanted)
+
+    def test_the_pause_menu_stops_the_match(self):
+        steps = self.m_bar.m_fight.m_steps
+        self.m_bar.step()
+        before = len(steps)
+        self._press('Return', 'Down', 'Up')
+        self.assertIsNotNone(self.m_bar.m_menu)
+        self.assertEqual(len(steps), before)
+        self._press('Return')
+        self.assertIsNone(self.m_bar.m_menu)
+        self.assertGreater(len(steps), before)
+        self._press('Return', 'Escape')                 # back, not out
+        self.assertIsNone(self.m_bar.m_menu)
+        self.assertTrue(self.m_bar.playing())
+
+    def test_leaving_by_the_pause_menu(self):
+        led = []
+        self.m_bar.leads.disconnect()
+        self.m_bar.closed.disconnect()
+        self.m_bar.leads.connect(led.append)
+        self.m_bar.closed.connect(lambda: led.append('closed'))
+        self._press('Return', 'Up', 'Up', 'Z', 'Up', 'Z')
+        self.assertFalse(self.m_bar.playing())
+        self.assertTrue(self.m_editor.fight(3, (4, 26)))
+        self.m_bar.m_timer.stop()
+        self._press('Return', 'Down', 'Down', 'Z', 'Up', 'Z')
+        self.assertEqual(led, ['closed', preview.SELECT])
 
     def _last(self):
         self.m_bar.step()

@@ -387,6 +387,12 @@ class c_fight:
             if self.m_result != GIVE_UP:
                 self.m_run.goes_on()
 
+    def pauses(self):
+        """May it be paused? Not in a scene, nor once it is won."""
+        return self.m_before is None and self.m_after is None and (
+            self.m_asks is None and self.m_result is None and (
+                self.m_rounds.m_phase not in (CHEER, LEAVE)))
+
     def skip(self):
         """On to the match itself."""
         if self.m_before is not None:
