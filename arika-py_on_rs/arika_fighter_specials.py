@@ -13,7 +13,7 @@ import random
 import numpy as np
 
 from arika_beams import c_beam, c_beam_kind
-from arika_commands import c_command, c_pad
+from arika_commands import c_command, c_pad, strength
 from arika_fighter_homing import aim
 from arika_fighter_throws import (
     FLOORED, HELD, SKIPS, SLAMMED, THROWN, c_grip)
@@ -62,6 +62,19 @@ class c_specials:
         for place, (kind, commands) in enumerate(self.m_moves):
             for command in commands:
                 if command.step(self.m_pad) and self._ready(fighter, kind):
+                    self.m_used, self.m_place = command, place
+                    return place
+        return None
+
+    def ordered(self, fighter, order):
+        """0x1DA544: a move by its number, as the computer has them."""
+        kind, which, buttons = order
+        for place, (own, commands) in enumerate(self.m_moves):
+            if own == kind and which < len(commands):
+                command = commands[which]
+                command.m_strength = strength(buttons)
+                command.m_buttons = buttons
+                if self._ready(fighter, kind):
                     self.m_used, self.m_place = command, place
                     return place
         return None

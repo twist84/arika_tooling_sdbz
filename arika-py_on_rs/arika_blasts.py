@@ -262,6 +262,11 @@ class c_blasts:
         self.m_beams = [one for one in self.m_beams if one.m_state != OVER]
         self.m_blasts = [one for one in self.m_blasts if one.m_state != GONE]
 
+    def of(self, fighter):
+        """What those of a fighter do now, and where they are."""
+        return [(one.hit(), one.m_place) for one in (
+            *self.m_blasts, *self.m_beams) if one.m_owner is fighter]
+
     def flying(self):
         return [one for one in self.m_blasts if one.m_state == FLIES]
 

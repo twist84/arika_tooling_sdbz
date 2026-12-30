@@ -12,6 +12,7 @@ import random
 import numpy as np
 
 from arika_action_clock import c_action_clock, startup_control
+from arika_computer import CAREFUL_FOR
 from arika_fighter_attacks import begin_attack
 from arika_fighter_homing import (
     BREAKS_OFF, HOMES, HOMES_HARD, HOMING, KI as HOMING_KI, NOT_FROM,
@@ -260,6 +261,7 @@ def push_apart(one, two):
                   for fighter, lies in zip((one, two), lying)) - apart
     if overlap <= 0 or not apart:
         return
+    one.m_touched = two.m_touched = True            # 0x2AD224
     if any(lying):                                  # 0x2AC650
         slack, part = 0.6 * one.m_moves.m_thick, 0.75 * 1.05 ** sum(
             fighter.m_stance == AIR for fighter in (one, two))
@@ -279,6 +281,7 @@ def exchange(fighters, meets, blasts=None):
         if point:
             # 0x2AE1A0: also what met it in this frame is gone.
             one.m_parried = one.m_struck = two.m_struck = True
+            one.m_connected = two.m_connected = True
             met = [entry for entry in met if entry[0] is not one]
             met.append((two, hit, one, one.m_angle))
             points[id(two)] = None if point is True else point
@@ -288,7 +291,7 @@ def exchange(fighters, meets, blasts=None):
             hit.m_flags & GRABBING and two.m_ungrabbed) and (
                 meets(one, two, hit))
         if point:
-            one.m_struck = True
+            one.m_struck = one.m_connected = True
             met.append((two, hit, one, one.m_angle))
             points[id(two)] = None if point is True else point
     for fighter in fighters:
@@ -506,6 +509,10 @@ class c_fighter:
         self.m_middle, self.m_step = (0.0, 0.0), 0.0
         self.m_phase, self.m_bob = 0, 0.0           # up and down in the air
         self.m_specials = c_specials(moves.m_number)
+        self.m_computer = None                      # who plays it, if so
+        self.m_sees = lambda: (None, ())    # seconds left, shots of the other
+        self.m_connected = False                    # its blow met something
+        self.m_touched = self.m_farthest = False    # no way ahead, or back
         self.m_reversal = False                     # up again, just now
         self.m_super_form = False
         self.m_open = False                         # any special may follow
@@ -532,9 +539,17 @@ class c_fighter:
         later = self.m_later is not None
         if later and self.m_stop <= 0:              # 0x1CEF54
             self.enter(*self.m_later)
-        self._read(0 if self.m_held else buttons)
-        fell = False
-        place = self.m_specials.step(self)
+        fell, computer = False, self.m_computer
+        if computer is None:
+            self._read(0 if self.m_held else buttons)
+            place = self.m_specials.step(self)
+        else:
+            computer.rest()
+            if moves:                               # 0x1CF004
+                self._read(computer.step(*self.m_sees()))
+            order, computer.m_order = computer.m_order, None
+            place = order and self.m_specials.ordered(self, order)
+        self.m_touched = self.m_farthest = False
         begins = place is not None and not later and self.m_later is None
         if begins:
             self.enter_later(SPECIAL, place)
@@ -592,10 +607,12 @@ class c_fighter:
 
     def _read(self, buttons):
         """Keep what the camera makes of the buttons, for near and far."""
-        self.m_seen = [(self._view(buttons, self.m_mirrored), self._view(
-            buttons, self.m_mirrored, True)), *self.m_seen[:2]]
-        self.m_turned = self._view(buttons, self.m_away, True)
-        self.m_buttons = self._view(buttons, self.m_away)
+        mirrored, away = (self.m_computer is None and way for way in (
+            self.m_mirrored, self.m_away))          # 0x1D8728
+        self.m_seen = [(self._view(buttons, mirrored), self._view(
+            buttons, mirrored, True)), *self.m_seen[:2]]
+        self.m_turned = self._view(buttons, away, True)
+        self.m_buttons = self._view(buttons, away)
         (near, held), (near_before, before) = self.m_seen[:2]
         self.m_tap.step(held & 0xF, held & ~before & 0xF)
         self.m_catch.step(near, near_before)
@@ -828,6 +845,8 @@ class c_fighter:
         if state not in (HIT, HELD):                # 0x47B940
             if self.m_combo > 1:
                 self.m_news.append(('combo', self.m_combo))
+            if self.m_combo and self.m_health > 0 and self.m_computer:
+                self.m_computer.m_careful = CAREFUL_FOR     # 0x1CBEEC
             self.m_combo = 0
         if state not in (HIT, GUARDED, HELD):       # 0x47B950
             self.m_news.append(('free',))
@@ -1060,12 +1079,16 @@ class c_fighter:
         return WEIGHT.get(self.m_moves.m_number, 1)
 
     def how_to_rise(self):
+        if self.m_computer is not None:
+            return self.m_computer.rises()
         held = self.m_seen[0][1]
         return next((state for button, state in RISES if held & button), 38)
 
     def how_to_escape(self):
         """0x1F4760: with any of these held one does not stay down."""
         near, far = self.m_seen[0]
+        if self.m_health and self.m_computer is not None:
+            return self.m_computer.escapes()
         if not self.m_health or not near & 0x28F:
             return None
         return next((state for way, state in (
@@ -1224,7 +1247,9 @@ class c_fighter:
             return
         guarded = hit.m_breaks != 3 and (self.m_state == GUARDED or (
             self.m_state == BLOCK and abs(wrap(
-                self._bearing() - self.m_angle)) <= math.radians(120)))
+                self._bearing() - self.m_angle)) <= math.radians(120)) or (
+            self.m_state != BLOCK and self.m_computer is not None and (
+                self.m_computer.guards())))
         damage = self._damage(hit, guarded, one.m_super_form and not flew,
                               one.more_power())
         self.m_lean = pitch
@@ -1533,6 +1558,7 @@ class c_fighter:
         x, _y, z = self._distance()
         far = math.hypot(x, z)
         if far > FAR:
+            self.m_farthest = True
             self.m_position[0] += x / far * (far - FAR)
             self.m_position[2] += z / far * (far - FAR)
         if floor:
@@ -1615,7 +1641,7 @@ class c_fighter:
         self.m_slot = slot
         self.m_action = moves.action(slot, index, blend, self.m_action)
         self.m_level = self.m_hit = 0
-        self.m_struck = False
+        self.m_struck = self.m_connected = False
         self.m_heading = self.m_angle
 
     def advance(self, speed=1.0):
