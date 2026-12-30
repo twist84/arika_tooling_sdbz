@@ -13,11 +13,14 @@ from arika_fighter import AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP
 from arika_fight_sound import c_fight_sound
 from arika_loading_preview import c_loading
 from arika_native_card_data import FIGHTERS
+from arika_native_computer_data import SKILLS
 from arika_native_fight_data import STARTS
-from arika_native_loading import NEXT_STAGE, VERSUS, shown_fighter
+from arika_native_loading import (
+    NEXT_STAGE, ORIGINAL, SURVIVOR, VERSUS, shown_fighter)
 from arika_options_menu_preview import SCREEN, c_options_menu_view
 from arika_wish_view import HEIGHT
 
+ALONE = ORIGINAL, SURVIVOR              # against the computer
 GAME, FREE, EYES = 'game', 'free', 'eyes'
 CAMERAS = (('Game camera', (GAME, None)), ('Free camera', (FREE, None)),
            ('Eyes of player 1', (EYES, 0)), ('Eyes of player 2', (EYES, 1)))
@@ -80,6 +83,17 @@ class c_fight_bar(W.QWidget):
             box.setCurrentIndex(box.findData(number))
             box.setToolTip('Player %d' % (player + 1))
             self.m_who.append(box)
+        self.m_plays = []
+        for player in range(2):
+            box = W.QComboBox()
+            box.addItem('Keys', None)
+            for rank in range(len(SKILLS)):
+                box.addItem('CPU %d' % (rank + 1), rank)
+            box.setToolTip(
+                'Who plays it: the keyboard, or the computer as the first to '
+                'the last opponent of a game. 9 and 10 are the best; not each '
+                'one is better than the one before.')
+            self.m_plays.append(box)
         self.m_stage, self.m_place = W.QComboBox(), W.QComboBox()
         for stage in STAGES:
             self.m_stage.addItem(stage_name(stage), stage)
@@ -107,7 +121,9 @@ class c_fight_bar(W.QWidget):
         self.m_pause = W.QPushButton('Pause')
         self.m_pause.setCheckable(True)
         self.m_again = W.QPushButton('Restart')
-        for widget in (*self.m_who, self.m_stage, self.m_place, self.m_camera,
+        whose = [box for pair in zip(self.m_who, self.m_plays)
+                 for box in pair]
+        for widget in (*whose, self.m_stage, self.m_place, self.m_camera,
                        self.m_steady, self.m_sharp, self.m_bars,
                        self.m_scenes, self.m_pause, self.m_again):
             widget.setFocusPolicy(C.Qt.FocusPolicy.ClickFocus)
@@ -116,7 +132,7 @@ class c_fight_bar(W.QWidget):
         self.m_status.setSizePolicy(
             W.QSizePolicy.Policy.Ignored, W.QSizePolicy.Policy.Preferred)
         layout.addWidget(self.m_status, 1)
-        for box in (*self.m_who, self.m_stage, self.m_place):
+        for box in (*whose, self.m_stage, self.m_place):
             box.activated.connect(self._reload)
         self.m_stage.currentIndexChanged.connect(self._list_places)
         self.m_camera.currentIndexChanged.connect(self._new_camera)
@@ -159,6 +175,9 @@ class c_fight_bar(W.QWidget):
     def numbers(self):
         return [box.currentData() for box in self.m_who]
 
+    def computers(self):
+        return [box.currentData() for box in self.m_plays]
+
     def open(self, stage=None, fighters=None, colors='ab', mode=VERSUS):
         """Load a match behind its screen; false when it cannot be shown.
 
@@ -167,6 +186,8 @@ class c_fight_bar(W.QWidget):
         if fighters is not None:
             for box, fighter in zip(self.m_who, fighters):
                 box.setCurrentIndex(max(0, box.findData(fighter)))
+            self.m_plays[0].setCurrentIndex(0)
+            self.m_plays[1].setCurrentIndex(int(mode in ALONE))
         if stage is not None:
             self.m_stage.setCurrentIndex(max(0, self.m_stage.findData(stage)))
             self.m_place.setCurrentIndex(0)
@@ -192,11 +213,13 @@ class c_fight_bar(W.QWidget):
             self.m_place.currentIndex(), self.m_colors,
             2 if self.m_sharp.isChecked() else 1)
 
-        scenes, versus = self.m_scenes.isChecked(), self.m_mode == VERSUS
+        scenes, computers = self.m_scenes.isChecked(), self.computers()
+        versus = None if any(rank is not None for rank in computers) else (
+            self.m_mode == VERSUS)
 
         def make():
             fight = c_fight(files, stage, numbers, place, scenes=scenes,
-                            versus=versus)
+                            versus=versus, computers=computers)
             return fight, c_fight_view(files, fight, colors, scale)
         return make
 

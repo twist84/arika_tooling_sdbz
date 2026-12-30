@@ -25,6 +25,7 @@ from arika_fighter_throws import (
 from arika_fighter_specials import SPECIAL, actions, c_specials, special
 from arika_hits import (
     FOR_THROWS, GRABBING, HOLDS_NOTHING, NO_BLOW, PARRIES)
+from arika_native_computer_data import DAMAGES, DEFENCES
 from arika_native_fight_data import (
     ACTIONS, AGAIN, ATTACK_ENDS, BACK_DASH_SPEED, BARS, BRISK, BRISK_SPEED,
     DASH_KI, DASH_SPEED, FALL_PULL, FALL_SPEED, FIGHTERS, HEIGHT,
@@ -1251,7 +1252,7 @@ class c_fighter:
             self.m_state != BLOCK and self.m_computer is not None and (
                 self.m_computer.guards())))
         damage = self._damage(hit, guarded, one.m_super_form and not flew,
-                              one.more_power())
+                              one.more_power(), one)
         self.m_lean = pitch
         if damage and self.m_counts:
             self.m_news.append(('hurt', self.m_health, hit.m_flags))
@@ -1323,9 +1324,20 @@ class c_fighter:
         """0x323A30: after the power-up of Gohan."""
         return MORE_POWER if self.m_boosts[0] else 0.0
 
+    def hurts(self, hit):
+        """0x30DD40: how much a hit of it takes away."""
+        return DAMAGE[hit.m_damage] if self.m_computer is None else (
+            DAMAGES[hit.m_damage][self.m_computer.m_skill])
+
+    def _tough(self):
+        """0x30DE50"""
+        number = self.m_moves.m_number
+        return DEFENCE.get(number, 0.15) if self.m_computer is None else (
+            DEFENCES[number][self.m_computer.m_skill])
+
     def thrown_damage(self, hit):
         """0x30E120: here a tough one gets as much as any other."""
-        return self._less(DAMAGE[hit.m_damage] * (
+        return self._less(self.m_other.hurts(hit) * (
             1 + self.m_other.more_power()), self._combo_less())
 
     def _combo_less(self):
@@ -1372,17 +1384,18 @@ class c_fighter:
         self.effect(3, bone)
         self.sound(6)
 
-    def _damage(self, hit, guarded=False, stronger=False, more=0.0):
+    def _damage(self, hit, guarded=False, stronger=False, more=0.0,
+                one=None):
         """0x1CCAD0: less for a tough one, and after three hits in a row.
 
         Special moves also hurt a little through a guard.
         """
         if guarded and not (hit.m_flags & 1 and hit.m_flags & 0x1E):
             return 0
-        damage = DAMAGE[hit.m_damage] * min(
+        damage = (one or self.m_other).hurts(hit) * min(
             1.75, 1 + more + (0.05 if stronger else 0))
         return max(1, self._less(
-            damage, DEFENCE.get(self.m_moves.m_number, 0.15),
+            damage, self._tough(),
             (0.7 if hit.m_flags & 0xA else 0.75) if guarded else 0.0,
             self._combo_less()))
 

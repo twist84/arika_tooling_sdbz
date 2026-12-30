@@ -90,7 +90,17 @@ class c_bar_tests(unittest.TestCase):
             self.m_bar.open(3, (4, 26), 'ab', mode)
             self.m_bar.m_timer.stop()
             self.assertEqual(self.m_bar.m_fight.m_more, {
-                'scenes': on, 'versus': versus})
+                'scenes': on, 'versus': versus or None,
+                'computers': [None, None if versus else 0]})
+
+    def test_the_computer_plays_as_one_of_ten(self):
+        first, second = self.m_bar.m_plays
+        second.setCurrentIndex(10)
+        second.activated.emit(10)
+        self.m_bar.m_timer.stop()
+        self.assertEqual(self.m_bar.m_fight.m_more['computers'], [None, 9])
+        self.assertIsNone(self.m_bar.m_fight.m_more['versus'])
+        self.assertEqual(first.count(), 11)
 
     def _last(self):
         self.m_bar.step()

@@ -201,6 +201,19 @@ def rise(fighter, heavy):
             fighter.come_to_rest()
 
 
+def goes_on(fighter):
+    """Did one press on? The computer always does."""
+    return bool(fighter.m_presses[0].m_count) or (
+        fighter.m_computer is not None)
+
+
+def holds_on(fighter, frames, time):
+    """Is light or heavy held? The computer does for some frames."""
+    if fighter.m_computer is not None:
+        return time < frames
+    return bool(fighter.m_seen[0][0] & (LIGHT | HEAVY))
+
+
 def rush(fighter, heavy):
     """0x1F7430, 0x1F75E0: ahead, and then light or heavy goes on."""
     slot = slot_of(fighter, 5)
@@ -233,9 +246,11 @@ def rush(fighter, heavy):
                 fighter.m_speed[1] = max(0.0, fighter.m_speed[1])
                 fighter.m_drag[1] = 0.0
                 fighter.m_pull = [0.0, -0.1, 0.0]
-        elif phase == 3 and frame >= 47 and light.m_count:
+        elif phase == 3 and frame >= 47 and (       # 0x1F78BC
+                light.m_count or fighter.m_computer and not heavy):
             yield from dive(fighter, slot)
-        elif phase == 3 and frame >= 47 and strong.m_count:
+        elif phase == 3 and frame >= 47 and (
+                strong.m_count or fighter.m_computer):
             yield from hop(fighter, slot)
         elif phase == 3:
             if frame >= 55:
@@ -1577,7 +1592,7 @@ def disc(fighter, heavy):
             if frame >= 42:
                 shot.charge()
                 fighter.sound(46)
-            elif fighter.m_seen[0][0] & (LIGHT | HEAVY):
+            elif holds_on(fighter, 0, 0):
                 continue
             phase = 10
             fighter.play(slot, 4, 0.02)
@@ -1946,6 +1961,8 @@ def ride(fighter, _heavy):
     fighter.gain(3)
     phase = frames = 0
     way, waits, hums, hits = fighter.m_angle, 20, 15, ()
+    computer, pause = fighter.m_computer is not None, 0
+    curve = random.choice((UP, DOWN))               # 0x1FA2B8
 
     def goes():
         fighter.m_speed = [RIDE_SPEED * math.sin(way), 0.0,
@@ -1968,7 +1985,7 @@ def ride(fighter, _heavy):
                 fighter.drift()
                 fighter.m_glides = fighter.m_open = False
                 continue
-            held = fighter.m_seen[0][1]
+            held = curve if computer else fighter.m_seen[0][1]
             if held & 15 in RIDE_WAYS and not held & GUARD:
                 goal = wrap(aim(fighter)[1] + math.radians(
                     RIDE_WAYS[held & 15]))
@@ -1989,7 +2006,11 @@ def ride(fighter, _heavy):
         elif phase == 1:
             fighter.m_angle = wrap(way)
             waits -= 1
-            pressed = fighter._pressed(LIGHT | HEAVY)
+            pressed = 0 if computer else fighter._pressed(LIGHT | HEAVY)
+            if computer and waits <= 0:             # 0x1FA70C
+                pause -= 1
+                if pause <= 0:
+                    pressed, pause = LIGHT, int(30 * random.random())
             if waits <= 0 and pressed:
                 waits = 25
                 shoot(fighter, c_seeker, 0x4ADD90 + 72 * (
@@ -2826,8 +2847,11 @@ def leap_kick(fighter, heavy):
             if phase == 2 and frame >= 22:
                 phase = 3
             if waits > 0:
-                if fighter.m_presses and fighter.m_presses[0].m_count:
-                    phase, back = 10, fighter.holds(BACK)
+                if fighter.m_presses and goes_on(fighter):
+                    phase, back = 10, fighter.holds(BACK) if (
+                        fighter.m_computer is None) else (  # 0x20F67C
+                            random.random() < 0.5)
+                    delay = 10
                     fighter.play(slot, 11 if back else 8, 0.0)
                     fighter.advance()
                     continue
@@ -2852,8 +2876,11 @@ def leap_kick(fighter, heavy):
             button = 0
             if waits > 0:
                 waits -= 1
-            else:
+            elif fighter.m_computer is None:
                 button = fighter._pressed(LIGHT | HEAVY)
+            else:                                   # 0x20F840
+                delay -= 1
+                button = LIGHT if delay <= 0 else 0
             if button:
                 phase = 20
                 pitch, yaw = aim(fighter)
@@ -3282,6 +3309,9 @@ def around(fighter, _heavy):
     while True:
         yield
         button = fighter._pressed(LIGHT | HEAVY) if ready else 0
+        if ready and fighter.m_computer is not None:    # 0x219198
+            button = 0 if left > 5 else (
+                HEAVY if fighter.m_specials.m_used.m_strength else LIGHT)
         if button:                                  # 0x2191D4, 0x2192B4
             ready, heavy = False, bool(button & HEAVY)
             phase = 20 if heavy else 10
@@ -3428,7 +3458,7 @@ def flying_kicks(fighter, heavy):
                 whistle.step()
             fighter.turn(math.radians(0.5))
             if phase != 20 and frame >= (49 if phase == 11 else 22):
-                if fighter.m_presses[0].m_count:
+                if goes_on(fighter):
                     if phase == 11:
                         phase, speed = 20, KICKS_ON
                         along(fighter, fighter.m_tumble, speed, -brake)
@@ -3533,7 +3563,7 @@ def staff(fighter, heavy):
         fighter.turn(math.radians(0.5))
         fighter.drift()
         frame = fighter.m_action.frame
-        goes_on = fighter.m_presses[0].m_count
+        more = goes_on(fighter)
         if phase == 0:
             if frame < 8:
                 continue
@@ -3552,7 +3582,7 @@ def staff(fighter, heavy):
             pole.step()
             if fighter.m_action.m_changed:
                 phase = 2
-            elif frame >= 90 and goes_on:
+            elif frame >= 90 and more:
                 phase = 20
                 strikes(2, 10, 0.0)
                 fighter.expect(both)
@@ -3575,7 +3605,7 @@ def staff(fighter, heavy):
             pole.step()
             if fighter.m_action.m_changed:
                 phase = 22
-            elif frame >= 20 and goes_on:
+            elif frame >= 20 and more:
                 phase = 30
                 strikes(2, 10, 0.0)
                 fighter.expect(both)
@@ -3756,6 +3786,8 @@ def two_shots(fighter, heavy):
     fighter.gain(2)
     phase, time, fired, waits, end, hits = 0, -1, 0, 0, 0, ()
     light, strong = fighter.expect((LIGHT,), (HEAVY,))
+    if fighter.m_computer is not None and random.random() < 0.8:
+        (strong if heavy else light).m_count = 1    # 0x2346F4
     while True:
         yield
         time += 1
@@ -3889,6 +3921,7 @@ def globe(fighter, heavy):
     fighter.play(slot, 2 * heavy, 0.02)
     fighter.gain(3)
     hits, ball, held, pitch = (), None, True, 0.0
+    long = int(60 * random.random())                # 0x22DB54
     while True:
         yield
         fighter.advance()
@@ -3904,7 +3937,7 @@ def globe(fighter, heavy):
                 fighter.sound(49)
         elif phase == 10:
             time += 1
-            if not fighter.m_seen[0][0] & (LIGHT | HEAVY):
+            if not holds_on(fighter, long, time):
                 held = False
             if time >= 60:
                 time, held = 60, False
@@ -3940,6 +3973,7 @@ def lumps(fighter, heavy):
     fighter.gain(2)
     phase = time = gone = 0
     next_one, pitch = 5, 0.0
+    long = int(120 * random.random())               # 0x22E290
     while True:
         yield
         fighter.advance()
@@ -3949,8 +3983,7 @@ def lumps(fighter, heavy):
                 phase = 1
                 fighter.sound(25, VOICE)
             time += 1
-            if time < 10 or time < 120 and (
-                    fighter.m_seen[0][0] & (LIGHT | HEAVY)):
+            if time < 10 or time < 120 and holds_on(fighter, long, time):
                 continue
             phase = 10
             fighter.play(slot, index + 1, 0.02)
