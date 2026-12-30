@@ -10,13 +10,13 @@ import random
 
 import numpy as np
 
+from arika_breaks import puff_file, puff_look
 from arika_effects import c_effect
 from arika_fighter_homing import nose
 from arika_native_sound_data import EFFECTS, SPARK
 from arika_shots import ENDS, GONE
 
 MODEL, FILE = 'eff/e00/e00z', 'eff/e00/e%05d.ebz'
-SMOKE = 'eff/se00/se00028'               # 0x48E8C0, by 0x4FCFD8
 GUARDED, STAGE = 50, 200
 BY_HAND, SPREAD, RINGS = 4, 5, 21       # effects that the table names
 SIZE = 2.0
@@ -69,12 +69,16 @@ class c_flashes:
         if effect is not None and effect.m_tracks:
             self.m_running.append((effect, place))
 
-    def smoke(self, puffs):
-        """0x28FC10: of something that breaks; all of stage 7 has one."""
-        data = self.m_files.get(SMOKE + '.ebz')
-        for puff in puffs if data is not None else ():
-            self.m_running.append((c_effect(data, 1, self.m_chooser), turned(
-                puff['position'], size=puff['scale']), SMOKE + 'z'))
+    def smoke(self, stage, puffs):
+        """0x28FC10: of something that breaks."""
+        for puff in puffs:
+            name = puff_file(stage, puff['effect'])
+            data = self.m_files.get('%s.ebz' % name)
+            if data is not None:
+                self.m_running.append((
+                    c_effect(data, 1, self.m_chooser), turned(
+                        puff['position'], size=puff['scale']),
+                    puff_look(name)))
 
     def clear(self):
         self.m_running, self.m_trails, self.m_glows = [], {}, {}
