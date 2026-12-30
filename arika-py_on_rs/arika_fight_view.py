@@ -566,7 +566,8 @@ class c_fight_view:
         """After each frame of the match: the poses flow along."""
         for body, fighter in zip(self.m_bodies, self.m_fight.m_fighters):
             body.step(fighter)
-        self.m_flashes.step(self.m_fight.m_fighters)
+        self.m_flashes.step(
+            self.m_fight.m_fighters, self.m_fight.m_blasts.m_sparks)
         last = self.m_fight.last_scene()
         if self.m_breaks is not None:
             self.m_breaks.m_preview.update()

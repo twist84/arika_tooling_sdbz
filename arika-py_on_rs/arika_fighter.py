@@ -32,7 +32,8 @@ from arika_native_fight_data import (
     HOVER_FASTER, HOVER_KI, KI_PER_FRAME, KI_WAIT, OWN_ACTIONS, OWN_STAND,
     SAME_SWING, SHORT_JUMP, WIDE, JUMPS as JUMP_TABLE)
 from arika_native_hit_data import (
-    DAMAGE, DEFENCE, FIRST_ATTACK, HEALTH, MOST_SUPER, STOPS, WEIGHT)
+    DAMAGE, DEFENCE, FIRST_ATTACK, HEALTH, HIT_SHAKES, HIT_SHAKING, MOST_SUPER,
+    STOPS, WEIGHT)
 from arika_native_sound_data import (
     BEATEN, BLOW_VOICES, COMMON, CRY, CUES, EFFECT, HIT_SOUNDS, OWN,
     OWN_HIT_SOUNDS, SILENT, SPARK, STILL, VOICE, WHISTLE, WHISTLE_BEFORE)
@@ -326,7 +327,7 @@ def step_match(fighters, buttons, camera=None, meets=None, pose=None,
     """
     for fighter in fighters:                    # one may tell for the other
         fighter.m_news, fighter.m_heard, fighter.m_sparks = [], [], []
-        fighter.m_far = []
+        fighter.m_far, fighter.m_shakes = [], []
         fighter.m_flares, fighter.m_arm = [], None
         fighter.m_stretch = 1.0
     for fighter, held in zip(fighters, buttons):
@@ -463,6 +464,7 @@ class c_fighter:
         self.m_hidden = False                       # by a scene
         self.m_reach = None                         # tells where a bone is
         self.m_heard, self.m_sparks = [], []        # sounds, flashes
+        self.m_shakes = []                  # the picture: a row, how much
         self.m_far = []                     # those of what it threw
         self.m_arm = None                   # a bone, and how far it is raised
         self.m_stretch = 1.0                # how long the right arm is
@@ -1204,6 +1206,16 @@ class c_fighter:
             self.sound(OWN_HIT_SOUNDS.get(self.m_moves.m_number, {}).get(
                 number, HIT_SOUNDS[number])[guarded])
 
+    def shake(self, kind, strength):
+        """0x2B0380: the picture trembles."""
+        self.m_shakes.append((kind, strength))
+
+    def shaken_by(self, hit):
+        """0x30E7D0"""
+        found = HIT_SHAKES.get(hit.m_flags & HIT_SHAKING)
+        if found:
+            self.shake(*found)
+
     def spark(self, kind, place, size=1.0):
         """0x2B8A80"""
         self.m_sparks.append((SPARK, kind, 0, tuple(place), size, 0.0))
@@ -1291,6 +1303,7 @@ class c_fighter:
             if hit.m_flags & 0x10080000 == 0x80000:
                 self.m_slams = [True, True]
             self.gain(hit.m_reward * 0.25)
+            self.shaken_by(hit)
             one._lands_first()
             one.gain(hit.m_reward)
         self.struck(hit.m_sound, guarded)

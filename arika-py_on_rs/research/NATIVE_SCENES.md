@@ -104,8 +104,12 @@ gone (`0x296038`). `last_fight_oracle.py` runs the original code beside ours.
 `arika_tremble.py`: `0x2B0380` starts one of seven rows (`0x48F2D0`) with a
 strength. Each frame takes the next value (`0x2B5A10`), and the eye and the target
 move by it, up or sideways. Row 3 goes on until `0x2B0390`. The entrances
-of 2, 3, 26, 29 and 30 and the victories of 10, 11, 27 and 30 ask for it. The 16
-places elsewhere that do, mostly in fights, are not connected yet.
+of 2, 3, 26, 29 and 30 and the victories of 10, 11, 27 and 30 ask for it. In fights
+a hit does by two of its flags (`0x30E7D0`): `0x20000000` row 2 at 0.75, `0x40000000`
+row 0 at 1.125, both row 1 at 0.75. So does who hits a wall (row 1) or the floor
+(row 0), who lands hard, the throws of 16, and a knockout most of all (`0x2D5220`,
+row 2 at 3). `fighter_oracle.py` compares them in each frame. Two more belong to
+moves of cards, one to a guard with a card (`0x1F0D80`).
 
 ## What is said
 

@@ -418,10 +418,10 @@ class c_native_match:
             0xF40000, 0xF50000, 0x2E78C0, 0x2E77C0, 0x361FB0,
             0x31D600, 0x31D6E0, 0x35BD00, 0x35BD90,
             0x2D9EA0, 0x2F0660, 0x1D0150, 0x1D0110,
-            0x30E840, 0x30E8A0, 0x2B0380,
+            0x30E840, 0x30E8A0,
             0x190450, 0x308EC0, 0x308EE0, 0x308F00, 0x308F20,
             0x308F40, 0x308F60, 0x309010, 0x309060, 0x1EDFB0, 0x1CBA70,
-            0x30DEE0, 0x30E7D0, 0x22CB50, 0x22D0F0, 0x1F1430, 0x1F1420,
+            0x30DEE0, 0x22CB50, 0x22D0F0, 0x1F1430, 0x1F1420,
             0x1F1450, 0x1F12B0, 0x1F0480, 0x1F0AC0, 0x1E60D0, 0x1E6440,
             0x1F10D0, 0x1CA310, 0x1F10F0, 0x1F1150, 0x32A5C0,
             0x1BE6E0, 0x1C3FD0,
@@ -477,6 +477,9 @@ class c_native_match:
             0x1CD980: lambda at, *_: self._of(at)._advance()})
         self.m_floor, self.m_wall, self.m_thrown = floor, wall, []
         self.m_sparks, self.m_effect = [], ee.allocate(0x100)
+        self.m_shakes = []
+        ee.m_stubs[0x2B0380] = lambda kind, *_: self.m_shakes.append(
+            (kind, round(number_of(ee.m_floats[12]), 3))) or 0
         self.m_met = {kind: ee.allocate(0x100) for kind in (1, 2)}
         for met in self.m_met.values():
             ee.write_int(met + 184, ee.allocate(0x10), 4)
@@ -569,6 +572,7 @@ class c_native_match:
     def _ring(self, at, *_):
         """Of 16, on the floor or in the air, with a sound of its own."""
         number = self.m_ee.m_registers[8] & 0xFFFFFFFF
+        self.m_shakes.append((1, 1.0))
         return self._hears(COMMON)(self.m_ee.word(at + 0x1870), (
             45 if number == 0xFFFFFFFF else number))
 
@@ -803,6 +807,7 @@ class c_native_match:
         self.m_thrown.clear()
         self.m_fired.clear()
         self.m_sparks.clear()
+        self.m_shakes.clear()
         for fighter in self.m_fighters:
             fighter.m_heard.clear()
         for fighter, held in zip(self.m_fighters, buttons):
@@ -1084,6 +1089,11 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
             (SPARK if what == SPARK else EFFECT, *rest)
             for what, *rest in native.m_sparks if (
                 what in (SPARK, EFFECTS) and rest[0] != TRAIL))
+        ours = [one for right in fighters for one in right.m_shakes]
+        if sorted(native.m_shakes) != sorted(ours):
+            raise AssertionError('frame %d: trembles %r, not %r (%r)' % (
+                frame, native.m_shakes, ours, [
+                    one.m_state for one in fighters]))
         ours = flashed(one for right in fighters for one in right.m_sparks)
         if theirs != ours:
             raise AssertionError('frame %d: flashes %r, not %r (%r)' % (

@@ -221,12 +221,18 @@ class c_blasts:
         self.m_body, self.m_blow = body, blow
         self.m_strike = strike or (lambda *_: ())
         self.m_landed = []                  # sounds: which, how far, where
+        self.m_sparks = []                  # as a fighter has them
         self.m_blasts, self.m_met, self.m_flashes = [], [], []
         self.m_beams = []
+
+    def quiet(self):
+        """A frame in which nothing moves."""
+        self.m_landed, self.m_sparks = [], []
 
     def step(self):
         """After the fighters moved: new ones, and all fly on."""
         self.m_met, self.m_landed = [], []          # who was hit, by what
+        self.m_sparks = []
         for fighter in self.m_fighters:
             for heavy, hits in fighter.m_thrown:
                 if hasattr(heavy, 'pieces'):        # a beam or other shot
@@ -379,7 +385,7 @@ class c_blasts:
         hit = shot.hit() if met else None
         for _one, spot in met:
             if hit is not None:
-                shot.m_owner.m_sparks.append((
+                self.m_sparks.append((
                     SPARK, hit.m_spark, 0, tuple(spot), 1.0, 0.0))
             self.m_landed.append((*LANDS, tuple(spot)))
         return bool(met)

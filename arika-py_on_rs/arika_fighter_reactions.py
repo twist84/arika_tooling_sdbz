@@ -200,6 +200,7 @@ def on_wall(fighter):
         while slams:
             fighter.sound(slams.pop())
             fighter.effect(1, 'HipBone')
+            fighter.shake(1, 1.0)                   # 0x318304
         speed = 1.0
         if phase == 1 and fighter.m_mashed >= PRESSES:
             fighter.m_mashed -= PRESSES
@@ -243,6 +244,7 @@ def off_floor(fighter):
         while slams:
             fighter.sound(slams.pop())
             fighter.effect(2)
+            fighter.shake(0, 1.0)                   # 0x3154DC
         fighter.advance()
         fighter.drift()
         if fighter.m_grounded:
@@ -267,8 +269,12 @@ def land(fighter):
         fighter.effect(24)
     fighter.m_stance, fighter.m_careful = GROUND, True
     down, wait, dust = False, DUST_WAIT, DUST
+    fresh = True
     while True:
         yield
+        if fresh:
+            fresh = False
+            fighter.shake(0, 1.0)                   # 0x313CF8
         if thud == 45:                              # dust while it slides
             wait -= 1
             if wait <= 0:
@@ -322,9 +328,11 @@ def bounce(fighter, which, damage):
             fighter.play(177, 0, 0.02)
             if slammed:                             # 0x313560
                 fighter.m_other.sound(RINGS[which])
+                fighter.shake(1, 1.0)               # 0x2F03F0
             else:                                   # 0x315F30
                 fighter.sound(45)
                 fighter.effect(2)
+                fighter.shake(0, 1.0)
             fighter.lose(damage)
         elif phase == 1 and fighter.m_speed[1] <= 1.1 + 1e-5:
             phase = 2
@@ -374,6 +382,7 @@ def skip(fighter, slot, damage):
                 if damage > 0:
                     fighter.lose(damage)
                 fighter.sound(45)
+                fighter.shake(0, 1.0)
             else:
                 fighter.sound(9)
             phase, waits = phase + 1, until > 0
@@ -410,9 +419,12 @@ def floored(fighter):
     fighter.sound(9)
     fighter.m_stance, fighter.m_careful = GROUND, False
     fighter.keep_safe()
-    down = False
+    down, fresh = False, True
     while True:
         yield
+        if fresh:
+            fresh = False
+            fighter.shake(0, 1.0)                   # 0x313CF8
         fighter.advance()
         fighter.drift()
         fighter.keep_safe()

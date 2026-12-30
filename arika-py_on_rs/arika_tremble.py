@@ -8,6 +8,7 @@ import numpy as np
 
 SIDEWAYS, UP = 0, 1
 MOST = 5
+KNOCKED_OUT = 2, 3.0                    # 0x2D5220
 _LONG = (0.0,) * 7 + (
     -0.7, 0.7, 0.7, -0.7, -0.7, 0.5125, 0.5125, -0.5125, -0.5125, 0.29375,
     0.29375, 0.29375, -0.2625, -0.2625, -0.2625, 0.21875, 0.175, 0.175,
@@ -42,8 +43,12 @@ class c_trembles:
             self.m_running[self.m_free.pop()] = [
                 ROWS[int(kind)], 0, strength]
 
-    def step(self):
+    def rest(self):
+        """While time stands still, so does the picture."""
         self.m_far = [0.0, 0.0]
+
+    def step(self):
+        self.rest()
         for place, one in sorted(self.m_running.items()):
             (again, way, values), at, strength = one
             far = values[at] * strength

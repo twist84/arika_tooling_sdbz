@@ -80,14 +80,15 @@ class c_flashes:
         self.m_running, self.m_trails, self.m_glows = [], {}, {}
         self.m_along = []                           # with a shot
 
-    def step(self, fighters):
+    def step(self, fighters, others=()):
         """After each frame: new ones begin, and all go on."""
-        for index, fighter in enumerate(fighters):
-            for what, kind, group, place, size, turn in fighter.m_sparks:
+        for sparks in (others, *(one.m_sparks for one in fighters)):
+            for what, kind, group, place, size, turn in sparks:
                 for effect, part, wide in flashes(kind) if what == SPARK else (
                         (kind, group, 1.0),):
                     self._start(effect, part, turned(
                         place, turn, size=size * wide))
+        for index, fighter in enumerate(fighters):
             for name, place, *group in fighter.m_flares:
                 data = self.m_files.get(name + '.ebz')
                 if data is not None:

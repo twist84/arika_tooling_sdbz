@@ -32,6 +32,7 @@ from arika_speech import (
     ARRIVES, HAS_LOST, HAS_WON, SCENE, c_face, face_programs, line_file, pick)
 from arika_stage_walls import read_walls
 from arika_stages import parse_hit, parse_stg
+from arika_tremble import KNOCKED_OUT, c_trembles
 
 COMMON = 'ply/p00/p00x.pmt'                 # motions that all may use
 SAME_GROUND = {8: 1, 9: 2}                  # the night stages
@@ -242,7 +243,8 @@ class c_fight:
         """A round: both back to where they began."""
         self.m_after, self.m_still = None, 0
         self._set_up(self.m_places)
-        self.m_camera = c_fight_camera(self.m_fighters)
+        self.m_camera, self.m_trembles = (
+            c_fight_camera(self.m_fighters), c_trembles())
         if self.m_planet is not None:
             self.m_planet.reset(self.m_camera.m_target)
         self.m_rounds.begin(self.m_fighters)
@@ -363,6 +365,8 @@ class c_fight:
             self.m_still -= 1
             for fighter in self.m_fighters:
                 fighter.m_sparks, fighter.m_heard, fighter.m_news = [], [], []
+            self.m_blasts.quiet()
+            self.m_trembles.rest()
             return True
         moved = self.m_rounds.moves()
         if moved:
@@ -370,6 +374,8 @@ class c_fight:
                        self._pose, self.m_blasts)
             for fighter in self.m_fighters:
                 ride(fighter)
+                for shake in fighter.m_shakes:
+                    self.m_trembles.start(*shake)
             if any(news[0] == 'still' for fighter in self.m_fighters
                    for news in fighter.m_news):
                 self.m_still = STILL
@@ -379,7 +385,11 @@ class c_fight:
         if self.m_asks is not None:             # no scenes to show
             self._ask(new[0])
             return moved
+        slow = self.m_rounds.m_slow
         self.m_rounds.step(moved)
+        if self.m_rounds.m_slow > slow:         # 0x2D5220
+            self.m_trembles.start(*KNOCKED_OUT)
+        self.m_trembles.step()
         self.m_age += 1
         if self.m_run is not None:
             if moved and not self.m_rounds.elsewhere():
@@ -443,8 +453,9 @@ class c_fight:
 
     def camera(self):
         """The game's, whichever is on."""
-        return (self.m_before or self.m_finale or self.m_after or (
-            self.m_camera)).camera()
+        scene = self.m_before or self.m_finale or self.m_after
+        return scene.camera() if scene is not None else (
+            self.m_trembles.shaken(self.m_camera.camera()))
 
     def sprites(self, bars=True):
         """What is written over the picture: nothing over a scene but words."""
