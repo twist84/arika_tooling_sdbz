@@ -8,6 +8,9 @@ import math
 
 from arika_native_hit_data import (
     GUARD_PUSHES, GUARD_STUNS, LAUNCHES, PUSHES, STUNS)
+from arika_native_sound_data import (
+    BATS, BLOWN as BLOWN_UP, CRY, ESCAPES as ESCAPING, HURT, HURT_MORE,
+    LAUNCHED as UPWARDS, LIES)
 from arika_fighter_throws import (
     BOUNCES as BOUNCED, FLOORED, HELD, SENT_DOWN, THROWN, held)
 from arika_stage_walls import SOFT, side_of
@@ -40,6 +43,7 @@ BOUNCES = ((0.12, 4.0, -0.11), (0.15, 3.5, -0.11), (0.5, 3.0, -0.11),
 # On a wall: frames on it, what three presses add, and how fast it goes then
 # (0x4F9850); then down: the speed and the pull.
 STUCK, PRESSES, HURRY, DROP = 120, 3, 4, (-0.5, -0.135)
+FAST, HARD = 4.0, 3.8                   # what flies and lands loudly
 BOUNCE_FRAMES, STEEP_UP = 30, 1.48353   # 0x4F97F4; 85 degrees
 EXPOSED = 12                            # when blown away, 0x4F9810
 RISE_SAFE, FLINCH_SAFE = 12, 11         # then nobody grabs one for a while
@@ -105,6 +109,7 @@ def flinch(fighter, kind, hit, angle):
     still = STUNS[hit.m_stun]
     fighter.play((150 if fighter.m_stance == GROUND else 450) + kind,
                  blend=0.02)
+    fighter.cry(HURT if kind < 3 else HURT_MORE)
     walled = False
     while True:
         yield
@@ -137,6 +142,8 @@ def fly(fighter, kind, hit, angle):
     fighter.m_stance, fighter.m_careful = AIR, True
     still = STUNS[hit.m_stun]
     fighter.play(460 if kind == BLOWN else 458, blend=0.02)
+    if kind == BLOWN or fighter.m_combo < 2:
+        fighter.cry(UPWARDS)
     spin, bounces = 3.0 if kind == BLOWN else 1.0, BOUNCE_FRAMES
     exposed = EXPOSED
     while True:
@@ -165,6 +172,8 @@ def fly(fighter, kind, hit, angle):
         exposed -= 1
         if still > 0:
             still -= 1
+            if still == 0 and speed >= FAST and kind != BLOWN:
+                fighter.sound(44)
 
 
 def on_wall(fighter):
@@ -175,9 +184,13 @@ def on_wall(fighter):
     normal, _flags = side_of(fighter.m_side)
     fighter.m_angle = math.atan2(normal[0], normal[2])
     fighter.m_slammed, fighter.m_mashed = True, 0
+    fighter.cry(BLOWN_UP)
     phase, frames = 0, 0
+    slams = [45]
     while True:
         yield
+        while slams:
+            fighter.sound(slams.pop())
         speed = 1.0
         if phase == 1 and fighter.m_mashed >= PRESSES:
             fighter.m_mashed -= PRESSES
@@ -215,8 +228,11 @@ def off_floor(fighter):
     fighter.play({GROUND: 167, AIR: 767, HOVERING: 467}[fighter.m_stance],
                  blend=0.02)
     fighter.m_careful = fighter.m_slammed = True
+    slams = [45]
     while True:
         yield
+        while slams:
+            fighter.sound(slams.pop())
         fighter.advance()
         fighter.drift()
         if fighter.m_grounded:
@@ -226,6 +242,7 @@ def off_floor(fighter):
 def land(fighter):
     """0x3137F0, 0x313C60: once up again, then along the floor."""
     x, y, z = fighter.m_speed
+    thud = 45 if math.hypot(x, y, z) >= HARD else 9
     speed = [x, min(1.4, -0.5 * y), z]
     length = math.hypot(*speed) or 1.0
     fighter.halt()
@@ -233,6 +250,7 @@ def land(fighter):
     fighter.m_drag = [-0.18 * part / length for part in speed]
     fighter.m_pull = [0.0, -0.11, 0.0]
     fighter.play(176, blend=0.02)
+    fighter.sound(thud)
     fighter.m_stance, fighter.m_careful = GROUND, True
     down = False
     while True:
@@ -243,6 +261,7 @@ def land(fighter):
         if not down:
             if fighter.m_grounded:
                 down, fighter.m_careful = True, False
+                fighter.sound(thud)
         elif fighter.m_action.m_finished:
             fighter.enter(LIE)
 
@@ -279,6 +298,7 @@ def bounce(fighter, which, damage):
             fighter.m_speed = [-along * x, up, -along * z]
             fighter.m_pull = [0.0, pull, 0.0]
             fighter.play(177, 0, 0.02)
+            fighter.sound(45)                       # 0x315F30
             fighter.lose(damage)
         elif phase == 1 and fighter.m_speed[1] <= 1.1 + 1e-5:
             phase = 2
@@ -315,13 +335,18 @@ def floored(fighter):
     fighter.m_speed = [x, 0.0, z]
     fighter.m_drag = [-0.18 * x / length, 0.0, -0.18 * z / length]
     fighter.play(175, blend=0.02)
+    fighter.sound(9)
     fighter.m_stance, fighter.m_careful = GROUND, False
     fighter.keep_safe()
+    down = False
     while True:
         yield
         fighter.advance()
         fighter.drift()
         fighter.keep_safe()
+        if not down and fighter.m_grounded:
+            down = True
+            fighter.sound(9)
         if fighter.m_action.m_finished:
             fighter.enter(LIE_FACE)
 
@@ -334,6 +359,8 @@ def escape(fighter, state):
     fighter.halt()
     fighter.play(114 + state, blend=0.0)
     fighter.m_careful = True
+    fighter.shout(ESCAPING)
+    fighter.sound(42)
     fighter.pay(20.0)
     hopping = False
     while True:
@@ -356,6 +383,7 @@ def escape(fighter, state):
                 fighter.m_still = hopping = True
         elif fighter.m_speed[1] <= 0 and fighter.m_grounded:
             fighter.play(114 + state, 3, 0.0)
+            fighter.sound(12)
             fighter.advance()
             fighter.halt()
             fighter.enter(RECOVER)
@@ -384,6 +412,8 @@ def catch(fighter):
         fighter.pay(0.0, 1)
         if not started:
             started = fighter.m_action.frame >= 8
+            if started:
+                fighter.shout(BATS)
         elif over and not turned:
             turned = True
             fighter.play(slot, 1, 0.02)
@@ -445,6 +475,8 @@ def lie(fighter, slot):
     """0x1DD360, 0x1DCF90, 0x1DD0E0: on its back, or its face (180)."""
     fighter.halt()
     fighter.play(slot, blend=0.17)
+    if fighter.m_health:
+        fighter.sound(LIES, CRY)                    # one time in six
     fighter.m_stance, frames = LYING, 0
     while True:
         yield

@@ -30,7 +30,8 @@ class c_hit:
          self.m_points, self.m_launch, _six, self.m_push) = data[:8]
         self.m_rise, = struct.unpack_from('<b', data, 11)
         self.m_stop, self.m_stun, self.m_reward = data[12:15]
-        self.m_turn, = struct.unpack_from('<h', data, 24)
+        self.m_spark = data[10]
+        self.m_turn, self.m_sound = struct.unpack_from('<2h', data, 24)
         self.m_flags, self.m_first, self.m_last = struct.unpack_from(
             '<IHH', data, 28)
         self.m_spheres = tuple(spheres)         # x, y, z, radius, bone
