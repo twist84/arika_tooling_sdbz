@@ -1,4 +1,5 @@
 """Special moves and their commands, alone and beside a supplied ELF."""
+import math
 import os
 from pathlib import Path
 import random
@@ -28,7 +29,7 @@ BOTH, ALL_THREE = LIGHT | HEAVY, LIGHT | HEAVY | GUARD
 # Motions that fire something.
 SHOOT = {number + part for part in (0, 300) for number in (
     240, 270, 341, 244, 245, 276, 332, 340, 351, 250, 282, 291, 342, 344,
-    346, 253, 254, 343)}
+    346, 253, 254, 343, 268, 269, 348, 255)}
 
 
 class c_long(c_lengths):
@@ -39,7 +40,9 @@ class c_long(c_lengths):
               **dict.fromkeys((244, 544, 245, 545, 276, 576, 332, 632), 100),
               **dict.fromkeys((250, 550, 282, 582, 291, 591, 346, 646), 100),
               **dict.fromkeys((253, 553, 254, 554, 343, 643), 110),
-              **dict.fromkeys((252, 552), 60),
+              **dict.fromkeys((252, 552), 60), 268: 60, 568: 60,
+              **dict.fromkeys((269, 569, 255, 555, 308, 608), 45),
+              **dict.fromkeys((345, 645, 348, 648), 70),
               **dict.fromkeys((342, 642, 344, 644), 200),
               **dict.fromkeys((340, 640, 351, 651), 150)}
 
@@ -249,8 +252,10 @@ class c_special_tests(unittest.TestCase):
         for number, kind, count in (
                 (2, 7, 1), (2, 8, 5), (2, 103, 11), (5, 107, 10), (9, 13, 1),
                 (3, 106, 1), (10, 109, 1), (22, 39, 1), (23, 45, 1),
-                (29, 54, 2)):
-            hurt, seen = self._shoots(number, kind)
+                (29, 54, 2), (4, 31, 1), (4, 32, 3), (4, 111, 10),
+                (5, 18, 1), (27, 18, 1)):
+            hurt, seen = self._shoots(
+                number, kind, apart=25.0 if kind == 32 else 40.0)
             self.assertGreater(hurt, 0, (number, kind))
             self.assertGreaterEqual(seen, min(2, count), (number, kind))
         self.assertEqual(self._shoots(3, 16)[0], 0)         # too far
@@ -301,7 +306,7 @@ class c_special_tests(unittest.TestCase):
         for _frame in range(10):
             ball.step()
         self.assertEqual((ball.m_data.m_radius, ball.m_level), (wide, 3))
-        ball.meet()
+        ball.meet(body=True)
         self.assertEqual(ball.m_level, 4)
 
     def test_up_and_down_bend_the_beam(self):
@@ -540,6 +545,37 @@ class c_original_special_tests(unittest.TestCase):
                                  (LIGHT, BACK, True)):
             self.assertIn(51, self._reaches(30, button, held, up))
 
+    def test_shots_of_krillin(self):
+        for kind, button, frames, leaps in (
+                (31, LIGHT, 0, True), (31, HEAVY, 100, False),
+                (32, LIGHT, 0, False), (32, HEAVY, 0, True)):
+            self._held((4, 1), kind, button, frames, leaps)
+
+    def test_the_discs_of_krillin(self):
+        for button, frames, leaps in ((LIGHT, 0, False), (HEAVY, 200, True)):
+            self._held((4, 1), 111, button, frames, leaps)
+
+    def test_the_beam_and_the_charge_of_gohan(self):
+        for number, kind, button, frames, leaps in (
+                (5, 18, LIGHT, 0, False), (27, 18, HEAVY, 0, True),
+                (5, 71, LIGHT, 0, False), (5, 71, HEAVY, 0, True)):
+            self._held((number, 1), kind, button, frames, leaps)
+        self._with_presses((5, 1), 18, HEAVY, False, gold=True)
+        self._with_presses((5, 1), 71, HEAVY, False)
+
+    def test_the_power_up_of_gohan(self):
+        from fighter_oracle import compare
+        row = dict(data.SPECIALS[5])[108][0]
+        for button in (LIGHT, HEAVY):
+            script = enter([way & ~0x20 for way in row[2:-1]], button, after=60
+                           ) + [AHEAD] * 45 + [LIGHT, LIGHT, 0, 0, 0] * 14
+            seen = compare(
+                self.m_elf, (5, 1), frames=len(script), lengths=c_long(),
+                positions=((-20, 0, 0), (20, 0, 0)), meets=near, gauge=240,
+                script=lambda index, frame: 0 if index else script[frame],
+                hits=c_blows(lambda: a_hit(first=5, last=30)))
+            self.assertLessEqual({SPECIAL, 36}, seen)
+
     def test_key_frames(self):
         from arika_native_shot_curves import CURVES
         ee = self.m_match.m_ee
@@ -557,12 +593,13 @@ class c_original_special_tests(unittest.TestCase):
                     self.assertAlmostEqual(ours, theirs, 5)
 
     def test_flying_shots(self):
-        from blasts_oracle import compare_shot
+        from blasts_oracle import compare_shot, thrown_up
         from arika_native_shot_data import RECORDS
         from arika_shots import (
-            c_breath, c_bursts, c_corner, c_drill, c_first, c_lengthens,
-            c_mine, c_ray, c_returns, c_spit)
-        seen = set()
+            c_beamlet, c_breath, c_bursts, c_circler, c_corner, c_disc,
+            c_drill, c_first, c_lengthens, c_lob, c_mine, c_pillar, c_ray,
+            c_returns, c_scatters, c_spit)
+        seen, fire, up = set(), RECORDS[0x4AC020], math.radians(-31.5)
         for control, record, kind in (
                 (0x3B7840, 0x4ADAC0, {}), (0x3B7840, 0x4ADB50, {}),
                 (0x3B7840, 0x4ADD48, {}), (0x3B7840, 0x4AE918, {}),
@@ -578,7 +615,20 @@ class c_original_special_tests(unittest.TestCase):
                 (0x3CA040, 0x4B0370, {'shot': c_returns, 'back': RECORDS[
                     0x4B03B8]}),
                 (0x3DE390, 0x4B1AD0, {'shot': c_bursts, 'burst': RECORDS[
-                    0x4B1B18]})):
+                    0x4B1B18]}),
+                (0x3BAA50, 0x4AE258, {'shot': c_beamlet}),
+                (0x3BCFA0, 0x4AE570, {'shot': c_disc}),
+                (0x3CB080, 0x4B0420, {
+                    'shot': c_circler, 'index': 0,
+                    'thrown': RECORDS[0x4B0468]}),
+                (0x3BD7B0, 0x4AE6D8, {
+                    'shot': c_lob, 'side': 0, 'burns': fire, 'pitch': up,
+                    'falls': RECORDS[0x4AE730],
+                    'weight': thrown_up(up, 5.5, -0.04)}),
+                (0x3BE090, 0x4AE730, {
+                    'shot': c_scatters, 'burns': fire, 'index': 0,
+                    'weight': thrown_up(math.radians(122), 6, -0.5, -0.04)}),
+                (0x3A7DB0, 0x4AC020, {'shot': c_pillar, 'pitch': 0.0})):
             for seed in range(4):
                 seen |= compare_shot(self.m_elf, c_lengths(), control, record,
                                      seed, **kind)

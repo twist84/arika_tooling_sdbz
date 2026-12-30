@@ -243,8 +243,25 @@ def _matrix(pitch, yaw):
             flat * math.cos(yaw), 0.0, *(0.0,) * 3, 1.0)
 
 
+def thrown_up(pitch, speed, pull, brake=0.0):
+    """What a move does to a shot it lets go: a way, a weight, a brake."""
+    def set_up(native, yaw):
+        ee, at, place = native.m_ee, native.m_at, native.m_ee.allocate(16)
+        way = -math.sin(pitch) if not brake else 0.0
+        flat = math.cos(pitch)
+        ee.write(at + 0x4E0, struct.pack('<2f', pitch, yaw))
+        for function, numbers in ((0x300E10, [
+                speed * flat * math.sin(yaw), speed * way,
+                speed * flat * math.cos(yaw)]), (0x301130, [0, pull, 0]), (
+                    0x300FA0, [speed * flat * math.sin(yaw) * brake, 0,
+                               speed * flat * math.cos(yaw) * brake])):
+            ee.write(place, struct.pack('<4f', *numbers, 1))
+            ee.call(function, at, place)
+    return set_up
+
+
 def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
-                 frames=220, **more):
+                 frames=220, weight=None, **more):
     """One of `arika_shots.py`: it flies, is steered and meets somebody."""
     chance = random.Random(seed)
     angle = chance.uniform(-3, 3)
@@ -256,6 +273,10 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
         native.m_pieces = native.m_ee.allocate(16)
         native.m_ee.write(native.m_pieces, struct.pack(
             '<fI', 40 + 5 * (more['held'] // 6), 0))
+    if 'index' in more:                             # flags, and which bit
+        place = native.m_pieces = native.m_ee.allocate(32)
+        native.m_ee.write_int(place, place + 16, 4)
+        native.m_ee.write_int(place + 4, more['index'], 4)
     if 'back' in more:
         native.m_pieces = more['back'].m_at
     ee, one = native.m_ee, native.m_match.m_fighters[0]
@@ -269,6 +290,7 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
     pair = [SimpleNamespace(
         m_position=[chance.uniform(-60, 60), chance.uniform(6, 36),
                     chance.uniform(-60, 60)], m_angle=angle, m_state=54,
+        m_attack=None,
         sound_far=lambda *_: None,
         m_seen=[(0, 0)], m_moves=SimpleNamespace(m_number=number, m_height=6))
         for number in (1, 3)]
@@ -276,6 +298,9 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
     for index, fighter in enumerate(pair):
         native.put(index, fighter.m_position)
     native.launch()
+    ee.write_int(one.m_at + 0x538, 54, 4)
+    if weight is not None:
+        weight(native, angle)
     ours = shot(pair[0], kind, [None] * 16, 15, (0.0, 0.0, 0.0), level,
                 **more)
     seen = set()
@@ -296,7 +321,7 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
             if stage:
                 ee.write_int(native.m_at + 0x5A0, ee.word(
                     native.m_at + 0x5A0) | 4, 4)
-            ours.meet(stage)
+            ours.meet(stage, not stage)
             native.meet()
         # Where it points is worked out after its turn, for the next one.
         pitch, yaw = struct.unpack('<2f', ee.read(native.m_at + 0x4E0, 8))

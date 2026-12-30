@@ -22,12 +22,13 @@ from arika_fight_camera import c_fight_camera, row
 from arika_fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, TURN, TURN_STEP, UP,
     SPECIAL, THROWS, c_fighter, c_moves, flat_floor, step_match)
-from arika_fighter_specials import c_specials
+from arika_fighter_specials import burning, c_specials
 from arika_native_hit_data import WEIGHT
+from arika_native_special_data import SPECIALS
 from arika_native_sound_data import (
     COMMON, CRY, EFFECT, LIES, OWN, SPARK, VOICE)
 from arika_native_shot_data import RECORDS
-from arika_shots import c_shot
+from arika_shots import c_disc, c_shot
 from arika_stage_walls import side_of
 from arika_sword import DRAWN, FADES, GLOWS, RISES, SHEATHED
 from stage_break_oracle import STACK, c_break_oracle
@@ -71,7 +72,7 @@ SWINGS = {26, 27, 53, 54}               # where +0x698 counts
 STARTS_OF_SHOTS = (
     0x3B7920, 0x3B1D70, 0x3DE460, 0x3C9970, 0x3CA120, 0x3C8E50, 0x3BFF30,
     0x3B8220, 0x3D3BE0, 0x3A3F70, 0x3A4F30, 0x3B4FB0,
-    0x3B90D0, 0x3B9CF0)
+    0x3B90D0, 0x3B9CF0, 0x3BD070, 0x3BD880, 0x3BAB20, 0x3D1F30, 0x3CB150)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -162,9 +163,8 @@ class c_native_fighter:
             write(at + 0x6A0 + 4 * kind, ee.word(REACTIONS + 4 * kind), 4)
         write(self.m_body + 0x24, moves.m_number and WEIGHT.get(
             moves.m_number, 1), 4)
-        self.m_record, self.m_holder = allocate(0x40), allocate(0x60)
+        self.m_record, self.m_holders = allocate(0x40), {0: ()}
         self.m_hung = None, 0
-        self.m_places = [allocate(0x40) for _place in range(16)]
         nodes = ee.word(at + 0x7B0)
         for offset in (24, 28, 32, 40, 48, 124):
             write(nodes + offset, allocate(0x200), 4)
@@ -173,6 +173,14 @@ class c_native_fighter:
         for offset in range(0, 0x100, 4):
             write(table + offset, nothing, 4)
         ee.m_stubs[nothing] = self._zero
+        # What makes it stronger (0x1EFDA0) and faster (0x1EFE40, 0x1EFE50).
+        stats, sums = ee.word(at + 0x1878), allocate(0x40)
+        write(stats + 4, sums, 4)
+        write(sums + 12, 0x1EFEF0, 4)
+        for offset, place in ((0x10, 0x38), (0x24, 0x11C), (0x28, 0x120)):
+            write(table + offset, nothing + 4 + offset, 4)
+            ee.m_stubs[nothing + 4 + offset] = lambda which, *_, at=place: (
+                self._float(which + at))
         self.m_action, self.m_ended = None, False
         for offset in (0x2D0, 0x2E0, 0x2F0):
             ee.write_float(at + offset + 12, 1.0)
@@ -191,6 +199,10 @@ class c_native_fighter:
             if ee.word(place) - 137 in kinds:
                 ee.call(0x1EBA30, mine, self.m_at, place)
         ee.call(0x1EBAE0, mine)
+
+    def _float(self, place):
+        self.m_ee.m_floats[0] = self.m_ee.word(place)
+        return 0
 
     def _zero(self, *_):
         self.m_ee.m_floats[0] = 0
@@ -225,6 +237,7 @@ class c_native_fighter:
         self.m_action.step(round(number_of(
             self.m_ee.m_floats[12]), 5) / 60)
         self.m_ended = self.m_action.m_finished or old != self.m_action.m_index
+        self._hang()                            # 0x1D7870: only now
         self._show()
 
     def _hang(self):
@@ -236,12 +249,17 @@ class c_native_fighter:
             (record['motion_id'], record['variant'])) or ()
         if hits is not self.m_hung[0]:
             self.m_hung = hits, 0
-            for place, at in enumerate(self.m_places if hits else ()):
-                there = place < len(hits)
-                ee.write_int(self.m_holder + 8 + 4 * place, there and at, 4)
-                if there:
-                    ee.write(at, hits[place].m_data[:36])
-            ee.write_int(self.m_at + 0x183C, self.m_holder if hits else 0, 4)
+            holder = next(at for at, those in (
+                *self.m_holders.items(), (None, hits)) if those is hits or (
+                    not those and not hits))
+            if holder is None:              # each motion keeps its own ones
+                holder = ee.allocate(0x60)
+                self.m_holders[holder] = hits
+                for place, hit in enumerate(hits):
+                    at = ee.allocate(0x40)
+                    ee.write_int(holder + 8 + 4 * place, at, 4)
+                    ee.write(at, hit.m_data[:36])
+            ee.write_int(self.m_at + 0x183C, holder, 4)
         return hits
 
     def level(self):
@@ -253,7 +271,6 @@ class c_native_fighter:
         self.m_ee.write_int(self.m_at + 0x1814, level, 4)
 
     def _show(self):
-        self._hang()
         write = self.m_ee.write_int
         write(self.m_clock + 0x90, -1 if self.m_action.m_finished else
               self.m_action.m_index, 4)
@@ -413,6 +430,8 @@ class c_native_match:
             0x31D5A0: self._stretched, 0x1FCC90: lambda *_: 0,
             0x1FCEC0: lambda *_: 0, 0x1FD160: lambda *_: 0,
             0x1FD190: lambda *_: 0,
+            0x3BD190: self._aims, 0x3BD270: lambda *_: 0,
+            0x3BD380: lambda *_: 0, 0x3A3B10: lambda *_: 0,
             0x2D4C30: self._stops_time, 0x1E5570: self._lets_go, 0x1E56F0: self._blow_voice, 0x1E5860: self._hit_sound,
             0x2B8A80: self._spark, 0x3899D0: self._particle,
             0x389B10: lambda one, kind, _camera, group, *_: (
@@ -442,7 +461,7 @@ class c_native_match:
         for met in self.m_met.values():
             ee.write_int(met + 184, ee.allocate(0x10), 4)
         ee.m_stubs[0x1CD6D0] = self._leaves
-        self.m_fired = []
+        self.m_fired, self.m_owners, self.m_discs = [], {}, ()
         self.m_long = bits(1.0)
         for address in STARTS_OF_SHOTS:
             ee.m_stubs[address] = self._fires
@@ -469,6 +488,17 @@ class c_native_match:
         for fighter in self.m_fighters:
             ee.write_int(fighter.m_at + 0x340, 16, 4)
             ee.write_int(fighter.m_at + 0x398, 1 + (fighter is two), 4)
+
+    def _aims(self, _control, shot, *_):
+        """0x3BD190: from a disc to the opponent; the disc is only here."""
+        one = self.m_owners[shot]
+        two = next(who for who in self.m_fighters if who is not one)
+        a, _b, c = struct.unpack('<3f', self.m_ee.read(two.m_at + 0x30, 12))
+        x, _y, z = next(
+            disc.m_place for who, disc in self.m_discs
+            if disc.m_held and self.m_fighters[who] is one)
+        self.m_ee.m_floats[0] = bits(math.atan2(a - x, c - z))
+        return 0
 
     def _stretches(self, *_):
         """0x31D500: how long an arm is now."""
@@ -650,7 +680,8 @@ class c_native_match:
                 part, offset = new, 16
         ee.write_int(shot, 0x4F50A0, 4)
         ee.write_int(shot + 0x4F4, self.m_blast, 4)
-        self.m_fired.append((self._of(at), shot, [0, 0]))
+        self.m_fired.append((self._of(at), shot, [0, 0, 0]))
+        self.m_owners[shot] = self._of(at)
         return shot
 
     def _fires(self, _control, shot, *_):
@@ -658,19 +689,33 @@ class c_native_match:
         registers = self.m_ee.m_registers
         for _who, one, what in self.m_fired:        # none is of a throw
             if one == shot:
-                what[:] = registers[10] & 0xFFFFFFFF, registers[9] & 0xFF
+                what[:] = (registers[10] & 0xFFFFFFFF, registers[9] & 0xFF,
+                           registers[8] & 0xFFFFFFFF)
         return 0
 
     def fired(self, fighter):
         """Record, hit, bone, place on it and turn of new shots of one."""
         ee, out = self.m_ee, []
-        for one, shot, (record, level) in self.m_fired:
+        for one, shot, (record, level, _hits) in self.m_fired:
             if one is fighter and record in RECORDS:
                 floats = struct.unpack('<3f', ee.read(shot + 0x540, 12))
                 turns = struct.unpack('<2f', ee.read(shot + 0x4E0, 8))
                 out.append((record, level, ee.read_int(shot + 0x550, 1), *(
                     round(value, 3) + 0.0 for value in (*floats, *turns))))
         return out
+
+    def burns_out(self, fighter):
+        """0x1CD7F0: nothing of the last move 32 is left; it tells nobody."""
+        word = self.m_ee.word
+        index = [kind for kind, _commands in SPECIALS[4]].index(32)
+        self.m_ee.write_int(word(
+            word(fighter.m_at + 0x186C) + 8 + 4 * index) + 32, 0, 4)
+
+    def carried(self, fighter):
+        """The hits that new shots of one bring along."""
+        return [id(fighter.m_holders[hits] or None)
+                for one, _shot, (record, _level, hits) in self.m_fired
+                if one is fighter and record in RECORDS]
 
     def _sweep(self, *_):
         ee = self.m_ee
@@ -924,6 +969,9 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
                     (0, AHEAD, BACK)) | chooser.choice(
                         (0, 0, JUMP, GUARD, JUMP | GUARD))
         native.bones()
+        native.m_discs = [
+            (fighters.index(shot.m_owner), shot) for shot in blasts.m_beams
+            if isinstance(shot, c_disc)] if blasts else ()
         native.step(held)
         for two, hit, one, angle in step_match(
                 fighters, held, camera, meets,
@@ -950,8 +998,18 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
                     for one, two in zip(theirs, ours)):
                 raise AssertionError('frame %d: shots %r, not %r' % (
                     frame, theirs, ours))
+            theirs = native.carried(left)
+            ours = [id(shot.m_hits or None)     # those of the same motion
+                    for shot, _hits in right.m_thrown
+                    if isinstance(shot, c_shot)]
+            if theirs != ours:
+                raise AssertionError('frame %d: shots bring %r, not %r' % (
+                    frame, theirs, ours))
         for left in native.m_fighters:
             left.level()
+        for left, right in zip(native.m_fighters, fighters):
+            if blasts and right.m_moves.m_number == 4 and not burning(right):
+                native.burns_out(left)
         for left, right in zip(native.m_fighters, fighters):
             if right.m_caught:              # by a sphere of its motion
                 native.m_ee.call(0x1CB5E0, left.m_at, 0x200000, 1)
