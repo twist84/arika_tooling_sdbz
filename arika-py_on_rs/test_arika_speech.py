@@ -8,7 +8,7 @@ import unittest
 import arika_fight_sound as sound
 from arika_native_speech_data import LINES
 from arika_speech import (
-    ARRIVES, BEGINS, HAS_LOST, HAS_WON, c_speech, lasts, line_file, pick)
+    ARRIVES, BEGINS, HAS_LOST, HAS_WON, c_face, c_speech, face_programs, lasts, line_file, pick)
 from test_arika_scenes import voice
 
 ELF, DATA = (os.environ.get(name) for name in (
@@ -30,11 +30,12 @@ class c_line_tests(unittest.TestCase):
         for luck in range(100):
             lines, way = pick(1, 2, lambda luck=luck: luck / 100)
             found[lines[ARRIVES], lines[HAS_WON], way, lines[HAS_LOST]] += 1
-        self.assertEqual({key[0] for key in found}, {'110', '112'})
+        self.assertEqual({key[0] for key in found}, {
+            ('110', 0), ('112', 2)})
         self.assertEqual({key[1:3] for key in found}, {
-            ('116', 0), ('118', 0), ('119', 1)})
+            (('116', 1), 0), (('118', 3), 0), (('119', 4), 1)})
         self.assertEqual(pick(28, 27)[1], 2)        # a cheer of its own
-        self.assertEqual(pick(1, 22, lambda: 1.0)[0][HAS_WON], '115')
+        self.assertEqual(pick(1, 22, lambda: 1.0)[0][HAS_WON], ('115', 0))
 
     def test_a_speech_begins_and_ends(self):
         files = {'a.ase': voice(30)}
@@ -53,6 +54,26 @@ class c_line_tests(unittest.TestCase):
             nothing.step()
             self.assertIsNone(nothing.m_begins)
             self.assertFalse(nothing.speaks())
+
+    def test_lips_move_with_a_line_and_rest_after_it(self):
+        records = [dict(time=0.3 * index, expression=index % 5, behavior=4,
+                        flags=0x1000 * (index == 4)) for index in range(5)]
+        face, still = c_face([[], [records]], 3), c_face(None, 3)
+        for one in (face, still):
+            one.m_player.m_blink = False
+            one.talk(ARRIVES, 0)                    # no such program
+            one.step()
+            self.assertEqual(one.m_shows['blend'], 0.0)
+            one.talk(HAS_WON, 0)
+        moves = []
+        for _frame in range(120):
+            face.step()
+            still.step()
+            moves.append(face.m_shows['blend'])
+            self.assertEqual(still.m_shows['blend'], 0.0)
+        self.assertGreater(max(moves), 0.5)
+        self.assertGreater(len(set(moves)), 10)
+        self.assertEqual(set(moves[90:]), {0.0})
 
     def test_the_mixer_hears_it_and_its_end(self):
         heard = []
@@ -97,7 +118,9 @@ class c_original_line_tests(unittest.TestCase):
             ee.call(0x1F5870, place)
             names = [ee.read(ee.word(place + at), 5).split(b'\0')[0].decode()
                      for at in (0x14, 0x1C, 0x24)]
-            return names[0], (names[1], ee.word(place + 0x10)), names[2]
+            lips = [ee.word(place + at) for at in (0x18, 0x20, 0x28)]
+            return (names[0], lips[0]), (
+                names[1], lips[1], ee.word(place + 0x10)), (names[2], lips[2])
 
         for number in numbers:
             for others, *lines in LINES[number]:
@@ -126,6 +149,19 @@ class c_original_line_tests(unittest.TestCase):
         self._compare(NUMBERS[9:])
 
     @unittest.skipUnless(DATA, 'needs SDBZ_EU_BETA_DATA')
+    def test_every_line_has_its_lips(self):
+        from test_arika_fight import read_files
+        files = {number: 'ply/p%02d/p%02d.ani' % (number, number)
+                 for number in NUMBERS}
+        data = read_files(files.values())
+        for number, groups in LINES.items():
+            programs = face_programs(data[files[number]])
+            for _others, *kinds in groups:
+                for kind, lines in enumerate(kinds):
+                    for _line, lips, *_way in lines:
+                        self.assertTrue(programs[kind][lips])
+
+    @unittest.skipUnless(DATA, 'needs SDBZ_EU_BETA_DATA')
     def test_every_line_is_in_the_archive(self):
         from arika_dat import Archive
         names = {one.name for one in Archive(*(
@@ -133,7 +169,7 @@ class c_original_line_tests(unittest.TestCase):
                 'INFO.DAT', 'GAME.DAT'))).entries}
         for number, groups in LINES.items():
             for _others, arrives, wins, loses in groups:
-                for line in (*arrives, *(line for line, _way in wins), *loses):
+                for line, *_lips in (*arrives, *wins, *loses):
                     self.assertIn(line_file(number, line) + '.ase', names)
 
 

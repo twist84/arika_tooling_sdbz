@@ -26,7 +26,8 @@ from arika_scenes import (
     winner_script)
 from arika_planet import STAGE as PLANET, c_planet
 from arika_shots import FLARES, MODELS, model
-from arika_speech import ARRIVES, HAS_LOST, HAS_WON, line_file, pick
+from arika_speech import (
+    ARRIVES, HAS_LOST, HAS_WON, c_face, face_programs, line_file, pick)
 from arika_stage_walls import read_walls
 from arika_stages import parse_hit, parse_stg
 
@@ -166,6 +167,9 @@ class c_fight:
                 name: data for name, data in files.items()
                 if name.startswith(tuple(
                     line_file(number, '') for number in numbers))})
+        self.m_talks = [face_programs(files[name]) if name in files else None
+                        for name in (fighter_file(number) + '.ani'
+                                     for number in numbers)]
         self.m_age, self.m_rules = 0, (seconds, wins, all(
             name in self.m_scenes for name in ends), versus)
         self.m_pressed = BUTTONS, BUTTONS       # what is held does not count
@@ -192,7 +196,19 @@ class c_fight:
         self.m_lines = pick(one, two), pick(two, one)
 
     def _line(self, index, when):
-        return line_file(self.m_numbers[index], self.m_lines[index][0][when])
+        return line_file(
+            self.m_numbers[index], self.m_lines[index][0][when][0])
+
+    def _faces(self):
+        """Lips begin with the voice."""
+        speech = self.speech()
+        if speech is not None and speech.m_begins is not None:
+            index, when = (self.m_before.m_who, ARRIVES) if (
+                self.m_before is not None) else self.m_says
+            self.m_faces[index].talk(
+                when, self.m_lines[index][0][when][1])
+        for face in self.m_faces:
+            face.step()
 
     def speech(self):
         """The `c_speech` of the scene that is shown, or None."""
@@ -223,6 +239,7 @@ class c_fight:
             for number, place in zip(self.m_numbers, places)]
         one, two = self.m_fighters
         one.m_other, two.m_other = two, one
+        self.m_faces = [c_face(programs) for programs in self.m_talks]
         for fighter in self.m_fighters:
             fighter.m_reach = self._hand
         self._computers()
@@ -253,11 +270,12 @@ class c_fight:
         self._set_up([self._ground(*CHEERS[self.m_stage][index != shown])
                       for index in range(2)])
         won = shown == self.m_rounds.won()
+        self.m_says = shown, HAS_WON if won else HAS_LOST
         self.m_after = c_after_a_match(
             self.m_scenes, self.m_fighters, shown, won,
             self.m_camera.camera(), self._pose, self._head,
             self.m_lines[shown][1],
-            self._line(shown, HAS_WON if won else HAS_LOST))
+            self._line(*self.m_says))
 
     def _places(self, line):
         """0x23AC90: to both sides of the middle of a line.
@@ -281,6 +299,12 @@ class c_fight:
 
     def step(self, buttons=(0, 0)):
         """One frame; false when the fighters stood still, or began again."""
+        moved = self._play(buttons)
+        if moved:
+            self._faces()
+        return moved
+
+    def _play(self, buttons):
         new = [now & ~old for now, old in zip(buttons, self.m_pressed)]
         self.m_pressed, self.m_clicks = tuple(buttons), []
         if self.m_result is not None:

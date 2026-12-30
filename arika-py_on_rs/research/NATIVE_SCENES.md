@@ -80,6 +80,10 @@ begin. The game may take longer to load it. It comes from the middle, as loud as
 the voices are. Function `4A` lets an entrance wait for its end, and leaving the
 scene cuts it off (`0x1F5840`).
 
+The lips follow a program of `ply/pNN/pNN.ani` (`0x1E60A0`); its first three groups
+belong to the arrival, a victory and a defeat. Which one it is comes with the line.
+At other times the eyes blink (`0x1E6550`), also in a fight.
+
 The music of the entrances (`sqm/knrn`, or `sqm/boss` before the last opponent)
 begins when all is loaded (`0x3E6C8C`), that of the stage with the first round,
 and that of the winner with its words. Who loses against the computer hears none.
@@ -88,8 +92,7 @@ and that of the winner with its words. Who loses against the computer hears none
 
 - The game wants its button 0x10 for scenes, and only that of the player who
   arrives. Here any button of either does it.
-- Lips do not move with what is said (`0x1E60A0`), nothing trembles yet, and
-  fighter 29 cannot be looked at from closer with the shoulder buttons.
+- Nothing trembles yet, and fighter 29 cannot be looked at from closer with the shoulder buttons.
 - After the scene the same match begins again, without the scenes before it.
 - When both win the last round there is no scene, only DRAW GAME; how the game
   goes on was not traced.

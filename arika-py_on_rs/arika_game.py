@@ -2,14 +2,16 @@
 
 `c_run` is who comes when (0x3EC8A0), `c_rating` how well somebody plays, by
 which the computer fights (0x1C9790 to 0x1C9C20), `c_continue` the menu after a
-defeat (app 27) and `c_game_over` the last screen (app 41).
+defeat (app 27), `c_credits` what rolls after the last victory (0x3E2AF0) and
+`c_game_over` the last screen (app 41).
 """
 import random
 
 from arika_fight_screen import OVER_WORDS, sprite
+from arika_native_credits_data import HEADING, ROWS as CREDITS
 from arika_native_game_data import OPPONENTS, RUNS, STRONGER
 from arika_native_options_menu import (
-    CONFIRM_SOUND, CURSOR_SOUND, _c_manager, _c_page, _c_window)
+    CONFIRM_SOUND, CURSOR_SOUND, _c_manager, _c_page, _c_window, text_width)
 
 LEVELS = 1, 3, 5, 8                 # easy to very hard (0x4CBA80)
 # The least and the most by level; ten are one of skill (0x474D10, 0x474D20).
@@ -23,6 +25,13 @@ RETRY, OTHER, OVER = range(3)
 ROWS = 'Retry', 'Character Select', 'Complete'      # 0x4FC224
 STAND_FOR, FADES, FLASHES = 120, 15, 3
 OVER_FOR, OVER_FADES = 480, 15
+# Of the credits: seconds before and after, lines, and the fighters whose names
+# are there only when they are free, by the row.
+ROLLS_AFTER, STAYS, SPEED, HIGH = 2, 5, 100, 32
+BEGINS_AT, BOTTOM, STOPS_AT = 500, 448, 224
+SECRET = {13: 29, 15: 11, 24: 28, 27: 30}
+CREDITS_FADES, HURRIES = 60, 15
+RED, WHITE, BLACK = (1.0, 0.0, 0.0), (1.0, 1.0, 1.0), (0.0, 0.0, 0.0)
 
 
 class c_rating:
@@ -202,6 +211,56 @@ class c_continue:
         return out
 
 
+class c_credits:
+    """The names of who made the game; a button ends them."""
+
+    def __init__(self, fighters=()):
+        self.m_rows = [row for index, row in enumerate(CREDITS)
+                       if SECRET.get(index) is None or (
+                           SECRET[index] in fighters)]
+        self.m_age, self.m_over = 0, False
+        self.m_left = self.m_fades = None
+        way = BEGINS_AT + HIGH * (len(self.m_rows) - 1) - STOPS_AT
+        self.m_lasts = 60 * (ROLLS_AFTER + way / SPEED + STAYS)
+
+    def step(self, pressed=()):
+        self.m_age += 1
+        if self.m_left is not None:
+            self.m_left -= 1
+            self.m_over = self.m_left <= 0
+        elif 'confirm' in pressed or self.m_age >= self.m_lasts:
+            self.m_left = self.m_fades = (
+                HURRIES if 'confirm' in pressed else CREDITS_FADES)
+
+    def shade(self):
+        return 0.0 if self.m_left is None else 1 - self.m_left / self.m_fades
+
+    def sprites(self):
+        return []
+
+    def letters(self):
+        """0x3E3030: each line, over its shadow."""
+        out, rolled = [], SPEED * max(0.0, self.m_age / 60 - ROLLS_AFTER)
+        for index, row in enumerate(self.m_rows):
+            if row is None:
+                continue
+            y = BEGINS_AT + HIGH * index - rolled
+            y = max(y, STOPS_AT - HIGH * (len(self.m_rows) - 1 - index)) if (
+                index >= len(self.m_rows) - 2) else y
+            seen = min(1.0, y / HIGH, 2 - (y - BOTTOM + 2 * HIGH) / HIGH)
+            if seen <= 0:
+                continue
+            kind, size, text = row
+            wide = text_width(text, 1.0)
+            x = {1.0: BOTTOM + 64 - wide - 50, 0.8: 50}.get(
+                size, 256 - size * wide / 2)
+            for aside, color in (2, BLACK), (0, RED if (
+                    kind == HEADING) else WHITE):
+                out.append(('text', x + aside, y + aside, size, text,
+                            (*color, seen * (1 - self.shade()))))
+        return out
+
+
 class c_game_over:
     """Red letters on black, until a button or eight seconds end them."""
 
@@ -216,6 +275,9 @@ class c_game_over:
         elif self.m_age >= 10 and ('confirm' in pressed or (
                 self.m_age >= 10 + OVER_FOR)):
             self.m_left = OVER_FADES
+
+    def letters(self):
+        return []
 
     def shade(self):
         return 0.0 if self.m_left is None else 1 - self.m_left / OVER_FADES

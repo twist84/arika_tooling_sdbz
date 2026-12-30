@@ -10,12 +10,13 @@ from arika_fight import (
 from arika_fight_overlay import c_overlay
 from arika_fight_view import c_fight_view
 from arika_fighter import AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP
-from arika_fight_sound import GAME_OVER, c_fight_sound
-from arika_game import c_game_over
+from arika_fight_sound import CREDITS, GAME_OVER, c_fight_sound
+from arika_game import c_credits, c_game_over
 from arika_loading_preview import c_loading
 from arika_native_card_data import FIGHTERS
 from arika_native_computer_data import SKILLS
 from arika_native_fight_data import STARTS
+from arika_native_options_data import TEXTURES
 from arika_native_loading import (
     NEXT_STAGE, ORIGINAL, SURVIVOR, VERSUS, shown_fighter)
 from arika_options_menu_preview import SCREEN, c_options_menu_view
@@ -72,7 +73,9 @@ class c_fight_bar(W.QWidget):
         self.m_free, self.m_held, self.m_drag = c_free_camera(), set(), None
         self.m_colors, self.m_busy, self.m_loading = 'ab', False, None
         self.m_run = self.m_over = None         # of the original game
-        self.m_mode, self.m_letters = VERSUS, c_options_menu_view({})
+        self.m_known = ()                       # the fighters that are free
+        self.m_mode, self.m_letters = VERSUS, c_options_menu_view(
+            {'window': TEXTURES['window']})
         self.m_sound = c_fight_sound(None)      # who owns the bar gives it one
         self.m_timer = C.QTimer(self)
         self.m_timer.setTimerType(C.Qt.TimerType.PreciseTimer)
@@ -476,7 +479,8 @@ class c_fight_bar(W.QWidget):
                       self.m_mode, run)
         elif result == GIVE_UP or run.over():
             self.stop()
-            self.m_over = c_game_over()
+            self.m_over = c_game_over() if result == GIVE_UP else (
+                c_credits(self.m_known))
             self.setVisible(True)
             self.m_timer.start()
         else:
@@ -485,10 +489,14 @@ class c_fight_bar(W.QWidget):
             self.leads.emit({NEXT: LADDER, CHANGE: SELECT}[result])
 
     def _step_over(self):
-        """0x3F9D90: then the title comes again."""
-        self.m_sound.scene(GAME_OVER)
+        """The credits, then 0x3F9D90; then the title comes again."""
+        rolls = isinstance(self.m_over, c_credits)
+        self.m_sound.scene(CREDITS if rolls else GAME_OVER)
         self.m_over.step(['confirm'] if any(self.buttons()) else ())
-        if self.m_over.m_over:
+        if self.m_over.m_over and rolls:
+            self.m_over = c_game_over()
+            self.m_held.clear()
+        elif self.m_over.m_over:
             self.stop()
             self.leads.emit(TITLE)
         self.changed.emit()
@@ -519,6 +527,9 @@ class c_fight_bar(W.QWidget):
             if self.m_overlay is not None:
                 self.m_overlay.paint(
                     painter, self.m_over.sprites(), self.m_over.shade())
+            if self.m_letters.ready():
+                self.m_letters.paint(
+                    painter, self.m_over.letters(), smooth=smooth)
         elif self.m_picture is not None:
             painter.setRenderHint(
                 G.QPainter.RenderHint.SmoothPixmapTransform, smooth)

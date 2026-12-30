@@ -865,6 +865,7 @@ class c_menu_editor(W.QWidget):
         self.m_timer.stop()
         for bar in (self.m_boot, self.m_options, self.m_card_screens):
             bar.stop()
+        self.m_fight.m_known = self.m_store.fighters()
         if not self.m_fight.open(stage, fighters, colors, mode, run):
             self.update_navigation_status(self.m_fight.m_failed)
             self.resume()

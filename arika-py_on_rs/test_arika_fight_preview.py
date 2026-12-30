@@ -142,7 +142,7 @@ class c_bar_tests(unittest.TestCase):
             led = self._ends(result, run)
             self.assertFalse(self.m_bar.playing())
             self.assertTrue(self.m_bar.active())
-            for _frame in range(600):
+            for _frame in range(9500 if result == NEXT else 600):
                 self.m_bar.step()
             self.assertEqual(led, [preview.TITLE])
             self.assertFalse(self.m_bar.active())

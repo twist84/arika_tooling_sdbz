@@ -1,11 +1,15 @@
 """What fighters say when they arrive, and after a match (0x1ECAD0, 0x1EC0E0).
 
+`c_face` moves the lips with it, and blinks at other times (0x1E6550).
+
 Which line it is depends on the opponent and on luck, and is known as soon as
 the match is. A scene waits for its end, also when nobody can hear it.
 """
 import random
 
 from arika_audio import ase_samples
+from arika_face_player import c_face_player
+from arika_faces import parse_face
 from arika_native_speech_data import LINES
 
 ARRIVES, HAS_WON, HAS_LOST = 'arrives', 'has won', 'has lost'
@@ -19,12 +23,13 @@ def line_file(number, line):
 
 
 def pick(number, other, lot=random.random):
-    """What it says in each case, and the way it cheers."""
+    """What it says in each case with the program of its lips, and the way it
+    cheers."""
     arrives, wins, loses = next(
         lines for others, *lines in LINES[number] if other in others)
     one = lambda lines: lines[min(len(lines) - 1, int(lot() * len(lines)))]
-    first, (won, way), lost = one(arrives), one(wins), one(loses)
-    return {ARRIVES: first, HAS_WON: won, HAS_LOST: lost}, way
+    first, (won, lips, way), lost = one(arrives), one(wins), one(loses)
+    return {ARRIVES: first, HAS_WON: (won, lips), HAS_LOST: lost}, way
 
 
 def lasts(files, name):
@@ -34,6 +39,36 @@ def lasts(files, name):
         return 0
     _index, rate, payload = next(iter(ase_samples(data)))
     return int(60 * len(payload) // BLOCK * SAMPLES / rate) if rate else 0
+
+
+class c_face:
+    """The face of a fighter; `m_shows` is what it does in this frame."""
+
+    KINDS = ARRIVES, HAS_WON, HAS_LOST      # the groups of a file
+
+    def __init__(self, programs=None, seed=None):
+        """`programs` are what `face_programs` reads; without, it only blinks."""
+        self.m_programs = programs or []
+        self.m_player = c_face_player(
+            seed=random.getrandbits(32) if seed is None else seed)
+        self.m_shows = None
+
+    def talk(self, when, lips):
+        """0x1E60A0"""
+        kind = self.KINDS.index(when)
+        if kind < len(self.m_programs) and lips < len(self.m_programs[kind]):
+            self.m_player.start_program(self.m_programs[kind][lips])
+
+    def step(self):
+        self.m_shows = self.m_player.tick()
+
+
+def face_programs(data):
+    """The programs of an .ani file by their kind."""
+    source = parse_face(data)
+    programs = {one['offset']: one['records'] for one in source['programs']}
+    return [[programs[offset] for offset in group['program_offsets']]
+            for group in source['groups']]
 
 
 class c_speech:

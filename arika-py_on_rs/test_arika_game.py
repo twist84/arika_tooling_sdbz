@@ -8,7 +8,7 @@ import unittest
 from arika_computer import c_computer
 from arika_game import (
     CONTINUED, LEAST, LEVELS, LOST_ROUND, MOST, OTHER, OVER, RETRY, WON_MATCH,
-    c_continue, c_game_over, c_rating, c_run)
+    c_continue, c_credits, c_game_over, c_rating, c_run)
 from arika_native_game_data import OPPONENTS, RUNS, STRONGER
 from arika_native_select_flow import c_native_select_flow
 from arika_native_speech_data import LINES
@@ -124,6 +124,27 @@ class c_screen_tests(unittest.TestCase):
                           if one[0] == 'text'],
                          ['Retry', 'Character Select', 'Complete'])
 
+    def test_the_credits_roll_and_stop(self):
+        some, all_names = c_credits(), c_credits(set(RUNS))
+        self.assertEqual(len(all_names.m_rows) - len(some.m_rows), 4)
+        seen, last = set(), []
+        while not some.m_over:
+            some.step()
+            lines = some.letters()
+            seen.update(one[4] for one in lines)
+            last = lines if some.m_left is None else last
+        self.assertEqual(seen, {row[2] for row in some.m_rows if row})
+        self.assertEqual([one[2] for one in last if one[5][0]], [192, 224])
+        self.assertAlmostEqual(some.m_age, some.m_lasts + 60, delta=2)
+
+    def test_a_button_ends_the_credits(self):
+        credits = c_credits()
+        for frame in range(1, 999):
+            credits.step(['confirm'] if frame == 300 else [])
+            if credits.m_over:
+                break
+        self.assertEqual(frame, 315)
+
     def test_game_over(self):
         for button_at, lasts in ((None, 505), (100, 116)):
             screen = c_game_over()
@@ -163,6 +184,19 @@ class c_original_game_tests(unittest.TestCase):
                 for at, ours in zip((0x4B2770, 0x4B2E40), pair):
                     self.assertEqual(tuple(ee.read(
                         at + 56 * number + 7 * row, 7)), ours)
+
+    def test_the_lines_of_the_credits(self):
+        import struct
+        from arika_native_credits_data import ROWS
+        for index, row in enumerate(ROWS):
+            kind, size, at = struct.unpack(
+                '<IfI', self.m_ee.read(0x4D6670 + 12 * index, 12))
+            if not at:
+                self.assertIsNone(row)
+                continue
+            text = row[2].encode('shift_jis')
+            self.assertEqual(self.m_ee.read(at, len(text) + 1), text + b'\0')
+            self.assertEqual((kind, round(size, 2)), row[:2])
 
     def test_the_rating(self):
         """The game's own functions beside ours, in any order."""

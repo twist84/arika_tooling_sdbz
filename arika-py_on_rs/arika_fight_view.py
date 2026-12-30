@@ -48,6 +48,7 @@ class c_body:
     """The model of a fighter and the pose it is in."""
 
     def __init__(self, renderer, files, number, skeleton, color='a'):
+        self.m_renderer = renderer
         name = fighter_file(number) + color
         model = parse_model(files[name + '.mdl'])
         with tempfile.TemporaryDirectory() as folder:
@@ -62,12 +63,8 @@ class c_body:
         self.m_shown = shown_parts(self.m_actor.names(), number)
         if number == CHICHI:                        # 0x2D92B0
             self.m_shown |= {*STAFF, FAN}
-        face = resolve_faces(model)[0]
-        self.m_face = face['mesh']['name']
-        for batch in self.m_actor.m_batches:
-            if batch['name'] == self.m_face:
-                batch['texture'] = self.m_actor.m_pictures[
-                    face['materials'][0]]
+        self.m_faces, self.m_makes = resolve_faces(model), None
+        self.express(None)
         self.m_parents, self.m_order, nodes = {}, [], (
             self.m_actor.m_document['nodes'])
         for index, node in enumerate(nodes):
@@ -92,6 +89,24 @@ class c_body:
     @staticmethod
     def _matrix(place):
         return np.array(local_matrix(place), float)
+
+    def express(self, shows):
+        """Bend the face: one of six pairs, and how far to its second end."""
+        index, blend, end = (0, 0.0, 0) if shows is None else (
+            shows['pair_index'], shows['blend'], shows['texture_endpoint'])
+        if (index, blend, end) == self.m_makes:
+            return
+        self.m_makes, face = (index, blend, end), self.m_faces[index]
+        self.m_face = face['mesh']['name']
+        for batch in self.m_actor.m_batches:
+            if batch['name'] == self.m_face:
+                batch['texture'] = self.m_actor.m_pictures[
+                    face['materials'][min(1, max(0, end))]]
+                if 'morph' in batch:
+                    batch['bent'] = batch['positions'] + (
+                        blend * batch['morph'])
+                    if 'bones' not in batch:
+                        self.m_renderer.write(batch, batch['bent'])
 
     def restart(self):
         self.m_open, self.m_golden, self.m_swords = (0, 0), False, None
@@ -446,6 +461,8 @@ class c_fight_view:
         for index, body in enumerate(self.m_bodies):
             if fight.m_fighters[index].m_hidden:
                 continue
+            body.express(None if body.m_golden else (
+                fight.m_faces[index].m_shows))
             shown = body.parts(index == eyes)
             body.m_actor.bend(shown)
             for batch in body.m_actor.m_batches:
