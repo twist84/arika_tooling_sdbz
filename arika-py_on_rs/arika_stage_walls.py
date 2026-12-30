@@ -20,6 +20,7 @@ TINY = 1e-5
 SOFT, LIFTS = 0x20, 0x80
 # Also there (0x23CE38): it breaks; shots, or fighters, do not meet it.
 BREAKS, NOT_SHOTS, NOT_FIGHTERS = 1, 2, 4
+NOT_IN_THE_WAY, FADES = 0x40, 0x100     # of the camera, and how it goes
 
 
 def sub(a, b):
@@ -165,6 +166,7 @@ class c_hit_object:
         self.m_control = None           # the node that breaks with it
         self.m_crate = None             # what stands in the training room
         self.m_halves = ()              # (node, is it there once that broke)
+        self.m_group = None             # the node that it hangs with
 
     def moved(self, matrix):
         """The same, taken elsewhere by a matrix that keeps its shape."""
@@ -270,6 +272,12 @@ class c_stage_walls:
             self.m_kinds[kind] = mine, np.array(
                 [one.m_center for one in mine], float).reshape(-1, 3), np.array(
                 [one.m_radius for one in mine], float)
+
+    def groups(self):
+        """The nodes that a part of the stage hangs with."""
+        return {one.m_group for objects, *_rest in self.m_kinds.values()
+                for one in objects if one.m_group is not None and (
+                    not one.m_flags & NOT_IN_THE_WAY)}
 
     def move(self, parts):
         """Take the objects of some parts elsewhere, by a matrix for each."""
@@ -515,6 +523,8 @@ def read_walls(scene, hit):
                 objects[-1].m_part = part_of(names, parents, index)
                 objects[-1].m_control, objects[-1].m_halves = control, half
                 objects[-1].m_crate = crate_of(names, parents, index)
+                if node['parent'] != scene['stage_root']:
+                    objects[-1].m_group = node['parent']
         waiting += [(child, world, control, half)
                     for child in reversed(node['children'])]
     return c_stage_walls(objects)

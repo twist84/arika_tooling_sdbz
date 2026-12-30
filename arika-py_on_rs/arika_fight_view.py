@@ -30,6 +30,7 @@ from arika_planet import part_of
 from arika_stage_background import STAGE_CLASS_RGB
 from arika_stage_break_preview import c_stage_break_preview
 from arika_stages import build_stage_gltf, parse_stg
+from arika_sight import c_sight
 from arika_shots import (
     FLARES, MODELS as SHOT_MODELS, model as shot_model)
 from arika_sword import FULL, HAND, OTHER, PIECES, STREAK, SWORDS
@@ -301,10 +302,19 @@ class c_fight_view:
         if fight.m_planet is None:
             self.m_breaks = c_breaks(parse_stg(
                 files[ground + '.stg']), document, '%02d' % fight.m_stage)
-        self.m_stage = c_actor(render, document, True, self._part(
-            document) if fight.m_planet is not None else self._piece(
-                document, self.m_breaks.m_whose, COME_AND_GO if (
-                    fight.m_stage == RING) else ()))
+        whose = self._part(document) if fight.m_planet is not None else (
+            self._piece(document, self.m_breaks.m_whose, COME_AND_GO if (
+                fight.m_stage == RING) else ()))
+        self.m_stage = c_actor(render, document, True, whose)
+        # The same in smaller pieces, for where something fades.
+        last, self.m_groups = self._groups(
+            document, fight.m_walls.groups())
+        self.m_apart = {}
+        for batch in c_actor(render, document, True, lambda index: (
+                whose(index), last.get(index))).m_batches:
+            piece, group = batch['part']
+            self.m_apart.setdefault((
+                batch['name'], batch['picture'], piece), {})[group] = batch
         self.m_sky = [value / 255 for value in STAGE_CLASS_RGB[
             'CStage%02d' % fight.m_stage][0]]
         self.m_bodies = [
@@ -343,6 +353,7 @@ class c_fight_view:
             if name + '.mdl' in files
             for batch in self._model(files, name).m_batches}
         self.m_eyes, self.m_seen = c_eyes(), fight.camera()
+        self.m_sight = c_sight(fight.m_walls)
         self.restart()
 
     @staticmethod
@@ -554,9 +565,28 @@ class c_fight_view:
                    for child in node.get('children', ())}
         return lambda index: part_of(names, parents, index)
 
+    @staticmethod
+    def _groups(document, wanted):
+        """What fades together: the groups above each node, for some of them.
+
+        Returns the last such group of a node, and all above each group.
+        """
+        nodes, last, above = document['nodes'], {}, {None: ()}
+        waiting = [(index, None) for index in document['scenes'][0]['nodes']]
+        while waiting:
+            index, group = waiting.pop()
+            if index in wanted:
+                above[index] = *above[group], index
+                group = index
+            last[index] = group
+            waiting += [(child, group) for child in nodes[index].get(
+                'children', ())]
+        return last, above
+
     def restart(self):
         self.m_eyes.reset()
         self.m_flashes.clear()
+        self.m_sight.clear()
         for body in self.m_bodies:
             body.restart()
         self.step()
@@ -567,7 +597,12 @@ class c_fight_view:
             body.step(fighter)
         self.m_flashes.step(
             self.m_fight.m_fighters, self.m_fight.m_blasts.m_sparks)
-        last = self.m_fight.last_scene()
+        fight = self.m_fight
+        if fight.m_planet is None and fight.scene() is None:
+            self.m_sight.step(fight.camera(), [
+                one.m_position for one in fight.m_fighters])
+        else:
+            self.m_sight.clear()
         if self.m_breaks is not None:
             self.m_breaks.m_preview.update()
             worlds = self.m_stage.m_worlds
@@ -594,12 +629,28 @@ class c_fight_view:
                 last.m_broken if hasattr(last, 'm_broken') else (
                     fight.m_broken), fight.m_walls.m_crates)
             parts = self.m_breaks.shifts()
+        faint = []
+        seen = {} if camera is not None else self.m_sight.m_seen
+        much = {group: min((seen[one] for one in above if one in seen),
+                           default=1.0)
+                for group, above in self.m_groups.items()} if seen else {}
+        fading = {group for group, part in much.items() if part < 1}
         for batch in self.m_stage.m_batches:
-            if batch['part'] in gone:
+            piece = batch['part']
+            if piece in gone:
                 continue
-            place = parts.get(batch['part'])
-            render.draw(batch, matrix if place is None else matrix @ place,
-                        how='front', limit=0.5)
+            place = parts.get(piece)
+            place = matrix if place is None else matrix @ place
+            apart = self.m_apart[batch['name'], batch['picture'], piece] if (
+                fading) else {}
+            if fading.isdisjoint(apart):
+                render.draw(batch, place, how='front', limit=0.5)
+                continue
+            for group, one in apart.items():
+                if group in fading:
+                    faint.append((one, place, much[group]))
+                else:
+                    render.draw(one, place, how='front', limit=0.5)
         if self.m_breaks is not None:
             self.m_breaks.draw(self.m_stage, matrix)
         for index, body in enumerate(self.m_bodies):
@@ -623,4 +674,8 @@ class c_fight_view:
         self._draw_blasts(matrix)
         self._draw_streaks(matrix)
         self._draw_flashes(matrix)
+        for batch, place, part in faint:
+            if part > 0:
+                render.draw(batch, place, (1, 1, 1, part), 'clear front',
+                            0.0)
         return render.finish(self.m_sky)

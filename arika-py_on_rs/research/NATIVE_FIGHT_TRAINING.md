@@ -48,11 +48,10 @@ stand, each low, medium, high and indestructible, under names such as
 `at00_In1`. `0x297030` hides them all and shows those that were asked for: the
 one in the middle, or several (nine boxes, five pillars, three stands without
 the middle one). At first there are none. When the page changed something both
-go back to where they began (`0x407920`).
+go back to where they began (`0x407920`). One in the middle fades, as in
+`NATIVE_FIGHT_SIGHT.md`, so it does not hide the fighters.
 
 ## Open
 
-- One in the middle can hide both fighters. Whether the game does something
-  about that was not looked up.
 - The marks around a row of the obstacle page are an empty part of its
   picture in the beta; the pointer of the other pages is shown instead.

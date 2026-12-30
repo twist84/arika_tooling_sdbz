@@ -258,6 +258,10 @@ class c_fight:
         last = self.last_scene()
         return self.m_things.m_struck if last is None else last.m_struck
 
+    def scene(self):
+        """The scene that is shown instead of the match, or None."""
+        return self.m_before or self.m_after or self.m_finale
+
     def shaken(self):
         """What was struck, but stands."""
         return self.m_things.m_shaken if self.last_scene() is None else ()
