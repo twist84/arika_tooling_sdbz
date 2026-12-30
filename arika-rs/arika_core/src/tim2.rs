@@ -158,8 +158,8 @@ pub fn encode_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>> {
         let mut encoder = png::Encoder::new(&mut out, width, height);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
-        encoder.set_compression(png::Compression::Best);
-        encoder.set_filter(png::FilterType::Paeth);
+        encoder.set_compression(png::Compression::High);
+        encoder.set_filter(png::Filter::Paeth);
         let mut writer = encoder
             .write_header()
             .map_err(|e| ArikaError::Other(format!("png header: {e}")))?;
