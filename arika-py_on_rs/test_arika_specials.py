@@ -66,9 +66,13 @@ def shots(fighters):
     """What flies, with bodies like balls and hands in the middle."""
     def ball(fighter, *_):
         return [(np.array(fighter.m_position, float), 4.0)]
-    return c_blasts(fighters, lambda fighter, _bone, offset: [
-        a + b for a, b in zip(fighter.m_last, offset)], ball, ball,
-        flat_floor, None)
+
+    def place(fighter, _bone, offset):
+        x, y, z = offset
+        sine, cosine = np.sin(fighter.m_angle), np.cos(fighter.m_angle)
+        return [a + b for a, b in zip(fighter.m_last, (
+            x * cosine + z * sine, y, z * cosine - x * sine))]
+    return c_blasts(fighters, place, ball, ball, flat_floor, None)
 
 
 def flipped(buttons, sideways, upside=False):
@@ -209,6 +213,48 @@ class c_special_tests(unittest.TestCase):
             self.assertLess(short, long)
             self.assertLess(0, little)
             self.assertLess(little, much)
+
+    def _shoots(self, number, kind, held=0):
+        """The health it costs, and how many shots there were."""
+        fighters = pair((number, 1), 40.0)
+        blasts, seen = shots(fighters), set()
+        for fighter in fighters:
+            fighter.m_moves.m_hits = c_shot_hits()
+        fighters[0].m_super = 240
+        row = dict(data.SPECIALS[number])[kind][0]
+        health = fighters[1].m_health
+        for buttons in enter([way & ~0x20 for way in row[2:-1]], LIGHT) + (
+                [LIGHT] * held) + [0] * 260:
+            step_match(fighters, (buttons, 0), None, near, None, blasts)
+            seen |= {id(shot) for shot in blasts.m_beams}
+        self.assertEqual((blasts.m_beams, fighters[0].m_state), ([], 0))
+        return health - fighters[1].m_health, len(seen)
+
+    def test_shots_fly_hurt_and_are_gone(self):
+        for number, kind, count in (
+                (2, 7, 1), (2, 8, 5), (2, 103, 11), (5, 107, 10), (9, 13, 1),
+                (10, 109, 1), (22, 39, 1), (23, 45, 1), (29, 54, 2)):
+            hurt, seen = self._shoots(number, kind)
+            self.assertGreater(hurt, 0, (number, kind))
+            self.assertGreaterEqual(seen, min(2, count), (number, kind))
+
+    def test_the_death_ball_grows_while_it_is_held(self):
+        from arika_native_shot_data import RECORDS
+        from arika_shots import c_grows
+        owner, other = pair((9, 1), 60.0)
+        ball = c_grows(owner, RECORDS[0x4B0220], [None] * 6, 14, (0, 0, 0), 2,
+                       RECORDS[0x4B0268], False)
+        ball.start((0.0, 30.0, 0.0))
+        for _frame in range(40):
+            ball.step()
+        wide = ball.m_data.m_radius
+        self.assertAlmostEqual(wide, 2 * (4 + 40 * 0.3) / 4)
+        ball.throw()
+        for _frame in range(10):
+            ball.step()
+        self.assertEqual((ball.m_data.m_radius, ball.m_level), (wide, 3))
+        ball.meet()
+        self.assertEqual(ball.m_level, 4)
 
     def test_up_and_down_bend_the_beam(self):
         self.assertEqual(self._fire(20)[1], {0.0})

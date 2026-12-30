@@ -252,10 +252,10 @@ class c_blasts:
                 blast.m_flash = None
         for beam in list(self.m_beams):
             beam.step()
-            for one in getattr(beam, 'm_left', ()):     # where it ended
+            while getattr(beam, 'm_after', None):       # where it ended
+                one = beam.m_after.pop(0)
                 one.start(beam.m_place)
                 self.m_beams.append(one)
-            beam.m_left = []
         self._sweep()
 
     def _sweep(self):

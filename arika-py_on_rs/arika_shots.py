@@ -70,7 +70,7 @@ class c_shot:
         self.m_aims = data.m_cone and pitch is None
         # How it turns about its axes in a frame, or only about its way.
         self.m_spin = spin if isinstance(spin, tuple) else (0.0, 0.0, spin)
-        self.m_age, self.m_hit_before, self.m_left = 0, False, []
+        self.m_age, self.m_hit_before, self.m_after = 0, False, []
         self.m_aim = self.m_target          # whom it follows
         self.m_life, self.m_count = data.m_life, data.m_count
         self.m_flags = data.m_flags         # stay when the record changes
@@ -433,7 +433,7 @@ class c_bursts(c_shot):
     def _end(self):
         """0x3DE6F0"""
         self.m_state = ENDS
-        self.m_left.append(c_late(
+        self.m_after.append(c_late(
             self.m_owner, self.m_burst, self.m_hits, self.m_bone, level=2,
             pitch=0.0))
         self.m_owner.sound_far(40)

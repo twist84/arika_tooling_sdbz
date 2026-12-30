@@ -339,6 +339,7 @@ class c_fighter_tests(unittest.TestCase):
     @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
     def test_beside_the_original_code(self):
         from fighter_oracle import compare
+        from test_arika_specials import c_long
         elf = Path(ELF).read_bytes()
         seen = set()
         for seed, options in enumerate((
@@ -347,8 +348,8 @@ class c_fighter_tests(unittest.TestCase):
                 dict(floor=high_floor, positions=((-20, 0, 0), (20, 50, 0))),
                 dict(floor=lambda start, end: None if abs(end[0]) > 20
                      else flat_floor(start, end)))):
-            seen |= compare(elf, seed=seed + 4, frames=250,
-                            lengths=c_lengths(), **options)
+            seen |= compare(elf, seed=seed + 10, frames=250,
+                            lengths=c_long(), **options)
         self.assertLessEqual({*range(9), 18, 19, 35, 43, 55}, seen)
 
     @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
