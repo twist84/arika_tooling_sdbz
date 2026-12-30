@@ -34,6 +34,7 @@ from arika_card_screens_preview import (
 from arika_native_cards import c_fade
 from arika_options_menu_preview import c_options_menu_bar
 from arika_fight_preview import c_fight_bar
+from arika_fight_sound import c_fight_sound
 from arika_native_loading import VERSUS
 from arika_menu_frame_match import normalize_reference, rank_samples
 from PIL import Image
@@ -407,6 +408,7 @@ class c_menu_editor(W.QWidget):
         self.m_card_screens.closed.connect(self.close_card_screen)
         layout.addWidget(self.m_card_screens)
         self.m_fight = c_fight_bar()
+        self.m_fight.m_sound = c_fight_sound(self.m_sound)
         self.m_fight.closed.connect(self.close_fight)
         layout.addWidget(self.m_fight)
         self.m_store = store

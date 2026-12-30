@@ -10,6 +10,7 @@ from arika_fight import (
 from arika_fight_overlay import c_overlay
 from arika_fight_view import c_fight_view
 from arika_fighter import AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP
+from arika_fight_sound import c_fight_sound
 from arika_loading_preview import c_loading
 from arika_native_card_data import FIGHTERS
 from arika_native_fight_data import STARTS
@@ -64,6 +65,7 @@ class c_fight_bar(W.QWidget):
         self.m_free, self.m_held, self.m_drag = c_free_camera(), set(), None
         self.m_colors, self.m_busy, self.m_loading = 'ab', False, None
         self.m_mode, self.m_letters = VERSUS, c_options_menu_view({})
+        self.m_sound = c_fight_sound(None)      # who owns the bar gives it one
         self.m_timer = C.QTimer(self)
         self.m_timer.setTimerType(C.Qt.TimerType.PreciseTimer)
         self.m_timer.setInterval(1000 // 60)
@@ -248,6 +250,7 @@ class c_fight_bar(W.QWidget):
     def stop(self):
         """Close at once, without a `closed` signal."""
         self.m_timer.stop()
+        self.m_sound.stop()
         self.m_fight = self.m_view = self.m_picture = None
         self.m_loading = None               # its thread ends by itself
         self.m_held.clear()
@@ -382,6 +385,7 @@ class c_fight_bar(W.QWidget):
             if not self.m_pause.isChecked():
                 before = self.m_fight.m_fighters
                 moved = self.m_fight.step(self.buttons())
+                self.m_sound.step(self.m_fight, self.m_fight.camera(), moved)
                 if self.m_fight.m_fighters is not before:
                     self.m_view.restart()       # another round
                 elif moved:

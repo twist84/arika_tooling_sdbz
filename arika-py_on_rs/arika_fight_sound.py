@@ -1,0 +1,123 @@
+"""What a match sounds like: fighters, the referee and the music.
+
+`c_fighter.m_heard` tells the sounds of a frame. This picks who makes them, how
+loud and from which side, as 0x1E5B00 and 0x2FC320 of the EU-beta ELF do, and
+gives them to the mixer of the menus. It draws nothing and needs no window.
+"""
+import math
+import random
+
+import numpy as np
+
+from arika_fight_screen import (
+    DRAW, FINAL, KNOCKOUT, PERFECT, ROUND, TIME_UP, WINNER)
+from arika_native_sound_data import COMMON, CRIES, CRY, LIES, VOICE
+
+# How many of a kind one fighter makes at once; the next ends the first.
+PLACES = {VOICE: 1, 'own': 3, COMMON: 3}
+LOUD = {VOICE: 1.0, 'own': 0.57, COMMON: 0.57}          # 0x49A700
+NEAR, FAR = 60.0, 150.0         # between them it moves more and more aside
+ASPECT = 4 / 3
+EFFECTS = 'snd/comeff'
+REFEREE = 3                     # the bank, and what is said at which frame
+SAYS = {KNOCKOUT: {10: 7}, DRAW: {0: 8}, PERFECT: {10: 7, 125: 9},
+        TIME_UP: {0: 10}}
+READY, LAST, FIGHT, FIRST = 0, 1, 6, 2
+# The music of a stage, and that of two rivals (0x23A750).
+STAGES = {0: 1, 1: 2, 2: 3, 3: 4, 4: 7, 5: 8, 6: 10, 7: 11, 8: 12, 9: 13,
+          10: 14, 11: 15, 12: 16}
+RIVALS = {frozenset((1, 2)): 18, frozenset((5, 22)): 20}
+VICTORY = 26
+
+
+def own_file(number):
+    return 'ply/p%02d/p%02d' % (number, number)
+
+
+def said(words):
+    """0x2CFCB0: the number in the referee's file, or None."""
+    if words.m_what == ROUND:
+        final = words.m_value == FINAL
+        return {10: LAST if final else READY, 90: FIGHT, 40: None if final
+                else FIRST + min(3, words.m_value)}.get(words.m_age)
+    return SAYS.get(words.m_what, {}).get(words.m_age)
+
+
+def side(camera, place):
+    """0x1E5B00: -1 is left, 1 is right; close to the camera all is centred."""
+    eye, target = camera[:2]
+    much = min(1.0, max(0.0, math.dist(eye, target) - NEAR) / (FAR - NEAR))
+    return max(-1.0, min(1.0, across(camera, place))) * much
+
+
+def across(camera, place):
+    """Where on the picture it is: -1 at its left edge, 1 at the right."""
+    eye, target, _roll, view = camera
+    back = np.subtract(eye, target)
+    back = back / (np.linalg.norm(back) or 1.0)
+    right = np.cross((0.0, 1.0, 0.0), back)
+    right = right / (np.linalg.norm(right) or 1.0)
+    offset = np.subtract(place, eye)
+    depth = -float(offset @ back)
+    if depth <= 0:
+        return 0.0
+    return float(offset @ right) / (
+        depth * math.tan(math.radians(view) / 2) * ASPECT)
+
+
+class c_fight_sound:
+    def __init__(self, sound, chooser=random):
+        """`sound` is a `c_menu_sound`, or None for silence."""
+        self.m_sound, self.m_chooser = sound, chooser
+        self.m_words, self.m_heard = None, False
+
+    def _pick(self, number, channel, what):
+        """The channel and sample; chance tells which cry it is."""
+        if channel != CRY:
+            return channel, what
+        if what == LIES:                            # 0x1DD360
+            if self.m_chooser.randrange(6):
+                return None
+            what += self.m_chooser.randrange(2)
+        cries = CRIES[number][what]
+        return VOICE, self.m_chooser.choice(cries)
+
+    def step(self, fight, camera, moved=True):
+        """After each frame of the match."""
+        if self.m_sound is None or not self.m_sound.start():
+            return
+        for index, fighter in enumerate(fight.m_fighters if moved else ()):
+            number, at = fighter.m_moves.m_number, None
+            for sound in fighter.m_heard:
+                picked = self._pick(number, *sound)
+                if picked is None:
+                    continue
+                channel, what = picked
+                at = side(camera, fighter.m_position) if at is None else at
+                self.m_sound.play_at(
+                    (index, channel), PLACES[channel],
+                    EFFECTS if channel == COMMON else own_file(number), what,
+                    LOUD[channel], at, channel == VOICE)
+        self.m_heard = True
+        words = fight.m_rounds.m_words
+        line = said(words)
+        if line is not None and (words, words.m_age) != self.m_words:
+            self.m_sound.play([(REFEREE, line)])
+        self.m_words = words, words.m_age
+        self.m_sound.music(self._music(fight))
+
+    def _music(self, fight):
+        if fight.m_before is not None:
+            return None
+        if fight.m_rounds.m_words.m_what == WINNER or (
+                fight.m_after is not None):
+            return VICTORY
+        numbers = frozenset(
+            fighter.m_moves.m_number for fighter in fight.m_fighters)
+        return RIVALS.get(numbers, STAGES.get(fight.m_stage, 1))
+
+    def stop(self):
+        if self.m_sound is not None and self.m_heard:
+            self.m_heard = False
+            self.m_sound.silence()
+            self.m_sound.music(None)
