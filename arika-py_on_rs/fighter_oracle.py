@@ -21,7 +21,7 @@ from arika_actions import c_elf_reader
 from arika_fight_camera import c_fight_camera, row
 from arika_fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, TURN, TURN_STEP, UP,
-    THROWS, c_fighter, c_moves, flat_floor, step_match)
+    SPECIAL, THROWS, c_fighter, c_moves, flat_floor, step_match)
 from arika_fighter_specials import c_specials
 from arika_native_hit_data import WEIGHT
 from arika_native_sound_data import (
@@ -74,7 +74,7 @@ KEYS = (
 VOICE_LISTS = {2: 0x4A1BA0, 9: 0x491ED0, 11: 0x4A43B0, 24: 0x493A30,
                25: 0x494290, 28: 0x4A7DD0, 29: 0x4A8140}
 EFFECTS, TRAIL = 0x63C000, 22           # that of the homing attack
-BLOW_VOICES, HIT_SOUNDS = 0x47CB20, 0x47C150
+BLOW_VOICES, HIT_SOUNDS, LETS_GO = 0x47CB20, 0x47C150, 0x47CBC0
 
 
 def signed_byte(value):
@@ -101,7 +101,7 @@ class c_native_fighter:
         self.m_at = at = allocate(0x1D00)
         own = allocate(0x200)               # with the throw of its class
         ee.write(own, ee.read(ee.m_class, 0x200))
-        for offset in (208, 212, 216, 224, 296, 308):
+        for offset in (208, 212, 216, 224, 260, 264, 296, 304, 308):
             write(own + offset, ee.word(OWN_CLASSES[number] + offset), 4)
         write(at, own, 4)
         write(at + 0x24, 0x40000, 4)
@@ -251,6 +251,7 @@ class c_native_fighter:
         write(self.m_clock + 0x90, -1 if self.m_action.m_finished else
               self.m_action.m_index, 4)
         write(self.m_clock + 0x98, self.m_action.frame, 4)
+        write(self.m_clock + 0x9C, self.m_action.length, 4)
         write(self.m_clock + 0xA9, self.m_ended, 1)
         self.m_ee.write(self.m_clock + 0x30, struct.pack(
             '<4f', *self.m_action.m_moved, 1))
@@ -261,13 +262,13 @@ class c_native_fighter:
         self.m_ee.call(READ, self.m_pad, self.m_at, 0, buttons)
         self.m_ee.call(FRAME, self.m_at)
 
-    def take(self, hit, one, angle, flew=False):
+    def take(self, hit, one, angle, flew=False, pitch=0.0):
         """Queue a hit like 0x2FFB20, and work through the queue."""
         ee, entry = self.m_ee, self.m_at + 0x3B0
         ee.write(self.m_record, hit.m_data[:36])
         ee.write(entry, struct.pack(
             '<4I4f', self._shell(one) if flew else one.m_at, self.m_record,
-            0, 0, 0, angle, 0, 1))
+            0, 0, pitch, angle, 0, 1))
         ee.write_int(self.m_at + 0x3A0, 1, 4)
         ee.call(0x1CC220, self.m_at)
         ee.write_int(self.m_at + 0x3A0, 0, 4)
@@ -379,6 +380,7 @@ class c_native_match:
             0xF60010: self._streak, 0xF60014: self._glow,
             0xF60018: self._hold, 0x391390: self._cuts})
         ee.m_stubs.update({address: nothing for address in (
+            0x3B25A0, 0x1D00F0, 0x38A0C0, 0x1E5850,
             0xF40000, 0xF50000, 0x2E78C0, 0x2E77C0,
             0x31D060, 0x31D600, 0x31D6E0, 0x35BD00, 0x35BD90,
             0x2D9EA0, 0x2EFFA0, 0x2F0660, 0x1D0150, 0x1D0110,
@@ -399,7 +401,7 @@ class c_native_match:
         ee.m_stubs.update({
             0x1E5500: self._hears(VOICE), 0x1E5780: self._hears(OWN),
             0x1E57F0: self._hears(COMMON), 0x1E5630: self._hears(CRY),
-            0x1E56F0: self._blow_voice, 0x1E5860: self._hit_sound,
+            0x2D4C30: self._stops_time, 0x1E5570: self._lets_go, 0x1E56F0: self._blow_voice, 0x1E5860: self._hit_sound,
             0x2B8A80: self._spark, 0x3899D0: self._particle,
             0x389B10: lambda one, kind, _camera, group, *_: (
                 self._particle(one, kind, group)),
@@ -428,6 +430,10 @@ class c_native_match:
         for met in self.m_met.values():
             ee.write_int(met + 184, ee.allocate(0x10), 4)
         ee.m_stubs[0x1CD6D0] = self._leaves
+        ee.m_stubs[0x3B2970] = lambda *_: self.m_may_grow()
+        ee.m_stubs[0x2DE7D0] = (
+            lambda at, on, *_: ee.write_int(at + 0x18E0, on, 4))
+        self.m_may_grow = lambda: False
         self.m_blast = ee.allocate(0xA00)           # for those of throws
         ee.write_int(self.m_blast, 0x4F50A0, 4)
         for offset in (0x594, 0x598):
@@ -488,6 +494,19 @@ class c_native_match:
         at = self.m_ee.word(source + 4)
         number = signed_byte(self.m_ee.read(
             BLOW_VOICES + 5 * self.m_ee.word(at + 0x528) + kind, 1)[0])
+        return self._hears(VOICE)(source, number & 0xFFFFFFFF)
+
+    def _stops_time(self, _world, at, *_):
+        """0x2D4F60: what is seen and heard of it."""
+        self._of(at).m_heard.append((COMMON, 6))
+        self.m_sparks.append([EFFECTS, 3, 0, (0, 0, 0), 1.0])
+        return 0
+
+    def _lets_go(self, source, which, *_):
+        """0x1E5570"""
+        number = signed_byte(self.m_ee.read(
+            LETS_GO + 124 * which + 4 * self.m_ee.word(
+                self.m_ee.word(source + 4) + 0x528), 1)[0])
         return self._hears(VOICE)(source, number & 0xFFFFFFFF)
 
     def _hit_sound(self, source, kind, guarded, *_):
@@ -581,7 +600,8 @@ class c_native_match:
 
     def _leaves(self, at, *_):
         self.m_thrown.append(at)
-        return self.m_blast if self.m_ee.word(at + 0x538) == THROWS else 0
+        return self.m_blast if self.m_ee.word(at + 0x538) in (
+            THROWS, SPECIAL) else 0
 
     def _sweep(self, *_):
         ee = self.m_ee
@@ -786,17 +806,21 @@ def read_attacks(elf, number, slots):
 def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
         (-15, 0, 0), (15, 0, 0)), lengths=None, script=None, floor=flat_floor,
             wall=None, trails=None, steer=None, hits=None,
-            meets=None, pose=None, blasts=None, moves=None):
+            meets=None, pose=None, blasts=None, moves=None, gauge=0):
     chooser = random.Random(seed)
     if moves is None:
         moves = [c_moves(number, lengths, trails, hits) for number in numbers]
     native = c_native_match(elf, moves, positions, floor, wall)
     fighters = [c_fighter(*pair, floor, wall) for pair in zip(moves, positions)]
     fighters[0].m_other, fighters[1].m_other = fighters[1], fighters[0]
-    for fighter in fighters:
+    for left, fighter in zip(native.m_fighters, fighters):
         fighter.m_first = True              # replaced in the original
+        fighter.m_super = gauge
+        native.m_ee.write_int(left.m_gauge + 0x1C, gauge, 4)
     if blasts is not None:
         blasts = blasts(fighters)
+    native.m_may_grow = lambda: any(
+        beam.may_grow() for beam in blasts.m_beams) if blasts else False
     camera, native_camera = c_fight_camera(fighters), c_native_camera(native)
     held, taps, seen = [0, 0], [[], []], set()
     for frame in range(frames):
@@ -829,10 +853,10 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
             pair = [native.m_fighters[fighters.index(which)]
                     for which in (two, one)]
             pair[0].take(hit, pair[1], angle)
-        for two, hit, one, angle in blasts.m_met if blasts else ():
+        for two, hit, one, angle, pitch in blasts.m_met if blasts else ():
             pair = [native.m_fighters[fighters.index(which)]
                     for which in (two, one)]
-            pair[0].take(hit, pair[1], angle, True)
+            pair[0].take(hit, pair[1], angle, True, pitch)
             seen.add('blast')
         for left, right in zip(native.m_fighters, fighters):
             if native.m_thrown.count(left.m_at) != len(right.m_thrown):

@@ -9,6 +9,7 @@ stand in the way of others. From the EU-beta ELF, like
 """
 import math
 
+from arika_beams import c_beam, c_beam_kind
 from arika_commands import c_command, c_pad
 from arika_fighter_homing import aim
 from arika_native_sound_data import OWN, VOICE
@@ -21,7 +22,7 @@ ATTACK, HOMING, BLOCK = 53, (26, 27), 43
 # From where one may begin (0x4A0C40).
 FROM = {*range(18), *HOMING, 32, 33, 39, 45, 47, 48, 52, 53, 55,
         *range(67, 79)}
-LATE = 10                               # frames of a blow, a homing attack
+LATE, LATE_SUPER = 10, 16               # frames of a blow, a homing attack
 REVERSAL = 10                           # what it adds, at the last moment
 END = 0.1919862                         # 11 degrees: 0x4F8180
 
@@ -53,8 +54,10 @@ class c_specials:
     def _ready(fighter, kind):
         """0x22B0D0"""
         state, need = fighter.m_state, NEEDS.get(kind)
-        if state in (ATTACK, *HOMING) and (
-                fighter.m_locked or fighter.m_since > LATE):
+        if state in (ATTACK, *HOMING) and (fighter.m_locked or (
+                fighter.m_since > (LATE_SUPER if kind in SUPERS else LATE))):
+            return False
+        if kind in SUPERS and fighter.m_super < FOR_SUPERS:
             return False
         if need is not None and not need(fighter):
             return False
@@ -280,7 +283,7 @@ def trade(fighter, _heavy):
     """0x1F8440, 0x1F85D0: health for the super gauge."""
     fighter.face()
     fighter.play(slot_of(fighter, 6), 0, 0.02)
-    fighter.m_glow = 6
+    fighter.m_glow = 'eff/e01/e01243', 'Ground', 0.0, 0
     done = False
     while True:
         yield
@@ -298,5 +301,160 @@ def trade(fighter, _heavy):
             fighter.come_to_rest()
 
 
-SCRIPTS = {4: rise, 5: rush, 6: trade}
-NEEDS = {6: lambda fighter: fighter.m_health >= 2}
+# How it flies: light, heavy (0x4AD490, 0x4AD5B0 for Krillin, 0x4AD640).
+BEAMS = {
+    3: (c_beam_kind(1.6, 2.0, 2.0, 1.0), c_beam_kind(3.0, 2.0, 2.0, 1.0)),
+    33: (c_beam_kind(1.4, 2.0, 2.0, 1.0, math.radians(2)),
+         c_beam_kind(3.0, 2.0, 2.0, 1.0, math.radians(2)))}
+STRONGER = {                            # the same as a Super Saiyan
+    3: (c_beam_kind(1.6, 3.0, 3.0, 1.5, math.radians(2), 8),
+        c_beam_kind(3.0, 3.0, 3.0, 1.5, math.radians(2), 8))}
+GREAT = (c_beam_kind(3.0, 4.0, 4.0, 2.0, most=10),
+         c_beam_kind(3.0, 6.0, 6.0, 3.0, most=10))
+# What is around one: the effect, on which bone, how far out, which group.
+GATHERS = 'eff/e01/e01240', 'RForearm', 3.5, 1
+RIGHT_HAND, AT_FEET = 15, 4             # of `BONES`
+LETS_GO = {1: 23, 4: 21}                # 0x47CC00: with which shout
+
+
+def fire(fighter, kind, pieces, bone, offset=(0.0, 0.0, 0.0), level=1):
+    """0x3D0690: a beam, which one steers while the move goes on."""
+    move = fighter.m_attack
+    beam = c_beam(fighter, kind, pieces, fighter.hits(), bone, offset, level,
+                  lambda: fighter.m_attack is move)
+    fighter.m_thrown.append((beam, None))
+    return beam
+
+
+def wave(kind):
+    """0x1F5DE0, 0x1F6060: gathers strength for as long as it is held."""
+    def script(fighter, heavy):
+        slot, button = slot_of(fighter, kind), HEAVY if heavy else LIGHT
+        data = BEAMS[kind][heavy]
+        fighter.face()
+        fighter.play(slot, 0, 0.02)
+        fighter.gain(3)
+        held, phase, pieces, time, wait = True, 0, 2, 0, 0
+        high = fighter.m_stance != GROUND
+        while True:
+            yield
+            fighter.advance()
+            held = held and fighter.holds(button)
+            frame = fighter.m_action.frame
+            if phase == 0:
+                phase = int(frame >= 2)
+                fighter.m_glow = GATHERS if phase else None
+            elif phase == 1:
+                if fighter.m_action.m_finished:
+                    phase, wait = 2, 35
+                    fighter.play(slot, 1, 0.3)
+                    fighter.advance()
+                    fighter.sound(48)
+            elif phase == 2:
+                if wait > 0:
+                    wait -= 1
+                    if not wait:
+                        fighter.sound(49)
+                time += 1
+                if time >= data.m_charge:
+                    pieces, time = pieces + 1, time - data.m_charge
+                if not held or pieces >= data.m_most:
+                    phase = 3
+                    fighter.sound(LETS_GO[fighter.m_moves.m_number], VOICE)
+                    fighter.play(slot, 2)
+                    fighter.advance()
+            elif phase == 3:
+                if frame >= 252:
+                    phase, fighter.m_glow = 4, None
+                    wait = pieces * data.m_frames
+                    level = 1
+                    if fighter.m_super_form and kind in STRONGER:
+                        pieces, level = pieces + 1, 3
+                        data = STRONGER[kind][heavy]
+                    fire(fighter, data, pieces, RIGHT_HAND, level=level)
+                    fighter.sound(50)
+            elif phase == 4:
+                wait -= 1
+                if wait <= 0:
+                    phase = 5
+                    last = fighter.m_action.length - (4 if high else 1)
+                    fighter.play(slot, 3, 0.02)
+            elif frame >= last or fighter.m_action.m_finished:
+                fighter.come_to_rest()
+    return script
+
+
+def great_wave(fighter, _heavy):
+    """0x21B9D0, 0x21BB10: press on and on for a longer beam."""
+    fighter.face()
+    slot = 341                                      # also in the air
+    fighter.play(slot, 0, 0.02)
+    fighter.sound(28, VOICE)
+    fighter.keep_safe(11)
+    phase, pieces, data = 0, 6, GREAT[0]
+    while True:
+        yield
+        fighter.advance()
+        frame = fighter.m_action.frame
+        if phase == 0:
+            if frame >= 7:
+                phase = 1
+                fighter.spend(80)
+                fighter.stop_time('RHand')
+                fighter.sound(48)
+        elif phase == 1:
+            if frame >= 252:
+                phase, level, wait = 2, 1, pieces * 8 - 10
+                fighter.sound(23, VOICE)
+                fighter.sound(66)
+                if fighter.m_super_form:
+                    data, level = GREAT[1], 3
+                beam = fire(fighter, data, pieces, AT_FEET,
+                            (0.0, 10.0, 10.0), level)
+                pressed = 0
+        elif phase == 2:
+            pressed += bool(fighter._pressed(LIGHT | HEAVY))
+            wait -= 1
+            if wait > 0:
+                continue
+            if pieces < data.m_most and pressed >= 3 and beam.grow():
+                pressed, wait, pieces = pressed - 3, 8, pieces + 1
+            else:
+                phase = 3
+                fighter.play(slot, 2, 0.02)
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+CRIES_OUT = {1: 17, 2: 23, 5: 22, 12: 31}
+
+
+def transform(fighter, _heavy):
+    """0x221C80, 0x221CA0: a Super Saiyan until the round is over."""
+    fighter.face()
+    fighter.play(slot_of(fighter, 134), 0, 0.02)
+    fighter.keep_safe(15)
+    frames = 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frames += 1
+        if frames == 2:
+            fighter.stop_time('Head')
+            fighter.spend(80)
+            fighter.sound(CRIES_OUT[fighter.m_moves.m_number], VOICE)
+        elif frames == 15:
+            fighter.m_super_form = True
+            fighter.sound(63)
+        elif frames > 15 and fighter.m_action.frame >= 50:
+            fighter.come_to_rest()
+
+
+SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 33: wave(33),
+           104: great_wave, 134: transform}
+FOR_SUPERS = 80                         # of the super gauge
+SUPERS = {104, 134}
+GLOWS = 'eff/e01/e01243', 'eff/e01/e01240'
+NEEDS = {6: lambda fighter: fighter.m_health >= 2,
+         134: lambda fighter: not fighter.m_super_form}

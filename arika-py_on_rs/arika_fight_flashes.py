@@ -18,7 +18,6 @@ MODEL, FILE = 'eff/e00/e00z', 'eff/e00/e%05d.ebz'
 GUARDED, STAGE = 50, 200
 BY_HAND, SPREAD, RINGS = 4, 5, 21       # effects that the table names
 SIZE = 2.0
-OWN = 'eff/e%02d/e%02d%03d'              # of a special move, by its number
 TRAIL, AHEAD = 22, 7.5                  # 0x1E1230, 0x4F80B0
 
 
@@ -39,11 +38,6 @@ def flashes(kind):
     return [(6 + (kind >= 32), 0, SIZE)] if kind < 40 else [
         (6, 0, SIZE), (SPREAD, 0, SIZE)] if kind < 48 else [
             (10 + kind - 48, 0, SIZE)]
-
-
-def glow(number, move):
-    """The effect that belongs to a special move of a fighter."""
-    return OWN % (number, number, move + 237)
 
 
 def turned(place, yaw=0.0, pitch=0.0, size=1.0):
@@ -107,13 +101,13 @@ class c_flashes:
         if fighter.m_glow is None:
             self.m_glows.pop(index, None)
             return
-        name = glow(fighter.m_moves.m_number, fighter.m_glow)
+        name, bone, out, group = fighter.m_glow
         if self.m_glows.get(index, (None,) * 3)[2] != name + 'z':
             data = self.m_files.get(name + '.ebz')
             self.m_glows[index] = [None if data is None else c_effect(
-                data, 1, self.m_chooser), None, name + 'z']
+                data, 1 << group, self.m_chooser), None, name + 'z']
         mine = self.m_glows[index]
-        mine[1] = turned(fighter.reach(fighter, 'Ground', (0.0, 0.0, 0.0)),
+        mine[1] = turned(fighter.reach(fighter, bone, (out, 0.0, 0.0)),
                          fighter.m_angle, fighter.m_tumble)
         if mine[0] is not None and not mine[0].step():
             mine[0] = None

@@ -134,6 +134,7 @@ class c_fight_action(c_action_clock):
     def __init__(self, records, index, blend, lengths, trails=None,
                  before=None, turns=None):
         self.m_first, self.m_records = index, records
+        self.m_lengths = lengths
         self.m_trails = {} if trails is None else trails
         self.m_turns = {} if turns is None else turns
         self.m_trail, self.m_moved = (0.0,) * 3, (0.0,) * 3
@@ -204,6 +205,13 @@ class c_fight_action(c_action_clock):
         part = (time - times[after - 1]) / (times[after] - times[after - 1])
         return tuple(a + (b - a) * max(0.0, part) for a, b in zip(
             values[after - 1], values[after]))
+
+    @property
+    def length(self):
+        """All frames of the motion, whatever part of it is played."""
+        record = self.m_records[max(0, min(
+            self.m_index, len(self.m_records) - 1))]
+        return self.m_lengths[record['motion_id'], record['variant']]
 
     @property
     def frame(self):
@@ -461,6 +469,8 @@ class c_fighter:
         self.m_phase, self.m_bob = 0, 0.0           # up and down in the air
         self.m_specials = c_specials(moves.m_number)
         self.m_reversal = False                     # up again, just now
+        self.m_super_form = False
+        self.m_lean = 0.0                           # of a beam that hit it
         self.m_glow = None                          # of which special move
         self.m_slot, self.m_action = None, None
         self.play(101)
@@ -1111,7 +1121,8 @@ class c_fighter:
         """0x1D0180: stand still for some frames, or in between move."""
         self.m_stop, *self.m_stops = STOPS.get(number, (0,))
 
-    def take(self, hit, one, angle, flew=False, point=None):
+    def take(self, hit, one, angle, flew=False, point=None,
+             pitch=0.0):
         """0x1CC220: `one` hits this fighter while turned by `angle`.
 
         Who only threw what `flew` does not stand still for it.
@@ -1121,7 +1132,8 @@ class c_fighter:
         guarded = hit.m_breaks != 3 and (self.m_state == GUARDED or (
             self.m_state == BLOCK and abs(wrap(
                 self._bearing() - self.m_angle)) <= math.radians(120)))
-        damage = self._damage(hit, guarded)
+        damage = self._damage(hit, guarded, one.m_super_form and not flew)
+        self.m_lean = pitch
         if damage and self.m_counts:
             self.m_news.append(('hurt', self.m_health, hit.m_flags))
             self._suffer(damage)
@@ -1209,7 +1221,18 @@ class c_fighter:
         if amount > 0 and self.m_counts:
             self.m_super = min(MOST_SUPER, self.m_super + max(1, int(amount)))
 
-    def _damage(self, hit, guarded=False):
+    def spend(self, amount):
+        """0x1D0550"""
+        if self.m_counts:
+            self.m_super = max(0, self.m_super - amount)
+
+    def stop_time(self, bone):
+        """0x2D4C30: all stand still for a super."""
+        self.m_news.append(('still',))
+        self.effect(3, bone)
+        self.sound(6)
+
+    def _damage(self, hit, guarded=False, stronger=False):
         """0x1CCAD0: less for a tough one, and after three hits in a row.
 
         Special moves also hurt a little through a guard.
@@ -1222,7 +1245,7 @@ class c_fighter:
         less += DEFENCE.get(self.m_moves.m_number, 0.15)
         if guarded:
             less += 0.7 if hit.m_flags & 0xA else 0.75
-        damage = DAMAGE[hit.m_damage]
+        damage = DAMAGE[hit.m_damage] * (1.05 if stronger else 1)
         return int(max(1.0, damage - damage * min(1.0, less)) + 1e-4)
 
     # -- movement -----------------------------------------------------------

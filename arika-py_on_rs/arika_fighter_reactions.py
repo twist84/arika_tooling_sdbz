@@ -129,7 +129,7 @@ def fly(fighter, kind, hit, angle):
     """0x314530, 0x3141E0, 0x3161F0: off the ground and down again."""
     rise = float(hit.m_rise)
     if hit.m_flags & 0x800000:
-        rise /= 2
+        rise = (rise - math.degrees(fighter.m_lean)) / 2
     elif rise >= STEEP:
         rise = max(STEEP, rise - LIFTS[min(fighter.m_combo, 65)])
     rise, angle = math.radians(rise), angle - math.radians(hit.m_turn)

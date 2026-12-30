@@ -5,23 +5,59 @@ import random
 import struct
 import unittest
 
+import numpy as np
+
 import arika_native_special_data as data
+from arika_blasts import c_blasts
 from arika_commands import CIRCLE, c_command, c_pad
-from arika_fight_flashes import c_flashes, glow
+from arika_fight_flashes import c_flashes
 from arika_fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, HOVERING, JUMP, LIGHT, SPECIAL,
     c_fighter, c_moves, flat_floor, step_match)
-from arika_fighter_specials import SCRIPTS, c_specials
+from arika_fighter_specials import (
+    BEAMS, GREAT, SCRIPTS, STRONGER, c_specials)
 from test_arika_hits import a_hit, c_blows, c_lengths, near
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
+WAVES, GOLD = [DOWN, DOWN | AHEAD, AHEAD], [
+    0, AHEAD, BACK, BACK | DOWN, DOWN, DOWN | AHEAD, AHEAD]
 RISES, RUSHES = [AHEAD, DOWN, DOWN | AHEAD], [DOWN, DOWN | BACK, BACK]
 ALL_THREE = LIGHT | HEAVY | GUARD
 
 
 class c_long(c_lengths):
     FRAMES = {**c_lengths.FRAMES, 241: 70, 242: 75, 542: 75, 243: 100,
-              543: 100, 736: 20}
+              543: 100, 736: 20, 240: 340, 540: 340, 270: 340, 570: 340,
+              341: 330, 641: 330, 371: 80, 671: 80}
+
+
+class c_shot_hits(dict):
+    """Five hits for a motion that fires a beam, else one of a blow."""
+
+    def __contains__(self, key):
+        return True
+
+    def get(self, key, default=()):
+        return self[key]
+
+    def __missing__(self, key):
+        hits = self[key] = [a_hit(first=5, last=30)]
+        if key[0] in (240, 540, 270, 570, 341, 641):
+            hits[:] = [a_hit(first=0, last=255, kind=0, damage=damage,
+                             launch=index, push=index, flags=0x800083)
+                       for index, damage in enumerate((0, 8, 5, 9, 6))]
+            for hit in hits:
+                hit.m_spheres = []
+        return hits
+
+
+def shots(fighters):
+    """What flies, with bodies like balls and hands in the middle."""
+    def ball(fighter, *_):
+        return [(np.array(fighter.m_position, float), 4.0)]
+    return c_blasts(fighters, lambda fighter, _bone, offset: [
+        a + b for a, b in zip(fighter.m_last, offset)], ball, ball,
+        flat_floor, None)
 
 
 def flipped(buttons, sideways, upside=False):
@@ -113,7 +149,7 @@ class c_special_tests(unittest.TestCase):
     def test_the_glow_lasts_as_long_as_the_move(self):
         one, _two = fighters = pair()
         play(fighters, [ALL_THREE] * 2)
-        self.assertEqual(glow(1, one.m_glow), 'eff/e01/e01243')
+        self.assertEqual(one.m_glow[0], 'eff/e01/e01243')
         flashes = c_flashes({})
         flashes.step(fighters)
         self.assertEqual(flashes.m_glows[0][2], 'eff/e01/e01243z')
@@ -139,6 +175,45 @@ class c_special_tests(unittest.TestCase):
                 {kind for kind, _commands in c_specials(number).m_moves},
                 set(SCRIPTS))
             self.assertTrue(rows)
+
+    def _fire(self, held, steer=0, number=1):
+        fighters = pair((number, 2), 50.0)
+        blasts, longest, bends = shots(fighters), 0, set()
+        for fighter in fighters:
+            fighter.m_moves.m_hits = c_shot_hits()
+        health = fighters[1].m_health
+        for buttons in enter(WAVES, LIGHT) + [LIGHT] * held + [0] * 30 + (
+                [steer] * 60) + [0] * 90:
+            step_match(fighters, (buttons, 0), None, near, None, blasts)
+            for beam in blasts.m_beams:
+                longest = max(longest, len(beam.m_points))
+                bends.add(round(beam.m_bend, 3))
+        self.assertEqual((blasts.m_beams, fighters[0].m_state), ([], 0))
+        return longest, bends, health - fighters[1].m_health
+
+    def test_holding_makes_the_beam_longer_and_it_hurts_more(self):
+        for number in (1, 4):
+            short, _bends, little = self._fire(0, number=number)
+            long, _bends, much = self._fire(120, number=number)
+            self.assertLess(short, long)
+            self.assertLess(0, little)
+            self.assertLess(little, much)
+
+    def test_up_and_down_bend_the_beam(self):
+        self.assertEqual(self._fire(20)[1], {0.0})
+        self.assertGreater(min(self._fire(20, DOWN)[1]), -0.001)
+        self.assertLess(min(self._fire(20, 1)[1]), -0.02)
+
+    def test_a_super_saiyan_until_the_round_is_over(self):
+        one, _two = fighters = pair()
+        one.m_super = 79
+        self.assertFalse(c_specials._ready(one, 134))
+        one.m_super = 100
+        self.assertIn(SPECIAL, play(fighters, enter(GOLD, LIGHT, after=90)))
+        self.assertTrue(one.m_super_form)
+        self.assertEqual(one.m_super, 20)
+        one.m_super = 240
+        self.assertFalse(c_specials._ready(one, 134))
 
     def test_going_on_after_the_rush(self):
         for button, index in ((LIGHT, 2), (HEAVY, 3)):
@@ -252,6 +327,56 @@ class c_original_special_tests(unittest.TestCase):
             lengths=c_long(), positions=((-apart, 0, 0), (apart, 0, 0)),
             script=lambda index, frame: 0 if index else script[frame],
             hits=c_blows(lambda: a_hit(first=5, last=30)), meets=near)
+
+    def _fires(self, numbers, script, apart):
+        from fighter_oracle import compare
+        return compare(
+            self.m_elf, numbers, frames=len(script), lengths=c_long(),
+            positions=((-apart, 0, 0), (apart, 0, 0)),
+            script=lambda index, frame: 0 if index else script[frame],
+            hits=c_shot_hits(), meets=near, blasts=shots, gauge=240)
+
+    def test_kamehamehas(self):
+        for numbers, script, apart in (
+                ((1, 2), enter(WAVES, HEAVY, after=0) + [HEAVY] * 60, 15),
+                ((4, 2), [JUMP] * 3 + [0] * 14 + enter(WAVES, LIGHT) + (
+                    [LIGHT] * 40), 40),
+                ((1, 2), enter(WAVES, LIGHT, after=30) + [1] * 40, 60)):
+            seen = self._fires(numbers, script + [0] * 170, apart)
+            self.assertEqual('blast' in seen, apart < 60)   # past them
+
+    def test_supers(self):
+        gold = enter(GOLD, LIGHT, after=90)
+        for numbers, script in (
+                ((1, 2), gold + enter(WAVES, LIGHT) + [LIGHT] * 90 + (
+                    [0] * 170)),
+                ((12, 2), gold), ((1, 26), enter(WAVES * 2, LIGHT, after=30)
+                                  + [LIGHT, 0] * 50 + [0] * 120)):
+            self.assertIn(SPECIAL, self._fires(numbers, script, 30))
+
+    def test_beams(self):
+        from blasts_oracle import compare_beam
+        for place, kinds in ((0x4AD490, BEAMS[3]), (0x4AD5B0, BEAMS[33])):
+            for heavy, kind in enumerate(kinds):
+                for seed in range(3):
+                    self.assertIn('hits', compare_beam(
+                        self.m_elf, c_lengths(), place + 72 * heavy, kind,
+                        10 * heavy + seed))
+
+    def test_the_numbers_of_beams(self):
+        ee = self.m_match.m_ee
+        kinds = {0x4AD490: BEAMS[3], 0x4AD520: STRONGER[3],
+                 0x4AD5B0: BEAMS[33], 0x4AD640: GREAT}
+        for place, pair_ in kinds.items():
+            for index, kind in enumerate(pair_):
+                numbers = struct.unpack('<11f2I5f', ee.read(
+                    place + 72 * index, 72))
+                self.assertLess(max(abs(a - b) for a, b in zip((
+                    kind.m_speed, kind.m_radius, kind.m_wide, kind.m_stage,
+                    kind.m_cone, kind.m_looks, kind.m_bends, kind.m_most,
+                    kind.m_life, kind.m_frames), (
+                        *numbers[1:7], numbers[8], numbers[11], numbers[14],
+                        numbers[17]))), 1e-4)
 
     def test_health_and_the_kick_up(self):
         for script in ([ALL_THREE] * 2 + [0] * 90,
