@@ -345,7 +345,7 @@ class c_special_tests(unittest.TestCase):
             lost = []
             for _again in range(3 if kind == 48 else 1):
                 health, states = fighters[1].m_health, set()
-                for buttons in begins + [0] * 700:
+                for buttons in begins + [0] * 600:  # 18 has ki till then
                     step_match(fighters, (buttons, 0), None,
                                lambda *_: True, None, None)
                     states.add(fighters[1].m_state)
