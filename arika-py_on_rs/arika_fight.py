@@ -10,6 +10,7 @@ import math
 import numpy as np
 
 from arika_blasts import THROWERS, c_blasts, look
+from arika_computer import c_computer
 from arika_cht import parse_cht
 from arika_fight_body import c_skeleton
 from arika_fight_camera import c_fight_camera, turn
@@ -113,10 +114,12 @@ class c_fight:
     """Two fighters on a stage; `step` plays one frame."""
 
     def __init__(self, files, stage, numbers, start=0, seconds=SECONDS,
-                 wins=WINS, scenes=False, versus=True):
+                 wins=WINS, scenes=False, versus=None, computers=(None, None)):
         """With `scenes` those are shown that the archive has.
 
-        `versus` tells that both are played by somebody.
+        `computers` tells for each whether the computer plays it: as which of
+        the ten opponents of a game, from 0, or None. `versus` tells that both
+        are played by somebody, or by nobody.
         """
         missing = [name for name in needed(stage, numbers)
                    if name not in files]
@@ -124,6 +127,9 @@ class c_fight:
             raise ValueError('not in the archive: ' + ', '.join(missing))
         ground = stage_files(stage)[0]
         self.m_stage, self.m_numbers = stage, tuple(numbers)
+        self.m_computers = tuple(computers)
+        if versus is None:
+            versus = computers[0] is not None or computers[1] is None
         self.m_walls = read_walls(parse_stg(files[ground + '.stg']),
                                   parse_hit(files[ground + '.hit']))
         self.m_planet = c_planet() if stage == PLANET else None
@@ -178,6 +184,8 @@ class c_fight:
         one.m_other, two.m_other = two, one
         for fighter in self.m_fighters:
             fighter.m_reach = self._hand
+        self._computers()
+        for fighter in self.m_fighters:
             fighter.begin()
         for skeleton in self.m_skeletons:
             skeleton.restart()
@@ -185,6 +193,14 @@ class c_fight:
         self.m_blasts = c_blasts(
             self.m_fighters, self._hand, self._body, self._blow,
             self.m_walls.floor, self.m_walls.wall)
+
+    def _computers(self):
+        for fighter, rank in zip(self.m_fighters, self.m_computers):
+            if rank is not None:
+                fighter.m_computer = c_computer(
+                    fighter, rank, self.m_rules[0])
+                fighter.m_sees = lambda other=fighter.m_other: (
+                    self.m_rounds.m_left, self.m_blasts.of(other))
 
     def _end(self):
         """0x3E5160: the winner's scene has a place of its own."""

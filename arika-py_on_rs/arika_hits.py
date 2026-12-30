@@ -43,6 +43,8 @@ class c_hit:
         self.m_rise, = struct.unpack_from('<b', data, 11)
         self.m_stop, self.m_stun, self.m_reward = data[12:15]
         self.m_spark = data[10]
+        self.m_height = data[16]                # which the computer goes by
+        self.m_near, = struct.unpack_from('<f', data, 20)
         self.m_turn, self.m_sound = struct.unpack_from('<2h', data, 24)
         self.m_flags, self.m_first, self.m_last = struct.unpack_from(
             '<IHH', data, 28)
