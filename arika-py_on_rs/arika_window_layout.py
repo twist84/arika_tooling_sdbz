@@ -6,11 +6,12 @@ SIDE_WIDTH, BOTTOM_HEIGHT = 330, 145
 CENTRE_MINIMUM = 240, 160
 
 
-def reset_docks(window, right, bottom, left=()):
+def reset_docks(window, right, bottom, left=(), shown=None):
     """Put every window back where a new editor has it, and show it.
 
     `right` holds (dock, height) pairs from the top, `bottom` and `left` hold
     docks. Taking all of them out first undoes tabs, nesting and floating.
+    Only those in `shown` are visible then, or all.
     """
     columns = [dock for dock, _height in right]
     docks = [*columns, *bottom, *left]
@@ -29,7 +30,13 @@ def reset_docks(window, right, bottom, left=()):
             window.addDockWidget(area, dock, way)
     for widget in (*docks, *window.findChildren(
             W.QToolBar, options=C.Qt.FindChildOption.FindDirectChildrenOnly)):
-        widget.show()
+        widget.setVisible(shown is None or widget not in docks or (
+            widget in shown))
+    if shown is not None:               # the others take no part in sizes
+        right = [pair for pair in right if pair[0] in shown]
+        columns = [dock for dock, _height in right]
+        bottom, left = ([dock for dock in side if dock in shown]
+                        for side in (bottom, left))
     window.resizeDocks(columns, [height for _dock, height in right],
                        Way.Vertical)
     window.resizeDocks(bottom, [BOTTOM_HEIGHT] * len(bottom), Way.Vertical)

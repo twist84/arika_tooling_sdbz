@@ -18,6 +18,7 @@ from rendercanvas.qt import QRenderWidget
 import arika_backend as backend
 import arika_dat as dat
 from arika_archive_paths import resolve_archive_paths
+import arika_theme
 import arika_ffon
 import arika_pix
 import arika_ani
@@ -32,6 +33,8 @@ from arika_gizmo import (gizmo_geometry,rotate_euler_local_axis,
     quaternion_multiply,quaternion_to_euler)
 from arika_scene_project import c_scene_project,material_preview_document
 from arika_editor_settings import c_editor_settings
+from arika_archive_panel import c_archive_panel
+from arika_start_page import c_start_page
 from arika_window_layout import CENTRE_MINIMUM,fit_shown_tab,reset_docks,scrolling
 from arika_import import c_gltf_reader
 from arika_models import identity,local_matrix,multiply,parse_model,build_gltf
@@ -42,33 +45,20 @@ NAVIGATION_HELP='MMB orbit · Shift+MMB pan · Ctrl+MMB zoom · Wheel zoom · Ho
 SHOW_ROLE=C.Qt.ItemDataRole.UserRole+1   # outliner Show column checked state
 LOCK_ROLE=C.Qt.ItemDataRole.UserRole+2   # outliner Lock column checked state
 
-EDITOR_STYLE='''
-QWidget { background:#303030; color:#dedede; font-size:12px; }
-QMainWindow { background:#202020; }
-QMenuBar,QMenu,QToolBar { background:#252525; border:0; }
-QMenuBar::item { padding:5px 10px; }
-QMenuBar::item:selected,QMenu::item:selected { background:#4779a6; }
-QToolBar { spacing:5px; padding:3px; }
-QToolButton { border:0; border-radius:3px; padding:5px 8px; }
-QToolButton:hover,QPushButton:hover { background:#505050; }
-QToolButton:checked { background:#4779a6; }
-QLineEdit,QDoubleSpinBox,QComboBox { background:#242424; border:1px solid #404040; border-radius:3px; padding:4px; }
-QTreeWidget,QListWidget { background:#282828; border:0; outline:0; }
-QTreeWidget::item,QListWidget::item { padding:3px; }
-QTreeWidget::item:selected,QListWidget::item:selected { background:#4779a6; color:white; }
-QHeaderView::section { background:#353535; border:0; padding:5px; text-align:left; }
-QPushButton { padding:6px; background:#454545; border:1px solid #535353; border-radius:3px; }
-QDockWidget { border:1px solid #202020; }
-QDockWidget::title { background:#252525; padding:5px 8px; }
-QMainWindow::separator { background:#202020; width:5px; height:5px; }
-QTabWidget::pane { border:0; }
-QTabBar::tab { background:#252525; padding:7px 13px; border:0; }
-QTabBar::tab:selected { background:#404040; border-top:2px solid #79a8d0; }
-QScrollArea { border:0; }
-QStatusBar { background:#202020; font-size:11px; }
-QLabel#editor_heading { color:#aaaaaa; padding:4px; }
-QTextEdit { background:#282828; border:0; }
-'''
+EDITOR_STYLE=arika_theme.STYLE
+VIEWPORT_HELP='Middle mouse: orbit   Shift + middle: pan   Wheel: zoom   Home: all   Numpad .: selected'
+
+# What each workspace is for, and which panels it begins with; by its view.
+SCENE_PANELS='archive_browser','scene_outliner','scene_properties','scene_assets'
+WORKSPACES=(
+    ('Scene','Look at a stage and move its objects',SCENE_PANELS),
+    ('Materials','Textures and colours on the model',SCENE_PANELS),
+    ('Textures','One texture at a time',('archive_browser','scene_assets')),
+    ('Object','A single object or character, and its motions',('archive_browser','scene_outliner','scene_properties')),
+    ('Game','Play the menus, scenes and fights',()),
+    ('Audio','Listen to sounds and music',('archive_browser','scene_audio')),
+    ('Fonts','The letters of a font',('archive_browser',)),
+    ('Scripts','What happens in scenes, step by step',('archive_browser',)))
 
 
 class VirtualFileSystem(dict):
@@ -1189,7 +1179,7 @@ class c_scene_editor(W.QMainWindow):
         self.setWindowTitle('Arika Editor');self.resize(1400,900);self.m_view=c_viewport();self.m_view.selection_requested.connect(self.select_view);self.m_view.selection_all.connect(self.select_all);self.m_view.delete_requested.connect(self.delete_selected);self.m_view.transform_changed.connect(self.sync_selection);self.m_view.gizmo_mode_requested.connect(self.set_gizmo_mode)
         self.m_views=W.QStackedWidget();self.m_views.addWidget(self.m_view);self.m_material_view=c_viewport();self.m_material_view.m_show_gizmo=False;self.m_material_view.m_options.update(grid=False,axes=False);self.m_views.addWidget(self.m_material_view)
         texture_panel=W.QWidget();texture_layout=W.QVBoxLayout(texture_panel);self.m_texture_info=W.QLabel('Choose a texture');texture_layout.addWidget(self.m_texture_info);self.m_texture_view=c_texture_view();texture_layout.addWidget(self.m_texture_view);self.m_views.addWidget(texture_panel)
-        menu_panel=W.QWidget();menu_layout=W.QVBoxLayout(menu_panel);menu_layout.setContentsMargins(0,0,0,0);self.m_menu_info=W.QLabel('Game screens — EU beta');menu_layout.addWidget(self.m_menu_info)
+        menu_panel=W.QWidget();menu_layout=W.QVBoxLayout(menu_panel);menu_layout.setContentsMargins(0,0,0,0);self.m_menu_info=W.QLabel('Game screens — EU beta',menu_panel);self.m_menu_info.hide()
         self.m_menu_tabs=W.QTabWidget()
         menu_layout.addWidget(self.m_menu_tabs,1)
         try:
@@ -1261,12 +1251,12 @@ class c_scene_editor(W.QMainWindow):
                     'press_start':self.m_press_start_view,
                     'main_menu':self.m_menu_view,
                 },self)
-            menu_layout.insertWidget(1,self.m_screen_flow)
+            menu_layout.insertWidget(0,self.m_screen_flow)
         except Exception as error:
             self.m_screen_flow=None
             flow_notice=W.QLabel('Game-screen flow unavailable: %s'%error)
             flow_notice.setWordWrap(True)
-            menu_layout.insertWidget(1,flow_notice)
+            menu_layout.insertWidget(0,flow_notice)
         fit_shown_tab(self.m_menu_tabs)
         self.m_object_view=c_viewport();self.m_object_view.m_isolated=set();self.m_object_view.selection_requested.connect(self.select_view);self.m_object_view.selection_all.connect(self.select_all);self.m_object_view.delete_requested.connect(self.delete_selected);self.m_object_view.transform_changed.connect(self.sync_selection);self.m_object_view.gizmo_mode_requested.connect(self.set_gizmo_mode);self.m_views.addWidget(self.m_object_view)
         self.m_views.addWidget(scrolling(menu_panel))
@@ -1289,10 +1279,10 @@ class c_scene_editor(W.QMainWindow):
         self.m_views.setMinimumSize(*CENTRE_MINIMUM)
         for view in (self.m_view,self.m_object_view):
             view.m_transform_orientation=self.m_transform_orientation;view.m_pivot_mode=self.m_pivot_mode;view.m_cursor_location=list(self.m_cursor_location);view.m_cursor_axes=[list(a) for a in self.m_cursor_axes];view.m_custom_orientation_axes=self.m_custom_orientation_axes;view.m_snap_steps=dict(self.m_snap_steps)
-        self.setStyleSheet(EDITOR_STYLE)
+        arika_theme.apply(self)
         bar=W.QToolBar('Viewport');bar.setObjectName('viewport_header');bar.setMovable(False)
         self.m_editor_heading=W.QLabel('3D Viewport');self.m_editor_heading.setObjectName('editor_heading');bar.addWidget(self.m_editor_heading)
-        view_mode=W.QComboBox();view_mode.addItems(['World','Material Preview','Texture Browser','Object View','Menu Editor','Audio','Fonts']);view_mode.currentIndexChanged.connect(self.change_view);bar.addWidget(view_mode);self.m_view_mode=view_mode
+        view_mode=W.QComboBox();view_mode.addItems(['World','Material Preview','Texture Browser','Object View','Menu Editor','Audio','Fonts','Scripts']);view_mode.currentIndexChanged.connect(self.change_view);view_mode.setParent(self);view_mode.hide();self.m_view_mode=view_mode
         view_menu=W.QMenu('View',self)
         for title,callback in [('Frame all',self.fit),('Frame selected',lambda:self.active_view().frame(True)),('Toggle Local View (Numpad /)',lambda:self.active_view().toggle_local_view()),('Set 3D Cursor to Active',self.set_cursor_to_active),('Align 3D Cursor Orientation to Active',self.align_cursor_to_active),('Create Custom Orientation from Active',self.create_custom_orientation_from_active),('Clear Custom Orientation',self.clear_custom_orientation),('Reset 3D Cursor',self.reset_cursor)]:view_menu.addAction(title).triggered.connect(callback)
         view_menu.addSeparator()
@@ -1326,7 +1316,15 @@ class c_scene_editor(W.QMainWindow):
         options.addAction('Background color…').triggered.connect(self.background_color)
         options.aboutToShow.connect(self.sync_view_controls)
         button=W.QToolButton();button.setText('Viewport');button.setMenu(options);button.setPopupMode(W.QToolButton.ToolButtonPopupMode.InstantPopup);bar.addWidget(button)
-        center=W.QWidget();center_layout=W.QVBoxLayout(center);center_layout.setContentsMargins(0,0,0,0);center_layout.setSpacing(1);center_layout.addWidget(bar);center_layout.addWidget(self.m_views,1);self.setCentralWidget(center)
+        center=W.QWidget();center_layout=W.QVBoxLayout(center);center_layout.setContentsMargins(0,0,0,0);center_layout.setSpacing(1);center_layout.addWidget(bar);center_layout.addWidget(self.m_views,1)
+        self.m_start=c_start_page((
+            ('Open game files…','INFO.DAT and GAME.DAT: menus, fights and every file',self.open_archive),
+            ('Open stage…','A single .stg to look at and edit',self.open_stage),
+            ('Open project…','What you saved in this editor',self.open_project),
+            ('Open any file…','A model, texture, sound, font or script',self.open_file)))
+        self.m_start.recent.connect(self.open_recent)
+        self.m_centre=W.QStackedWidget();self.m_centre.addWidget(center);self.m_centre.addWidget(self.m_start);self.m_centre.setMinimumSize(*CENTRE_MINIMUM);self.setCentralWidget(self.m_centre)
+        self.m_layouts={};self.m_arranged=None
         self.m_viewport_header=bar
         self.m_tree=c_outliner_tree(self);self.m_tree.setHeaderLabels(['Scene / object','Show','Lock']);self.m_tree.setSelectionMode(W.QAbstractItemView.SelectionMode.ExtendedSelection);self.m_tree.setSelectionBehavior(W.QAbstractItemView.SelectionBehavior.SelectItems)
         self.m_tree.setDragEnabled(True);self.m_tree.setAcceptDrops(True);self.m_tree.setDragDropMode(W.QAbstractItemView.DragDropMode.InternalMove);self.m_tree.setDefaultDropAction(C.Qt.DropAction.MoveAction)
@@ -1368,7 +1366,7 @@ class c_scene_editor(W.QMainWindow):
         native_hscroll.rangeChanged.connect(lambda *_:self.sync_outliner_scrollbar())
         self.m_tree_hscroll.valueChanged.connect(native_hscroll.setValue)
         outliner=W.QWidget();layout=W.QVBoxLayout(outliner);layout.setContentsMargins(5,5,5,5);layout.addWidget(filter_row);layout.addWidget(tree_panel)
-        dock=W.QDockWidget('Scene Collection — Outliner',self);dock.setObjectName('scene_outliner');dock.setWidget(outliner);self.addDockWidget(C.Qt.DockWidgetArea.RightDockWidgetArea,dock);self.m_outliner_dock=dock
+        dock=W.QDockWidget('Objects',self);dock.setObjectName('scene_outliner');dock.setWidget(outliner);self.addDockWidget(C.Qt.DockWidgetArea.RightDockWidgetArea,dock);self.m_outliner_dock=dock
         tabs=W.QTabWidget();self.m_object=W.QWidget();object_layout=W.QVBoxLayout(self.m_object);self.m_label=W.QLabel('Select an object');object_layout.addWidget(self.m_label);self.m_fields=[]
         transform=W.QGroupBox('Transform');form=W.QFormLayout(transform);form.setContentsMargins(8,12,8,8);form.setHorizontalSpacing(5);form.setLabelAlignment(C.Qt.AlignmentFlag.AlignTop);object_layout.addWidget(transform)
         self.m_axis_lock_checks={}
@@ -1412,20 +1410,19 @@ class c_scene_editor(W.QMainWindow):
         self.m_motion_dur=W.QLabel('0:00');mcl.addWidget(self.m_motion_dur)
         mpl.addWidget(mctrl);mpl.addStretch()
         tabs.addTab(motion_panel,'Motion');self.m_properties_tabs=tabs
-        self.m_texture_browser=W.QListWidget();self.m_texture_browser.setViewMode(W.QListView.ViewMode.IconMode);self.m_texture_browser.setIconSize(C.QSize(64,64));self.m_texture_browser.setGridSize(C.QSize(110,100));self.m_texture_browser.setResizeMode(W.QListView.ResizeMode.Adjust);self.m_texture_browser.currentRowChanged.connect(self.browse_texture)
+        self.m_texture_browser=arika_theme.c_list('The textures of an opened stage, model or project');self.m_texture_browser.setViewMode(W.QListView.ViewMode.IconMode);self.m_texture_browser.setIconSize(C.QSize(64,64));self.m_texture_browser.setGridSize(C.QSize(110,100));self.m_texture_browser.setResizeMode(W.QListView.ResizeMode.Adjust);self.m_texture_browser.currentRowChanged.connect(self.browse_texture)
         dock=W.QDockWidget('Properties',self);dock.setObjectName('scene_properties');dock.setWidget(tabs);self.addDockWidget(C.Qt.DockWidgetArea.RightDockWidgetArea,dock);self.m_properties_dock=dock
         self.splitDockWidget(self.m_outliner_dock,dock,C.Qt.Orientation.Vertical)
-        self.m_assets_dock=W.QDockWidget('Asset Browser — Textures',self);self.m_assets_dock.setObjectName('scene_assets');self.m_assets_dock.setWidget(self.m_texture_browser);self.addDockWidget(C.Qt.DockWidgetArea.BottomDockWidgetArea,self.m_assets_dock)
-        self.m_audio_browser=W.QListWidget();self.m_audio_browser.setViewMode(W.QListView.ViewMode.IconMode);self.m_audio_browser.setIconSize(C.QSize(48,48));self.m_audio_browser.setGridSize(C.QSize(150,70));self.m_audio_browser.setResizeMode(W.QListView.ResizeMode.Adjust);self.m_audio_browser.currentRowChanged.connect(self.select_audio)
+        self.m_assets_dock=W.QDockWidget('Textures',self);self.m_assets_dock.setObjectName('scene_assets');self.m_assets_dock.setWidget(self.m_texture_browser);self.addDockWidget(C.Qt.DockWidgetArea.BottomDockWidgetArea,self.m_assets_dock)
+        self.m_audio_browser=arika_theme.c_list('The sounds of an opened stage or project. Those of the game are in the archive');self.m_audio_browser.setViewMode(W.QListView.ViewMode.IconMode);self.m_audio_browser.setIconSize(C.QSize(48,48));self.m_audio_browser.setGridSize(C.QSize(150,70));self.m_audio_browser.setResizeMode(W.QListView.ResizeMode.Adjust);self.m_audio_browser.currentRowChanged.connect(self.select_audio)
         self.m_audio_browser_info=W.QLabel('No audio');self.m_audio_browser_info.setWordWrap(True)
         self.m_audio_play=W.QPushButton('Play');self.m_audio_play.clicked.connect(self.play_audio);self.m_audio_play.setEnabled(False)
         audio_panel=W.QWidget();ap=W.QVBoxLayout(audio_panel);ap.setContentsMargins(0,0,0,0);ap.addWidget(self.m_audio_browser);ap.addWidget(self.m_audio_browser_info);ap.addWidget(self.m_audio_play)
-        self.m_audio_dock=W.QDockWidget('Asset Browser — Audio',self);self.m_audio_dock.setObjectName('scene_audio');self.m_audio_dock.setWidget(audio_panel);self.addDockWidget(C.Qt.DockWidgetArea.BottomDockWidgetArea,self.m_audio_dock)
+        self.m_audio_dock=W.QDockWidget('Sounds',self);self.m_audio_dock.setObjectName('scene_audio');self.m_audio_dock.setWidget(audio_panel);self.addDockWidget(C.Qt.DockWidgetArea.BottomDockWidgetArea,self.m_audio_dock)
         self.setCorner(C.Qt.Corner.BottomRightCorner,C.Qt.DockWidgetArea.RightDockWidgetArea)
-        self.m_file_tree=W.QTreeWidget();self.m_file_tree.setHeaderLabels(['Archive entry','Size','Format']);self.m_file_tree.setSelectionMode(W.QAbstractItemView.SelectionMode.SingleSelection)
-        self.m_file_tree.itemActivated.connect(lambda item,*_a:self.open_virtual(item.data(0,C.Qt.ItemDataRole.UserRole)))
-        self.m_file_tree.header().setSectionResizeMode(0,W.QHeaderView.ResizeMode.Stretch);self.m_file_tree.header().setSectionResizeMode(1,W.QHeaderView.ResizeMode.Fixed);self.m_file_tree.header().setSectionResizeMode(2,W.QHeaderView.ResizeMode.Fixed);self.m_file_tree.setColumnWidth(1,90);self.m_file_tree.setColumnWidth(2,80)
-        dock=W.QDockWidget('Archive Browser',self);dock.setObjectName('archive_browser');dock.setWidget(self.m_file_tree);self.addDockWidget(C.Qt.DockWidgetArea.LeftDockWidgetArea,dock);self.m_files_dock=dock;self.m_archive_dock=dock
+        self.m_files=c_archive_panel();self.m_file_tree=self.m_files.m_tree
+        self.m_files.opened.connect(self.open_from_archive)
+        dock=W.QDockWidget('Archive',self);dock.setObjectName('archive_browser');dock.setWidget(self.m_files);self.addDockWidget(C.Qt.DockWidgetArea.LeftDockWidgetArea,dock);self.m_files_dock=dock;self.m_archive_dock=dock
         self.m_preview=W.QTextEdit();self.m_preview.setReadOnly(True);self.m_preview.setLineWrapMode(W.QTextEdit.LineWrapMode.NoWrap);self.m_preview.setFont(G.QFont('Consolas',10))
         self.m_preview_image=W.QLabel('No preview');self.m_preview_image.setAlignment(C.Qt.AlignmentFlag.AlignCenter)
         self.m_preview_stack=W.QStackedWidget();self.m_preview_stack.addWidget(self.m_preview);self.m_preview_stack.addWidget(self.m_preview_image)
@@ -1437,15 +1434,10 @@ class c_scene_editor(W.QMainWindow):
         self.m_script_decompile_cb=W.QCheckBox('Pseudocode');self.m_script_decompile_cb.setChecked(False);self.m_script_decompile_cb.stateChanged.connect(self._script_selected)
         self.m_script_edit_btn=W.QPushButton('Edit selected token');self.m_script_edit_btn.setEnabled(False);self.m_script_edit_btn.clicked.connect(self._edit_selected_token)
         self.m_script_save_btn=W.QPushButton('Save changes');self.m_script_save_btn.setEnabled(False);self.m_script_save_btn.clicked.connect(self._save_script_changes)
-        script_panel=W.QWidget();sp=W.QVBoxLayout(script_panel);sp.setContentsMargins(4,4,4,4);sp.setSpacing(4)
-        sp.addWidget(W.QLabel('Scripts:'));sp.addWidget(self.m_script_list,1)
-        btnrow=W.QWidget();br=W.QHBoxLayout(btnrow);br.setContentsMargins(0,0,0,0);br.setSpacing(4)
-        br.addWidget(self.m_script_edit_btn);br.addWidget(self.m_script_save_btn);br.addWidget(self.m_script_decompile_cb);br.addStretch()
-        sp.addWidget(btnrow)
-        sp.addWidget(W.QLabel('Tokens:'));sp.addWidget(self.m_script_text,2)
-        docks=W.QDockWidget('Script Viewer',self);docks.setObjectName('script_viewer');docks.setWidget(script_panel);self.addDockWidget(C.Qt.DockWidgetArea.RightDockWidgetArea,docks);self.m_script_dock=docks
-        # split with properties dock
-        self.splitDockWidget(self.m_properties_dock,docks,C.Qt.Orientation.Vertical)
+        script_panel=W.QWidget();sp=W.QVBoxLayout(script_panel);sp.setContentsMargins(8,8,8,8);sp.setSpacing(6)
+        btnrow=W.QHBoxLayout();btnrow.addWidget(self.m_script_edit_btn);btnrow.addWidget(self.m_script_save_btn);btnrow.addWidget(self.m_script_decompile_cb);btnrow.addStretch();sp.addLayout(btnrow)
+        script_split=W.QSplitter();script_split.addWidget(self.m_script_list);script_split.addWidget(self.m_script_text);script_split.setStretchFactor(1,3);script_split.setSizes([220,700]);sp.addWidget(script_split,1)
+        self.m_views.addWidget(script_panel)
         # script state
         self.m_scripts={}   # name -> parsed SPT document
         self.m_script_text_data={}  # name -> raw text representation
@@ -1453,16 +1445,18 @@ class c_scene_editor(W.QMainWindow):
         self.m_current_token_path=None  # (program_idx, token_idx)
         self.build_menus()
         workspaces=self.addToolBar('Workspaces');workspaces.setObjectName('workspace_header');workspaces.setMovable(False)
-        brand=W.QLabel('  ARIKA  ');brand.setObjectName('editor_heading');workspaces.addWidget(brand)
+        brand=W.QLabel('ARIKA');brand.setObjectName('brand');workspaces.addWidget(brand)
         self.m_workspaces=W.QTabBar();self.m_workspaces.setExpanding(False)
-        for name in ('Layout','Shading','Textures','Object','Menu','Audio'):self.m_workspaces.addTab(name)
+        for index,(name,what,_panels) in enumerate(WORKSPACES):
+            self.m_workspaces.addTab(name);self.m_workspaces.setTabToolTip(index,'%s (Ctrl+%d)'%(what,index+1))
+            shortcut=G.QShortcut(G.QKeySequence('Ctrl+%d'%(index+1)),self);shortcut.activated.connect(lambda index=index:self.go_to(index))
+        self.m_workspaces.tabBarClicked.connect(self.go_to)
         self.m_workspaces.currentChanged.connect(self.workspace);workspaces.addWidget(self.m_workspaces)
-        self.statusBar().setSizeGripEnabled(True);self.statusBar().showMessage('MMB orbit  |  Shift+MMB pan  |  Wheel zoom  |  Home frame all  |  Numpad . frame selected')
+        self.statusBar().setSizeGripEnabled(True);self.statusBar().showMessage('')
         self.m_selection_status=W.QLabel('0 selected');self.statusBar().addPermanentWidget(self.m_selection_status)
         self.m_scene_status=W.QLabel('No scene');self.m_scene_status.setMaximumWidth(320);self.statusBar().addPermanentWidget(self.m_scene_status)
-        self.reset_layout()
-        self.m_settings.restore_window(self)
-        self.refresh_recent_menu()
+        self.m_settings.restore_geometry(self);self.m_layouts=self.m_settings.layouts()
+        self.refresh_recent_menu();self.setAcceptDrops(True);self.show_start()
         self.setMinimumSize(0, 0)
 
     def build_menus(self):
@@ -1498,6 +1492,7 @@ class c_scene_editor(W.QMainWindow):
         window=self.menuBar().addMenu('Window')
         for dock in self.findChildren(W.QDockWidget):window.addAction(dock.toggleViewAction())
         window.addSeparator();window.addAction('Reset layout').triggered.connect(self.reset_layout)
+        action=window.addAction('Full screen game');action.setShortcut('F11');action.triggered.connect(self.full_screen)
         help_menu=self.menuBar().addMenu('Help');help_menu.addAction('Viewport controls').triggered.connect(lambda:W.QMessageBox.information(self,'Viewport controls',self.m_view.toolTip().replace(' · ','\n')));help_menu.addAction('Format interaction map').triggered.connect(self._show_format_map)
 
     def add_character(self):
@@ -1615,16 +1610,82 @@ class c_scene_editor(W.QMainWindow):
                     except Exception:pass
             return False
     def reset_layout(self):
+        """Each workspace as a new editor has it, the one shown at once."""
+        self.m_layouts={};self.work();self.place_panels()
+
+    def place_panels(self):
+        panels=WORKSPACES[self.m_view_mode.currentIndex()][2]
         reset_docks(
             self,
-            right=((self.m_outliner_dock,230),(self.m_properties_dock,370),(self.m_script_dock,300)),
+            right=((self.m_outliner_dock,260),(self.m_properties_dock,440)),
             bottom=(self.m_assets_dock,self.m_audio_dock,self.m_preview_dock),
-            left=(self.m_archive_dock,))
+            left=(self.m_archive_dock,),
+            shown=[dock for dock in self.findChildren(W.QDockWidget) if dock.objectName() in panels])
+
+    def show_start(self):
+        """Nothing is open: only what one can do first."""
+        self.keep_layout();self.m_arranged=None
+        self.m_start.show_recent(self.m_settings.recent_files())
+        for dock in self.findChildren(W.QDockWidget):dock.hide()
+        self.m_centre.setCurrentIndex(1)
+
+    def keep_layout(self):
+        if self.m_arranged is not None:self.m_layouts[self.m_arranged]=self.saveState()
+
+    def work(self):
+        """Show the chosen workspace with its own panels, as they were left."""
+        index=self.m_view_mode.currentIndex()
+        if index==self.m_arranged:return
+        self.keep_layout();self.m_arranged=index
+        self.m_centre.setCurrentIndex(0)
+        three=index in (0,1,3)
+        self.m_viewport_header.setVisible(three);self.m_selection_status.setVisible(three)
+        self.statusBar().showMessage(VIEWPORT_HELP if three else WORKSPACES[index][1])
+        self.m_files.prefer({2:'texture',5:'audio',6:'font',7:'script'}.get(index))
+        state=self.m_layouts.get(index)
+        if state is None or not self.restoreState(state):self.place_panels()
+
+    def full_screen(self):
+        """Only the picture of the game, or everything again."""
+        only=not self.isFullScreen()
+        if only:
+            if not self.m_virtual_files:
+                self.statusBar().showMessage('Open the game files first');return
+            self.go_to(4);self.m_menu_tabs.setCurrentWidget(self.m_menu_view)
+        for bar in (self.menuBar(),self.statusBar(),self.findChild(W.QToolBar,'workspace_header'),self.m_menu_tabs.tabBar(),self.m_screen_flow):
+            if bar is not None:bar.setVisible(not only)
+        if hasattr(self.m_menu_view,'only_picture'):self.m_menu_view.only_picture(only)
+        if only:
+            self.showFullScreen()
+            C.QTimer.singleShot(300,lambda:W.QToolTip.showText(self.mapToGlobal(C.QPoint(20,20)),'F11 leaves the full screen',self,C.QRect(),2500))
+        else:self.showNormal()
+
+    def go_to(self,index):
+        if index<0:return
+        self.m_view_mode.setCurrentIndex(index);self.work()
+
+    def open_from_archive(self,name):
+        """Open an entry where one can work with it."""
+        kind=detect_format(self.m_virtual_files.get(name),name)
+        if kind=='script':
+            for item in self.m_script_list.findItems(name,C.Qt.MatchFlag.MatchExactly):
+                self.m_script_list.setCurrentItem(item);self.go_to(7);return
+        quiet=self.m_preview_dock.isHidden()
+        self.open_virtual(name)
+        if kind=='stage' and self.m_project:self.go_to(0)
+        if quiet and kind in ('stage','model','texture','audio','font'):self.m_preview_dock.hide()    # one sees it already
+
+    def dragEnterEvent(self,event):
+        if any(url.isLocalFile() for url in event.mimeData().urls()):event.acceptProposedAction()
+
+    def dropEvent(self,event):
+        path=next((url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()),None)
+        if path and self.discard():
+            event.acceptProposedAction();self.load_file(path)
 
     def workspace(self,index):
         self.m_view_mode.setCurrentIndex(index)
         self.m_properties_tabs.setCurrentIndex(1 if index==1 else 0)
-        if index==2:self.m_assets_dock.show()
 
     def fail(self,error):W.QMessageBox.critical(self,'Editor error',str(error))
     def discard(self):return not self.m_project or not self.m_project.m_changed or W.QMessageBox.question(self,'Unsaved project','Discard unsaved changes?')==W.QMessageBox.StandardButton.Yes
@@ -1834,15 +1895,7 @@ class c_scene_editor(W.QMainWindow):
             self.m_virtual_files = va.files or {}
         except Exception as error:
             self.fail(error); return
-        try:
-            self.m_file_tree.blockSignals(True);self.m_file_tree.clear()
-            for name in sorted(self.m_virtual_files):
-                data=self.m_virtual_files[name]
-                kind=detect_format(data,name)
-                item=W.QTreeWidgetItem([name,'%d'%len(data),kind]);item.setData(0,C.Qt.ItemDataRole.UserRole,name)
-                self.m_file_tree.addTopLevelItem(item)
-            self.m_file_tree.blockSignals(False)
-        except Exception:pass
+        self.m_files.show_files({name:(data,detect_format(data,name)) for name,data in self.m_virtual_files.items()})
         # Menu textures come exclusively from the user's opened game data;
         # never fall back to the old repo-bundled HTML/PNG sample.
         if hasattr(self.m_menu_view, 'load_textures'):
@@ -1881,7 +1934,9 @@ class c_scene_editor(W.QMainWindow):
         self.statusBar().showMessage('Loaded archive %s — %d entries'%(info_path.name,len(self.m_virtual_files)))
         self.m_scene_status.setText('Archive: %d entries'%len(self.m_virtual_files))
         self.remember_file(str(info_path),'archive')
+        if self.m_arranged is None:self.go_to(4)         # what one can do with a game
         self.clear_motion()
+        self.statusBar().showMessage('Opened %s: %d files'%(info_path.name,len(self.m_virtual_files)))
         try:
             self._populate_scripts()
         except Exception:
@@ -2309,6 +2364,7 @@ class c_scene_editor(W.QMainWindow):
         self.open_virtual(path)
 
     def preview_virtual(self,path,data,kind):
+        self.work()
         try:
             self.m_preview_stack.setCurrentIndex(0)
             self.m_preview.clear()
@@ -2761,6 +2817,7 @@ class c_scene_editor(W.QMainWindow):
             self.m_tree_scroll_layout.setContentsMargins(margins)
 
     def populate(self,fit=False):
+        self.work()
         previous=set(self.m_view.m_selection) if not fit else set();active=self.m_index
         self.m_tree.blockSignals(True);self.m_tree.clear();self.m_items={};doc=self.m_project.m_document
         self.m_scene_status.setText('%d objects | %d materials | %d textures | %d audio'%(len(doc.get('nodes',[])),len(doc.get('materials',[])),len(doc.get('textures',[])),len(doc.get('audios',[]))))
@@ -3424,7 +3481,8 @@ class c_scene_editor(W.QMainWindow):
             self.m_screen_flow.pause_playback()
         self.m_views.setCurrentIndex(index)
         self.m_workspaces.blockSignals(True);self.m_workspaces.setCurrentIndex(index);self.m_workspaces.blockSignals(False)
-        self.m_editor_heading.setText(('3D Viewport','Material Preview','Image Editor','Object View','Menu Editor','Audio','Fonts')[index])
+        self.m_editor_heading.setText(('3D Viewport','Material Preview','Image Editor','Object View','Menu Editor','Audio','Fonts','Scripts')[index])
+        self.work()
         if index==1:self.m_properties_tabs.setCurrentIndex(1)
         if index==1:self.refresh_material_preview()
         elif index==2 and self.m_project and self.m_texture_browser.count():
@@ -3435,9 +3493,6 @@ class c_scene_editor(W.QMainWindow):
             else:self.m_object_view.m_fit=True
             self.m_object_view.request_draw()
             if not self.m_view.m_selection:self.statusBar().showMessage('Object View: select an object or group in the Outliner.')
-        elif index==4:
-            self.statusBar().showMessage(
-                'Game screens: main menu, startup, warning, title, Press Start and Demo Main.')
         elif index==5:
             self.select_audio_view()
         self.sync_view_controls()
@@ -3554,7 +3609,7 @@ class c_scene_editor(W.QMainWindow):
             event.ignore();return
         if self.m_motion_timer:self.m_motion_timer.stop()
         try:
-            self.m_settings.set_window_bytes(self.saveGeometry(),self.saveState())
+            self.keep_layout();self.m_settings.set_window_bytes(self.saveGeometry(),None);self.m_settings.set_layouts(self.m_layouts)
             self.m_settings.save()
         except OSError as error:
             self.statusBar().showMessage('Could not save editor settings: '+str(error),8000)
