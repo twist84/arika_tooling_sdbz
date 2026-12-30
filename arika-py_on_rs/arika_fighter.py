@@ -25,7 +25,7 @@ from arika_native_fight_data import (
     ACTIONS, AGAIN, ATTACK_ENDS, BACK_DASH_SPEED, BARS, BRISK, BRISK_SPEED,
     DASH_KI, DASH_SPEED, FALL_PULL, FALL_SPEED, FIGHTERS, HEIGHT,
     HOVER_FASTER, HOVER_KI, KI_PER_FRAME, KI_WAIT, OWN_ACTIONS, OWN_STAND,
-    SHORT_JUMP, WIDE, JUMPS as JUMP_TABLE)
+    SAME_SWING, SHORT_JUMP, WIDE, JUMPS as JUMP_TABLE)
 from arika_native_hit_data import (
     DAMAGE, DEFENCE, FIRST_ATTACK, HEALTH, MOST_SUPER, STOPS, WEIGHT)
 from arika_native_sound_data import (
@@ -1450,7 +1450,8 @@ class c_fighter:
         self._begin(self.m_moves, slot, index, blend)
         self.m_borrowed, self.m_still = None, False
         if self.m_state == ATTACK:
-            self.swing_again()
+            if (self.m_moves.m_number, slot % 300, index) not in SAME_SWING:
+                self.swing_again()
             self.m_cues = list(CUES.get(self.m_moves.m_number, {}).get(
                 (slot - 300 if slot >= 500 and slot < 600 else slot, index),
                 ()))

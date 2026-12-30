@@ -96,6 +96,8 @@ def throw(fighter, heavy):
             left.pop(0)
             if fighter.m_moves.m_number == 10:      # 0x2DAC00
                 fighter.sound(4, OWN_FILE)
+            if fighter.m_moves.m_number == 4 and not left and heavy:
+                fighter.shout(SHOOTS)               # for the second one
             fighter.m_thrown.append((int(heavy), fighter.hits()))
 
 

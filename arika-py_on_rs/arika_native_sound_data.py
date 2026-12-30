@@ -104,7 +104,8 @@ CUES = {
             (1, VOICE, 20), (1, COMMON, 10))},
     27: {(201, 0): ((0, OWN, 0),), (215, 0): ((0, OWN, 0),),
          (215, 6): ((0, VOICE, 15), (0, COMMON, 22)),
-         (215, 9): ((0, OWN, 1),)}}
+         (215, 9): ((0, OWN, 1),)},
+    29: {(217, 2): ((57, VOICE, 11),)}}
 CUES[30] = {part: ((0, VOICE, 12),) for part in CUES[3]}
 IN_TIME = {5: 9, 12: 19, 27: 15}        # for the last blow, just in time
 # Whose strings do not whistle before each hit (0x30D020).
