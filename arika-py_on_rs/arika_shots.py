@@ -1503,13 +1503,20 @@ class c_lump(c_shot):
                  **more):
         super().__init__(owner, data, hits, bone, offset, level, **more)
         self.m_power, self.m_burst = power, burst
-        self.m_size = (0.5 + 0.5 * power,) * 3
+        self._swells(0)
+
+    def _swells(self, frame):
+        """0x3DD0F0: from small to wide and long, in ten frames."""
+        wide, long = (0.1 + min(10, frame) * more for more in (0.19, 0.49))
+        size = 0.5 + 0.5 * self.m_power
+        self.m_size = wide * size, wide * size, long * size
 
     def _pace(self):
         return self.m_data.m_speed + self.FASTER
 
     def fly(self):
         super().fly()
+        self._swells(self.m_age)
         if self.m_state == FADES:
             self._end()
 
