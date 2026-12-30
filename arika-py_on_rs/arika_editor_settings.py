@@ -22,6 +22,7 @@ class c_editor_settings:
             'last_project_directory': '',
             'window_geometry': '',
             'window_state': '',
+            'layouts': {},
         }
         self.load()
 
@@ -59,6 +60,9 @@ class c_editor_settings:
             'last_project_directory': self._string(data.get('last_project_directory')),
             'window_geometry': self._string(data.get('window_geometry')),
             'window_state': self._string(data.get('window_state')),
+            'layouts': {key: value for key, value in layouts.items() if (
+                isinstance(value, str))} if isinstance(
+                    layouts := data.get('layouts'), dict) else {},
             'version': self.k_version,
         })
 
@@ -111,6 +115,25 @@ class c_editor_settings:
     def set_window_bytes(self, geometry, state):
         self.m_data['window_geometry'] = bytes(geometry.toBase64()).decode('ascii') if geometry else ''
         self.m_data['window_state'] = bytes(state.toBase64()).decode('ascii') if state else ''
+
+    def set_layouts(self, layouts):
+        """The panels of each workspace, by its number."""
+        self.m_data['layouts'] = {
+            str(index): bytes(state.toBase64()).decode('ascii')
+            for index, state in layouts.items()}
+
+    def layouts(self):
+        from PySide6 import QtCore
+        return {int(index): QtCore.QByteArray.fromBase64(state.encode('ascii'))
+                for index, state in self.m_data['layouts'].items()
+                if index.isdigit()}
+
+    def restore_geometry(self, window):
+        from PySide6 import QtCore
+        geometry = self.m_data.get('window_geometry', '')
+        if geometry:
+            window.restoreGeometry(QtCore.QByteArray.fromBase64(
+                geometry.encode('ascii')))
 
     def restore_window(self, window):
         from PySide6 import QtCore

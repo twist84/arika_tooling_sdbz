@@ -216,7 +216,9 @@ class c_menu_editor(W.QWidget):
 
         layout = W.QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
-        controls = W.QHBoxLayout()
+        self.m_controls = W.QWidget()
+        controls = W.QHBoxLayout(self.m_controls)
+        controls.setContentsMargins(0, 0, 0, 0)
         self.m_boot_button = W.QPushButton('Boot game')
         self.m_boot_button.setToolTip(
             'Play the game from the video mode to this menu')
@@ -287,6 +289,12 @@ class c_menu_editor(W.QWidget):
             box.toggled.connect(action)
             controls.addWidget(box)
 
+        self.m_layers = W.QToolButton()
+        self.m_layers.setText('Layers')
+        self.m_layers.setToolTip('Hide or show parts of the main menu')
+        self.m_layers.setPopupMode(
+            W.QToolButton.ToolButtonPopupMode.InstantPopup)
+        controls.addWidget(self.m_layers)
         self.m_match_button = W.QPushButton('Match pose...')
         self.m_match_button.setToolTip(
             'Compare the character region against a cropped 4:3 game screenshot. '
@@ -318,7 +326,7 @@ class c_menu_editor(W.QWidget):
             'steps, the comparison with PCSX2 and the deprecated timeline')
         self.m_details.toggled.connect(self.update_details)
         controls.addWidget(self.m_details)
-        layout.addLayout(controls)
+        layout.addWidget(self.m_controls)
 
         self.m_lifecycle_row = W.QWidget()
         native_row = W.QHBoxLayout(self.m_lifecycle_row)
@@ -372,7 +380,9 @@ class c_menu_editor(W.QWidget):
         comparison.addWidget(self.m_pcsx2_status, 1)
         layout.addWidget(self.m_comparison_row)
 
-        navigation = W.QHBoxLayout()
+        self.m_navigation_row = W.QWidget()
+        navigation = W.QHBoxLayout(self.m_navigation_row)
+        navigation.setContentsMargins(0, 0, 0, 0)
         navigation.addWidget(W.QLabel('Native graph'))
         for label, direction in (('←', 1), ('↑', 2), ('↓', 3), ('→', 0)):
             button = W.QPushButton(label)
@@ -394,7 +404,7 @@ class c_menu_editor(W.QWidget):
         self.m_navigation_status = W.QLabel('')
         self.m_navigation_status.setMinimumWidth(160)
         navigation.addWidget(self.m_navigation_status, 1)
-        layout.addLayout(navigation)
+        layout.addWidget(self.m_navigation_row)
 
         self.m_boot = c_boot_bar()
         self.m_boot.closed.connect(self.close_boot)
@@ -420,22 +430,19 @@ class c_menu_editor(W.QWidget):
             sounds, 'menu', OPTION_VOICES)
         self.m_card_screens.m_play = self._card_sounds
 
-        # Two rows, so that every toggle fits beside the docks at the default width.
-        layer_rows = (W.QHBoxLayout(), W.QHBoxLayout())
-        for i, (name, attr) in enumerate((('Background', 'm_background'), ('Motion', 'm_motion'), ('Tint', 'm_tint'),
+        layers = W.QMenu(self.m_layers)
+        for name, attr in (('Background', 'm_background'), ('Motion', 'm_motion'), ('Tint', 'm_tint'),
                            ('Scenery', 'm_first'), ('Characters', 'm_middle'), ('Label', 'm_overlay'),
                            ('Idle', 'm_idle'), ('Char motion', 'm_character_motion'),
                            ('Label motion', 'm_label_motion'), ('Arrows', 'm_arrows'), ('Bounds', 'm_bounds'),
                            ('Smooth', 'm_smooth'), ('Selection pulse (preview)', 'm_selection_effect'),
-                           ('Arrow motion (native curve)', 'm_arrow_bob'), ('Help panel', 'm_help_panel'))):
-            box = W.QCheckBox(name)
+                           ('Arrow motion (native curve)', 'm_arrow_bob'), ('Help panel', 'm_help_panel')):
+            box = layers.addAction(name)
+            box.setCheckable(True)
             box.setChecked(getattr(self, attr))
             box.toggled.connect(lambda value, a=attr: setattr(self, a, value))
             box.toggled.connect(lambda _value: self.m_canvas.update())
-            layer_rows[i // 8].addWidget(box)
-        for row in layer_rows:
-            row.addStretch()
-            layout.addLayout(row)
+        self.m_layers.setMenu(layers)
 
         self.m_canvas = c_menu_canvas(self)
         self.m_boot.changed.connect(self.m_canvas.update)
@@ -636,7 +643,8 @@ class c_menu_editor(W.QWidget):
         # Unknown texture dimensions must never silently become 512x512.
         self.m_native_runtime.set_particle_texture_dimensions(None)
         if not pix_data:
-            self.m_texture_status.setText('Menu textures: open INFO.DAT + GAME.DAT')
+            self.m_texture_status.setText('To see the menu, open INFO.DAT or GAME.DAT')
+            self.m_texture_status.show()
             self.m_canvas.update()
             return False
         try:
@@ -688,9 +696,11 @@ class c_menu_editor(W.QWidget):
             if self.m_native_mode:
                 self.reset_native()
                 self.resume()
+            self.update_details()
             self.m_canvas.update()
             return True
         except (ValueError, RuntimeError, KeyError, TypeError) as error:
+            self.update_details()
             self.m_texture_status.setText('Menu texture decoding failed: %s' % error)
             self.m_canvas.update()
             return False
@@ -939,11 +949,30 @@ class c_menu_editor(W.QWidget):
         else:
             self.set_lifecycle_mode(index)
 
+    def only_picture(self, only):
+        """For the full screen: no controls. Hidden ones would stop."""
+        self.m_controls.setVisible(not only)
+        way = W.QSizePolicy.Policy.Ignored if only else (
+            W.QSizePolicy.Policy.Preferred)
+        for bar in (self.m_boot, self.m_options, self.m_card_screens,
+                    self.m_fight):
+            bar.setMaximumHeight(0 if only else 0xFFFFFF)
+            bar.setSizePolicy(way, W.QSizePolicy.Policy.Preferred)
+        margin = 0 if only else 4
+        self.layout().setContentsMargins(margin, margin, margin, margin)
+        self.layout().setSpacing(0 if only else 6)
+        if only:
+            self.m_details.setChecked(False)
+            self.m_canvas.setFocus()
+
     def update_details(self, _checked=None):
         """Hide what only helps to look inside."""
         details = self.m_details.isChecked()
         self.m_lifecycle_row.setVisible(details or not self.m_native_mode)
-        self.m_comparison_row.setVisible(details)
+        for widget in (self.m_comparison_row, self.m_navigation_row,
+                       self.m_help_text):
+            widget.setVisible(details)
+        self.m_texture_status.setVisible(details or not self.m_textures)
         for widget in (self.m_rate_label, self.m_rate_combo,
                        self.m_match_button, self.m_next_match_button,
                        self.m_match_status, self.m_time_slider, self.m_status):

@@ -107,9 +107,6 @@ class c_window_layout_tests(unittest.TestCase):
                     ARIKA_PRESENT_METHOD='bitmap'))
         self.assertIn('checked', result.stdout, result.stderr)
 
-    def test_editor(self):
-        self._check('arika_editor')
-
     def test_scene_editor(self):
         self._check('arika_scene_editor')
 

@@ -191,6 +191,8 @@ def merge_character(document,character,name,mesh_indices=None,translation=(0,0,0
                 continue
             new_node=copy.deepcopy(node)
             if 'mesh' in new_node:
+                if new_node['mesh'] in hidden:
+                    new_node.setdefault('extras',{}).setdefault('arika_editor',{})['hidden']=True
                 new_node['mesh']=mesh_mapping[new_node['mesh']]
             if 'skin' in new_node:
                 new_node.setdefault('extras',{})['skinned_preview']=True

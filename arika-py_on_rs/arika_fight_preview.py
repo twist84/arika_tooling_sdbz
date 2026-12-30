@@ -73,8 +73,12 @@ class c_fight_bar(W.QWidget):
         self.m_timer.setTimerType(C.Qt.TimerType.PreciseTimer)
         self.m_timer.setInterval(1000 // 60)
         self.m_timer.timeout.connect(self.step)
-        layout = W.QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        rows = W.QVBoxLayout(self)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(5)
+        layout, below = W.QHBoxLayout(), W.QHBoxLayout()
+        rows.addLayout(layout)
+        rows.addLayout(below)
         self.m_who = []
         for player, number in enumerate((1, 2)):
             box = W.QComboBox()
@@ -103,35 +107,55 @@ class c_fight_bar(W.QWidget):
         for name, what in CAMERAS:
             self.m_camera.addItem(name, what)
         self.m_camera.setToolTip('Key C')
-        self.m_steady = W.QCheckBox('Steady')
-        self.m_steady.setChecked(True)
-        self.m_steady.setToolTip(
-            'Look at the opponent; without it the view nods with the head')
-        self.m_sharp = W.QCheckBox('Sharp')
-        self.m_sharp.setToolTip('Twice the lines of the console')
-        self.m_bars = W.QCheckBox('Bars')
-        self.m_bars.setChecked(True)
-        self.m_bars.setToolTip(
-            'Health at the top, the super gauge below it and ki at the bottom')
-        self.m_scenes = W.QCheckBox('Scenes')
-        self.m_scenes.setChecked(True)
-        self.m_scenes.setToolTip(
-            'The stage and both arrivals before the next match, and the '
-            'winner after it')
+        shows = W.QMenu(self)
+        shows.setToolTipsVisible(True)
+
+        def choice(text, tip, on=True):
+            action = shows.addAction(text)
+            action.setCheckable(True)
+            action.setChecked(on)
+            action.setToolTip(tip)
+            return action
+        self.m_bars = choice(
+            'Health and ki bars', 'Health at the top, the super gauge below '
+            'it and ki at the bottom')
+        self.m_scenes = choice(
+            'Scenes', 'The stage and both arrivals before the next match, '
+            'and the winner after it')
+        self.m_sharp = choice(
+            'Sharp picture', 'Twice the lines of the console', False)
+        self.m_steady = choice(
+            'Steady eyes', 'Seen through the eyes of a player: look at the '
+            'opponent; without it the view nods with the head')
+        self.m_shows = W.QToolButton()
+        self.m_shows.setText('Show')
+        self.m_shows.setMenu(shows)
+        self.m_shows.setPopupMode(
+            W.QToolButton.ToolButtonPopupMode.InstantPopup)
         self.m_pause = W.QPushButton('Pause')
         self.m_pause.setCheckable(True)
         self.m_again = W.QPushButton('Restart')
         whose = [box for pair in zip(self.m_who, self.m_plays)
                  for box in pair]
-        for widget in (*whose, self.m_stage, self.m_place, self.m_camera,
-                       self.m_steady, self.m_sharp, self.m_bars,
-                       self.m_scenes, self.m_pause, self.m_again):
-            widget.setFocusPolicy(C.Qt.FocusPolicy.ClickFocus)
+        against = W.QLabel('against')
+        against.setObjectName('hint')
+        for widget in (*whose[:2], against, *whose[2:]):
             layout.addWidget(widget)
+        layout.addSpacing(10)
+        for widget in (self.m_stage, self.m_place):
+            layout.addWidget(widget)
+        layout.addStretch()
+        for widget in (self.m_pause, self.m_again, self.m_camera,
+                       self.m_shows):
+            below.addWidget(widget)
+        for widget in (*whose, self.m_stage, self.m_place, self.m_camera,
+                       self.m_shows, self.m_pause, self.m_again):
+            widget.setFocusPolicy(C.Qt.FocusPolicy.ClickFocus)
         self.m_status = W.QLabel('')
         self.m_status.setSizePolicy(
             W.QSizePolicy.Policy.Ignored, W.QSizePolicy.Policy.Preferred)
-        layout.addWidget(self.m_status, 1)
+        self.m_status.setObjectName('hint')
+        below.addWidget(self.m_status, 1)
         for box in (*whose, self.m_stage, self.m_place):
             box.activated.connect(self._reload)
         self.m_stage.currentIndexChanged.connect(self._list_places)

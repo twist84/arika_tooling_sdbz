@@ -50,6 +50,7 @@ class c_native_screen_flow(W.QWidget):
         layout = W.QHBoxLayout(self)
         layout.setContentsMargins(6, 3, 6, 3)
         self.m_boot = W.QPushButton('Boot game')
+        self.m_boot.setObjectName('main')
         self.m_boot.setToolTip(
             'Play the game from the video mode to the running main menu')
         self.m_boot.clicked.connect(lambda _checked=False: self.boot())

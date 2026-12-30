@@ -234,8 +234,9 @@ class c_webgpu_renderer:
         if previous:self._destroy_instance_resources(previous.values())
 
     def set_project(self,project,geometry=True,fit=False):
-        previous_doc=self.m_project.m_document if self.m_project else None
-        next_doc=project.m_document
+        # A project replaces its document, so the project cannot tell the old one.
+        previous_doc=getattr(self,'m_document',None) or (self.m_project.m_document if self.m_project else None)
+        next_doc=self.m_document=project.m_document
         rebuild_geometry=bool(
             geometry or not self.m_meshes
             or not geometry_resources_shared(previous_doc, next_doc)
@@ -278,6 +279,8 @@ class c_webgpu_renderer:
                     self.m_meshes[mi]=parts;self.m_bounds[mi]=(np.min(bounds,axis=0),np.max(bounds,axis=0))
         world_bounds=[]
         self.m_node_worlds={}
+        # The sky of a stage is far larger than what one wants to see of it.
+        stage=getattr(project,'m_stage',None) is not None
         def walk(index,parent,collision=False):
             node=doc['nodes'][index];local=local_matrix(dict(translation=node.get('translation',[0,0,0]),rotation=node.get('rotation',[0,0,0,1]),scale=node.get('scale',[1,1,1])));matrix=multiply(parent,local)
             self.m_node_worlds[index]=matrix
@@ -301,11 +304,11 @@ class c_webgpu_renderer:
                         if part.get('joints') is not None:
                             template=np.hstack((part['positions'],part['uvs'])).astype('f4')
                             instance['skinned_vbos'][pi]=d.create_buffer_with_data(data=template,usage=wgpu.BufferUsage.VERTEX|wgpu.BufferUsage.COPY_DST)
-                if not collision and index not in self.m_hidden and mesh in self.m_bounds:
-                    lo,hi=self.m_bounds[mesh]
-                    for x in (lo[0],hi[0]):
-                        for y in (lo[1],hi[1]):
-                            for z in (lo[2],hi[2]):world_bounds.append((np.asarray(matrix)@np.array([x,y,z,1]))[:3])
+            if 'mesh' in node and ('skin' in node or not stage) and not collision and index not in self.m_hidden and mesh in self.m_bounds:
+                lo,hi=self.m_bounds[mesh]
+                for x in (lo[0],hi[0]):
+                    for y in (lo[1],hi[1]):
+                        for z in (lo[2],hi[2]):world_bounds.append((np.asarray(matrix)@np.array([x,y,z,1]))[:3])
             for child in node.get('children',[]):walk(child,matrix,collision)
         for root in doc['scenes'][doc.get('scene',0)]['nodes']:walk(root,identity())
         for scene in doc['scenes']:

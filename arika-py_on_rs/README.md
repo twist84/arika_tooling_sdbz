@@ -2,6 +2,22 @@
 
 Tested against the supplied European beta, SLES_541.61. Python 3.9+; no third-party packages required. This package documents the archive and outer resource containers. arika_models.py now exports model geometry and skeletal animations; see MODEL_FORMAT.md for commands, layouts and limits. Importing edits is now supported by arika_import.py; facial ANI editing, expression previews and automatic facial animation export are in arika_faces.py. See FACE_PLAYBACK.md for timed expressions, speech pulses, blinking and combined body/face glTF export. Automatic HandAni mesh switching and common native action tables are documented in ACTION_CONTROL.md. Start with IMPORT_AND_FACES.md for the editing workflow and its layout limits.
 
+## The editor
+
+`python arika_editor.py` (or `launch_editor.bat`) begins with what one can open;
+a file or a folder may also be dropped on the window. The tabs at the top are
+workspaces, `Ctrl+1` to `Ctrl+8`:
+
+| workspace | for |
+| --- | --- |
+| Scene, Materials, Object | stages and models in 3D |
+| Textures, Audio, Fonts, Scripts | one kind of file each |
+| Game | the menus, scenes and fights; `F11` shows only the picture |
+
+Each has its own panels and keeps them as one leaves them. **Window > Reset
+layout** puts back those of all workspaces. The archive panel knows what is in its
+folders: `goku .mdl` or `stage 3` finds those files.
+
 ## Use
 
 The textured viewer now includes a **Play shake** control and optional recovered label/character emphasis demo. Its fifteen-update amplitude decay and persistent emphasis state are documented in `research/NATIVE_ITEM_EMPHASIS.md`; the trigger timing is authored.
