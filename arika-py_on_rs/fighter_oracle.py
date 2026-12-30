@@ -23,7 +23,8 @@ from arika_fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, TURN, TURN_STEP, UP,
     THROWS, c_fighter, c_moves, flat_floor, step_match)
 from arika_native_hit_data import WEIGHT
-from arika_native_sound_data import COMMON, CRY, LIES, OWN, VOICE
+from arika_native_sound_data import (
+    COMMON, CRY, EFFECT, LIES, OWN, SPARK, VOICE)
 from arika_stage_walls import side_of
 from arika_sword import DRAWN, FADES, GLOWS, RISES, SHEATHED
 from stage_break_oracle import c_break_oracle
@@ -57,7 +58,7 @@ KEYS = (
 
 VOICE_LISTS = {2: 0x4A1BA0, 9: 0x491ED0, 11: 0x4A43B0, 24: 0x493A30,
                25: 0x494290, 28: 0x4A7DD0, 29: 0x4A8140}
-SPARK, EFFECTS = 'spark', 0x63C000
+EFFECTS, TRAIL = 0x63C000, 22           # that of the homing attack
 BLOW_VOICES, HIT_SOUNDS = 0x47CB20, 0x47C150
 
 
@@ -469,16 +470,16 @@ class c_native_match:
 
     def _particle(self, _list, kind, group, *_):
         """0x3899D0, 0x389B10: an effect; what is next says where."""
-        self.m_sparks.append([_list, kind, group, None, 1.0])
+        self.m_sparks.append([_list, kind, group, None, None])
         return self.m_effect
 
     def _puts(self, _effect, place, *_):
-        if self.m_sparks and self.m_sparks[-1][3] is None:
+        if self.m_sparks and self.m_sparks[-1][3] is None:  # not a moved one
             self.m_sparks[-1][3] = self._triple(place)
         return 0
 
     def _sizes(self, _effect, size, *_):
-        if self.m_sparks:
+        if self.m_sparks and self.m_sparks[-1][4] is None:
             self.m_sparks[-1][4] = self._triple(size)[0]
         return 0
 
@@ -660,6 +661,13 @@ def heard(sounds):
         sound[1] not in (LIES, LIES + 1)))
 
 
+def flashed(sparks):
+    """What began, with its size where that is not up to chance."""
+    return sorted((what, kind, group, 0 if what == SPARK or (
+        kind, group) == (25, 1) else round((size or 1.0) + 1e-4, 2))
+        for what, kind, group, _place, size, *_turn in sparks)
+
+
 def differs(one, two, tolerance=2e-3):
     if not isinstance(one, tuple) or not isinstance(two, tuple):
         if not isinstance(one, (tuple, list)) or isinstance(one, list) and (
@@ -799,6 +807,14 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
         native_camera.step()                # it tells who is mirrored
         for fighter in native.m_fighters:
             fighter.look()
+        theirs = flashed(
+            (SPARK if what == SPARK else EFFECT, *rest)
+            for what, *rest in native.m_sparks if (
+                what in (SPARK, EFFECTS) and rest[0] != TRAIL))
+        ours = flashed(one for right in fighters for one in right.m_sparks)
+        if theirs != ours:
+            raise AssertionError('frame %d: flashes %r, not %r (%r)' % (
+                frame, theirs, ours, [one.m_state for one in fighters]))
         for index, fighter in enumerate(fighters):
             if fighter.m_state == TURN and (
                     fighter.m_left > math.pi - TURN_STEP - 0.001):

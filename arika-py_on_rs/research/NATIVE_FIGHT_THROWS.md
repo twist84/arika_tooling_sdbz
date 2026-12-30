@@ -137,4 +137,5 @@ the heavy one of 22, with motion 217.
 
 ## Not played yet
 
-Words and sparks of throws, their sounds, and the camera they ask for.
+The camera that throws ask for. Their sounds and sparks are in
+`NATIVE_FIGHT_SOUND.md`.
