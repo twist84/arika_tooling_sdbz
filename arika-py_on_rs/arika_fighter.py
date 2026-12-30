@@ -131,6 +131,8 @@ class c_moves:
 class c_fight_action(c_action_clock):
     """An action that may begin with any of its records."""
 
+    m_changed = False
+
     def __init__(self, records, index, blend, lengths, trails=None,
                  before=None, turns=None):
         self.m_first, self.m_records = index, records
@@ -174,6 +176,7 @@ class c_fight_action(c_action_clock):
         old = self.m_index
         out = super().step(seconds)
         new = old if self.m_finished else self.m_index
+        self.m_changed = new != old                 # +0xA9: goes on
         if new != old and not self._goes_on(old, new):
             self.m_trail, self.m_faced = (0.0,) * 3, LEVEL
         record = self.m_records[new]
@@ -302,6 +305,7 @@ def step_match(fighters, buttons, camera=None, meets=None, pose=None,
     """
     for fighter in fighters:                    # one may tell for the other
         fighter.m_news, fighter.m_heard, fighter.m_sparks = [], [], []
+        fighter.m_far = []
         fighter.m_flares = []
     for fighter, held in zip(fighters, buttons):
         fighter.step(held)
@@ -436,6 +440,7 @@ class c_fighter:
         self.m_hidden = False                       # by a scene
         self.m_reach = None                         # tells where a bone is
         self.m_heard, self.m_sparks = [], []        # sounds, flashes
+        self.m_far = []                     # those of what it threw
         self.m_cues, self.m_whistles = [], []       # those of its motion
         self.m_whistling = self.m_played = False
         self.m_sword = c_sword(moves.m_number) if (
@@ -1080,6 +1085,11 @@ class c_fighter:
         """0x1E57F0, 0x1E5500, 0x1E5780"""
         if number >= 0:
             self.m_heard.append((channel, number))
+
+    def sound_far(self, number):
+        """A sound of something it threw."""
+        self.m_far.append((COMMON, number))
+        self.sound(number)
 
     def struck(self, number, guarded=False):
         """0x1E5860: the sound of a hit."""

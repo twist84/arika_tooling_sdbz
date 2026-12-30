@@ -16,7 +16,9 @@ from arika_native_shot_data import RECORDS
 from arika_native_sound_data import OWN, VOICE, VOICES
 from arika_native_special_data import (
     OWN_SPECIAL_ACTIONS, SPECIAL_ACTIONS, SPECIALS)
-from arika_shots import c_ray, c_shot
+from arika_shots import (
+    c_bursts, c_corner, c_first, c_grows, c_lengthens, c_ray, c_returns,
+    c_shot)
 
 STAND, HIT, SPECIAL = 0, 36, 54
 LIGHT, HEAVY, GUARD = 0x100, 0x40, 0x80
@@ -334,7 +336,7 @@ GREAT = (c_beam_kind(3.0, 4.0, 4.0, 2.0, most=10),
          c_beam_kind(3.0, 6.0, 6.0, 3.0, most=10))
 # What is around one: the effect, on which bone, how far out, which group.
 GATHERS = 'eff/e01/e01240', 'RForearm', 3.5, 1
-LEFT_ARM, LEFT_HAND = 11, 12
+LEFT_ARM, LEFT_HAND, RIGHT_ARM = 11, 12, 14
 RIGHT_HAND, AT_FEET = 15, 4             # of `BONES`
 LETS_GO = {1: 23, 4: 21}                # 0x47CBC0: with which shout
 LETS_GO_ON = {2: 12}                    # 0x47CC3C
@@ -954,14 +956,220 @@ def cells_storm(fighter, _heavy):
             fighter.come_to_rest()
 
 
+def _turns(fighter, degrees):
+    """Up and down turn who fires."""
+    held = fighter.m_seen[0][1]
+    if held & 3:
+        fighter.m_angle = wrap(fighter.m_angle + math.radians(degrees) * (
+            1 if held & 1 else -1))
+
+
+# Which of its voices (0x4C1BB0, 0x4C1E40).
+MASENKO = {5: (18, 23), 27: (23, 24)}
+
+
+def masenko(fighter, _heavy):
+    """0x21D670, 0x21D790: ten shots, or fifteen as a Super Saiyan."""
+    golden, slot = fighter.m_super_form, slot_of(fighter, 107)
+    first, second = MASENKO[fighter.m_moves.m_number]
+    fighter.face()
+    fighter.play(slot, 3 if golden else 0, 0.02)
+    most, again, leaves = (15, 2, 12) if golden else (10, 0, 19)
+    fighter.sound(first, VOICE)
+    fighter.keep_safe(12)
+    phase = fired = 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0:
+            if frame >= 8:
+                phase = 5
+                fighter.stop_time('Head')
+                fighter.spend(80)
+        elif phase in (5, 10, 11):
+            if phase == 5:
+                phase = 10 if golden else 11
+                fighter.sound(second, VOICE)
+            _turns(fighter, 1.2)
+            if again > 0 and fighter.m_action.m_changed:
+                again, leaves = again - 1, 75
+            if frame < leaves:
+                continue
+            level = (5 if golden else 2) if fired else 3 if golden else 1
+            shoot(fighter, c_lengthens, 0x4B02D0 + 72 * golden,
+                  LEFT_HAND if phase == 11 else RIGHT_HAND, level=level,
+                  look='e05344')
+            fighter.sound(37)
+            leaves, fired = leaves + 7, fired + 1
+            if phase == 11:
+                phase = 10
+            else:
+                phase = 30 if fired >= most else 11
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+def returning(fighter, _heavy):
+    """0x21E250, 0x21E340: what Chi-Chi throws comes back."""
+    fighter.face()
+    fighter.play(slot_of(fighter, 109), 0, 0.02)
+    fighter.keep_safe(11)
+    phase = 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0 and frame >= 4:
+            phase = 1
+            fighter.stop_time('Head')
+            fighter.spend(80)
+            fighter.sound(39, VOICE)
+        elif phase == 1 and frame >= 12:
+            phase = 2
+            shoot(fighter, c_returns, 0x4B0370, AT_FEET, (0.0, 10.0, 8.0),
+                  back=RECORDS[0x4B03B8], look='e10346', spin=(30, 0, 0))
+            fighter.sound(40, VOICE)
+        elif phase == 2 and fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+def death_ball(fighter, _heavy):
+    """0x21C1D0, 0x21C370: grows as long as the button is held."""
+    slot, late = slot_of(fighter, 105), fighter.m_moves.m_number == 11
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.keep_safe(10)
+    phase, ball = 0, None
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0:
+            if frame >= 5:
+                phase = 1
+                fighter.stop_time('Head')
+                fighter.spend(80)
+                says(fighter, 15)
+        elif phase == 1:
+            if frame >= 6:
+                phase = 2
+                ball = shoot(fighter, c_grows, 0x4B0220, RIGHT_ARM, (
+                    4.0, 0.0, 0.0), 2, thrown=RECORDS[0x4B0268],
+                    goes_on=late, look='e09342')
+                fighter.sound(68)
+        elif phase == 2:
+            if frame >= 12:
+                phase = 10
+        elif phase == 10:
+            if frame < 126 and fighter.m_seen[0][0] & (LIGHT | HEAVY):
+                continue
+            phase = 30
+            fighter.play(slot, 2, 0.02)
+            fighter.advance()
+            fighter.face()
+            if ball.m_held and ball.m_state in ('flies', 'hits'):
+                ball.throw()
+            fighter.sound(68)
+            says(fighter, 16)
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+# When it may move again (0x47FF10): low and high, light and heavy.
+STEAM = 72, 73, 71, 72
+
+
+def hell_flash(fighter, heavy):
+    """0x20A430, 0x20A530: out of the arm without its hand."""
+    low = fighter.m_stance == GROUND
+    fighter.face()
+    fighter.play(slot_of(fighter, 45), int(heavy), 0.02)
+    fighter.gain(3)
+    fighter.sound(18, VOICE)
+    phase, end = 0, STEAM[(0 if low else 2) + heavy]
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0 and frame >= 18:
+            phase = 1
+            shoot(fighter, c_first, 0x4AEC30 + 72 * heavy, RIGHT_HAND,
+                  look='e23282', spin=50)
+            fighter.sound(27, OWN)
+        elif phase == 1 and frame >= 46:
+            phase = 2
+        elif phase == 2 and (
+                frame >= end or fighter.m_action.m_finished):
+            fighter.come_to_rest()
+
+
+def burst_ball(fighter, heavy):
+    """0x232840, 0x232920: waits in the air, flies and bursts."""
+    fighter.face()
+    fighter.play(slot_of(fighter, 54), 2 * heavy, 0.02)
+    fighter.gain(3)
+    phase = 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0:
+            if frame >= 4:
+                phase = 1
+                record = 0x4B1AD0 + 144 * heavy
+                shoot(fighter, c_bursts, record, RIGHT_ARM, (4.5, 0.0, 0.0),
+                      burst=RECORDS[record + 72], look='e29291')
+            continue
+        if phase == 1 and frame >= 15:
+            phase = 2
+            fighter.sound(18, VOICE)
+        if fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+CUTS_END = -2, -1, -4, -3               # 0x4F81E0, as for the volley
+
+
+def cutter(fighter, heavy):
+    """0x1FB570, 0x1FB800: a disc that turns a corner."""
+    low, number = fighter.m_stance == GROUND, fighter.m_moves.m_number
+    fighter.face()
+    fighter.play(slot_of(fighter, 13), int(heavy), 0.02)
+    fighter.gain(3 if number == 9 else 2)
+    end, fired = CUTS_END[(0 if low else 2) + heavy], False
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if not fired:
+            if frame < 12:
+                continue
+            fired = True
+            shoot(fighter, c_corner, 0x4ADE20 + 72 * heavy, AT_FEET, (
+                0.0, 10.0, 8.0), look='e09250', spin=(0, 8, 0))
+            fighter.sound(52)
+            says(fighter, 10)
+            end += fighter.m_action.length
+        elif frame >= end or fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
 OWN_SCRIPTS = {(29, 9): flurry_of_29}
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
-           9: flurry, 12: vanish, 20: combination, 33: wave(33),
-           34: afterimage, 39: cells_shots, 43: twins_kick, 95: fan,
-           103: final_flash, 104: great_wave, 114: cells_storm,
+           9: flurry, 12: vanish, 13: cutter, 20: combination, 33: wave(33),
+           34: afterimage, 39: cells_shots, 43: twins_kick, 45: hell_flash,
+           54: burst_ball, 95: fan, 103: final_flash, 104: great_wave,
+           105: death_ball, 107: masenko, 109: returning, 114: cells_storm,
            134: transform}
 FOR_SUPERS = 80                         # of the super gauge
-SUPERS = {103, 104, 114, 134}
+SUPERS = {103, 104, 105, 107, 109, 114, 134}
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES
 NEEDS = {6: lambda fighter: fighter.m_health >= 2,

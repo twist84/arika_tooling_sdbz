@@ -110,7 +110,8 @@ def compare_flight(elf, lengths, seed, frames=300):
     native = c_native_blast(elf, (1, 3), lengths, heavy, angle, hand)
     pair = [SimpleNamespace(
         m_position=[chance.uniform(-60, 60), chance.uniform(6, 36),
-                    chance.uniform(-60, 60)], m_angle=angle,
+                    chance.uniform(-60, 60)], m_angle=angle, m_state=54,
+        sound_far=lambda *_: None,
         m_moves=SimpleNamespace(m_number=number, m_height=6))
         for number in (1, 3)]
     pair[0].m_other, pair[1].m_other = pair[1], pair[0]
@@ -214,6 +215,26 @@ def native_kind(ee, place):
                        widest, steers, _again, pause, life)
 
 
+def _models(native):
+    """Models that copy themselves, for shots that look like several."""
+    ee, table = native.m_ee, native.m_ee.allocate(0x100)
+    for slot in range(0, 0x100, 4):
+        ee.write_int(table + slot, 0x19E7F0, 4)
+
+    def new(*_):
+        one = ee.allocate(0x300)
+        ee.write_int(one, table, 4)
+        return one
+    ee.m_stubs.update({address: lambda *_: 0 for address in (
+        0x19E4E0, 0x19ED30, 0x19E4D0, 0x19EC00, 0x1C4F30, 0x1BE6E0,
+        0x1D1CB0)})
+    ee.m_stubs[0x19E7F0] = ee.m_stubs[0x1110C0] = new
+    part, offset = native.m_at, 0x594
+    for _depth in range(4):
+        ee.write_int(part + offset, new(), 4)
+        part, offset = ee.word(part + offset), 16
+
+
 def _matrix(pitch, yaw):
     """Of the way ahead: only its third row matters to a shot."""
     flat = math.cos(pitch)
@@ -222,7 +243,7 @@ def _matrix(pitch, yaw):
 
 
 def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
-                 frames=220, before=None):
+                 frames=220, **more):
     """One of `arika_shots.py`: it flies, is steered and meets somebody."""
     chance = random.Random(seed)
     angle = chance.uniform(-3, 3)
@@ -230,25 +251,28 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
             chance.uniform(-3, 3)]
     native = c_native_beam(elf, lengths, data, 0, level, 15, (0, 0, 0),
                            angle, hand)
+    if 'back' in more:
+        native.m_pieces = more['back'].m_at
     ee, one = native.m_ee, native.m_match.m_fighters[0]
     ee.m_stubs.update({address: lambda *_: 0 for address in (
         0x3B64F0, 0x20FA00, 0x19D7C0, 0x19D690, 0x19D620,
         0x2B86F0)})
+    _models(native)
     native.m_control = ee.call(control)
     native.m_init = ee.word(ee.word(native.m_control) + 12)
-    if before is not None:
-        before(ee)
     kind = native_kind(ee, data)
     pair = [SimpleNamespace(
         m_position=[chance.uniform(-60, 60), chance.uniform(6, 36),
-                    chance.uniform(-60, 60)], m_angle=angle,
+                    chance.uniform(-60, 60)], m_angle=angle, m_state=54,
+        sound_far=lambda *_: None,
         m_seen=[(0, 0)], m_moves=SimpleNamespace(m_number=number, m_height=6))
         for number in (1, 3)]
     pair[0].m_other, pair[1].m_other = pair[1], pair[0]
     for index, fighter in enumerate(pair):
         native.put(index, fighter.m_position)
     native.launch()
-    ours = shot(pair[0], kind, [None] * 16, 15, level=level)
+    ours = shot(pair[0], kind, [None] * 16, 15, (0.0, 0.0, 0.0), level,
+                **more)
     seen = set()
     for frame in range(frames):
         held = chance.choice((0, 0, 1, 2)) if frame % 9 == 0 else (
@@ -310,7 +334,8 @@ def compare_beam(elf, lengths, data, kind, seed, level=1, frames=260):
                            angle, hand)
     pair = [SimpleNamespace(
         m_position=[chance.uniform(-60, 60), chance.uniform(6, 36),
-                    chance.uniform(-60, 60)], m_angle=angle,
+                    chance.uniform(-60, 60)], m_angle=angle, m_state=54,
+        sound_far=lambda *_: None,
         m_seen=[(0, 0)], m_moves=SimpleNamespace(m_number=number, m_height=6))
         for number in (1, 3)]
     pair[0].m_other, pair[1].m_other = pair[1], pair[0]

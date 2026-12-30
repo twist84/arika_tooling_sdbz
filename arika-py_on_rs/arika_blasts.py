@@ -250,8 +250,12 @@ class c_blasts:
             if blast.m_flash is not None:
                 self.m_flashes.append(blast.m_flash)
                 blast.m_flash = None
-        for beam in self.m_beams:
+        for beam in list(self.m_beams):
             beam.step()
+            for one in getattr(beam, 'm_left', ()):     # where it ended
+                one.start(beam.m_place)
+                self.m_beams.append(one)
+            beam.m_left = []
         self._sweep()
 
     def _sweep(self):

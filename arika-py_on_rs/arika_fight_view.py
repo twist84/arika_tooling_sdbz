@@ -252,8 +252,8 @@ class c_fight_view:
             0, math.sin(half), 0, math.cos(half))) @ place_matrix(
             (0, 0, 0), (math.sin(lean), 0, 0, math.cos(lean)))
 
-    def _draw_flashes(self, matrix):
-        """The effects of hits and dust (0x38F490)."""
+    def _facing(self):
+        """Turned toward the camera."""
         eye, target = map(np.asarray, self.m_seen[:2])
         back = eye - target
         back = back / (np.linalg.norm(back) or 1.0)
@@ -261,6 +261,11 @@ class c_fight_view:
         right /= np.linalg.norm(right) or 1.0
         facing = np.eye(4)
         facing[:3, :3] = np.stack((right, np.cross(back, right), back), 1)
+        return facing
+
+    def _draw_flashes(self, matrix):
+        """The effects of hits and dust (0x38F490)."""
+        facing = self._facing()
         for place, copy, model in self.m_flashes.copies():
             batch = self.m_lights.get((model, copy.name))
             if batch is None:
@@ -302,15 +307,26 @@ class c_fight_view:
     def _draw_shot(self, matrix, shot):
         if shot.m_place is None or shot.m_look is None:
             return
-        actor, spin = self.m_shots[shot.m_look], math.radians(
-            shot.m_spin) * shot.m_age / 2
+        actor = self.m_shots[shot.m_look]
+        spin = np.radians(shot.m_spin) * shot.m_age / 2
+        half = float(np.linalg.norm(spin))
+        axis = spin / half if half else spin
         place = self._aimed(matrix, shot) @ place_matrix(
-            (0, 0, 0), (0, 0, math.sin(spin), math.cos(spin)), shot.m_size)
+            (0, 0, 0), (*(axis * math.sin(half)), math.cos(half)),
+            shot.m_size)
+        facing = self._facing()
         for batch in actor.m_batches:
-            if not batch['name'].startswith('Fi'):
-                self.m_renderer.draw(
-                    batch, place @ actor.m_worlds[batch['node']],
-                    (1, 1, 1, max(0.0, shot.m_shown)), 'light', 0.0)
+            if not shot.shows(batch['name']):
+                continue
+            world = actor.m_worlds[batch['node']]
+            if batch['name'].startswith('Bl'):      # always seen from ahead
+                middle = np.linalg.solve(matrix, place @ world)
+                world = matrix @ place_matrix(middle[:3, 3]) @ facing @ (
+                    np.diag((*np.linalg.norm(middle[:3, :3], axis=0), 1.0)))
+            else:
+                world = place @ world
+            self.m_renderer.draw(batch, world, (
+                1, 1, 1, max(0.0, shot.m_shown)), 'light', 0.0)
 
     def _draw_blasts(self, matrix):
         """The blasts, and the flashes at the hands that threw them."""

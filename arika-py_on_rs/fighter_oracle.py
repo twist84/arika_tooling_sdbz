@@ -68,7 +68,9 @@ ROWS = {
     30: (0x4A87F0, 4)}
 SWINGS = {26, 27, 53, 54}               # where +0x698 counts
 # 0x3B7920, 0x3B1D70 and so on: what begins each kind of shot.
-STARTS_OF_SHOTS = (0x3B7920, 0x3B1D70, 0x3DE460)
+STARTS_OF_SHOTS = (
+    0x3B7920, 0x3B1D70, 0x3DE460, 0x3C9970, 0x3CA120, 0x3C8E50, 0x3BFF30,
+    0x3B8220, 0x3D3BE0)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -399,7 +401,8 @@ class c_native_match:
             0x1F0580, 0x1F0600,
             0x389C60, 0x38A150, 0x38A0B0,
             0x1F1020, 0x308FF0, 0x309030,
-            0x2B86F0, 0x1C9960, 0x1E6550, 0x32A510, 0x32A5E0,
+            0x2B86F0, 0x3C9020, 0x3C90F0, 0x2F0550, 0x2F0660, 0x3C0110,
+            0x1C9960, 0x1E6550, 0x32A510, 0x32A5E0,
             0x1E5AC0, 0x1F1B70, 0x1C9B00, 0x1D9730, 0x1D9770, 0x1D9800,
             0x1E6130, *THROWN_BLASTS)})
         ee.m_stubs.update({
@@ -765,7 +768,14 @@ def of_model(fighter):
             fighter.m_sword.m_state != SHEATHED, fighter.m_sword.m_way > 0),
         since=(min(17, fighter.m_since), int(fighter.m_locked))
         if fighter.m_state in SWINGS else (0, 0),
-        homes=fighter.homes_late(), heard=heard(fighter.m_heard))
+        homes=fighter.homes_late(), heard=heard(near_sounds(fighter)))
+
+
+def near_sounds(fighter):
+    """Without those of shots, which do not fly in the original here."""
+    far = list(fighter.m_far)
+    return [sound for sound in fighter.m_heard if not (
+        sound in far and far.remove(sound) is None)]
 
 
 def heard(sounds):

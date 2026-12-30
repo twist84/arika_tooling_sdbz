@@ -27,7 +27,8 @@ ALL_THREE = LIGHT | HEAVY | GUARD
 
 # Motions that fire something.
 SHOOT = {number + part for part in (0, 300) for number in (
-    240, 270, 341, 244, 245, 276, 332, 340, 351)}
+    240, 270, 341, 244, 245, 276, 332, 340, 351, 250, 282, 291, 342, 344,
+    346)}
 
 
 class c_long(c_lengths):
@@ -36,6 +37,8 @@ class c_long(c_lengths):
               341: 330, 641: 330, 371: 80, 671: 80, 246: 150, 546: 150,
               257: 60, 557: 60, 280: 80, 580: 80,
               **dict.fromkeys((244, 544, 245, 545, 276, 576, 332, 632), 100),
+              **dict.fromkeys((250, 550, 282, 582, 291, 591, 346, 646), 100),
+              **dict.fromkeys((342, 642, 344, 644), 200),
               **dict.fromkeys((340, 640, 351, 651), 150)}
 
 
@@ -384,14 +387,37 @@ class c_original_special_tests(unittest.TestCase):
                 (22, 39, HEAVY, True), (22, 114, LIGHT, False)):
             self._with_presses((number, 1), kind, button, leaps)
 
+    def test_shots_of_the_two_gohans(self):
+        for number, button, leaps, more in (
+                (5, LIGHT, False, {}), (27, HEAVY, True, {}),
+                (5, LIGHT, False, {'gold': True})):
+            self._with_presses((number, 1), 107, button, leaps, **more)
+
+    def test_shots_of_five_others(self):
+        for index, (number, kind) in enumerate((
+                (9, 13), (9, 105), (10, 109), (11, 13), (11, 105), (23, 45),
+                (29, 54))):
+            for button in (LIGHT, HEAVY):
+                self._with_presses((number, 1), kind, button, (
+                    index + (button == HEAVY)) % 2)
+
     def test_flying_shots(self):
         from blasts_oracle import compare_shot
-        from arika_shots import c_ray
+        from arika_native_shot_data import RECORDS
+        from arika_shots import (
+            c_bursts, c_corner, c_first, c_lengthens, c_ray, c_returns)
         seen = set()
         for control, record, kind in (
                 (0x3B7840, 0x4ADAC0, {}), (0x3B7840, 0x4ADB50, {}),
                 (0x3B7840, 0x4ADD48, {}), (0x3B7840, 0x4AE918, {}),
-                (0x3B1CA0, 0x4AD370, {'shot': c_ray})):
+                (0x3B1CA0, 0x4AD370, {'shot': c_ray}),
+                (0x3C98A0, 0x4B0318, {'shot': c_lengthens}),
+                (0x3BFE60, 0x4AEC78, {'shot': c_first}),
+                (0x3B8150, 0x4ADE68, {'shot': c_corner}),
+                (0x3CA040, 0x4B0370, {'shot': c_returns, 'back': RECORDS[
+                    0x4B03B8]}),
+                (0x3DE390, 0x4B1AD0, {'shot': c_bursts, 'burst': RECORDS[
+                    0x4B1B18]})):
             for seed in range(4):
                 seen |= compare_shot(self.m_elf, c_lengths(), control, record,
                                      seed, **kind)
