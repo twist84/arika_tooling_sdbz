@@ -38,7 +38,7 @@ from arika_native_stage_break_runtime import quaternion_product
 from arika_pose import sample_native_track
 from arika_stage_walls import LIFTS, SOFT, side_of
 from arika_sword import (
-    GRIP, HAND, HEAVIER, SHEATHED, SLOWER, SWORDS, TIP, c_sword)
+    GRIP, HAND, HEAVIER, SHEATHED, SLOWER, SWORDS, c_sword)
 
 LEVEL = 0.0, 0.0, 0.0, 1.0                          # not turned at all
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8                  # while facing right
@@ -1401,7 +1401,8 @@ class c_fighter:
         if self.m_sword is not None and self.m_stop <= 0:
             self.m_sword.step(self._hand_place())
             self.m_sword.trail(
-                [self._hand_place(part) for part in (GRIP, TIP)],
+                [self._hand_place(part) for part in (
+                    GRIP, self.m_sword.m_tip)],
                 self.m_angle, self.m_moves.m_size)
 
     def _hand_place(self, offset=(0.0, 0.0, 0.0)):

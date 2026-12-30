@@ -25,8 +25,9 @@ from arika_models import build_gltf, local_matrix, parse_model
 from arika_planet import part_of
 from arika_stage_background import STAGE_CLASS_RGB
 from arika_stages import build_stage_gltf, parse_stg
-from arika_shots import MODELS as SHOT_MODELS, model as shot_model
-from arika_sword import FULL, HAND, PIECES, STREAK
+from arika_shots import (
+    FLARES, MODELS as SHOT_MODELS, model as shot_model)
+from arika_sword import FULL, HAND, OTHER, PIECES, STREAK, SWORDS
 from arika_wish_view import (
     c_actor, c_renderer, camera_matrix, place_matrix, shown_parts)
 
@@ -93,7 +94,7 @@ class c_body:
         return np.array(local_matrix(place), float)
 
     def restart(self):
-        self.m_open, self.m_golden = (0, 0), False
+        self.m_open, self.m_golden, self.m_swords = (0, 0), False, None
 
     def step(self, fighter):
         """Follow the action of the fighter by one frame, with the hands."""
@@ -105,6 +106,8 @@ class c_body:
                              initial=self.m_open)[0]
         self.m_open = hands['left'], hands['right']
         self.m_golden = fighter.m_super_form
+        self.m_swords = set() if fighter.m_sword is None else {
+            fighter.m_sword.m_blade}
 
     def place(self, fighter):
         """Where the bones are in the world; returns the matrix of the head."""
@@ -174,6 +177,8 @@ class c_body:
             self.m_hands['R'][self.m_open[1]]) if hand}
         if self.m_golden and GOLDEN in self.m_actor.names():
             shown = shown - {'MeshHair'} | {GOLDEN}
+        if self.m_swords and OTHER[0] in self.m_swords:     # 0x361240
+            shown = shown - {SWORDS[27][0]} | self.m_swords
         if self.m_skeleton.m_tail is not None:      # 0x2EDEF0
             shown = shown - {'MeshTailA'} | {'MeshTailB'}
         if headless:
@@ -220,7 +225,10 @@ class c_fight_view:
         self.m_flashes = c_flashes(files)
         self.m_lights = {
             (name, batch['name']): batch for name in (MODEL, *(
-                name + 'z' for name in GLOWS)) if name + '.mdl' in files
+                name + 'z' for name in {*GLOWS, *(
+                    flare for number in fight.m_numbers
+                    for flare in FLARES.get(number, ()))}))
+            if name + '.mdl' in files
             for batch in self._model(files, name).m_batches}
         self.m_eyes, self.m_seen = c_eyes(), fight.camera()
         self.restart()
@@ -372,8 +380,10 @@ class c_fight_view:
                         batch['node']], color, 'light', 0.0)
         self._draw_beams(matrix)
         for flash in self.m_fight.m_blasts.m_flashes:
-            ball = self.m_shots.get(flash.m_look) or self.m_balls[
-                flash.m_number, flash.m_kind]
+            ball = self.m_shots.get(flash.m_look) or self.m_balls.get(
+                (flash.m_number, flash.m_kind))
+            if ball is None:                        # only its effects
+                continue
             place = self._aimed(matrix, flash)
             for batch in ball.m_batches:
                 if batch['name'].startswith('Fi'):

@@ -309,7 +309,7 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
     pair = [SimpleNamespace(
         m_position=[chance.uniform(-wide, wide), chance.uniform(6, 36),
                     chance.uniform(-wide, wide)], m_angle=angle, m_state=54,
-        m_attack=None,
+        m_attack=None, m_flares=[],
         sound_far=lambda *_: None,
         m_seen=[(0, 0)], m_moves=SimpleNamespace(m_number=number, m_height=6))
         for number in (1, 3)]

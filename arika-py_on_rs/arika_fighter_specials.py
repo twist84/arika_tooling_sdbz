@@ -27,7 +27,7 @@ from arika_shots import (
     c_comet, c_corner, c_cross, c_dashes, c_disc, c_drill, c_first,
     c_flash_down, c_gale, c_globe, c_grows, c_gust, c_howl, c_lengthens,
     c_lob, c_lump, c_mine, c_past, c_print, c_pulses, c_ray, c_returns,
-    c_rises, c_seeker, c_shot, c_shout, c_spit, c_under, c_wave)
+    c_rises, c_seeker, c_shot, c_shout, c_spat, c_spit, c_under, c_wave)
 from arika_sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8
@@ -2097,7 +2097,8 @@ def cuts(fighter, heavy):
     """0x2042A0, 0x204460: three cuts, and with heavy two more."""
     slot, own = slot_of(fighter, 37), fighter.m_moves.m_number == 12
     fighter.face()
-    fighter.play(slot, 0, 0.02)
+    other = fighter.m_sword.m_other                 # 0x38AB60
+    fighter.play(slot, int(other), 0.02)
     fighter.sword(DRAWN)
     fighter.sword(SHINES)
     fighter.gain(5)
@@ -2117,7 +2118,7 @@ def cuts(fighter, heavy):
             whoosh()
             if fighter.m_action.m_finished:
                 phase, whooshes = 1, [8, 28]
-                fighter.play(slot, 4 if heavy else 3, 0.02)
+                fighter.play(slot, 4 + 2 * other if heavy else 3, 0.02)
                 fighter.advance()
             continue
         fighter.sword(FADES, 30 if heavy else 6)
@@ -3648,8 +3649,7 @@ def shout(fighter, _heavy):
         elif phase == 1:
             if frame >= 12:
                 phase = 2
-                shoot(fighter, c_shout, 0x4B19E0, AT_FEET, (0.0, 10.0, 10.0),
-                      look='e28355z')
+                shoot(fighter, c_shout, 0x4B19E0, AT_FEET, (0.0, 10.0, 10.0))
                 fighter.sound(50)
         elif fighter.m_action.m_finished:
             fighter.come_to_rest()
@@ -3753,9 +3753,9 @@ def two_shots(fighter, heavy):
                 continue
             if not fired:
                 hits = fighter.hits()
-            shoot(fighter, c_first, 0x4B1FB0 + 72 * heavy,
+            shoot(fighter, c_spat, 0x4B1FB0 + 72 * heavy,
                   LEFT_HAND if fired else RIGHT_HAND, level=1 + heavy,
-                  hits=hits, look=None)
+                  hits=hits)
             fighter.sound(15, VOICE)
             fighter.sound(31)
             end = fighter.m_action.length + SPITS_END[fired][kind]
@@ -3887,7 +3887,7 @@ def globe(fighter, heavy):
             if time <= 0:
                 phase, time = 10, 0
                 ball = shoot(fighter, c_globe, 0x4B1BF0, AT_FEET,
-                             (0.0, 10.0, 17.0), hits=hits, look='e26288z')
+                             (0.0, 10.0, 17.0), hits=hits)
                 fighter.sound(49)
         elif phase == 10:
             time += 1
@@ -4046,7 +4046,7 @@ def howl(fighter, _heavy):
         elif phase == 1:
             if frame >= 14:
                 phase = 2
-                shoot(fighter, c_howl, 0x4B1F10, MIDDLE, look='e26356')
+                shoot(fighter, c_howl, 0x4B1F10, MIDDLE)
                 fighter.sound(32, VOICE)
                 fighter.sound(3, OWN)
         elif fighter.m_action.m_finished:

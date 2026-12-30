@@ -43,10 +43,15 @@ MODELS = {2: ('e02244', 'e02245', 'e02340'),
           12: ('e12273', 'e12319', 'e12349'),
           22: ('e22276',), 23: ('e23282', 'e23353'),
           24: ('e25352', 'e24286', 'e24354'), 25: ('e25352',),
+          26: ('e26289',),
           27: ('e05255', 'e05344'),
-          28: ('e28355z',),
           29: ('e02244', 'e02245', 'e02340', 'e29291'),
-          30: ('e03252',)}
+          30: ('e03252', 'e03253')}
+# Effects of special moves that run where, or along with what, begins them.
+FLARES = {22: ('eff/e22/e22278',),
+          26: ('eff/e26/e26288', 'eff/e26/e26290', 'eff/e26/e26356'),
+          27: ('eff/e27/e27294', 'eff/e27/e27295'),
+          28: ('eff/e28/e28355',), 30: ('eff/e30/e30292',)}
 THINNER = 1.0, 0.8, 0.5                 # of a row, one after the other
 
 
@@ -99,6 +104,14 @@ class c_shot:
         """What the comparison with the original looks at."""
         return (self.m_data.m_at, self.m_began, self.m_bone, *self.m_offset,
                 self.m_tilt, self.m_turned)
+
+    def flare(self, name, group=0, along=False):
+        """0x389B10: an effect where it is, which maybe goes along."""
+        self.m_owner.m_flares.append((
+            name, self if along else self.lies(), group))
+
+    def lies(self):
+        return self.m_place, self.m_yaw, self.m_pitch, self.m_size[0]
 
     # -- the way it goes ----------------------------------------------------
 
@@ -1434,20 +1447,29 @@ class c_blade(c_returns):
 
 class c_shout(c_barrier):
     """0x3D8880: in front of who shouts, and it hits again and again."""
-    PARTS_BY = ()
+    PARTS_BY, SEEN = (), 'eff/e28/e28355'
 
     def __init__(self, *arguments, **more):
         super().__init__(*arguments, **more)
         self.m_life = self.m_data.m_life
 
+    def start(self, place):
+        """0x3DE1D0"""
+        super().start(place)
+        self.flare(self.SEEN)
+
 
 class c_globe(c_grows):
     """0x3D9AD0: in front of who holds it, and larger the longer that is."""
-    SMALL, MOST, MORE = 8.0, 16.0, 4 / 30
+    SMALL, MOST, MORE, SEEN = 8.0, 16.0, 4 / 30, 'eff/e26/e26288'
 
     def __init__(self, owner, data, hits, bone, offset, level=1, **more):
         super().__init__(owner, data, hits, bone, offset, level, None, False,
                          **more)
+
+    def start(self, place):
+        super().start(place)
+        self.flare(self.SEEN, along=True)
 
     def rise(self):
         """0x3D96F0"""
@@ -1459,6 +1481,7 @@ class c_globe(c_grows):
         self.m_held, self.m_hit_before, self.m_level = False, False, 3
         self.m_life, self.m_count = record.m_life, int(3 * power) + 2
         self.m_flags = record.m_flags
+        self.flare(self.SEEN, 1)
 
     def pieces(self):
         return c_shot.pieces(self)
@@ -1518,10 +1541,12 @@ class c_print(c_splash):
         super().fly()
         if self.m_time == self.WAITS:
             self.m_owner.sound_far(33)
+            self.flare('eff/e26/e26290')
 
 
 class c_howl(c_shout):
     """0x3DBFB0: all around who howls."""
+    SEEN = 'eff/e26/e26356'
 
 
 class c_gale(c_breath):
@@ -1531,3 +1556,12 @@ class c_gale(c_breath):
     def rise(self):
         """0x3DC620"""
         return self.m_level
+
+
+class c_spat(c_first):
+    """0x3DD350: a shot of which only its two effects are seen."""
+
+    def start(self, place):
+        super().start(place)
+        for group in (1, 0):
+            self.flare('eff/e30/e30292', group, True)
