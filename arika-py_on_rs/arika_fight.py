@@ -23,6 +23,7 @@ from arika_scenes import (
     LOSER, c_after_a_match, c_before_a_match, entrance_script, stage_script,
     winner_script)
 from arika_planet import STAGE as PLANET, c_planet
+from arika_shots import MODELS, model
 from arika_stage_walls import read_walls
 from arika_stages import parse_hit, parse_stg
 
@@ -56,6 +57,8 @@ def needed(stage, numbers):
         if number in THROWERS:
             ball = look(number, THROWERS[number])
             names += [ball + '.mdl', ball + '.pix']
+        for shot in MODELS.get(number, ()):
+            names += [model(shot) + '.mdl', model(shot) + '.pix']
     return names
 # How many frames all stand still when a super begins.
 STILL = 50

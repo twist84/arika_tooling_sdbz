@@ -12,7 +12,9 @@ import numpy as np
 
 STARTS, FLIES, HITS, ENDS, GONE = 'starts', 'flies', 'hits', 'ends', 'gone'
 GROWS, WHOLE = 1, 2
-BONES = {4: 'Ground', 7: 'Head', 15: 'RHand'}       # by 0x3CFDC0
+# By 0x3CFDC0.
+BONES = {4: 'Ground', 7: 'Head', 11: 'LForearm', 12: 'LHand',
+         14: 'RForearm', 15: 'RHand'}
 CONE = math.pi / 4
 HIGH = 10.0                             # what it aims at, above the feet
 
@@ -132,7 +134,7 @@ class c_beam:
         part = self.m_shrink / self.m_data.m_frames
         self.m_points[-1] = self.m_points[-2] + self.m_tail * (1 - part)
 
-    def meet(self):
+    def meet(self, _stage=False):
         """0x3B3620: it hit, or was hit."""
         if not self.m_hit:
             self.m_level += 1

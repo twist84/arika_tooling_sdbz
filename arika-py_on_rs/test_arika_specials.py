@@ -12,7 +12,7 @@ from arika_blasts import c_blasts
 from arika_commands import CIRCLE, c_command, c_pad
 from arika_fight_flashes import c_flashes
 from arika_fighter import (
-    AHEAD, BACK, DOWN, GUARD, HEAVY, HOVERING, JUMP, LIGHT, SPECIAL,
+    AHEAD, BACK, DOWN, GUARD, HEAVY, HOVERING, JUMP, LIGHT, SPECIAL, UP,
     c_fighter, c_moves, flat_floor, step_match)
 from arika_fighter_specials import (
     BEAMS, GREAT, SCRIPTS, STRONGER, c_specials)
@@ -25,11 +25,18 @@ RISES, RUSHES = [AHEAD, DOWN, DOWN | AHEAD], [DOWN, DOWN | BACK, BACK]
 ALL_THREE = LIGHT | HEAVY | GUARD
 
 
+# Motions that fire something.
+SHOOT = {number + part for part in (0, 300) for number in (
+    240, 270, 341, 244, 245, 276, 332, 340, 351)}
+
+
 class c_long(c_lengths):
     FRAMES = {**c_lengths.FRAMES, 241: 70, 242: 75, 542: 75, 243: 100,
               543: 100, 736: 20, 240: 340, 540: 340, 270: 340, 570: 340,
               341: 330, 641: 330, 371: 80, 671: 80, 246: 150, 546: 150,
-              257: 60, 557: 60, 280: 80, 580: 80}
+              257: 60, 557: 60, 280: 80, 580: 80,
+              **dict.fromkeys((244, 544, 245, 545, 276, 576, 332, 632), 100),
+              **dict.fromkeys((340, 640, 351, 651), 150)}
 
 
 class c_shot_hits(dict):
@@ -43,7 +50,7 @@ class c_shot_hits(dict):
 
     def __missing__(self, key):
         hits = self[key] = [a_hit(first=5, last=30)]
-        if key[0] in (240, 540, 270, 570, 341, 641):
+        if key[0] in SHOOT:
             hits[:] = [a_hit(first=0, last=255, kind=0, damage=damage,
                              launch=index, push=index, flags=0x800083)
                        for index, damage in enumerate((0, 8, 5, 9, 6))]
@@ -349,6 +356,55 @@ class c_original_special_tests(unittest.TestCase):
                 script = before + enter(
                     [way & ~0x20 for way in row[2:-1]], button, after=after)
                 self.assertIn(SPECIAL, self._fires((number, 1), script, 15))
+
+    def _with_presses(self, numbers, kind, button, leaps, which=0, after=170,
+                      gold=False):
+        """A move, and then light or heavy pressed again and again."""
+        row = dict(data.SPECIALS[numbers[0]])[kind][which]
+        script = [JUMP] * 3 + [0] * 14 if leaps else []
+        if gold:
+            script += enter(GOLD, LIGHT, after=90)
+        script += enter([way & ~0x20 for way in row[2:-1]], button, after=0)
+        script += [button, 0, 0, 0] * 15 + [UP] * 20 + [DOWN] * 20
+        self.assertIn(SPECIAL, self._fires(
+            numbers, script + [0] * (after - 100), 30))
+
+    def test_shots_of_vegeta(self):
+        for number, kind, button, leaps, more in (
+                (2, 7, LIGHT, False, {}), (2, 7, HEAVY, True, {}),
+                (2, 8, LIGHT, True, {'which': 1}), (2, 8, HEAVY, False, {}),
+                (2, 103, LIGHT, False, {}), (2, 7, HEAVY, False, {
+                    'gold': True}), (2, 103, LIGHT, False, {'gold': True})):
+            self._with_presses((number, 1), kind, button, leaps, **more)
+
+    def test_shots_of_majin_vegeta_and_cell(self):
+        for number, kind, button, leaps in (
+                (29, 7, HEAVY, True), (29, 95, LIGHT, False),
+                (29, 103, LIGHT, True), (22, 39, LIGHT, False),
+                (22, 39, HEAVY, True), (22, 114, LIGHT, False)):
+            self._with_presses((number, 1), kind, button, leaps)
+
+    def test_flying_shots(self):
+        from blasts_oracle import compare_shot
+        from arika_shots import c_ray
+        seen = set()
+        for control, record, kind in (
+                (0x3B7840, 0x4ADAC0, {}), (0x3B7840, 0x4ADB50, {}),
+                (0x3B7840, 0x4ADD48, {}), (0x3B7840, 0x4AE918, {}),
+                (0x3B1CA0, 0x4AD370, {'shot': c_ray})):
+            for seed in range(4):
+                seen |= compare_shot(self.m_elf, c_lengths(), control, record,
+                                     seed, **kind)
+        self.assertLessEqual({'flies', 'hits', 'gone'}, seen)
+
+    def test_the_numbers_of_shots(self):
+        from arika_native_shot_data import RECORDS
+        from blasts_oracle import native_kind
+        for place, record in RECORDS.items():
+            theirs = vars(native_kind(self.m_match.m_ee, place))
+            for name, value in vars(record).items():
+                if name != 'm_at':
+                    self.assertAlmostEqual(value, theirs[name], 4)
 
     def test_kamehamehas(self):
         for numbers, script, apart in (

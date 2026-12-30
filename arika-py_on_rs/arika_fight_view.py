@@ -12,7 +12,7 @@ from PIL import Image
 
 from arika_actions import resolve_hands, sample_hands
 from arika_face_bake import resolve_faces
-from arika_beams import JOINTS, LOOK
+from arika_beams import JOINTS, LOOK, c_beam
 from arika_blasts import OWN_SPIN, SPIN, SWELL, SWELLS, THROWERS, look
 from arika_dat import container, tim2_rgba
 from arika_effects import ADDS, CLEAR, DARKENS
@@ -24,6 +24,7 @@ from arika_models import build_gltf, local_matrix, parse_model
 from arika_planet import part_of
 from arika_stage_background import STAGE_CLASS_RGB
 from arika_stages import build_stage_gltf, parse_stg
+from arika_shots import MODELS as SHOT_MODELS, model as shot_model
 from arika_sword import FULL, HAND, PIECES, STREAK
 from arika_wish_view import (
     c_actor, c_renderer, camera_matrix, place_matrix, shown_parts)
@@ -186,6 +187,9 @@ class c_fight_view:
             self.m_beams = [self._model(files, LOOK) for _each in range(4)]
             for number in fight.m_numbers:
                 self.m_balls[number, 'beam'] = self.m_beams[0]
+        self.m_shots = {name: self._model(files, shot_model(name))
+                        for number in set(fight.m_numbers)
+                        for name in SHOT_MODELS.get(number, ())}
         self.m_streaks = [
             self._streak(files) if fighter.m_sword is not None and (
                 STREAK in files) else None for fighter in fight.m_fighters]
@@ -273,7 +277,12 @@ class c_fight_view:
 
     def _draw_beams(self, matrix):
         """0x3B2CB0: the head, and a body that bends with the joints."""
-        for beam, actor in zip(self.m_fight.m_blasts.m_beams, self.m_beams):
+        flying = self.m_fight.m_blasts.m_beams
+        for shot in flying:
+            if not isinstance(shot, c_beam):
+                self._draw_shot(matrix, shot)
+        for beam, actor in zip((one for one in flying if isinstance(
+                one, c_beam)), self.m_beams):
             head, joints = beam.joints()
             named = {node.get('name'): index for index, node in enumerate(
                 actor.m_document['nodes'])}
@@ -289,6 +298,19 @@ class c_fight_view:
                     continue
                 place = matrix if 'bones' in batch else matrix @ head
                 self.m_renderer.draw(batch, place, (1, 1, 1, 1), 'light', 0.0)
+
+    def _draw_shot(self, matrix, shot):
+        if shot.m_place is None or shot.m_look is None:
+            return
+        actor, spin = self.m_shots[shot.m_look], math.radians(
+            shot.m_spin) * shot.m_age / 2
+        place = self._aimed(matrix, shot) @ place_matrix(
+            (0, 0, 0), (0, 0, math.sin(spin), math.cos(spin)), shot.m_size)
+        for batch in actor.m_batches:
+            if not batch['name'].startswith('Fi'):
+                self.m_renderer.draw(
+                    batch, place @ actor.m_worlds[batch['node']],
+                    (1, 1, 1, max(0.0, shot.m_shown)), 'light', 0.0)
 
     def _draw_blasts(self, matrix):
         """The blasts, and the flashes at the hands that threw them."""
@@ -306,7 +328,8 @@ class c_fight_view:
                         batch['node']], color, 'light', 0.0)
         self._draw_beams(matrix)
         for flash in self.m_fight.m_blasts.m_flashes:
-            ball = self.m_balls[flash.m_number, flash.m_kind]
+            ball = self.m_shots.get(flash.m_look) or self.m_balls[
+                flash.m_number, flash.m_kind]
             place = self._aimed(matrix, flash)
             for batch in ball.m_batches:
                 if batch['name'].startswith('Fi'):

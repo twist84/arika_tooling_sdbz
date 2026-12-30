@@ -12,11 +12,13 @@ import math
 from arika_beams import c_beam, c_beam_kind
 from arika_commands import c_command, c_pad
 from arika_fighter_homing import aim
+from arika_native_shot_data import RECORDS
 from arika_native_sound_data import OWN, VOICE, VOICES
 from arika_native_special_data import (
     OWN_SPECIAL_ACTIONS, SPECIAL_ACTIONS, SPECIALS)
+from arika_shots import c_ray, c_shot
 
-STAND, SPECIAL = 0, 54
+STAND, HIT, SPECIAL = 0, 36, 54
 LIGHT, HEAVY, GUARD = 0x100, 0x40, 0x80
 GROUND, AIR, HOVERING = 0, 1, 2
 ATTACK, HOMING, BLOCK = 53, (26, 27), 43
@@ -50,6 +52,10 @@ class c_specials:
                     self.m_used, self.m_place = command, place
                     return place
         return None
+
+    def which(self):
+        """0x1CD810: the place of the command among those of the move."""
+        return self.m_moves[self.m_place][1].index(self.m_used)
 
     def reset(self):
         """0x1EBBC0"""
@@ -85,6 +91,7 @@ def actions(number):
 def special(fighter, place):
     """0x1E29B0: what all of them do at first."""
     kind, _commands = fighter.m_specials.m_moves[place]
+    fighter.m_kind = kind
     if fighter.m_grounded:
         fighter.m_stance = GROUND
     elif fighter.m_stance != HOVERING:
@@ -107,6 +114,10 @@ def along(fighter, pitch, speed, brake):
            flat * math.cos(fighter.m_angle))
     fighter.m_speed = [speed * part for part in way]
     fighter.m_drag = [-brake * part for part in way]
+
+
+def wrap(angle):
+    return math.remainder(angle, math.tau)
 
 
 def slot_of(fighter, kind):
@@ -323,8 +334,10 @@ GREAT = (c_beam_kind(3.0, 4.0, 4.0, 2.0, most=10),
          c_beam_kind(3.0, 6.0, 6.0, 3.0, most=10))
 # What is around one: the effect, on which bone, how far out, which group.
 GATHERS = 'eff/e01/e01240', 'RForearm', 3.5, 1
+LEFT_ARM, LEFT_HAND = 11, 12
 RIGHT_HAND, AT_FEET = 15, 4             # of `BONES`
-LETS_GO = {1: 23, 4: 21}                # 0x47CC00: with which shout
+LETS_GO = {1: 23, 4: 21}                # 0x47CBC0: with which shout
+LETS_GO_ON = {2: 12}                    # 0x47CC3C
 
 
 def fire(fighter, kind, pieces, bone, offset=(0.0, 0.0, 0.0), level=1):
@@ -548,8 +561,7 @@ def vanish(fighter, _heavy):
     fighter.m_careful = True
     if number == 9:
         fighter.gain(1)
-    _kind, commands = fighter.m_specials.m_moves[fighter.m_specials.m_place]
-    way = AROUND[commands.index(fighter.m_specials.m_used)]
+    way = AROUND[fighter.m_specials.which()]
     phase = frames = 0
     while True:
         yield
@@ -689,12 +701,267 @@ def afterimage(fighter, _heavy):
             fighter.come_to_rest()
 
 
+def shoot(fighter, kind, record, bone, offset=(0.0, 0.0, 0.0), level=1,
+          hits=None, **more):
+    """0x3D0690: one shot of a record of `arika_native_shot_data.py`."""
+    shot = kind(fighter, RECORDS[record], fighter.hits() if hits is None else (
+        hits), bone, offset, level, **more)
+    fighter.m_thrown.append((shot, None))
+    return shot
+
+
+# Vegeta's volley (0x4F81C8, 0x47DA70): the motion of each shot and when it
+# leaves; how much earlier the last motion ends, by stance and strength.
+VOLLEY = ((0, 14), (0, 24), (1, 9), (2, 9), (1, 9), (2, 9))
+VOLLEY_ENDS = -2, -1, -4, -3
+
+
+def volley(fighter, heavy):
+    """0x1F8950, 0x1F8BF0: each press adds one more, light or heavy."""
+    slot, number = slot_of(fighter, 7), fighter.m_moves.m_number
+    low = fighter.m_stance == GROUND
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    early = VOLLEY_ENDS[(0 if low else 2) + heavy]
+    says(fighter, 4)
+    fighter.gain(3 if number == 2 else 2)
+    pressed, most = [None], 2 if number == 29 else 4 if low else 6
+    phase = done = waits = 0
+    frames, hits = -1, None
+    while True:
+        yield
+        if len(pressed) < 6:
+            for button in (LIGHT, HEAVY):
+                if fighter._pressed(button):
+                    pressed.append(button == HEAVY)
+                    break
+        frames += 1
+        if phase in (0, 1, 10):
+            fighter.advance()
+            fighter.drift()
+            if frames < VOLLEY[done][1]:
+                continue
+            level, kind = 2, int(heavy)
+            if phase == 0:
+                level, hits = 1, fighter.hits()
+            if number == 29:
+                level, kind = 2 * level + 1, kind + 4
+            elif fighter.m_super_form:
+                level, kind = 2 * level + 1, kind + 2
+            if phase >= 2:
+                says(fighter, 5)
+            shoot(fighter, c_shot, 0x4ADAC0 + 72 * kind,
+                  LEFT_HAND if done % 2 else RIGHT_HAND, level=level,
+                  hits=hits, look='e02244', spin=5)
+            done += 1
+            phase = phase + 1 if done < most else 100
+            waits, last = 30, early + fighter.m_action.length
+            fighter.sound(31)
+            continue
+        if phase in (2, 11):
+            if len(pressed) > done:
+                heavy, phase, frames = pressed[done], 10, 0
+                fighter.play(slot, VOLLEY[done][0], 0.17)
+                fighter.advance()
+                continue
+            waits -= 1
+            if waits <= 0:
+                phase = 100
+        fighter.advance()
+        fighter.drift()
+        if fighter.m_action.frame >= last or fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+# Which way each of five goes, by the command, and which hits (0x47DB00).
+FAN = tuple(math.radians(way) for way in (-50, -25, 0, 25, 50))
+FAN_HITS = 2, 2, 1, 2, 2
+
+
+def fan(fighter, heavy):
+    """0x1F9250, 0x1F93B0: five shots from one side to the other."""
+    number, kind = fighter.m_moves.m_number, fighter.m_kind
+    slot, turned = slot_of(fighter, kind), fighter.m_specials.which()
+    fighter.face()
+    fighter.play(slot, 2 * heavy + 4 * turned, 0.02)
+    fighter.gain(4 if kind == 8 else 3)
+    fired = 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        if fired == 5:
+            if fighter.m_action.m_finished:
+                fighter.come_to_rest()
+        elif fighter.m_action.frame >= 20 + 8 * fired:
+            if not fired:
+                fighter.sound(LETS_GO_ON[2] if number == 2 else 16, VOICE)
+            level, record = FAN_HITS[fired], int(heavy)
+            if fighter.m_super_form:
+                level, record = 2 * level + 1, record + 2
+            way = FAN[fired] * (-1 if turned else 1)
+            shoot(fighter, c_shot, 0x4ADC70 + 72 * record, AT_FEET,
+                  (0.0, 10.0, 8.0), level, turn=way,
+                  look='e02245', spin=5)
+            fighter.sound(31)
+            fired += 1
+
+
+def final_flash(fighter, _heavy):
+    """0x21B010, 0x21B1E0: a row of shots; pressing on makes them denser."""
+    low = fighter.m_grounded
+    fighter.face()
+    fighter.play(slot_of(fighter, 103), 0, 0.02)
+    begin, fires, end, sooner = (7, 11, 96, 1.0) if low else (5, 9, 94, 1.5)
+    fighter.keep_safe(fires + 1)
+    phase = pressed = fired = 0
+    time, waits, pitch, steers = 0.0, 70, 0.0, False
+    move = fighter.m_attack
+    while True:
+        yield
+        golden = fighter.m_super_form
+        pressed += bool(fighter._pressed(LIGHT | HEAVY))
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0:
+            if frame >= begin:
+                phase, pressed = 1, 0
+                fighter.stop_time('Head')
+                fighter.spend(80)
+                says(fighter, 9)
+        elif phase == 1:
+            if frame >= fires:
+                phase, fired, steers = 2, 0, True
+        elif phase in (2, 3):
+            if phase == 2:
+                waits -= 1
+                if waits <= 0:
+                    phase = 3
+                    if fighter.m_other.m_state == HIT:
+                        says(fighter, 10)
+            if pressed:
+                time -= sooner
+                pressed -= 1
+            time -= 1
+            if time <= 0:
+                time += 8
+                shot = shoot(fighter, c_ray, 0x4AD370 + 72 * golden,
+                             RIGHT_HAND, level=(3 if golden else 1) + (
+                                 fired > 0), look='e02340')
+                shot.m_guided = lambda: fighter.m_attack is move
+                shot.m_phase = fired
+                fired += 1
+                fighter.sound(0, OWN)
+            if frame >= end:
+                phase += 1
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+        if steers:
+            held = fighter.m_seen[0][1]
+            if held & 3:
+                fighter.m_angle = wrap(fighter.m_angle + math.radians(
+                    1.0 if golden else 0.5) * (1 if held & 1 else -1))
+
+
+def cells_shots(fighter, heavy):
+    """0x205DA0, 0x205F30: up to three, or pairs of them when heavy."""
+    slot = slot_of(fighter, 39)
+    fighter.face()
+    fighter.play(slot, 4 if heavy else 0, 0.02)
+    fighter.gain(3)
+    pressed, fired, leaves, phase, waits = [], 0, 12, 0, 0
+    while True:
+        yield
+        if len(pressed) < 3 and fighter._pressed(HEAVY if heavy else LIGHT):
+            pressed.append(True)
+        fighter.advance()
+        fighter.drift()
+        if phase in (0, 10):
+            if fighter.m_action.frame < leaves:
+                continue
+            for way in (30, -30) if heavy else (0,):
+                shoot(fighter, c_shot, 0x4AE8D0 + 72 * heavy, LEFT_ARM,
+                      (4.0, 0.0, 0.0), look='e22276', spin=5,
+                      turn=math.radians(way))
+            fighter.sound(37)
+            fighter.sound(16, VOICE)
+            fired, waits = fired + 1, 20
+            phase = phase + 1 if fired < 3 else 100
+            continue
+        if phase in (1, 11):
+            waits -= 1
+            if len(pressed) > fired and waits >= 0:
+                phase, leaves = 10, 9
+                fighter.play(slot, 6 if heavy else 2, 0.17)
+                fighter.advance()
+                continue
+        if fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+def cells_storm(fighter, _heavy):
+    """0x21F8A0, 0x21F9B0: shots for 70 frames; pressing on hurries them."""
+    slot = slot_of(fighter, 114)
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.keep_safe(11)
+    phase = pressed = fired = waits = 0
+    leaves, time, steers = 12, 0, False
+    while True:
+        yield
+        pressed += bool(fighter._pressed(LIGHT | HEAVY))
+        fighter.advance()
+        fighter.drift()
+        time += 1
+        if steers:
+            held = fighter.m_seen[0][1]
+            if held & 3:
+                fighter.m_angle = wrap(fighter.m_angle + math.radians(2) * (
+                    1 if held & 1 else -1))
+            if pressed:
+                fighter.advance()
+                fighter.advance()
+                pressed -= 1
+        frame = fighter.m_action.frame
+        if phase == 0:
+            if frame >= 5:
+                phase, steers, waits, pressed = 1, True, 35, 0
+                fighter.stop_time('Head')
+                fighter.spend(80)
+                fighter.sound(21, VOICE)
+        elif phase in (1, 2):
+            phase = 2
+            if waits >= 0:
+                waits -= 1
+                if waits <= 0:
+                    fighter.sound(14, VOICE)
+            if frame >= leaves:
+                phase, turn = 3, math.tau * time / 30
+                shoot(fighter, c_shot, 0x4B04B0, LEFT_ARM, (
+                    4.0, math.sin(turn), math.cos(turn)), 2 if fired else 1,
+                    look='e22276', spin=5)
+                fighter.sound(37)
+                fired += 1
+        elif phase == 3:
+            if time < 70:
+                phase, leaves = 2, 9
+                fighter.play(slot, 1, 0.02)
+                fighter.advance()
+            else:
+                phase, steers = 4, False
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
 OWN_SCRIPTS = {(29, 9): flurry_of_29}
-SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 9: flurry, 12: vanish,
-           20: combination, 33: wave(33), 34: afterimage, 43: twins_kick,
-           104: great_wave, 134: transform}
+SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
+           9: flurry, 12: vanish, 20: combination, 33: wave(33),
+           34: afterimage, 39: cells_shots, 43: twins_kick, 95: fan,
+           103: final_flash, 104: great_wave, 114: cells_storm,
+           134: transform}
 FOR_SUPERS = 80                         # of the super gauge
-SUPERS = {104, 134}
+SUPERS = {103, 104, 114, 134}
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES
 NEEDS = {6: lambda fighter: fighter.m_health >= 2,

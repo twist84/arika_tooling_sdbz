@@ -13,8 +13,11 @@ from arika_blasts import (
     FADES, FLASHES, FLIES, GONE, WAITS, c_blast, c_flash)
 from arika_beams import (
     ENDS, FLIES as BEAMS, HITS, c_beam, c_beam_kind)
+from arika_shots import (
+    ENDS as SHOT_ENDS, FADES as SHOT_FADES, FLIES as SHOT_FLIES,
+    GONE as SHOT_GONE, HITS as SHOT_HITS, c_shot, c_shot_kind)
 from arika_fighter import c_moves, flat_floor
-from fighter_oracle import THROWN_BLASTS, c_native_match
+from fighter_oracle import STARTS_OF_SHOTS, THROWN_BLASTS, c_native_match
 from stage_break_oracle import STACK, c_break_oracle
 
 SHELL, STATES = 0x4F50A0, (0x4FE1CC, 0x4FE1D0, 0x4FE1D4, 0x4FE1D8, 0x4FE1DC)
@@ -156,8 +159,8 @@ class c_native_beam(c_native_blast):
                  hand):
         super().__init__(elf, (1, 3), lengths, 0, angle, hand)
         ee, self.m_level = self.m_ee, level
-        for address in (0x3B25A0, 0x3B2970):
-            del ee.m_stubs[address]
+        for address in (0x3B25A0, 0x3B2970, *STARTS_OF_SHOTS):
+            ee.m_stubs.pop(address, None)
         ee.m_stubs.update({address: lambda *_: 0 for address in (
             0x1BE040, 0x1BDD10, 0x3B2CB0, 0x3B2B30, 0x110820)})
         ee.m_stubs[0x1A5620] = lambda *_: ee.allocate(0x200)
@@ -165,12 +168,12 @@ class c_native_beam(c_native_blast):
         self.m_control = ee.call(0x3B24E0)
         self.m_data, self.m_pieces = data, pieces
         self.m_bone, self.m_offset = bone, offset
-        self.m_guide = ee.allocate(16)
+        self.m_guide, self.m_init = ee.allocate(16), 0x3B25A0
 
     def launch(self):
         ee, one = self.m_ee, self.m_match.m_fighters[0]
         ee.write_int(STACK, self.m_pieces, 4)
-        ee.call(0x3B25A0, self.m_control, self.m_at, one.m_at, 0, ee.word(
+        ee.call(self.m_init, self.m_control, self.m_at, one.m_at, 0, ee.word(
             one.m_at + 0x183C), self.m_level, self.m_data, 0)
         ee.call(0x3B2900, self.m_control, self.m_at, self.m_guide)
         ee.write(self.m_guide, b'\1')
@@ -199,6 +202,101 @@ class c_native_beam(c_native_blast):
             level=self.m_hits.index(ee.word(at + 0x558)),
             place=struct.unpack('<3f', ee.read(at + 0x30, 12)),
             angles=struct.unpack('<2f', ee.read(at + 0x4E0, 8)))
+
+
+def native_kind(ee, place):
+    """The record of a shot, from the ELF."""
+    flags, *rest, count, _again, pause, life = struct.unpack(
+        '<I10f2I2f', ee.read(place, 60))
+    (speed, radius, wide, stage, cone, looks, _one, steers, turns,
+     widest) = rest
+    return c_shot_kind(flags, speed, radius, wide, stage, cone, looks, turns,
+                       widest, steers, _again, pause, life)
+
+
+def _matrix(pitch, yaw):
+    """Of the way ahead: only its third row matters to a shot."""
+    flat = math.cos(pitch)
+    return (*(0.0,) * 8, flat * math.sin(yaw), -math.sin(pitch),
+            flat * math.cos(yaw), 0.0, *(0.0,) * 3, 1.0)
+
+
+def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
+                 frames=220, before=None):
+    """One of `arika_shots.py`: it flies, is steered and meets somebody."""
+    chance = random.Random(seed)
+    angle = chance.uniform(-3, 3)
+    hand = [chance.uniform(-3, 3), chance.uniform(3, 20),
+            chance.uniform(-3, 3)]
+    native = c_native_beam(elf, lengths, data, 0, level, 15, (0, 0, 0),
+                           angle, hand)
+    ee, one = native.m_ee, native.m_match.m_fighters[0]
+    ee.m_stubs.update({address: lambda *_: 0 for address in (
+        0x3B64F0, 0x20FA00, 0x19D7C0, 0x19D690, 0x19D620,
+        0x2B86F0)})
+    native.m_control = ee.call(control)
+    native.m_init = ee.word(ee.word(native.m_control) + 12)
+    if before is not None:
+        before(ee)
+    kind = native_kind(ee, data)
+    pair = [SimpleNamespace(
+        m_position=[chance.uniform(-60, 60), chance.uniform(6, 36),
+                    chance.uniform(-60, 60)], m_angle=angle,
+        m_seen=[(0, 0)], m_moves=SimpleNamespace(m_number=number, m_height=6))
+        for number in (1, 3)]
+    pair[0].m_other, pair[1].m_other = pair[1], pair[0]
+    for index, fighter in enumerate(pair):
+        native.put(index, fighter.m_position)
+    native.launch()
+    ours = shot(pair[0], kind, [None] * 16, 15, level=level)
+    seen = set()
+    for frame in range(frames):
+        held = chance.choice((0, 0, 1, 2)) if frame % 9 == 0 else (
+            pair[0].m_seen[0][1])
+        pair[0].m_seen = [(held, held)]
+        ee.write_int(one.m_pad + 0x38, held, 2)
+        for index, fighter in enumerate(pair):
+            fighter.m_position = [part + chance.uniform(-0.6, 0.6)
+                                  for part in fighter.m_position]
+            native.put(index, fighter.m_position)
+        if not frame:
+            ours.start(hand)
+        if ours.m_state == SHOT_FLIES and ours.m_solid and frame and (
+                chance.random() < 0.05):
+            stage = chance.random() < 0.3
+            if stage:
+                ee.write_int(native.m_at + 0x5A0, ee.word(
+                    native.m_at + 0x5A0) | 4, 4)
+            ours.meet(stage)
+            native.meet()
+        # Where it points is worked out after its turn, for the next one.
+        pitch, yaw = struct.unpack('<2f', ee.read(native.m_at + 0x4E0, 8))
+        ee.write(native.m_at + 0x170, struct.pack('<16f', *_matrix(
+            pitch, yaw)))
+        ours.step()
+        native.step()
+        state = ee.read_int(native.m_at + 0x526, 2)
+        seen.add(ours.m_state)
+        if ours.m_state in (SHOT_ENDS, SHOT_FADES, SHOT_GONE):
+            if state not in (6, 7, 8):
+                raise AssertionError('seed %d, frame %d: state %d, not %s' % (
+                    seed, frame, state, ours.m_state))
+            return seen
+
+        def floats(offset, count):
+            return struct.unpack('<%df' % count, ee.read(
+                native.m_at + offset, 4 * count))
+        theirs = (state, native.m_hits.index(ee.word(native.m_at + 0x558)))
+        mine = ({SHOT_FLIES: 1, SHOT_HITS: 2}[ours.m_state], ours.m_level)
+        far = max(*(abs(a - b) for a, b in zip(
+            floats(0x30, 3), ours.m_place)), abs(
+                floats(0x4E0, 1)[0] - ours.m_pitch), abs(math.remainder(
+                    floats(0x4E4, 1)[0] - ours.m_yaw, math.tau)))
+        if theirs != mine or far > 0.03:
+            raise AssertionError('seed %d, frame %d: %r, not %r' % (
+                seed, frame, (theirs, floats(0x30, 3), floats(0x4E0, 2)), (
+                    mine, ours.m_place, ours.m_pitch, ours.m_yaw)))
+    return seen
 
 
 def compare_beam(elf, lengths, data, kind, seed, level=1, frames=260):

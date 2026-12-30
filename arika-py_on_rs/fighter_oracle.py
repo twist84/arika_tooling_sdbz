@@ -26,6 +26,8 @@ from arika_fighter_specials import c_specials
 from arika_native_hit_data import WEIGHT
 from arika_native_sound_data import (
     COMMON, CRY, EFFECT, LIES, OWN, SPARK, VOICE)
+from arika_native_shot_data import RECORDS
+from arika_shots import c_shot
 from arika_stage_walls import side_of
 from arika_sword import DRAWN, FADES, GLOWS, RISES, SHEATHED
 from stage_break_oracle import STACK, c_break_oracle
@@ -65,6 +67,8 @@ ROWS = {
     27: (0x4A9280, 5), 28: (0x4A7C90, 4), 29: (0x4A7FA0, 6),
     30: (0x4A87F0, 4)}
 SWINGS = {26, 27, 53, 54}               # where +0x698 counts
+# 0x3B7920, 0x3B1D70 and so on: what begins each kind of shot.
+STARTS_OF_SHOTS = (0x3B7920, 0x3B1D70, 0x3DE460)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -395,7 +399,7 @@ class c_native_match:
             0x1F0580, 0x1F0600,
             0x389C60, 0x38A150, 0x38A0B0,
             0x1F1020, 0x308FF0, 0x309030,
-            0x1C9960, 0x1E6550, 0x32A510, 0x32A5E0,
+            0x2B86F0, 0x1C9960, 0x1E6550, 0x32A510, 0x32A5E0,
             0x1E5AC0, 0x1F1B70, 0x1C9B00, 0x1D9730, 0x1D9770, 0x1D9800,
             0x1E6130, *THROWN_BLASTS)})
         ee.m_stubs.update({
@@ -430,6 +434,9 @@ class c_native_match:
         for met in self.m_met.values():
             ee.write_int(met + 184, ee.allocate(0x10), 4)
         ee.m_stubs[0x1CD6D0] = self._leaves
+        self.m_fired = []
+        for address in STARTS_OF_SHOTS:
+            ee.m_stubs[address] = self._fires
         ee.m_stubs[0x3B2970] = lambda *_: self.m_may_grow()
         ee.m_stubs[0x2DE7D0] = (
             lambda at, on, *_: ee.write_int(at + 0x18E0, on, 4))
@@ -611,8 +618,40 @@ class c_native_match:
 
     def _leaves(self, at, *_):
         self.m_thrown.append(at)
-        return self.m_blast if self.m_ee.word(at + 0x538) in (
-            THROWS, SPECIAL) else 0
+        ee = self.m_ee
+        if ee.word(at + 0x538) == THROWS:
+            return self.m_blast
+        if ee.word(at + 0x538) != SPECIAL:
+            return 0
+        shot = ee.allocate(0x700)
+        for offset in (0x594, 0x598):
+            part = shot
+            for _depth in range(4):                 # models in models
+                new = ee.allocate(0x200)
+                ee.write_int(part + offset, new, 4)
+                part, offset = new, 16
+        ee.write_int(shot, 0x4F50A0, 4)
+        ee.write_int(shot + 0x4F4, self.m_blast, 4)
+        self.m_fired.append((self._of(at), shot, [0, 0]))
+        return shot
+
+    def _fires(self, _control, shot, *_):
+        """The start of a shot: which record, and which hit it is at."""
+        registers = self.m_ee.m_registers
+        entry = next(one for one in self.m_fired if one[1] == shot)
+        entry[2][:] = registers[10] & 0xFFFFFFFF, registers[9] & 0xFF
+        return 0
+
+    def fired(self, fighter):
+        """Record, hit, bone, place on it and turn of new shots of one."""
+        ee, out = self.m_ee, []
+        for one, shot, (record, level) in self.m_fired:
+            if one is fighter and record in RECORDS:
+                floats = struct.unpack('<3f', ee.read(shot + 0x540, 12))
+                turns = struct.unpack('<2f', ee.read(shot + 0x4E0, 8))
+                out.append((record, level, ee.read_int(shot + 0x550, 1), *(
+                    round(value, 3) + 0.0 for value in (*floats, *turns))))
+        return out
 
     def _sweep(self, *_):
         ee = self.m_ee
@@ -643,6 +682,7 @@ class c_native_match:
 
     def step(self, buttons):
         self.m_thrown.clear()
+        self.m_fired.clear()
         self.m_sparks.clear()
         for fighter in self.m_fighters:
             fighter.m_heard.clear()
@@ -831,7 +871,8 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
     if blasts is not None:
         blasts = blasts(fighters)
     native.m_may_grow = lambda: any(
-        beam.may_grow() for beam in blasts.m_beams) if blasts else False
+        beam.may_grow() for beam in blasts.m_beams
+        if hasattr(beam, 'may_grow')) if blasts else False
     camera, native_camera = c_fight_camera(fighters), c_native_camera(native)
     held, taps, seen = [0, 0], [[], []], set()
     for frame in range(frames):
@@ -874,6 +915,15 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
                 raise AssertionError('frame %d: throws %d, not %d (%r)' % (
                     frame, native.m_thrown.count(left.m_at),
                     len(right.m_thrown), right.m_slot))
+            theirs = native.fired(left)
+            ours = [shot.fired() for shot, _hits in right.m_thrown if (
+                isinstance(shot, c_shot))]
+            if len(theirs) != len(ours) or any(
+                    one[:3] != two[:3] or max(abs(a - b) for a, b in zip(
+                        one[3:], two[3:])) > 0.003
+                    for one, two in zip(theirs, ours)):
+                raise AssertionError('frame %d: shots %r, not %r' % (
+                    frame, theirs, ours))
         for left in native.m_fighters:
             left.level()
         for left, right in zip(native.m_fighters, fighters):

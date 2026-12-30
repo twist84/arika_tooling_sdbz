@@ -9,7 +9,8 @@ import math
 
 import numpy as np
 
-from arika_beams import BONES, FLIES as BEAMS, GONE as OVER, c_beam
+from arika_beams import BONES, FLIES as BEAMS, GONE as OVER
+from arika_shots import follow
 
 FLIES, WAITS, FADES, GONE = 'flies', 'waits', 'fades', 'gone'
 # Of light and heavy ones: units in a frame, and how many frames (0x4AD910).
@@ -73,14 +74,6 @@ def leaves(number, heavy):
     return (first, SECOND[number]) if heavy and number in SECOND else (first,)
 
 
-def follow(angle, wanted, step, widest):
-    """0x3DC330: the numbers as they are, so not across half a turn."""
-    if abs(wanted - angle) > widest:
-        return angle
-    way = wanted - angle
-    return wanted if abs(way) <= step else angle + math.copysign(step, way)
-
-
 def apart(start, end, one, two):
     """How close two lines come to each other."""
     a, b, c = end - start, two - one, start - one
@@ -100,6 +93,7 @@ class c_flash:
 
     def __init__(self, blast):
         self.m_number, self.m_kind = blast.m_number, blast.m_kind
+        self.m_look = getattr(blast, 'm_look', None)
         self.m_place = np.array(blast.m_place)
         self.m_pitch, self.m_yaw = blast.m_pitch, blast.m_yaw
         self.m_age = 0
@@ -233,7 +227,7 @@ class c_blasts:
         self.m_met = []                             # who was hit, by what
         for fighter in self.m_fighters:
             for heavy, hits in fighter.m_thrown:
-                if isinstance(heavy, c_beam):
+                if hasattr(heavy, 'pieces'):        # a beam or other shot
                     heavy.start(self.m_place(
                         fighter, BONES[heavy.m_bone], heavy.m_offset))
                     self.m_beams.append(heavy)
@@ -351,9 +345,11 @@ class c_blasts:
             pitch = beam.m_pitch if hit.m_flags & LEANS else 0.0
             self.m_met.append((fighter, hit, beam.m_owner, beam.m_yaw, pitch))
             fighter.take(hit, beam.m_owner, beam.m_yaw, True, point, pitch)
-        if point is not None or any(self._stops(
-                *piece, beam.m_data.m_stage) for piece in beam.pieces()):
+        if point is not None:
             beam.meet()
+        elif any(self._stops(*piece, beam.m_data.m_stage)
+                 for piece in beam.pieces()):
+            beam.meet(True)
 
     @staticmethod
     def _touches(blast, spheres):
