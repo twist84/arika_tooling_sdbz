@@ -120,8 +120,6 @@ class c_moves:
     def _record(self, slot, motion, variant, start, end, flags, speed=1.0):
         if self.m_number in BRISK and 102 <= slot <= 105:
             speed = BRISK_SPEED
-        if start == end:                # as good as still, for the clock
-            end, speed = start + 1.0, 0.01
         return dict(motion_id=motion, variant=variant, start_frame=start,
                     end_frame=end, flags=flags & ~AGAIN, speed=speed,
                     again=bool(flags & AGAIN))
