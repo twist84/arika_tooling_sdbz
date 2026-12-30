@@ -22,6 +22,7 @@ from arika_fight_camera import c_fight_camera, row
 from arika_fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, TURN, TURN_STEP, UP,
     THROWS, c_fighter, c_moves, flat_floor, step_match)
+from arika_fighter_specials import c_specials
 from arika_native_hit_data import WEIGHT
 from arika_native_sound_data import (
     COMMON, CRY, EFFECT, LIES, OWN, SPARK, VOICE)
@@ -51,9 +52,23 @@ OWN_TABLES = {
 ATTACKS, GLOBALS = 0x49CA00, 0x4FF370
 MOVES, BODIES, HOVER, KI = 0x49FBF0, 0x49FDF0, 0x49FCF0, 0x49FE70
 REACTIONS = 0x49CA50
+# What start-up puts into the rows of special moves, by these functions, and
+# the rows: 44 bytes each (0x318F70 and those of the others).
+ROWS_BEGIN = (0x4DE470, 0x4DE6C0, 0x4DE930, 0x4DEAC0, 0x4DEC80, 0x4DEF40,
+              0x4DF210, 0x4E0390, 0x4E0890, 0x4E0AF0, 0x4E0D20, 0x4E0F50,
+              0x4E1180, 0x4E1560, 0x4E1C70, 0x4E1E70, 0x4E2050)
+ROWS = {
+    1: (0x4A1260, 6), 2: (0x4A19B0, 6), 3: (0x4A21C0, 4), 4: (0x4A2D90, 5),
+    5: (0x4A3640, 6), 9: (0x491D30, 6), 10: (0x492660, 4), 11: (0x4A4240, 5),
+    12: (0x4956C0, 5), 22: (0x496140, 4), 23: (0x496940, 5),
+    24: (0x493890, 5), 25: (0x494150, 4), 26: (0x4A6FC0, 4),
+    27: (0x4A9280, 5), 28: (0x4A7C90, 4), 29: (0x4A7FA0, 6),
+    30: (0x4A87F0, 4)}
+SWINGS = {26, 27, 53, 54}               # where +0x698 counts
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
-    'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard')
+    'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
+    'since')
 
 
 VOICE_LISTS = {2: 0x4A1BA0, 9: 0x491ED0, 11: 0x4A43B0, 24: 0x493A30,
@@ -124,6 +139,7 @@ class c_native_fighter:
             write(at + offset, allocate(0x400), 4)
         for index in range(4):
             write(ee.word(at + 0x186C) + 72 + 4 * index, allocate(0x40), 4)
+        self._learn()
         write(ee.word(at + 0x1870) + 4, at, 4)      # its sounds
         self.m_heard = []
         if number in VOICE_LISTS:
@@ -158,6 +174,16 @@ class c_native_fighter:
         ee.write_float(at + 0x714, y + moves.m_height)
         self._remember()
         self._play(at, 101, 0)
+
+    def _learn(self):
+        """0x318F70: the special moves that the model has too."""
+        ee, number = self.m_ee, self.m_moves.m_number
+        mine, (row, count) = ee.word(self.m_at + 0x186C), ROWS[number]
+        kinds = [kind for kind, _commands in c_specials(number).m_moves]
+        for place in range(row, row + 44 * count, 44):
+            if ee.word(place) - 137 in kinds:
+                ee.call(0x1EBA30, mine, self.m_at, place)
+        ee.call(0x1EBAE0, mine)
 
     def _zero(self, *_):
         self.m_ee.m_floats[0] = 0
@@ -285,7 +311,15 @@ class c_native_fighter:
             ground=bool(word(self.m_at + 0x340) & 16),
             action=(self.m_slot, self.m_action.m_index, self.m_action.frame),
             safe=self._timers(), sword=(self.m_drawn, self.m_glows),
-            homes=self._homes(), heard=heard(self.m_heard))
+            since=self._since(), homes=self._homes(), heard=heard(self.m_heard))
+
+    def _since(self):
+        """What 0x1CCDF0 asks: how long a swing lasts, may it be left?"""
+        word = self.m_ee.word
+        if word(self.m_at + 0x538) not in SWINGS:
+            return 0, 0
+        return (min(17, word(self.m_at + 0x698)), word(
+            self.m_at + 0x520) >> 10 & 1)
 
     def _homes(self):
         """0x1DA8A0: may the blow become a homing attack?"""
@@ -317,6 +351,10 @@ class c_native_match:
                 ee.write_int(place, kind, 4)
         ee.call(0x4DA8D0)               # start-up: the numbers of a side dash
         ee.call(0x4E0848)               # and of steep hits
+        for function in ROWS_BEGIN:
+            ee.call(function)
+        for address in (0x1110C0, 0x1DA010):
+            ee.m_stubs[address] = lambda size, *_: ee.allocate(size + 15 & ~15)
         nothing = lambda *_: 0
         world, table, engine = (ee.allocate(size) for size in (16, 256, 1024))
         ee.write_int(engine + 132, ee.allocate(1024), 4)
@@ -652,6 +690,8 @@ def of_model(fighter):
         safe=(fighter.m_safe, fighter.m_ungrabbed, fighter.m_unpushed),
         sword=(False, False) if fighter.m_sword is None else (
             fighter.m_sword.m_state != SHEATHED, fighter.m_sword.m_way > 0),
+        since=(min(17, fighter.m_since), int(fighter.m_locked))
+        if fighter.m_state in SWINGS else (0, 0),
         homes=fighter.homes_late(), heard=heard(fighter.m_heard))
 
 

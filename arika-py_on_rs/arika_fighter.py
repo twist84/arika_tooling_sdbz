@@ -19,6 +19,7 @@ from arika_fighter_reactions import (
     LAUNCHED_HIGH, BLOWN, LIE, LIE_FACE, RISES, react)
 from arika_fighter_throws import (
     GRABBED, GRABS, HELD, MAY_GRAB, THROWS, grab, throw)
+from arika_fighter_specials import SPECIAL, actions, c_specials, special
 from arika_hits import FOR_THROWS, GRABBING, HOLDS_NOTHING
 from arika_native_fight_data import (
     ACTIONS, AGAIN, ATTACK_ENDS, BACK_DASH_SPEED, BARS, BRISK, BRISK_SPEED,
@@ -106,7 +107,8 @@ class c_moves:
         self.m_actions = {
             slot: [self._record(slot, *record) for record in records]
             for slot, records in {
-                **ACTIONS, **OWN_ACTIONS.get(number, {})}.items()}
+                **ACTIONS, **actions(number),
+                **OWN_ACTIONS.get(number, {})}.items()}
         if number in OWN_STAND:
             for slot in (101, 401):
                 self.m_actions[slot][0]['variant'] = 0
@@ -457,6 +459,8 @@ class c_fighter:
         self.m_target, self.m_left, self.m_way = 0.0, 0.0, 1
         self.m_middle, self.m_step = (0.0, 0.0), 0.0
         self.m_phase, self.m_bob = 0, 0.0           # up and down in the air
+        self.m_specials = c_specials(moves.m_number)
+        self.m_reversal = False                     # up again, just now
         self.m_slot, self.m_action = None, None
         self.play(101)
 
@@ -479,8 +483,13 @@ class c_fighter:
             self.enter(*self.m_later)
         self._read(0 if self.m_held else buttons)
         fell = False
-        catches = self.m_catch.given() and self.m_state in MAY_CATCH and (
-            self.m_stance != AIR)
+        place = self.m_specials.step(self)
+        begins = place is not None and not later and self.m_later is None
+        if begins:
+            self.enter_later(SPECIAL, place)
+        self.m_reversal = False
+        catches = not begins and self.m_catch.given() and (
+            self.m_state in MAY_CATCH and self.m_stance != AIR)
         if catches:
             self.enter(CATCHES)
         if self.m_stance == HOVERING:
@@ -488,7 +497,7 @@ class c_fighter:
             fell = self.m_state in STILL_HOVERING and self.m_ki <= 0
         if fell:
             self.enter(FALL)
-        elif not catches and not later:
+        elif not (catches or later or begins):
             self._choose()
         if moves:
             self._update()
@@ -538,6 +547,8 @@ class c_fighter:
         (near, held), (near_before, before) = self.m_seen[:2]
         self.m_tap.step(held & 0xF, held & ~before & 0xF)
         self.m_catch.step(near, near_before)
+        self.m_specials.m_pad.step(
+            buttons, near, self.m_buttons, held, self.m_turned)
         self.m_forward = self.m_forward + 1 if near & 0xF == AHEAD else 0
         for presses in self.m_presses:
             presses.step(self.m_seen)
@@ -718,16 +729,24 @@ class c_fighter:
             self.m_angle = self.m_target            # 0x1E3740
         elif self.m_state in HOMES_IN:              # 0x1E0A30
             self.m_trails = False
-            self.m_careful = self.m_landed = False
+            self.m_careful = self.m_landed = self.m_locked = False
         elif self.m_state == ATTACK:
             self.m_careful = self.m_free = self.m_landed = False
+            self.m_locked = False
             # The game forgets this one after some blows (0x31F720).
             self.m_still = self.m_still and self.m_forgets
             self.m_forgets = False
             self.m_presses = []
+        elif self.m_state == SPECIAL:               # 0x1E2D70
+            self.m_careful = self.m_landed = False
+            self.m_presses = []
         elif self.m_state == THROWS and self.m_other.m_state == HELD and (
                 state != RECOVER):
             self.m_other.enter(FALL)                # as nobody holds it now
+        # 0x1DE190, 0x1DE560, 0x1DF6C0, 0x1F4720
+        self.m_reversal = self.m_reversal or self.m_state in (
+            40, *ESCAPES) or self.m_state in (HIT, 39, GUARDED) and (
+                state in (STAND, HOVER, FALL, RECOVER))
         self.sword(SHEATHED)                        # 0x2EA380, 0x2EBAD0
         before, self.m_state, self.m_timer = self.m_state, state, 0
         self.m_phase, self.m_bob = 0, 0.0
@@ -759,6 +778,9 @@ class c_fighter:
             self.m_blown = self.m_slammed = False
         if before == HIT:                           # 0x1CD410
             self.m_slams = [False, False]
+        if state == SPECIAL:
+            self.m_attack = special(self, argument)
+            return
         if state in (GRABS, THROWS):
             self.m_attack = grab(self) if state == GRABS else throw(self)
             next(self.m_attack)
@@ -861,11 +883,14 @@ class c_fighter:
         if state in (20, 21):
             self._circle()
             return
-        if state in (ATTACK, GRABS, THROWS) or state in REACTIONS or (
-                state in HOMES_IN):
+        if state in (ATTACK, GRABS, THROWS, SPECIAL) or (
+                state in REACTIONS or state in HOMES_IN):
+            if state == ATTACK and self.m_dashed:
+                self.m_since = 0
             next(self.m_attack)
-            if self.m_stop <= 0 and not self.m_dashed:
-                self.m_since += 1                   # 0x1CCEA0
+            if self.m_stop <= 0 and state in (ATTACK, SPECIAL):
+                # 0x1CCEA0; out of a dash there is always time (0x312A40).
+                self.m_since += 1
             return
         self.advance()
         if state == STEERED:
@@ -1003,8 +1028,8 @@ class c_fighter:
         A blow meets the opponent only once, but `again` and again blasts.
         """
         if self.m_action.m_finished or self.m_state not in (
-                ATTACK, GRABS, *HOMING) and not (again and self.m_state in (
-                    CATCHES, KEEPS, ENDS)):
+                ATTACK, GRABS, SPECIAL, *HOMING) and not (
+                    again and self.m_state in (CATCHES, KEEPS, ENDS)):
             return None
         hits = self.hits()
         old, self.m_hit = self.m_hit, max(self.m_hit, self.m_level)
@@ -1095,9 +1120,11 @@ class c_fighter:
         guarded = hit.m_breaks != 3 and (self.m_state == GUARDED or (
             self.m_state == BLOCK and abs(wrap(
                 self._bearing() - self.m_angle)) <= math.radians(120)))
-        if not guarded and self.m_counts:
+        damage = self._damage(hit, guarded)
+        if damage and self.m_counts:
             self.m_news.append(('hurt', self.m_health, hit.m_flags))
-            self._suffer(self._damage(hit))
+            self._suffer(damage)
+            guarded = guarded and self.m_health > 0
         if guarded:
             self.enter(GUARDED, (hit, angle))
             one.gain(hit.m_reward * 0.5)
@@ -1126,7 +1153,8 @@ class c_fighter:
                    1.0 + 0.5 * random.random())
         if not flew:
             one.m_landed = not guarded
-            one.m_locked = one.m_locked and guarded
+            one.m_locked = one.m_locked and guarded and (   # 0x312630
+                one.m_state != ATTACK)
         if not flew and one.m_state not in (HIT, LIE):  # 0x47B960
             one.stop(hit.m_stop)
             if guarded and one.m_state in HOMING:       # 0x1E0490
@@ -1180,12 +1208,19 @@ class c_fighter:
         if amount > 0 and self.m_counts:
             self.m_super = min(MOST_SUPER, self.m_super + max(1, int(amount)))
 
-    def _damage(self, hit):
-        """0x1CCAD0: less for a tough one, and after three hits in a row."""
+    def _damage(self, hit, guarded=False):
+        """0x1CCAD0: less for a tough one, and after three hits in a row.
+
+        Special moves also hurt a little through a guard.
+        """
+        if guarded and not (hit.m_flags & 1 and hit.m_flags & 0x1E):
+            return 0
         combo = self.m_combo
         less = min(0.65, 0.05 * max(0, combo - 2)) if combo <= 50 else (
             min(0.8, 0.65 + 0.01 * (combo - 50)))
         less += DEFENCE.get(self.m_moves.m_number, 0.15)
+        if guarded:
+            less += 0.7 if hit.m_flags & 0xA else 0.75
         damage = DAMAGE[hit.m_damage]
         return int(max(1.0, damage - damage * min(1.0, less)) + 1e-4)
 

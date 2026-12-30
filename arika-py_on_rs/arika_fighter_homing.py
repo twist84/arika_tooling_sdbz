@@ -120,6 +120,7 @@ def home(fighter, heavy):
     fighter.halt()
     fighter.m_speed = [SPEED * part for part in nose(fighter)]
     fighter.pay(KI)
+    fighter.m_locked, fighter.m_since = True, 0
     fighter.m_careful = fighter.m_trails = True     # 0x1E1230
     if heavy:                                   # 0x2E80C0, 0x2E8130
         fighter.sword(DRAWN)

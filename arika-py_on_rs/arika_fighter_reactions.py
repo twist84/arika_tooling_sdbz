@@ -134,7 +134,8 @@ def fly(fighter, kind, hit, angle):
         rise = max(STEEP, rise - LIFTS[min(fighter.m_combo, 65)])
     rise, angle = math.radians(rise), angle - math.radians(hit.m_turn)
     speed, pull = LAUNCHES[hit.m_launch]
-    if hit.m_launch != 3 and hit.m_launch < 16:
+    # Special moves throw everybody as far.
+    if hit.m_launch != 3 and hit.m_launch < 16 and not hit.m_flags & 0x8000:
         speed *= 1 - 0.1 * fighter.weight()
     fighter.halt()
     fighter.m_speed = [speed * math.cos(rise) * math.sin(angle),
