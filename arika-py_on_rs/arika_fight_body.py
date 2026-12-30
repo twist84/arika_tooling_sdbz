@@ -54,6 +54,10 @@ class c_skeleton:
         self.m_limbs = limbs(fighter.m_moves.m_number, (
             record['motion_id'], record['variant']), action.frame) if (
                 fighter.m_state in BLOWS) else {}
+        if fighter.m_stretch != 1.0:                # 0x31D500
+            long = fighter.m_stretch
+            self.m_limbs = {'RBicep': (long, 1.0, 1.0),
+                            'RHand': (1 / long, 1.0, 1.0)}
         state, motion = action.m_state, self.motions(fighter).m_motions[
             record['motion_id'], record['variant']]
         time = state['sample_time'], state['blend_remaining']
@@ -78,7 +82,7 @@ class c_skeleton:
         """
         if self.m_arm is not None and name == self.m_arm[0]:    # 0x1FC900
             half = self.m_arm[1] / 2
-            return local @ turned(dict(
+            local = local @ turned(dict(
                 translation=(0, 0, 0), scale=(1, 1, 1),
                 rotation=(0, math.sin(half), 0, math.cos(half))))
         if name in self.m_limbs:

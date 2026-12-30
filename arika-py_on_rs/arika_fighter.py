@@ -18,7 +18,7 @@ from arika_fighter_reactions import (
     CATCHES, ENDS, ESCAPES, FLINCHES, GUARDED, HIT, KEEPS, LAUNCHED,
     LAUNCHED_HIGH, BLOWN, LIE, LIE_FACE, RISES, react)
 from arika_fighter_throws import (
-    GRABBED, GRABS, HELD, MAY_GRAB, THROWS, grab, throw)
+    FLYING, GRABBED, GRABS, HELD, MAY_GRAB, THROWS, grab, throw)
 from arika_fighter_specials import SPECIAL, actions, c_specials, special
 from arika_hits import FOR_THROWS, GRABBING, HOLDS_NOTHING
 from arika_native_fight_data import (
@@ -307,6 +307,7 @@ def step_match(fighters, buttons, camera=None, meets=None, pose=None,
         fighter.m_news, fighter.m_heard, fighter.m_sparks = [], [], []
         fighter.m_far = []
         fighter.m_flares, fighter.m_arm = [], None
+        fighter.m_stretch = 1.0
     for fighter, held in zip(fighters, buttons):
         fighter.step(held)
     push_apart(*fighters)
@@ -442,6 +443,9 @@ class c_fighter:
         self.m_heard, self.m_sparks = [], []        # sounds, flashes
         self.m_far = []                     # those of what it threw
         self.m_arm = None                   # a bone, and how far it is raised
+        self.m_stretch = 1.0                # how long the right arm is
+        self.m_clutch = None                # what its hand does in a move
+        self.m_reaction, self.m_once = None, False  # done in this round
         self.m_cues, self.m_whistles = [], []       # those of its motion
         self.m_whistling = self.m_played = False
         self.m_sword = c_sword(moves.m_number) if (
@@ -795,6 +799,7 @@ class c_fighter:
         if state not in (HIT, GUARDED, HELD):       # 0x47B950
             self.m_news.append(('free',))
         self.m_stop, self.m_stops, self.m_tumble = 0, [], 0.0
+        self.m_clutch = None
         if state in (RECOVER, LIE, *ESCAPES):
             self.m_blown = self.m_slammed = False
         if before == HIT:                           # 0x1CD410
@@ -1062,14 +1067,19 @@ class c_fighter:
         if (self.m_struck and not again) or self.m_hit >= len(hits):
             return None
         hit = hits[self.m_hit]
-        if self.m_state == GRABS:
+        if self.m_state == GRABS or self.m_clutch is not None:
             return None if frame < hit.m_first or again else hit
         return None if frame < hit.m_first or not hit.m_spheres or (
             not again and hit.m_flags & (FOR_THROWS | HOLDS_NOTHING)) else hit
 
     def grabs(self, two, hit, struck=False):
         """0x1DB290: what the hand touched, unless a blow came first."""
-        if self.m_state == GRABS and not struck and two.m_state in GRABBED:
+        if self.m_clutch is not None:               # 0x30D180, 0x1FCA10
+            if not struck and (two.m_state in GRABBED or (
+                    two.m_state == HIT and two.m_reaction in FLYING)):
+                self._lands_first()
+                self.m_clutch(two)
+        elif self.m_state == GRABS and not struck and two.m_state in GRABBED:
             self.enter(THROWS)
             self._lands_first()
         self.gain(hit.m_reward)

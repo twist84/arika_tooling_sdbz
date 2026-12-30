@@ -12,14 +12,17 @@ import math
 from arika_beams import c_beam, c_beam_kind
 from arika_commands import c_command, c_pad
 from arika_fighter_homing import aim
+from arika_fighter_throws import HELD, SKIPS, c_grip
+from arika_limbs import grown
 from arika_native_shot_data import RECORDS
 from arika_native_sound_data import OWN, VOICE, VOICES
 from arika_native_special_data import (
     OWN_SPECIAL_ACTIONS, SPECIAL_ACTIONS, SPECIALS)
 from arika_shots import (
     c_breath, c_bursts, c_corner, c_drill, c_first, c_grows, c_lengthens,
-    c_mine, c_ray, c_returns, c_shot)
+    c_mine, c_ray, c_returns, c_shot, c_spit)
 
+BACK = 4
 STAND, HIT, SPECIAL = 0, 36, 54
 LIGHT, HEAVY, GUARD = 0x100, 0x40, 0x80
 GROUND, AIR, HOVERING = 0, 1, 2
@@ -336,7 +339,7 @@ GREAT = (c_beam_kind(3.0, 4.0, 4.0, 2.0, most=10),
          c_beam_kind(3.0, 6.0, 6.0, 3.0, most=10))
 # What is around one: the effect, on which bone, how far out, which group.
 GATHERS = 'eff/e01/e01240', 'RForearm', 3.5, 1
-MIDDLE, LEFT_ARM, LEFT_HAND, RIGHT_ARM = 5, 11, 12, 14
+HEAD, MIDDLE, LEFT_ARM, LEFT_HAND, RIGHT_ARM = 7, 5, 11, 12, 14
 RIGHT_HAND, AT_FEET = 15, 4             # of `BONES`
 LETS_GO = {1: 23, 4: 21}                # 0x47CBC0: with which shout
 LETS_GO_ON = {2: 12}                    # 0x47CC3C
@@ -1333,13 +1336,186 @@ def drill(fighter, heavy):
             fighter.come_to_rest()
 
 
+# When an arm begins to grow, is longest, shrinks, and is back; how long it is
+# (0x47E110, 0x485020): light, heavy, and with both buttons.
+REACHES = {3: (((35, 40, 53, 59), 4.8), ((43, 48, 61, 67), 8.0),
+               ((58, 63, 76, 82), 8.0)),
+           30: (((36, 41, 54, 60), 4.0), ((40, 45, 58, 64), 7.2),
+                ((58, 63, 76, 82), 8.0))}
+# Its voices and own sounds (0x4E5420, 0x4E6A80).
+REACHING = {3: (11, 10, 29, 30, 33), 30: (16, 17, 27, 28, 29)}
+SHRINKS = 0.75
+
+
+class c_long_arm(c_arm):
+    """An arm that grows and takes the opponent by a foot."""
+    BONE = 'RBicep'
+
+    def __init__(self, fighter, heavy):
+        super().__init__(fighter)
+        self.m_grip, self.m_heavy = c_grip(fighter), heavy
+        self.m_slot = slot_of(fighter, 15)
+        self.m_long, self.m_got = 1.0, False
+        self.raise_()
+
+    def step(self, sinking=False):
+        super().step(sinking)
+        self.m_fighter.m_stretch = self.m_long
+
+    def take(self, two):
+        """0x1FCA10"""
+        me = self.m_fighter
+        two.enter(HELD)
+        two.m_angle = wrap(me.m_angle + math.pi)
+        two.follow(me, self.m_slot, 7, 0.17)
+        two.advance()
+        me.sound(42)
+        for hit in me.hits()[:1]:
+            me.spark(hit.m_spark, me.reach(me, 'RHand', (0.0, 0.0, 0.0)))
+        me.m_clutch, self.m_got = None, True
+
+    def carry(self, keeps=False):
+        """0x1FE620: its foot is where the hand is."""
+        me, it = self.m_fighter, self.m_grip.m_it
+        it.advance()
+        self.m_grip.drift(it, False)
+        it.m_still = True
+        if me.m_reach is not None:
+            it.m_position = [a + b - c for a, b, c in zip(
+                it.m_position, me.reach(me, 'RHand', (0.0, 0.0, 0.0)),
+                me.reach(it, 'LFoot', (0.0, 0.0, 0.0)))]
+        if keeps:
+            self.m_grip.keep()
+        self.m_grip.guard()
+
+    def shrinks(self):
+        self.m_long = max(1.0, self.m_long - SHRINKS)
+        return self.m_long <= 1.0
+
+
+def reach_out(fighter, heavy):
+    """0x1FC2E0, 0x1FC560: an arm that grows; what it takes is thrown."""
+    number = fighter.m_moves.m_number
+    word, shout, grows, spits, more = REACHING[number]
+    both = LIGHT | HEAVY
+    twice = not fighter.m_once and (
+        fighter.m_specials.m_used.m_buttons & both == both)
+    kind = 2 if twice else int(heavy)
+    times, much = REACHES[number][kind]
+    fighter.face()
+    fighter.halt()
+    arm = c_long_arm(fighter, heavy)
+    slot, it = arm.m_slot, fighter.m_other
+    fighter.play(slot, kind, 0.02)
+    if number == 30:
+        fighter.gain(6)
+    fighter.sound(word, VOICE)
+    fighter.m_clutch = arm.take
+    phase = time = 0
+    while not arm.m_got:                            # 0x1FD230
+        yield
+        if arm.m_got:
+            break
+        fighter.advance()
+        fighter.drift()
+        time += 1
+        if phase == 0 and time >= times[0]:
+            phase = 1
+            fighter.play(slot, 3, 0.02)
+            fighter.sound(grows, OWN)
+        elif phase in (1, 2, 3):
+            arm.m_long = grown(times, much, time)
+            if time >= times[phase]:
+                phase += 1
+                if phase == 4:
+                    fighter.play(slot, 4, 0.02)
+        elif phase == 4 and fighter.m_action.m_finished:
+            fighter.come_to_rest()
+        arm.step()
+    arm.m_long = grown(times, much, time)
+    first = True
+    while True:                                     # 0x1FD630: pulls it in
+        if not first:
+            yield
+        first = False
+        fighter.advance()
+        fighter.drift()
+        arm.step()
+        arm.carry()
+        if arm.shrinks():
+            break
+    if fighter.holds(BACK):
+        yield from _hurls(fighter, it, arm, twice)
+    else:
+        yield from _swings(fighter, it, arm, twice)
+
+
+def _hurls(fighter, it, arm, twice):
+    """0x1FD9B0: turns round and throws it over the floor."""
+    slot, grip, gone, turns = arm.m_slot, arm.m_grip, False, False
+    fighter.play(slot, 9, 0.02)
+    it.follow(fighter, slot, 12, 0.17)
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        fighter.m_unpushed = it.m_unpushed = 1
+        if not gone:
+            arm.carry(True)
+            if frame >= 7:
+                gone, it.m_still = True, False
+                it.m_pull, it.m_drag = [0.0, -0.1, 0.0], [0.0] * 3
+                grip.m_hits = fighter.hits()
+                grip.push(-3.0, 10.0)
+                it.enter(HIT, (SKIPS, slot, grip.damage(int(twice))))
+        elif not turns:
+            turns = frame >= 24
+        else:
+            fighter.m_angle = wrap(fighter.m_angle - math.pi / (
+                fighter.m_action.length - 25))
+            if fighter.m_action.m_finished:
+                fighter.come_to_rest()
+
+
+def _swings(fighter, it, arm, twice):
+    """0x1FDF40: throws it up, and spits after it."""
+    _word, shout, _grows, spits, more = REACHING[fighter.m_moves.m_number]
+    slot, grip, phase = arm.m_slot, arm.m_grip, 0
+    fighter.play(slot, 5, 0.02)
+    it.follow(fighter, slot, 10, 0.17)
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0:
+            arm.carry(True)
+            if frame >= 36:
+                phase, it.m_still = 1, False
+                grip.let_go(2.5, 80.0, -0.1)
+        elif phase == 1:
+            phase = 2
+            fighter.play(slot, 11, 0.17)
+        elif phase == 2 and frame >= 25:
+            phase = 3
+            fighter.sound(shout, VOICE)
+            fighter.sound(more if twice else spits, OWN)
+            fighter.m_once = fighter.m_once or twice
+            shoot(fighter, c_spit, 0x4AE120 if twice else 0x4AE030, HEAD,
+                  level=2 if twice else 1, look='e03252')
+        elif phase == 3 and fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
 OWN_SCRIPTS = {(29, 9): flurry_of_29}
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
-           9: flurry, 12: vanish, 13: cutter, 16: breath, 17: mine,
-           20: combination, 33: wave(33), 34: afterimage, 39: cells_shots,
-           43: twins_kick, 45: hell_flash, 54: burst_ball, 95: fan,
-           103: final_flash, 104: great_wave, 105: death_ball, 106: drill,
-           107: masenko, 109: returning, 114: cells_storm, 134: transform}
+           9: flurry, 12: vanish, 13: cutter, 15: reach_out, 16: breath,
+           17: mine, 20: combination, 33: wave(33), 34: afterimage,
+           39: cells_shots, 43: twins_kick, 45: hell_flash, 54: burst_ball,
+           95: fan, 103: final_flash, 104: great_wave, 105: death_ball,
+           106: drill, 107: masenko, 109: returning, 114: cells_storm,
+           134: transform}
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {103, 104, 105, 106, 107, 109, 114, 134}
 VANISHES = 'eff/e09/e09249'

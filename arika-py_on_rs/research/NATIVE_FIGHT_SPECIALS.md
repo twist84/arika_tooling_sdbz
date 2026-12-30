@@ -71,6 +71,9 @@ guarding, adds 10 to the super gauge.
 | 9 | Vegeta, Majin Vegeta | a row of blows; Vegeta's ends unless the first hit |
 | 12 | Frieza, Cyborg Frieza | to one of four places around the opponent |
 | 13 | Frieza, Cyborg Frieza | a disc; beside the opponent it turns a corner |
+| 15 | Piccolo, King Piccolo | a long arm that takes a foot; hurls back, or swings and spits |
+| 16 | Piccolo | a burst in front of the hand |
+| 17 | Piccolo | a field around him; held back it lasts longer |
 | 20 | Gohan | a kick, and when it hits many more |
 | 34 | Krillin | an afterimage; dash, jump, home in or go on from it |
 | 39 | Cell | up to three shots, heavy ones in pairs |
@@ -80,12 +83,13 @@ guarding, adds 10 to the super gauge.
 | 103 | Vegeta, Majin Vegeta | Final Flash; pressing on makes it denser |
 | 104 | Goku | a great Kamehameha; pressing on makes it longer |
 | 105 | Frieza, Cyborg Frieza | a ball that grows while the button is held |
+| 106 | Piccolo | a drill through everybody; held for longer it is larger |
 | 107 | Gohan, Ultimate Gohan | ten shots, fifteen as a Super Saiyan |
 | 109 | Chi-Chi | comes back; up and down steer it |
 | 114 | Cell | shots for 70 frames; pressing on hurries them |
 | 134 | Goku, Vegeta, Gohan, Trunks | a Super Saiyan for the rest of the round |
 
-`35` of the `88` moves that fighters have without a card are there. The effect
+`40` of the `88` moves that fighters have without a card are there. The effect
 of a move is `eff/eNN/eNNmmm.ebz`, named after its slot on the ground.
 
 ## Beams
@@ -109,8 +113,23 @@ turns after the opponent, how often it hits and how long it lasts.
 - With `0x400` up and down steer it, with `0x800` it follows the opponent.
 - The shots of the Final Flash turn along with the fighter, a frame late.
 - A shot may leave another one where it ends (`0x3DE6F0`).
+- With `0x1000` it stays when it hits: it takes other shots along, and hurts
+  the same fighter again only as often as its record tells.
+- Parts of standing fields grow, turn and fade by key frames
+  (`arika_native_shot_curves.py`). How clear a part is goes around at 2.
 - Its model is `eff/eNN/eNNmmm.mdl`, named like the effects. Parts called
   `Fi..` stay at the hand, and parts called `Bl..` face the camera.
+
+## The long arm
+
+`0x1FC2E0`. The hit of the hand has `0x100`, like that of a grab, but it also
+takes somebody out of some flights. The opponent hangs by the left foot on
+the right hand while the arm shrinks. With back held it is thrown behind and
+skips over the ground three times (reaction 25, `0x316890`). Else it is swung
+up, and a shot follows it. Both buttons reach farthest, once in a round.
+
+How far an arm is raised toward the opponent is only about right: the
+original looks at the chest and the shin, here it is the middle of both.
 
 ## Supers
 
@@ -129,7 +148,7 @@ the shots look was only judged by eye.
 
 ## Not there yet
 
-- The other 53 moves: many have a shot of their own, some are throws, and
+- The other 48 moves: many have a shot of their own, some are throws, and
   parries look for blows and not for bodies.
 - Moves and skills from cards, the camera and the darker stage of supers, the
   messages for a move just in time, and going on from one move into the next.

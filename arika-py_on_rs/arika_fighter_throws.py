@@ -18,8 +18,10 @@ MAY_GRAB = {*range(9), 43, 45, 52, 53, 55, 76, 77, 78}
 GRABBED = {*range(32, 36), 43, *range(45, 50), *range(52, 56), 61,
            *range(32), *range(67, 83)}
 # Reactions of somebody let go: a flight, onto the back, down, once more up.
-THROWN, FLOORED, SENT_DOWN, BOUNCES = 16, 22, 24, 27
+THROWN, FLOORED, SENT_DOWN, SKIPS, BOUNCES = 16, 22, 24, 25, 27
 LANDS = 17
+# Reactions out of which a long arm still takes somebody.
+FLYING = {6, 10, 11, 12, 13, 15, 18, 19}
 LONG_SAFE = 240
 _TUMBLES = 0.4383618, 1.047198, 0.2094395       # turning over, in a frame
 

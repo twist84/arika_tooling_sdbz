@@ -34,10 +34,12 @@ def follow(angle, wanted, step, widest):
 
 # The models of the shots of each fighter: named after the motions.
 MODELS = {2: ('e02244', 'e02245', 'e02340'),
-          3: ('e03253', 'e03254', 'e03343'), 5: ('e05344',),
+          3: ('e03252', 'e03253', 'e03254', 'e03343'),
+          5: ('e05344',),
           9: ('e09250', 'e09342'), 10: ('e10346',),
           11: ('e09250', 'e09342'), 22: ('e22276',), 23: ('e23282',),
-          27: ('e05344',), 29: ('e02244', 'e02245', 'e02340', 'e29291')}
+          27: ('e05344',), 29: ('e02244', 'e02245', 'e02340', 'e29291'),
+          30: ('e03252',)}
 THINNER = 1.0, 0.8, 0.5                 # of a row, one after the other
 
 
@@ -70,7 +72,7 @@ class c_shot:
         self.m_number, self.m_data = owner.m_moves.m_number, data
         self.m_hits, self.m_level = hits, level
         self.m_bone, self.m_offset, self.m_look = bone, offset, look
-        self.m_pitch = 0.0 if pitch is None else pitch
+        self.m_pitch = self.m_tilt = 0.0 if pitch is None else pitch
         self.m_yaw, self.m_turned = owner.m_angle + turn, turn
         self.m_aims = data.m_cone and pitch is None
         # How it turns about its axes in a frame, or only about its way.
@@ -88,7 +90,7 @@ class c_shot:
     def fired(self):
         """What the comparison with the original looks at."""
         return (self.m_data.m_at, self.m_level, self.m_bone, *self.m_offset,
-                self.m_pitch if not self.m_aims else 0.0, self.m_turned)
+                self.m_tilt, self.m_turned)
 
     # -- the way it goes ----------------------------------------------------
 
@@ -613,3 +615,11 @@ class c_drill(c_shot):
         most, wait = (6, 5) if self.m_level == 3 else (8, self.LATER)
         return [-self.APART * ring for ring in range(
             min(most, 1 + self.m_age // wait))]
+
+
+class c_spit(c_shot):
+    """0x3B9000: out of the mouth, up at an angle."""
+
+    def start(self, place):
+        super().start(place)
+        self.m_pitch = math.radians(-50)
