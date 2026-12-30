@@ -63,7 +63,6 @@ class c_limb_tests(unittest.TestCase):
         self.assertAlmostEqual(skeleton.point(fighter, 'RHand')[0], 15)
 
 
-@unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
 class c_staff_tests(unittest.TestCase):
     def test_its_hits_hang_on_its_ends(self):
         blow = [(0.0, 0.0, -2.0, 4.0, 20), (0.0, 0.0, 0.0, 4.0, 21)]
@@ -96,6 +95,7 @@ class c_staff_tests(unittest.TestCase):
             self._end(None) - (0.0, -1.0, 0.0))), 7.0 * 0.3, 4)
 
 
+@unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
 class c_original_tests(unittest.TestCase):
     def setUp(self):
         from stage_break_oracle import c_break_oracle
