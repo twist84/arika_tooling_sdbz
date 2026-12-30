@@ -216,10 +216,11 @@ class c_blasts:
     `body` and `blow` give spheres as in `arika_fight_body.py`.
     """
 
-    def __init__(self, fighters, place, body, blow, strike=None):
+    def __init__(self, fighters, place, body, blow, strike=None,
+                 hurt=None):
         self.m_fighters, self.m_place = fighters, place
         self.m_body, self.m_blow = body, blow
-        self.m_strike = strike or (lambda *_: ())
+        self.m_strike, self.m_hurt = strike or (lambda *_: ()), hurt
         self.m_landed = []                  # sounds: which, how far, where
         self.m_sparks = []                  # as a fighter has them
         self.m_blasts, self.m_met, self.m_flashes = [], [], []
@@ -383,7 +384,11 @@ class c_blasts:
         """0x2AEBA0, 0x2AEC50, 0x2AF1C0: a spark at all that it meets."""
         met = self.m_strike(tuple(start), tuple(end), radius)
         hit = shot.hit() if met else None
-        for _one, spot in met:
+        for one, spot in met:
+            if self.m_hurt is not None and hit is not None and (
+                    one.m_control is not None):
+                self.m_hurt(shot.m_owner, hit, one.m_control, spot, [
+                    b - a for a, b in zip(start, end)])
             if hit is not None:
                 self.m_sparks.append((
                     SPARK, hit.m_spark, 0, tuple(spot), 1.0, 0.0))

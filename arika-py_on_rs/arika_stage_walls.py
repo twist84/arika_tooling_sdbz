@@ -107,6 +107,29 @@ class c_polygon:
         return min((nearest(point, *edge) for edge in self.edges()),
                    key=lambda one: math.dist(point, one)), False
 
+    def reached(self, start, middle, radius):
+        """0x1AB230: is it met on the way from a point to a ball?"""
+        near = self.height(middle)
+        if abs(near) <= radius and self.covers(
+                add(middle, self.m_normal, -near)):
+            return True
+        far = self.height(start)
+        if near > 0 and far > radius or near < 0 and far < -radius:
+            return False
+        foot, begins = add(start, self.m_normal, -far), start
+        if not (near < 0 and far < 0 or near > 0 and far > 0 or (
+                near == far == 0)):
+            along = sub(middle, start)
+            down = dot(along, self.m_normal)
+            if abs(down) >= TINY and 0 <= -far / down <= 1:
+                foot = begins = add(start, along, -far / down)
+        if self.covers(foot):
+            return True
+        # 0x1AAD70: only where its border is closest to the beginning counts.
+        border = min((nearest(begins, *edge) for edge in self.edges()),
+                     key=lambda one: math.dist(begins, one))
+        return math.dist(border, nearest(border, middle, start)) <= radius
+
     def touched(self, start, way, last, radius):
         """How far along its way a ball first touches it, where, and whether
         that is inside; or None."""
@@ -141,6 +164,7 @@ class c_hit_object:
         self.m_polygons, self.m_part = polygons, None
         self.m_control = None           # the node that breaks with it
         self.m_crate = None             # what stands in the training room
+        self.m_halves = ()              # (node, is it there once that broke)
 
     def moved(self, matrix):
         """The same, taken elsewhere by a matrix that keeps its shape."""
@@ -223,16 +247,20 @@ class c_hit_object:
 
 
 class c_stage_walls:
-    """All objects of a stage; those in `m_gone` are not there now."""
+    """All objects of a stage; those in `m_gone` are not there now.
+
+    `m_broken` has the nodes that broke, which the match fills.
+    """
 
     def __init__(self, objects):
-        self.m_objects, self.m_gone = list(objects), set()
+        everything, self.m_gone, self.m_broken = list(objects), set(), set()
+        self.m_objects = [one for one in everything if self._whole(one)]
         self.m_crates = frozenset()     # those that are there
         self.m_marked = all(one.m_flags & NOT_FIGHTERS for one in (
             self.m_objects) if one.m_kind & FLOOR)
         self.m_kinds, self.m_parts, self.m_moved = {}, {}, {}
         for kind in (WALL, FLOOR, EVENT):
-            mine = [one for one in self.m_objects if one.m_kind & kind]
+            mine = [one for one in everything if one.m_kind & kind]
             self.m_kinds[kind] = mine, np.array(
                 [one.m_center for one in mine], float).reshape(-1, 3), np.array(
                 [one.m_radius for one in mine], float)
@@ -256,9 +284,16 @@ class c_stage_walls:
         gaps = centers - start - parts[:, None] * along
         near = (gaps * gaps).sum(1) <= (2 * radius + radii) ** 2
         return [self._now(objects[index]) for index in np.flatnonzero(near)
-                if objects[index].m_name not in self.m_gone and (
-                    objects[index].m_crate is None or
-                    objects[index].m_crate in self.m_crates)]
+                if self._there(objects[index])]
+
+    def _whole(self, one):
+        """Is it part of the half that shows now?"""
+        return all((node in self.m_broken) == later
+                   for node, later in one.m_halves)
+
+    def _there(self, one):
+        return one.m_name not in self.m_gone and self._whole(one) and (
+            one.m_crate is None or one.m_crate in self.m_crates)
 
     def _now(self, one):
         matrix = self.m_parts.get(one.m_part)
@@ -284,6 +319,14 @@ class c_stage_walls:
                 for one in self._around(kind, start, end, radius)
                 if not self._spared(one, NOT_SHOTS)
                 for found in self._struck(one, start, end, radius, way)]
+
+    def smash(self, start, middle, radius, known=()):
+        """What a ball of a blow meets: things that break (0x1AC110)."""
+        return [one for one in self._around(EVENT, start, middle, radius)
+                if one.m_flags & BREAKS and one not in known and one.near(
+                    start, middle, radius) and any(
+                        polygon.reached(start, middle, radius)
+                        for polygon in one.m_polygons)]
 
     def crowded(self, place, radius):
         """Is anything so close?"""
@@ -427,20 +470,25 @@ def world_matrix(node, parent):
 def read_walls(scene, hit):
     """The objects of a stage from `parse_stg` and `parse_hit`.
 
-    The second look of a thing that can break is hidden until it breaks.
+    The second half of a thing that can break is there once it broke.
     """
     named, objects = {}, []
     for one in hit['objects']:
         named.setdefault(one['name'], one)
-    hidden = {node['state_control']['secondary_node'] for node in
-              scene['nodes'] if node.get('state_control')} - {None}
+    halves = {}
+    for node in scene['nodes']:
+        control = node.get('state_control') or {}
+        for name in ('primary_node', 'secondary_node'):
+            if control.get(name) is not None:
+                halves[control[name]] = (
+                    node['index'], name == 'secondary_node')
     names = [node['name'] for node in scene['nodes']]
     parents = {node['index']: node['parent'] for node in scene['nodes']}
-    waiting = [(scene['stage_root'], np.eye(4), None)]
+    waiting = [(scene['stage_root'], np.eye(4), None, ())]
     while waiting:
-        index, parent, control = waiting.pop()
-        if index in hidden:
-            continue
+        index, parent, control, half = waiting.pop()
+        if index in halves:
+            half = *half, halves[index]
         node = scene['nodes'][index]
         world = world_matrix(node, parent)
         if node.get('state_control'):
@@ -450,9 +498,9 @@ def read_walls(scene, hit):
             if one is not None:
                 objects.append(place(one, hit, world, reference['flags']))
                 objects[-1].m_part = part_of(names, parents, index)
-                objects[-1].m_control = control
+                objects[-1].m_control, objects[-1].m_halves = control, half
                 objects[-1].m_crate = crate_of(names, parents, index)
-        waiting += [(child, world, control)
+        waiting += [(child, world, control, half)
                     for child in reversed(node['children'])]
     return c_stage_walls(objects)
 

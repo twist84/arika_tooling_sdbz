@@ -10,6 +10,8 @@ import math
 import numpy as np
 
 from arika_blasts import THROWERS, c_blasts, look
+from arika_breaks import (
+    MOST_THINGS, NEITHER, NO_STAGE, c_stage_things, puff_files)
 from arika_computer import c_computer
 from arika_cht import parse_cht
 from arika_fight_body import c_skeleton
@@ -21,6 +23,8 @@ from arika_hits import PARRIES, c_hits, touch
 from arika_last_fight import CELL, RING, c_cell_arrives, c_finale
 from arika_models import parse_motions
 from arika_native_fight_data import CHEERS, HEIGHT, START_APART, STARTS
+from arika_native_hit_data import PUSHES
+from arika_native_sound_data import SPARK
 from arika_nimbus import ride
 from arika_rounds import CHEER, LEAVE, SECONDS, WINS, c_rounds
 from arika_scenes import (
@@ -73,7 +77,7 @@ def needed(stage, numbers):
             names += [model(shot) + '.mdl', model(shot) + '.pix']
         for flare in FLARES.get(number, ()):
             names += [flare + '.ebz', flare + 'z.mdl', flare + 'z.pix']
-    return names
+    return names + puff_files(stage)
 # How many frames all stand still when a super begins.
 STILL = 50
 
@@ -151,8 +155,9 @@ class c_fight:
         self.m_computers = tuple(computers)
         if versus is None:
             versus = computers[0] is not None or computers[1] is None
-        self.m_walls = read_walls(parse_stg(files[ground + '.stg']),
-                                  parse_hit(files[ground + '.hit']))
+        scene = parse_stg(files[ground + '.stg'])
+        self.m_walls = read_walls(scene, parse_hit(files[ground + '.hit']))
+        self.m_things = c_stage_things(scene, stage)
         self.m_planet = c_planet() if stage == PLANET else None
         self.m_motions = {number: c_motions(files, number)
                           for number in set(numbers)}
@@ -190,7 +195,8 @@ class c_fight:
         self.m_rounds = c_rounds(*self.m_rules) if (
             self.m_training is None) else c_training_rounds(self.m_training)
         self.m_result = self.m_asks = self.m_finale = None
-        self.m_broken = set()                   # nodes of the stage
+        self.m_things.repair()
+        self.m_walls.m_broken = self.m_things.m_broken
         self.m_clicks = []                      # what a menu sounds like
         if self.m_run is not None:
             self.m_run.m_rating.begin_match(self.m_run.stronger())
@@ -239,7 +245,22 @@ class c_fight:
     def landed(self):
         """What the stage sounds like in this frame: which, how far, where."""
         last = self.last_scene()
-        return self.m_blasts.m_landed if last is None else last.m_landed
+        return [*self.m_blasts.m_landed, *self.m_things.m_sounds] if (
+            last is None) else last.m_landed
+
+    @property
+    def m_broken(self):
+        """The nodes of the stage that broke."""
+        return self.m_things.m_broken
+
+    def struck(self):
+        """What breaks in this frame: which, where, which way, how hard."""
+        last = self.last_scene()
+        return self.m_things.m_struck if last is None else last.m_struck
+
+    def shaken(self):
+        """What was struck, but stands."""
+        return self.m_things.m_shaken if self.last_scene() is None else ()
 
     def last_scene(self):
         """One of `arika_last_fight.py`, when that is shown."""
@@ -283,7 +304,7 @@ class c_fight:
         self._pose()
         self.m_blasts = c_blasts(
             self.m_fighters, self._hand, self._body, self._blow,
-            self.m_walls.strike)
+            self.m_walls.strike, self._hurt)
 
     def train(self, what=None):
         """The pause menu changed something, or resets the numbers."""
@@ -304,16 +325,56 @@ class c_fight:
         if asked == self.m_walls.m_crates:
             return
         self.m_walls.m_crates = asked
+        self._repair()
         self.m_places = self._places(self.m_start)
         rounds = self.m_rounds
         counts, history = rounds.m_counts, rounds.m_history
         self._begin()
         rounds.m_counts, rounds.m_history = counts, history
 
+    def _repair(self):
+        """0x23F850"""
+        self.m_things.repair()
+        self.m_walls.m_broken = self.m_things.m_broken
+
+    def _hurt(self, one, hit, node, spot, way):
+        self.m_things.hurt(node, one.hurts(hit), spot, way,
+                           PUSHES[hit.m_data[6] & 15][0])
+
+    def _smash(self, one, hit):
+        """0x2AE200: a blow meets things that break, each once.
+
+        It counts from the left hand to each ball of the blow. The game looks
+        for no spot, and uses what it has left of others; here it is the
+        closest point.
+        """
+        if hit.m_flags & (NO_STAGE | NEITHER):
+            return
+        start = None
+        for middle, radius in self._blow(one, hit):
+            if len(one.m_smashed) >= MOST_THINGS:
+                return
+            start = start or tuple(self._hand(one, 'LHand', (0, 0, 0)))
+            middle = tuple(float(value) for value in middle)
+            for thing in self.m_walls.smash(start, middle, radius):
+                if thing.m_control in one.m_smashed or (
+                        thing.m_control is None) or (
+                            len(one.m_smashed) >= MOST_THINGS):
+                    continue
+                one.m_smashed.append(thing.m_control)
+                spot = min((polygon.closest(middle)[0]
+                            for polygon in thing.m_polygons),
+                           key=lambda place: math.dist(place, middle))
+                self._hurt(one, hit, thing.m_control, spot, (
+                    math.sin(one.m_angle), 0.0, math.cos(one.m_angle)))
+                one.m_sparks.append((SPARK, hit.m_spark, 0, spot, 1.0, 0.0))
+                one.stop(hit.m_stop)
+
     def back(self):
         """0x407150: both stand still at once, where they are."""
         for fighter in self.m_fighters:
             fighter.enter(0)
+        self._repair()
 
     def _computers(self):
         if self.m_training is not None:
@@ -386,7 +447,7 @@ class c_fight:
         if self.m_before is not None:
             if self.last_scene() is not None:
                 self.m_clicks = self.m_before.m_sounds
-                self.m_broken = self.m_before.m_broken
+                self.m_things.broke(self.m_before.m_broken)
             if self.m_before.step(any(one & BUTTONS for one in new)):
                 self.skip()
                 return False
@@ -410,14 +471,17 @@ class c_fight:
             for fighter in self.m_fighters:
                 fighter.m_sparks, fighter.m_heard, fighter.m_news = [], [], []
             self.m_blasts.quiet()
+            self.m_things.rest()
             self.m_trembles.rest()
             return True
         moved = self.m_rounds.moves()
         if self.m_training is not None:
             self.m_rounds.m_history.step(buttons[0])
+        self.m_things.rest()
         if moved:
             step_match(self.m_fighters, buttons, self.m_camera, self._meets,
-                       self._pose, self.m_blasts)
+                       self._pose, self.m_blasts, self._smash)
+            self.m_things.turn()
             for fighter in self.m_fighters:
                 ride(fighter)
                 for shake in fighter.m_shakes:

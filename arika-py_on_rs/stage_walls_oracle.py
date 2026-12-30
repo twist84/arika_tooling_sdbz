@@ -10,12 +10,13 @@ from pathlib import Path
 import random
 import struct
 
-from arika_stage_walls import FLOOR, WALL, read_walls
+from arika_stage_walls import BREAKS, EVENT, FLOOR, WALL, read_walls
 from arika_stages import parse_hit, parse_stg
 from stage_break_oracle import STACK, c_break_oracle
 
 SWEEP, OBJECT_SWEEP, RESET = 0x1A4F90, 0x1A5FC0, 0x1A5B30
 SHOT_SWEEP = 0x1A9DC0                           # that of shots
+BLOW_TEST = 0x1AB230                            # and that of blows
 MASKS = {FLOOR: (0x300, 0x80022), WALL: (0x500, 0x80011)}
 
 
@@ -111,6 +112,15 @@ class c_native_walls:
                         '<3f', ee.read(contact + 0x20, 12))))
         return met
 
+    def reached(self, one, start, middle, radius):
+        """0x1AB230: does a ball of a blow meet an object?"""
+        ee, at = self.m_ee, self._place(one)
+        first, second, *_rest = self.m_points
+        ee.write(first, struct.pack('<4f', *start, 1))
+        ee.write(second, struct.pack('<4f', *middle, 1))
+        return bool(ee.call(BLOW_TEST, at, 0, second, first,
+                            floats=(radius,)) & 0xFF)
+
     def sweep(self, kind, objects, start, end, radius):
         """Where the ball stops, which way that faces, and on what."""
         ee, link = self.m_ee, self.m_world + 4
@@ -147,7 +157,8 @@ def compare(elf, walls, count=300, seed=0, tolerance=0.02):
     for _ in range(count):
         kind = chooser.choice((FLOOR, WALL))
         radius = {FLOOR: 1.5, WALL: 3.5}[kind]
-        one = chooser.choice(walls.m_kinds[kind][0])
+        one = chooser.choice([
+            one for one in walls.m_objects if one.m_kind & kind])
         points = chooser.choice(one.m_polygons).m_points
         parts = [chooser.random() for _ in points]
         x, y, z = (sum(part * point[axis] for part, point in zip(
@@ -221,6 +232,29 @@ def compare_shots(elf, walls, count=60, seed=0):
                 what = 'breaks' if ours[0][0].m_flags & 1 else 'solid'
                 break
         met[what] += 1
+    return met
+
+
+def compare_blows(elf, walls, count=400, seed=0):
+    """Balls of blows near things that break: which meet, and which differ."""
+    chooser, native = random.Random(seed), c_native_walls(elf)
+    things = [one for one in walls.m_objects if (
+        one.m_kind & EVENT and one.m_flags & BREAKS)]
+    met = dict(hit=0, missed=0, differs=0)
+    for _ in range(count):
+        one = chooser.choice(things)
+        points = chooser.choice(one.m_polygons).m_points
+        parts = [chooser.random() for _ in points]
+        spot = [sum(part * point[axis] for part, point in zip(
+            parts, points)) / sum(parts) for axis in range(3)]
+        radius = chooser.uniform(1, 5)
+        middle = tuple(a + chooser.uniform(-7, 7) for a in spot)
+        start = tuple(a + chooser.uniform(-9, 9) for a in middle)
+        theirs = native.reached(one, start, middle, radius)
+        ours = one.near(start, middle, radius) and any(
+            polygon.reached(start, middle, radius)
+            for polygon in one.m_polygons)
+        met['differs' if theirs != ours else 'hit' if ours else 'missed'] += 1
     return met
 
 

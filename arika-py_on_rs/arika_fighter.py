@@ -275,7 +275,7 @@ def push_apart(one, two):
         fighter.m_position[2] += gap[2] / apart * overlap * way
 
 
-def exchange(fighters, meets, blasts=None):
+def exchange(fighters, meets, blasts=None, smash=None):
     """0x2ADAF0, 0x1CC220: whose blows meet the other, and what they do."""
     met, points = [], {}
     for one, two in (fighters, fighters[::-1]):
@@ -297,6 +297,10 @@ def exchange(fighters, meets, blasts=None):
             one.m_struck = one.m_connected = True
             met.append((two, hit, one, one.m_angle))
             points[id(two)] = None if point is True else point
+        if smash is not None:
+            hit = one.strikes(True)
+            if hit is not None:                 # 0x2AE200
+                smash(one, hit)
     for fighter in fighters:
         fighter.m_met = any(entry[0] is fighter for entry in met)
     for two, hit, one, angle in sorted(
@@ -317,13 +321,13 @@ def exchange(fighters, meets, blasts=None):
 
 
 def step_match(fighters, buttons, camera=None, meets=None, pose=None,
-               blasts=None):
+               blasts=None, smash=None):
     """One frame of two fighters, and of the camera that tells left.
 
     `meets(one, two, hit)` tells whether, or where, a hit of the first reaches
     the second;
     `pose` is called before that, when all have moved. `blasts` are the
-    `c_blasts` of a match.
+    `c_blasts` of a match, and `smash(one, hit)` lets a blow meet the stage.
     """
     for fighter in fighters:                    # one may tell for the other
         fighter.m_news, fighter.m_heard, fighter.m_sparks = [], [], []
@@ -339,7 +343,7 @@ def step_match(fighters, buttons, camera=None, meets=None, pose=None,
         blasts.step()                       # from where the hands were
     if pose:
         pose()
-    met = exchange(fighters, meets, blasts) if meets else []
+    met = exchange(fighters, meets, blasts, smash) if meets else []
     if camera is not None:
         camera.step()
     for fighter in fighters:
@@ -505,6 +509,7 @@ class c_fighter:
         self.m_later = None                         # what follows that
         self.m_level = self.m_hit = 0               # which of a blow's hits
         self.m_struck = False                       # and whether it did
+        self.m_smashed = []                 # and things of the stage it met
         self.m_attack = None                        # a step of it each frame
         self.m_still = False                        # flag 4: without `Trans`
         self.m_free = False                         # to break off a blow
@@ -1136,7 +1141,7 @@ class c_fighter:
         while self.m_hit < len(hits) and hits[self.m_hit].m_last < frame:
             self.m_hit += 1
         if self.m_hit != old:
-            self.m_struck = False
+            self.m_struck, self.m_smashed = False, []
         if (self.m_struck and not again) or self.m_hit >= len(hits):
             return None
         hit = hits[self.m_hit]
@@ -1688,6 +1693,7 @@ class c_fighter:
         self.m_action = moves.action(slot, index, blend, self.m_action)
         self.m_level = self.m_hit = 0
         self.m_struck = self.m_connected = False
+        self.m_smashed = []
         self.m_heading = self.m_angle
 
     def advance(self, speed=1.0):

@@ -57,7 +57,7 @@ class c_scene_tests(unittest.TestCase):
         while not arrives.step():
             struck += arrives.m_struck
             sparks += len(fighters[1].m_sparks)
-        self.assertEqual([node for node, _spot, _way in struck], [7])
+        self.assertEqual([one[0] for one in struck], [7])
         self.assertEqual((sparks, arrives.m_broken), (1, {7}))
 
     def test_only_chi_chi_shakes_the_end(self):

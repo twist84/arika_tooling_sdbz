@@ -8,6 +8,7 @@ import math
 import random
 
 from arika_game import c_credits
+from arika_native_hit_data import PUSHES
 from arika_native_last_data import FILMS, SPEEDS, TARGETS, WAYS
 from arika_native_sound_data import LANDS, SPARK, TANK_BREAKS
 from arika_nimbus import HOVERING, mount, ride
@@ -304,7 +305,8 @@ class c_cell_arrives(_c_last_scene):
                     self.m_landed.append((*TANK_BREAKS, spot))
                     self.m_broken.add(one.m_control)
                     self.m_struck.append((
-                        one.m_control, spot, tuple(blast.m_step)))
+                        one.m_control, spot, tuple(blast.m_step),
+                        PUSHES[0][0]))
                 self.m_landed.append((*LANDS, spot))
             if not met and blast.m_left > 0:
                 flying.append(blast)
