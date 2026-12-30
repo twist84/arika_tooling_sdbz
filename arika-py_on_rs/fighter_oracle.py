@@ -72,7 +72,8 @@ SWINGS = {26, 27, 53, 54}               # where +0x698 counts
 STARTS_OF_SHOTS = (
     0x3B7920, 0x3B1D70, 0x3DE460, 0x3C9970, 0x3CA120, 0x3C8E50, 0x3BFF30,
     0x3B8220, 0x3D3BE0, 0x3A3F70, 0x3A4F30, 0x3B4FB0,
-    0x3B90D0, 0x3B9CF0, 0x3BD070, 0x3BD880, 0x3BAB20, 0x3D1F30, 0x3CB150)
+    0x3B90D0, 0x3B9CF0, 0x3BD070, 0x3BD880, 0x3BAB20, 0x3D1F30, 0x3CB150,
+    0x3B7C80, 0x3B8980, 0x3C1330, 0x3D3BE0)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -431,6 +432,7 @@ class c_native_match:
             0x1FCEC0: lambda *_: 0, 0x1FD160: lambda *_: 0,
             0x1FD190: lambda *_: 0,
             0x3BD190: self._aims, 0x3BD270: lambda *_: 0,
+            0x3CFE10: lambda *_: 0,
             0x3BD380: lambda *_: 0, 0x3A3B10: lambda *_: 0,
             0x2D4C30: self._stops_time, 0x1E5570: self._lets_go, 0x1E56F0: self._blow_voice, 0x1E5860: self._hit_sound,
             0x2B8A80: self._spark, 0x3899D0: self._particle,
@@ -1013,6 +1015,10 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
         for left, right in zip(native.m_fighters, fighters):
             if right.m_caught:              # by a sphere of its motion
                 native.m_ee.call(0x1CB5E0, left.m_at, 0x200000, 1)
+            if right.m_parried and right.m_safe:    # 0x2AE1A0
+                native.m_ee.call(0x1CB5E0, left.m_at, 0x4000, 1)
+                native.m_ee.call(0x1D2C50, native.m_ee.word(
+                    left.m_at + 0x1844), 1)
             if right.m_landed:              # 0x2AD54C
                 native.m_ee.call(0x1CB5E0, left.m_at, 0x1000, 1)
         native_camera.step()                # it tells who is mirrored

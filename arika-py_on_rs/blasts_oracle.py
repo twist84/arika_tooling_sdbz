@@ -9,13 +9,16 @@ import random
 import struct
 from types import SimpleNamespace
 
+import numpy as np
+
 from arika_blasts import (
     FADES, FLASHES, FLIES, GONE, WAITS, c_blast, c_flash)
 from arika_beams import (
     ENDS, FLIES as BEAMS, HITS, c_beam, c_beam_kind)
 from arika_shots import (
     ENDS as SHOT_ENDS, FADES as SHOT_FADES, FLIES as SHOT_FLIES,
-    GONE as SHOT_GONE, HITS as SHOT_HITS, c_shot, c_shot_kind)
+    GONE as SHOT_GONE, HITS as SHOT_HITS, c_bomb, c_seeker,
+    c_shot, c_shot_kind)
 from arika_fighter import c_moves, flat_floor
 from fighter_oracle import STARTS_OF_SHOTS, THROWN_BLASTS, c_native_match
 from stage_break_oracle import STACK, c_break_oracle
@@ -33,6 +36,7 @@ class c_native_blast:
         self.m_match = match = c_native_match(
             elf, [c_moves(number, lengths) for number in numbers],
             ((0, 0, 0), (0, 0, 0)), flat_floor, None)
+        match.m_ee.m_stubs.pop(0x3CFE10, None)      # here a shot has bones
         self.m_ee = ee = match.m_ee
         self.m_at, model = ee.allocate(0xA00), ee.allocate(0x400)
         for place in STATES:
@@ -234,6 +238,7 @@ def _models(native):
     for _depth in range(4):
         ee.write_int(part + offset, new(), 4)
         part, offset = ee.word(part + offset), 16
+        ee.write_int(part + 8, new(), 4)            # one beside it
 
 
 def _matrix(pitch, yaw):
@@ -261,7 +266,8 @@ def thrown_up(pitch, speed, pull, brake=0.0):
 
 
 def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
-                 frames=220, weight=None, **more):
+                 frames=220, weight=None, wide=60,
+                 **more):
     """One of `arika_shots.py`: it flies, is steered and meets somebody."""
     chance = random.Random(seed)
     angle = chance.uniform(-3, 3)
@@ -273,7 +279,9 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
         native.m_pieces = native.m_ee.allocate(16)
         native.m_ee.write(native.m_pieces, struct.pack(
             '<fI', 40 + 5 * (more['held'] // 6), 0))
-    if 'index' in more:                             # flags, and which bit
+    if 'late' in more or 'waits' in more:
+        native.m_pieces = more.get('waits', more.get('index'))
+    elif 'index' in more:                             # flags, and which bit
         place = native.m_pieces = native.m_ee.allocate(32)
         native.m_ee.write_int(place, place + 16, 4)
         native.m_ee.write_int(place + 4, more['index'], 4)
@@ -283,13 +291,15 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
     ee.m_stubs.update({address: lambda *_: 0 for address in (
         0x3B64F0, 0x20FA00, 0x19D7C0, 0x19D690, 0x19D620,
         0x2B86F0)})
+    ee.m_stubs.update({address: lambda *_: 0 for address in (
+        0x1F5480, 0x1F5440, 0x309310, 0x309330)})
     _models(native)
     native.m_control = ee.call(control)
     native.m_init = ee.word(ee.word(native.m_control) + 12)
     kind = native_kind(ee, data)
     pair = [SimpleNamespace(
-        m_position=[chance.uniform(-60, 60), chance.uniform(6, 36),
-                    chance.uniform(-60, 60)], m_angle=angle, m_state=54,
+        m_position=[chance.uniform(-wide, wide), chance.uniform(6, 36),
+                    chance.uniform(-wide, wide)], m_angle=angle, m_state=54,
         m_attack=None,
         sound_far=lambda *_: None,
         m_seen=[(0, 0)], m_moves=SimpleNamespace(m_number=number, m_height=6))
@@ -299,8 +309,20 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
         native.put(index, fighter.m_position)
     native.launch()
     ee.write_int(one.m_at + 0x538, 54, 4)
+    if more.get('late'):
+        ee.write_int(native.m_at + 0x528, 1, 2)
+
+    def reach(_other, _bone, offset):
+        chest = ee.word(ee.word(
+            native.m_match.m_fighters[1].m_at + 0x7B0) + 44) + 0xF0
+        rows = np.array(struct.unpack('<16f', ee.read(chest, 64))).reshape(
+            4, 4)
+        return (np.array((*offset, 1.0)) @ rows)[:3]
+    pair[0].reach = reach
     if weight is not None:
         weight(native, angle)
+    if shot is c_seeker:                            # 0x302750 says so
+        more['turn'] = -angle
     ours = shot(pair[0], kind, [None] * 16, 15, (0.0, 0.0, 0.0), level,
                 **more)
     seen = set()
@@ -321,6 +343,9 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
             if stage:
                 ee.write_int(native.m_at + 0x5A0, ee.word(
                     native.m_at + 0x5A0) | 4, 4)
+            elif shot is c_bomb:                    # whom it sticks to
+                ee.write_int(native.m_at + 0x5D8, native.m_match.m_fighters[
+                    1].m_at, 4)
             ours.meet(stage, not stage)
             native.meet()
         # Where it points is worked out after its turn, for the next one.
@@ -330,6 +355,9 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
         ours.step()
         native.step()
         state = ee.read_int(native.m_at + 0x526, 2)
+        if shot is c_bomb and ours.m_state == SHOT_FLIES and (
+                ours.m_phase != 'flies'):
+            state -= state == 2                     # it sticks, or falls
         seen.add(ours.m_state)
         if ours.m_state in (SHOT_ENDS, SHOT_FADES, SHOT_GONE):
             if state not in (6, 7, 8):
