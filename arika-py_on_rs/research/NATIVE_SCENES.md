@@ -93,6 +93,10 @@ stand. The sounds asked for reach 100 and 150, and the camera is farther away. T
 code puts the tanks back only for another try and the next opponent of Z Survivor
 (`0x23F850`), so they stay broken in the match.
 
+Chi-Chi gets away on the flying nimbus (`eff/e10/e10401`, `arika_nimbus.py`). In a
+fight it comes when she begins to hover (`0x327630`) or a special move in the air
+(`0x327660`), and fades once she does not hover.
+
 Only after Chi-Chi's victory does the picture tremble in the ending, when she is
 gone (`0x296038`). `last_fight_oracle.py` runs the original code beside ours.
 

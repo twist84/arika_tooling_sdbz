@@ -37,6 +37,7 @@ from arika_native_sound_data import (
     BEATEN, BLOW_VOICES, COMMON, CRY, CUES, EFFECT, HIT_SOUNDS, OWN,
     OWN_HIT_SOUNDS, SILENT, SPARK, STILL, VOICE, WHISTLE, WHISTLE_BEFORE)
 from arika_native_stage_break_runtime import quaternion_product
+from arika_nimbus import mount
 from arika_pose import sample_native_track
 from arika_stage_walls import LIFTS, SOFT, side_of
 from arika_sword import (
@@ -468,6 +469,7 @@ class c_fighter:
         self.m_tail = None                  # of Cell, while it reaches out
         self.m_staff = None                 # of Chi-Chi: how long it is
         self.m_fan = False                  # of Chi-Chi, in her hand
+        self.m_clouds = []                  # under her feet
         self.m_clutch = None                # what its hand does in a move
         self.m_reaction, self.m_once = None, False  # done in this round
         self.m_met = False                  # a blow, in this frame
@@ -836,6 +838,7 @@ class c_fighter:
                 self.hover_flash()
             self.m_stance = HOVERING
             self.enter(STAND)
+            mount(self)                             # 0x327630
             return
         if before in (LIE, LIE_FACE):
             self.m_stance = GROUND

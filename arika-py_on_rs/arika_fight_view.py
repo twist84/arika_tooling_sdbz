@@ -493,14 +493,15 @@ class c_fight_view:
                     0, 0, math.sin(turn / 2), math.cos(turn / 2)), size)
                 self._draw_part(matrix, facing, place @ place_matrix(
                     (0, 0, ahead)) @ actor.m_worlds[batch['node']] @ part,
-                    batch, max(0.0, shot.m_shown) * clear)
+                    batch, max(0.0, shot.m_shown) * clear,
+                    getattr(shot, 'm_how', 'light'))
 
-    def _draw_part(self, matrix, facing, world, batch, clear):
+    def _draw_part(self, matrix, facing, world, batch, clear, how='light'):
         if batch['name'].startswith('Bl'):          # always seen from ahead
             middle = np.linalg.solve(matrix, world)
             world = matrix @ place_matrix(middle[:3, 3]) @ facing @ (
                 np.diag((*np.linalg.norm(middle[:3, :3], axis=0), 1.0)))
-        self.m_renderer.draw(batch, world, (1, 1, 1, clear), 'light', 0.0)
+        self.m_renderer.draw(batch, world, (1, 1, 1, clear), how, 0.0)
 
     def _draw_blasts(self, matrix):
         """The blasts, and the flashes at the hands that threw them."""
@@ -611,6 +612,9 @@ class c_fight_view:
                     render.draw(batch, place, limit=0.5)
         if last is not None:
             self._draw_last(matrix, last)
+        for fighter in fight.m_fighters:
+            for cloud in fighter.m_clouds:
+                self._draw_shot(matrix, cloud)
         self._draw_blasts(matrix)
         self._draw_streaks(matrix)
         self._draw_flashes(matrix)

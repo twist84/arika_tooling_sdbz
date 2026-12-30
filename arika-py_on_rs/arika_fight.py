@@ -21,6 +21,7 @@ from arika_hits import PARRIES, c_hits, touch
 from arika_last_fight import CELL, RING, c_cell_arrives, c_finale
 from arika_models import parse_motions
 from arika_native_fight_data import CHEERS, HEIGHT, START_APART, STARTS
+from arika_nimbus import ride
 from arika_rounds import CHEER, LEAVE, SECONDS, WINS, c_rounds
 from arika_scenes import (
     LOSER, c_after_a_match, c_before_a_match, entrance_script, stage_script,
@@ -362,6 +363,8 @@ class c_fight:
         if moved:
             step_match(self.m_fighters, buttons, self.m_camera, self._meets,
                        self._pose, self.m_blasts)
+            for fighter in self.m_fighters:
+                ride(fighter)
             if any(news[0] == 'still' for fighter in self.m_fighters
                    for news in fighter.m_news):
                 self.m_still = STILL

@@ -22,6 +22,7 @@ from arika_native_shot_data import RECORDS
 from arika_native_sound_data import OWN, VOICE, VOICES
 from arika_native_special_data import (
     OWN_SPECIAL_ACTIONS, SPECIAL_ACTIONS, SPECIALS)
+from arika_nimbus import mount
 from arika_shots import (
     c_barrier, c_beamlet, c_blade, c_bomb, c_breath, c_bursts, c_circler,
     c_comet, c_corner, c_cross, c_dashes, c_disc, c_drill, c_first,
@@ -139,6 +140,7 @@ def special(fighter, place):
     if fighter.m_reversal:
         fighter.rate(1)
         fighter.gain(REVERSAL)
+    mount(fighter)                                  # 0x327660
     return script
 
 

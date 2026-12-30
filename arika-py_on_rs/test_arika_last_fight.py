@@ -25,6 +25,14 @@ class c_actor:
         self.m_position, self.m_angle = [0.0, 0.0, 0.0], 0.0
         self.m_turn, self.m_hidden, self.m_plays = None, False, []
         self.m_action = SimpleNamespace(m_state={'sample_time': 0.0})
+        self.m_stance, self.m_clouds = 0, []
+        self.m_sparks, self.m_heard = [], []
+
+    def sound(self, number, channel):
+        self.m_heard.append((channel, number))
+
+    def reach(self, _other, _bone, _offset):
+        return self.m_position
 
     def play(self, slot, index=0, blend=0.0):
         self.m_plays.append((slot, index, blend))

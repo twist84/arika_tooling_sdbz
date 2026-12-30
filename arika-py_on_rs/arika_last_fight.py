@@ -10,6 +10,7 @@ import random
 from arika_game import c_credits
 from arika_native_last_data import FILMS, SPEEDS, TARGETS, WAYS
 from arika_native_sound_data import SPARK
+from arika_nimbus import HOVERING, mount, ride
 from arika_scenes import c_veil
 from arika_speech import lasts
 from arika_tremble import c_trembles
@@ -120,7 +121,8 @@ class _c_last_scene:
             self.m_over = True
             return True
         self.m_sounds, self.m_lips, self.m_struck = [], None, []
-        self.m_cell.m_sparks = []
+        for fighter in self.m_fighters:
+            fighter.m_sparks, fighter.m_heard = [], []
         self.m_speech.step()
         self.m_veil.step()
         for fighter in self.m_fighters:
@@ -133,6 +135,7 @@ class _c_last_scene:
             self._next()
         if self.m_pose:
             self.m_pose()
+        ride(self.m_one)
         return self.m_over
 
     def _fly(self):
@@ -279,7 +282,7 @@ class c_cell_arrives(_c_last_scene):
                 if not self.m_shots:
                     self.m_sounds.append((2, 0x2E))
                 self.m_blasts.append(c_blast_down(self.m_bone(
-                    self.m_cell, 'Chest', (4.0, 0.0, 0.0)), self.m_shots))
+                    self.m_cell, 'LForearm', (4.0, 0.0, 0.0)), self.m_shots))
                 self.m_shots += 1
         if frame == 50:
             self._fade(2, 10)
@@ -424,6 +427,8 @@ class c_ending(_c_last_scene):
     def _bursts(self, frame):
         one, number = self.m_one, self.m_one.m_moves.m_number
         if self.m_frame == 0:
+            one.m_stance = HOVERING
+            mount(one)
             one.play(*((401, 0) if number == self.CHICHI else (121, 4)))
             for mesh in self.m_burst:
                 mesh.m_shown = True
