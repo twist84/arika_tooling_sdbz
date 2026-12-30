@@ -5,6 +5,7 @@ every frame. `fighter.m_next` tells the state that follows once all hits of the
 frame were dealt.
 """
 import math
+import random
 
 from arika_native_hit_data import (
     GUARD_PUSHES, GUARD_STUNS, LAUNCHES, PUSHES, STUNS)
@@ -43,6 +44,7 @@ BOUNCES = ((0.12, 4.0, -0.11), (0.15, 3.5, -0.11), (0.5, 3.0, -0.11),
 # On a wall: frames on it, what three presses add, and how fast it goes then
 # (0x4F9850); then down: the speed and the pull.
 STUCK, PRESSES, HURRY, DROP = 120, 3, 4, (-0.5, -0.135)
+DUST, DUST_LESS, DUST_WAIT = 2.0, 0.4, 5         # 0x4F97D4 on
 FAST, HARD = 4.0, 3.8                   # what flies and lands loudly
 BOUNCE_FRAMES, STEEP_UP = 30, 1.48353   # 0x4F97F4; 85 degrees
 EXPOSED = 12                            # when blown away, 0x4F9810
@@ -191,6 +193,7 @@ def on_wall(fighter):
         yield
         while slams:
             fighter.sound(slams.pop())
+            fighter.effect(1, 'HipBone')
         speed = 1.0
         if phase == 1 and fighter.m_mashed >= PRESSES:
             fighter.m_mashed -= PRESSES
@@ -233,6 +236,7 @@ def off_floor(fighter):
         yield
         while slams:
             fighter.sound(slams.pop())
+            fighter.effect(2)
         fighter.advance()
         fighter.drift()
         if fighter.m_grounded:
@@ -251,10 +255,19 @@ def land(fighter):
     fighter.m_pull = [0.0, -0.11, 0.0]
     fighter.play(176, blend=0.02)
     fighter.sound(thud)
+    if thud == 45:
+        fighter.effect(25, size=2.0)
+    else:
+        fighter.effect(24)
     fighter.m_stance, fighter.m_careful = GROUND, True
-    down = False
+    down, wait, dust = False, DUST_WAIT, DUST
     while True:
         yield
+        if thud == 45:                              # dust while it slides
+            wait -= 1
+            if wait <= 0:
+                fighter.effect(25, size=dust + random.random(), group=1)
+                wait, dust = DUST_WAIT, max(0.0, dust - DUST_LESS)
         fighter.advance()
         fighter.drift()
         fighter.keep_safe()
@@ -262,6 +275,8 @@ def land(fighter):
             if fighter.m_grounded:
                 down, fighter.m_careful = True, False
                 fighter.sound(thud)
+                if thud == 45:
+                    fighter.effect(25)
         elif fighter.m_action.m_finished:
             fighter.enter(LIE)
 
@@ -299,6 +314,7 @@ def bounce(fighter, which, damage):
             fighter.m_pull = [0.0, pull, 0.0]
             fighter.play(177, 0, 0.02)
             fighter.sound(45)                       # 0x315F30
+            fighter.effect(2)
             fighter.lose(damage)
         elif phase == 1 and fighter.m_speed[1] <= 1.1 + 1e-5:
             phase = 2

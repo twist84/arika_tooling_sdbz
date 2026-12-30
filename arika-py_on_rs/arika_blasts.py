@@ -264,6 +264,8 @@ class c_blasts:
                 if blast.m_owner is not fighter and self._touches(
                         blast, self.m_blow(fighter, hit)):
                     fighter.m_caught = True         # 0x2ADEA0
+                    blast.m_owner.sound(41 if hit.m_flags & SENDS_BACK
+                                        else 20)    # 0x2AECF0
                     if hit.m_flags & SENDS_BACK:
                         blast.send_back()
                     else:
@@ -280,7 +282,8 @@ class c_blasts:
             if hit is not None and not fighter.m_safe and self._touches(
                     blast, self.m_body(fighter)):
                 self.m_met.append((fighter, hit, blast.m_owner, blast.m_yaw))
-                fighter.take(hit, blast.m_owner, blast.m_yaw, True)
+                fighter.take(hit, blast.m_owner, blast.m_yaw, True,
+                             blast.m_place)
                 blast.m_state = GONE
             elif self._on_stage(blast):
                 blast.m_state = GONE

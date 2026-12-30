@@ -9,7 +9,7 @@ import math
 from arika_blasts import leaves
 from arika_fighter_strings import ANY, JUMP, STRINGS
 from arika_native_sound_data import (
-    DASHES as DASHING, QUIET, SHOOTS, VOICE, VOICES)
+    DASHES as DASHING, IN_TIME, OWN as OWN_FILE, QUIET, SHOOTS, VOICE, VOICES)
 from arika_sword import DRAWN, FADES, GLOWS, SHEATHED
 
 HEAVY, GUARD, LIGHT, UP, DOWN, BACK, AHEAD = 0x40, 0x80, 0x100, 1, 2, 4, 8
@@ -19,6 +19,9 @@ LAND, HOVER, FALL = 11, 32, 35
 DASH_BRAKES = {(9, True): 0.0625, (11, True): 0.0625, (12, False): 0.125,
                (12, True): 0.0625, (27, False): 0.125, (27, True): 0.0625}
 AIM, AIM_LONG = math.radians(0.5), math.radians(2)     # turns in a frame
+
+
+SILENCE = -1
 
 
 def begin_attack(fighter, before):
@@ -91,6 +94,8 @@ def throw(fighter, heavy):
             fighter.come_to_rest()
         elif left and fighter.m_action.frame >= left[0]:
             left.pop(0)
+            if fighter.m_moves.m_number == 10:      # 0x2DAC00
+                fighter.sound(4, OWN_FILE)
             fighter.m_thrown.append((int(heavy), fighter.hits()))
 
 
@@ -213,6 +218,8 @@ def string(fighter, slot, lists, blows, low=False, still=False, late=False,
             fighter.advance()
             if follower == late_blow and counted < 2:
                 fighter.m_level = 1
+                fighter.sound(IN_TIME.get(
+                    fighter.m_moves.m_number, SILENCE), VOICE)
         elif not (late or early or fixed):
             fighter.turn(AIM)
         if not late:
@@ -328,6 +335,8 @@ def light_of_12(fighter):
     fighter.advance()
     fighter.sword(DRAWN)
     fighter.m_level = 0 if early else 2
+    if not early:
+        fighter.sound(IN_TIME[12], VOICE)
     way = fighter.toward_opponent(math.radians(30))
     fighter.m_speed = [3.25 * part for part in way]
     fighter.m_drag = [-0.1 * 0.30769 * part for part in fighter.m_speed]
@@ -519,6 +528,7 @@ def heavy_of_26(fighter):
         fighter.drift()                             # turning over
         if fighter.m_free and fighter.m_grounded:
             fighter.play(736, 3, 0.0)
+            fighter.sound(12)
             fighter.advance()
             fighter.come_to_rest()
         yield

@@ -1,11 +1,17 @@
 """Which sounds a fighter makes, from the EU-beta ELF.
 
 Numbers are those of the samples in a file: `VOICE` and `OWN` in that of the
-fighter (`ply/pNN/pNN.ase`), `COMMON` in `snd/comeff.ase`. `test_arika_sounds.py`
-compares them. The numbers next to them are the functions that ask.
+fighter (`ply/pNN/pNN.ase`), `COMMON` in `snd/comeff.ase`.
+`test_arika_fight_sound.py` compares them. The numbers next to them are the
+functions that ask.
 """
 VOICE, OWN, COMMON, CRY = 'voice', 'own', 'common', 'cry'
 SPARK, EFFECT = 'spark', 'effect'       # 0x2B8A80, 0x389B10
+# The files `eff/e00/e#####.ebz` by the number of an effect (0x48F360).
+EFFECTS = (8, 5, 6, 7, 8, 12, 13, 14, 16, 18, 22, 23, 75, 312, 28, 29, 27, 77,
+           76, 79, 78, 82, 84, 3, 96, 97, 98, 99, 100, 101, 102)
+# What flashes where a hit lands: effects with their size (0x4C85B0). The first
+# of some is a group of effect 4 instead; 50 more are those against a guard.
 # What one shouts with a ki blast, out of a dash, escaping, and batting a blast
 # back (0x47CB20).
 SHOOTS, DASHES, ESCAPES, BATS = range(4)
@@ -49,6 +55,7 @@ HIT_SOUNDS = (
     (56, 35), (59, 35), (67, 35), (85, 35), (88, 20), (0, 20), (1, 35))
 OWN_HIT_SOUNDS = {11: {0: (25, 20), 1: (26, 20), 4: (23, 28), 5: (24, 28)}}
 SILENT = 9999
+
 # A list of some fighters, which their blows refer to (0x2D66D0, 0x2DC960).
 VOICES = {
     2: (12, 11, 12, 15, 16, 13, 11, 9, 12, 19, 20, 22),
@@ -56,11 +63,14 @@ VOICES = {
         24),
     11: (15, 14, 13, 11, 18, 18, 11, 18, -1, 20, 21, -1, 11, -1, -1, 25, -1,
          -1, -1, 19, 23, 24, 26),
-    24: (15, 13, 18, 18, 19, 17, 17, 21, 16, 14, 15, -1, 32, 21, 28, 20, -1, 18,
+    24: (15, 13, 18, 18, 19, 17, 17, 21, 16, 14, 15, -1, 32, 21, 28,
+        20, -1, 18,
          27, 20, 32),
-    25: (15, 17, 16, 22, 13, 19, 19, 22, 14, 18, 17, 19, 33, 26, 27, 20, -1, 19,
+    25: (15, 17, 16, 22, 13, 19, 19, 22, 14, 18, 17, 19, 33, 26, 27,
+        20, -1, 19,
          33, 22, 34),
-    28: (16, 15, 20, -1, 14, 12, 12, 17, -1, -1, -1, 20, 21, 19, 11, 20, 24, -1,
+    28: (16, 15, 20, -1, 14, 12, 12, 17, -1, -1, -1, 20, 21, 19, 11,
+        20, 24, -1,
          -1, 13, -1),
     29: (12, 11, 13, 14, 15, -1, 16, -1, -1, 19, -1, 20)}
 # Later blows of strings: by slot and part from which frame, and what.
@@ -79,9 +89,12 @@ CUES = {
         (215, 1): ((0, VOICE, 10), (8, COMMON, 14))},
     9: _FRIEZA(VOICES[9]), 11: _FRIEZA(VOICES[11]),
     10: {(201, 0): ((0, VOICE, 22),), (216, 0): ((0, VOICE, 21),),
-         (216, 1): ((0, VOICE, 24),)},
-    12: {(215, 6): ((0, VOICE, 19),), (215, 9): ((0, OWN, 2),),
-         (216, 1): ((0, VOICE, 17),)},
+         (216, 1): ((0, VOICE, 24),), (215, 2): ((10, VOICE, 23),),
+         (216, 2): ((20, VOICE, 25), (21, OWN, 3))},
+    12: {(201, 0): ((0, OWN, 0),), (215, 0): ((0, OWN, 0),),
+         (215, 6): ((0, VOICE, 19), (0, OWN, 1)),
+         (215, 9): ((0, OWN, 2),), (216, 1): ((0, VOICE, 17),),
+         (216, 2): ((0, OWN, 1),)},
     22: {(215, 2): ((0, VOICE, 11),) * 2, (216, 2): ((57, VOICE, 11),)},
     23: {(215, 1): ((0, VOICE, 11),), (216, 0): ((0, VOICE, 10),)},
     24: _THREE(VOICES[24]), 28: _THREE(VOICES[28]),
@@ -92,7 +105,8 @@ CUES = {
     27: {(201, 0): ((0, OWN, 0),), (215, 0): ((0, OWN, 0),),
          (215, 6): ((0, VOICE, 15), (0, COMMON, 22)),
          (215, 9): ((0, OWN, 1),)}}
-CUES[30] = CUES[3]
+CUES[30] = {part: ((0, VOICE, 12),) for part in CUES[3]}
+IN_TIME = {5: 9, 12: 19, 27: 15}        # for the last blow, just in time
 # Whose strings do not whistle before each hit (0x30D020).
 QUIET = {(5, True), (12, True), (27, True)}
 STILL = {(9, 215, 2), (11, 215, 2), (12, 216, 2)}

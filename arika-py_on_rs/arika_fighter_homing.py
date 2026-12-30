@@ -120,7 +120,7 @@ def home(fighter, heavy):
     fighter.halt()
     fighter.m_speed = [SPEED * part for part in nose(fighter)]
     fighter.pay(KI)
-    fighter.m_careful = True
+    fighter.m_careful = fighter.m_trails = True     # 0x1E1230
     if heavy:                                   # 0x2E80C0, 0x2E8130
         fighter.sword(DRAWN)
     phase = frames = walls = waits = 0
@@ -146,6 +146,7 @@ def home(fighter, heavy):
     def strike():
         """0x1E1640"""
         nonlocal phase
+        fighter.m_trails = False
         fighter.play(base + BLOW[heavy], 0, 0.02)
         if heavy and fighter.m_moves.m_number == 1:
             fighter.sound(15, VOICE)
