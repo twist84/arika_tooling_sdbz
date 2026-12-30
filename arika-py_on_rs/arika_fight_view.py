@@ -19,6 +19,7 @@ from arika_effects import ADDS, CLEAR, DARKENS
 from arika_fight_body import MIDDLE
 from arika_fight import c_eyes, fighter_file, stage_files
 from arika_fight_flashes import MODEL, c_flashes
+from arika_limbs import TAIL
 from arika_fighter_specials import GLOWS
 from arika_models import build_gltf, local_matrix, parse_model
 from arika_planet import part_of
@@ -110,7 +111,8 @@ class c_body:
                  if name in self.m_names and (
                      self.m_motions.m_bones.get(name, 0) & 7)}
         arm = self.m_skeleton.m_arm
-        for name in (MIDDLE, *self.m_skeleton.m_limbs, *(arm or ())[:1]):
+        for name in (MIDDLE, *self.m_skeleton.m_limbs, *(arm or ())[:1], *(
+                TAIL if self.m_skeleton.m_tail is not None else ())):
             index = self.m_names.get(name)
             if index is not None:
                 moved[index] = self.m_skeleton.shaped(name, moved.get(
@@ -153,6 +155,8 @@ class c_body:
             self.m_hands['R'][self.m_open[1]]) if hand}
         if self.m_golden and GOLDEN in self.m_actor.names():
             shown = shown - {'MeshHair'} | {GOLDEN}
+        if self.m_skeleton.m_tail is not None:      # 0x2EDEF0
+            shown = shown - {'MeshTailA'} | {'MeshTailB'}
         if headless:
             return shown.difference(ON_HEAD)
         return shown | {self.m_face}

@@ -77,11 +77,12 @@ class c_flashes:
                         (kind, group, 1.0),):
                     self._start(effect, part, turned(
                         place, turn, size=size * wide))
-            for name, place in fighter.m_flares:
+            for name, place, *group in fighter.m_flares:
                 data = self.m_files.get(name + '.ebz')
                 if data is not None:
                     self.m_running.append((
-                        c_effect(data, 1, self.m_chooser), turned(place),
+                        c_effect(data, 1 << sum(group), self.m_chooser),
+                        turned(place),
                         name + 'z'))
             self._trail(index, fighter)
             self._glow(index, fighter)

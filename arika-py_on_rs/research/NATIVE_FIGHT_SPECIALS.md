@@ -83,12 +83,17 @@ guarding, adds 10 to the super gauge.
 | 32 | Krillin | a ball that comes apart in the air; five fires where it lands |
 | 34 | Krillin | an afterimage; dash, jump, home in or go on from it |
 | 35 | Cyborg Frieza | a bomb that sticks; the command once more sets it off |
+| 36 | Trunks | a wave out of the sword; both buttons make two that cross |
+| 37 | Trunks, Ultimate Gohan | three cuts, and heavy adds two |
 | 39 | Cell | up to three shots, heavy ones in pairs |
+| 40 | Cell | around where the opponent was, with four shots |
+| 41 | Cell | the tail takes hold: light drinks ki, heavy the super gauge |
 | 43 | Android 17, 18 | a kick |
 | 45 | Android 16 | a shot out of his arm |
 | 54 | Majin Vegeta | a ball that waits, flies and bursts |
 | 67, 93 | Frieza, Cyborg Frieza | three shots, or one, that turn under the opponent |
 | 71 | Gohan | flies at the opponent; light or heavy once more goes on |
+| 82 | Trunks | a dash through the opponent; heavy goes further and hits more |
 | 103 | Vegeta, Majin Vegeta | Final Flash; pressing on makes it denser |
 | 104 | Goku | a great Kamehameha; pressing on makes it longer |
 | 105 | Frieza, Cyborg Frieza | a ball that grows while the button is held |
@@ -97,10 +102,11 @@ guarding, adds 10 to the super gauge.
 | 108 | Gohan | for 900 frames light hits 30 percent harder, heavy walks 50 percent faster |
 | 109 | Chi-Chi | comes back; up and down steer it |
 | 111 | Krillin | ten discs around him, then all at the opponent |
+| 112 | Trunks | five cuts, and when one hit a great one |
 | 114 | Cell | shots for 70 frames; pressing on hurries them |
 | 134 | Goku, Vegeta, Gohan, Trunks | a Super Saiyan for the rest of the round |
 
-`54` of the `88` moves that fighters have without a card are there. The effect
+`61` of the `88` moves that fighters have without a card are there. The effect
 of a move is `eff/eNN/eNNmmm.ebz`, named after its slot on the ground.
 
 ## Beams
@@ -145,6 +151,14 @@ up, and a shot follows it. Both buttons reach farthest, once in a round.
 How far an arm is raised toward the opponent is only about right: the
 original looks at the chest and the shin, here it is the middle of both.
 
+## The tail of Cell
+
+`0x207020`. It grows to eleven times its length and bends (`0x2EE070`), and
+its hits hang on bones that only he has (20 and 21, `0x2EDCB0`). Whom it hits
+without a guard hangs in front of its tip until 80 of ki or 40 of the super
+gauge are gone, or none is left. With both buttons he would take over a
+command; that needs a card and is left out.
+
 ## Parries
 
 A hit with `0x400` or `0x800` meets the opponent's blow of that moment and
@@ -169,7 +183,7 @@ the shots look was only judged by eye.
 
 ## Not there yet
 
-- The other 34 moves: many have a shot of their own, and some are throws.
+- The other 27 moves: many have a shot of their own, and some are throws.
 - The one with a bomb on the back does not flash yet.
 - Moves and skills from cards, the camera and the darker stage of supers, the
   messages for a move just in time, and going on from one move into the next.

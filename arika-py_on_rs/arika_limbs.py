@@ -3,6 +3,10 @@
 The hits hang on these bones, so they reach as far. From 0x31D600 and 0x35BD00
 of the EU-beta ELF; see `research/NATIVE_FIGHT_MOVEMENT.md`.
 """
+import math
+
+import numpy as np
+
 # From which frame on it grows, is grown, shrinks, and is as before.
 _ARMS = {'R': ('RBicep', 'RHand'), 'L': ('LBicep', 'LHand')}
 
@@ -42,6 +46,34 @@ for _part in (1, 5):
 # King Piccolo has the arms of the other one only on the ground.
 LIMBS = {3: _PICCOLO, 26: _BUU, 30: {
     key: entries for key, entries in _PICCOLO.items() if key[0] < 800}}
+
+
+TAIL = 'TailABone', 'TailBBone', 'TailCBone', 'TailDBone', 'TailEBone'
+TIP = TAIL[-1]
+_SWAYS = -0.5, 1.0, 0.0, -1.0, 0.5      # 0x496340: each joint of the tail
+
+
+def tail(name, local, how):
+    """0x2EE070: a joint of the tail of Cell, longer and bent.
+
+    `how` is how long it is, how far bent in degrees, how far raised, and how
+    much is left of the way it sways after it moved.
+    """
+    long, bent, raised, left = how
+    joint = TAIL.index(name)
+    aside = math.radians(bent) / 2
+    up = math.radians(10 * left) * math.sin(math.tau * left) * _SWAYS[joint]
+    up = (up + (0.0 if joint else raised)) / 2
+    sine, cosine = math.sin(aside), math.cos(aside)
+    x, y = -math.sin(up) * sine, math.cos(up) * sine
+    z, w = math.sin(up) * cosine, math.cos(up) * cosine
+    return np.array((
+        (1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
+         local[0][3] * long),
+        (2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
+         local[1][3]),
+        (2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y),
+         local[2][3]), (0.0, 0.0, 0.0, 1.0)))
 
 
 def grown(frames, much, frame):

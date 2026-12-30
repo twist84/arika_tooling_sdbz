@@ -73,7 +73,8 @@ STARTS_OF_SHOTS = (
     0x3B7920, 0x3B1D70, 0x3DE460, 0x3C9970, 0x3CA120, 0x3C8E50, 0x3BFF30,
     0x3B8220, 0x3D3BE0, 0x3A3F70, 0x3A4F30, 0x3B4FB0,
     0x3B90D0, 0x3B9CF0, 0x3BD070, 0x3BD880, 0x3BAB20, 0x3D1F30, 0x3CB150,
-    0x3B7C80, 0x3B8980, 0x3C1330, 0x3D3BE0)
+    0x3B7C80, 0x3B8980, 0x3C1330, 0x3D3BE0,
+    0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -403,10 +404,12 @@ class c_native_match:
         ee.m_stubs.update({
             0xF6000C: lambda *_: 0,             # which of two swords
             0xF60010: self._streak, 0xF60014: self._glow,
-            0xF60018: self._hold, 0x391390: self._cuts})
+            0xF60018: self._hold, 0x391390: self._cuts,
+            0x361EF0: lambda at, blade, *rest: self._hold(blade, at, *rest),
+            0x3621C0: lambda at, blade, *rest: self._glow(blade, at, *rest)})
         ee.m_stubs.update({address: nothing for address in (
             0x3B25A0, 0x1D00F0, 0x38A0C0, 0x1E5850,
-            0xF40000, 0xF50000, 0x2E78C0, 0x2E77C0,
+            0xF40000, 0xF50000, 0x2E78C0, 0x2E77C0, 0x361FB0,
             0x31D600, 0x31D6E0, 0x35BD00, 0x35BD90,
             0x2D9EA0, 0x2EFFA0, 0x2F0660, 0x1D0150, 0x1D0110,
             0x30E840, 0x30E8A0, 0x2B0380,
@@ -428,6 +431,9 @@ class c_native_match:
             0x1E5500: self._hears(VOICE), 0x1E5780: self._hears(OWN),
             0x1E57F0: self._hears(COMMON), 0x1E5630: self._hears(CRY),
             0x31D060: lambda at, *_: at, 0x31D500: self._stretches,
+            0x2EE070: lambda *_: 0, 0x2EDEF0: lambda *_: 0,
+            0x1CB670: lambda *_: 0, 0x2EE470: lambda *_: 0xFFFFFFFF,
+            0x2EE040: lambda at, *_: at + 0x30,
             0x31D5A0: self._stretched, 0x1FCC90: lambda *_: 0,
             0x1FCEC0: lambda *_: 0, 0x1FD160: lambda *_: 0,
             0x1FD190: lambda *_: 0,

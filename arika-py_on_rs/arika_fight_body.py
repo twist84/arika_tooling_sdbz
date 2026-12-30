@@ -8,7 +8,7 @@ import math
 import numpy as np
 
 from arika_hits import ALWAYS, BODY, BONES
-from arika_limbs import limbs
+from arika_limbs import TAIL, limbs, tail
 from arika_models import local_matrix, parse_model
 from arika_pose import c_native_pose
 
@@ -43,12 +43,12 @@ class c_skeleton:
             if name in rest and name != 'Trans'})
         self.m_playing, self.m_action, self.m_time = None, None, None
         self.m_tumble, self.m_last, self.m_limbs = 0.0, None, {}
-        self.m_arm = None
+        self.m_arm = self.m_tail = None
 
     def step(self, fighter):
         """Follow the action of the fighter by one frame."""
         self.m_tumble, self.m_arm = fighter.m_tumble, fighter.m_arm
-        self.m_last = self.world(fighter)
+        self.m_tail, self.m_last = fighter.m_tail, self.world(fighter)
         action = fighter.m_action
         record = action.m_segments[action.m_index]['record']
         self.m_limbs = limbs(fighter.m_moves.m_number, (
@@ -85,6 +85,8 @@ class c_skeleton:
             local = local @ turned(dict(
                 translation=(0, 0, 0), scale=(1, 1, 1),
                 rotation=(0, math.sin(half), 0, math.cos(half))))
+        if self.m_tail is not None and name in TAIL:
+            return tail(name, local, self.m_tail)
         if name in self.m_limbs:
             return local @ np.diag((*self.m_limbs[name], 1.0))
         if name != MIDDLE or not self.m_tumble:

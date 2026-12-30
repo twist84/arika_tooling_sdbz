@@ -40,6 +40,7 @@ MODELS = {2: ('e02244', 'e02245', 'e02340'),
           9: ('e09248', 'e09250', 'e09251', 'e09304', 'e09342'),
           10: ('e10346',),
           11: ('e09250', 'e09304', 'e09342', 'e11272'),
+          12: ('e12273', 'e12319', 'e12349'),
           22: ('e22276',), 23: ('e23282',),
           27: ('e05255', 'e05344'),
           29: ('e02244', 'e02245', 'e02340', 'e29291'),
@@ -105,13 +106,16 @@ class c_shot:
         self.m_place = np.array(place, float)
         self.m_from = np.array((x, self.m_place[1], z), float)
         if self.m_aims:                             # 0x3D1280
-            there = self.m_target.m_position
+            there = self._there()
             way = (there[0] - x, self._goal()[1] - self.m_place[1],
                    there[2] - z)
             cone = self.m_data.m_cone
             self.m_pitch = max(-cone, min(cone, math.atan2(-way[1], max(
                 5.0, math.hypot(way[0], way[2])))))
         self.m_state = FLIES
+
+    def _there(self):
+        return self.m_target.m_position
 
     def _goal(self):
         x, y, z = self.m_aim.m_position
@@ -149,9 +153,9 @@ class c_shot:
         elif self.m_flags & FOLLOWS and not held & 3:   # 0x3D1070
             x, y, z = self._goal() - self.m_place
             if math.hypot(x, z) >= NEAR:
-                turns, widest = self.m_data.m_turns, self.m_data.m_widest
+                (rises, turns), widest = self._turns(), self.m_data.m_widest
                 self.m_pitch = follow(self.m_pitch, math.atan2(
-                    -y, math.hypot(x, z)), turns, widest)
+                    -y, math.hypot(x, z)), rises, widest)
                 self.m_yaw = follow(
                     self.m_yaw, math.atan2(x, z), turns, widest)
         self.m_from = self.m_place if self.m_age > 1 else self.m_from
@@ -160,6 +164,10 @@ class c_shot:
         if self.m_life <= 0:
             self.m_state = FADES
             self.m_solid = False
+
+    def _turns(self):
+        """How fast it follows up and down, and to the sides."""
+        return self.m_data.m_turns, self.m_data.m_turns
 
     # -- what it meets ------------------------------------------------------
 
@@ -1199,3 +1207,113 @@ class c_blown(c_field):
         super().fly()
         if self.m_life <= 0:
             self.m_state = ENDS
+
+
+class c_wave(c_shot):
+    """0x3BE700: out of a sword; it lies flat, stands up, or both cross."""
+    m_rises, LIES = None, (0, 2)        # which of them lie flat
+    SLOWLY = 1 / 6                      # turns that way
+
+    def __init__(self, *arguments, way=0, **more):
+        super().__init__(*arguments, **more)
+        self.m_way = way
+
+    def rise(self):
+        return self.m_level
+
+    def _turns(self):
+        """How fast up and down, and to the sides."""
+        turns = self.m_data.m_turns
+        return (turns * self.SLOWLY if self.m_way == 0 else turns,
+                turns * self.SLOWLY if self.m_way == 1 else turns)
+
+    def part(self, name):
+        turn, size, clear = super().part(name)
+        return turn + (math.pi / 2 if self.m_way in self.LIES else 0.0), (
+            size), clear
+
+
+class c_past(c_shot):
+    """0x3BEF70: at where the opponent was when the move began."""
+
+    def __init__(self, *arguments, goal, **more):
+        super().__init__(*arguments, **more)
+        self.m_spot = goal
+
+    def _there(self):
+        return self.m_spot
+
+    def _goal(self):
+        return np.array(self.m_spot, float)
+
+    def start(self, place):
+        super().start(place)
+        x, _y, z = self._goal() - self.m_place
+        self.m_yaw = math.atan2(x, z)
+
+
+class c_dashes(c_shot):
+    """0x3C8830: what is seen around who dashes; it does nothing."""
+
+    def __init__(self, *arguments, **more):
+        super().__init__(*arguments, **more)
+        self.m_move, self.m_done = self.m_owner.m_attack, False
+
+    def start(self, place):
+        super().start(place)
+        self.m_solid = False
+
+    def hit(self):
+        return None
+
+    def fly(self):
+        """0x3C8B90"""
+        if self.m_done or self.m_owner.m_attack is not self.m_move:
+            self.m_state = GONE
+            return
+        self.m_from = self.m_place = np.array(self.m_owner.reach(
+            self.m_owner, 'Head', self.m_offset))
+        if self.m_life <= 0:
+            self.m_state = FADES
+
+
+class c_cross(c_shot):
+    """0x3AA060: a great cut that stays, and grows before it is gone."""
+    STAYS, m_rises = True, None
+    # How fast it grows in its three parts, until when, and how fast it goes.
+    GROWS = (5, 0.6, 0.6, 0.1), (15, 0.15, 0.09, 0.025), (20, None, None, 0.05)
+    LESS, TURN = 0.03, 0.0305
+
+    def start(self, place):
+        super().start(place)
+        self.m_wide, self.m_tall = [1.0] * 3, [1.0] * 3
+        self.m_time = self.m_part = 0
+        self.m_fast = [0.6, 0.6]
+        self.m_turn = 0.0
+
+    def rise(self):
+        return self.m_level
+
+    def fly(self):
+        """0x3AA660"""
+        self.m_time += 1
+        self.m_from = self.m_place
+        if self.m_life <= 0:
+            self.m_state = ENDS
+            return
+        until, _wide, _tall, less = self.GROWS[self.m_part]
+        if self.m_part:
+            self.m_fast = [fast - self.LESS for fast in self.m_fast]
+        self.m_shown = max(0.0, self.m_shown - less)
+        self.m_wide, self.m_tall = (
+            [max(0.0, size + fast) for size in sizes] for sizes, fast in zip(
+                (self.m_wide, self.m_tall), self.m_fast))
+        self.m_turn += self.TURN
+        if self.m_time >= until and self.m_part < 2:
+            self.m_part += 1
+            self.m_fast = list(self.GROWS[1][1:3]) if (
+                self.m_part == 1) else self.m_fast
+
+    def part(self, name):
+        return self.m_turn, tuple(
+            self.m_wide if name == 'HdAA' else self.m_tall), 1.0
