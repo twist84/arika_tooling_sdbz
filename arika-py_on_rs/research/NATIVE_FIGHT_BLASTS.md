@@ -72,3 +72,6 @@ was not looked up.
 The swing out of a blow, and from guarding with a skill; blasts of skills
 (records 2 and 3); sparks, trails, bursts and sounds. Things on the stage that
 break do not stop a blast.
+
+In a match our shots still stop at the floors and walls of fighters. The original
+tries them only against objects of kind 4 (`c_stage_walls.strike` does that).

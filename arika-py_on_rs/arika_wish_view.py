@@ -256,6 +256,25 @@ class c_actor:
                     parts, starts)]), texture))
             self.m_batches[-1].update(name=name, part=part)
 
+    def mesh(self, index):
+        """The batches of one mesh of the document, with its colors."""
+        batches = []
+        for part in self.m_document['meshes'][index]['primitives']:
+            names = part['attributes']
+            positions = self._array(names['POSITION'])
+            count = len(positions)
+            uvs = self._array(names['TEXCOORD_0']) if (
+                'TEXCOORD_0' in names) else np.zeros((count, 2), 'f4')
+            colors = self._array(names['COLOR_0']) if (
+                'COLOR_0' in names) else np.ones((count, 4), 'f4')
+            if colors.shape[1] == 3:
+                colors = np.hstack((colors, np.ones((count, 1), 'f4')))
+            batches.append(self.m_renderer.batch(
+                positions, uvs, colors,
+                self._array(part['indices'], 'u4').reshape(-1),
+                self.m_pictures[part['material']]))
+        return batches
+
     def names(self):
         return {batch['name'] for batch in self.m_batches}
 

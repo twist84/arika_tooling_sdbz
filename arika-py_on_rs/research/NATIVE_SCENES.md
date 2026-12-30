@@ -84,8 +84,25 @@ looks at, of how it leans and of its angle. The eye and the target bend through 
 keys at a time (`0x1C1030`). What moves goes straight from key to key, but takes only
 one key further in a frame (`0x291730`). The meshes are in `stg/se07`.
 
-`last_fight_oracle.py` runs the original code beside ours. Not there yet: the
-trembling, and the explosions where the ten blasts land.
+The ten blasts (`0x2919B0`) are ordinary shots of record `0x4AD8C0`. Shots meet
+only the objects of kind 4 of the stage (`0x3D1450`, `0x1A9DC0`): what breaks, and
+what only sounds. Nine of the ten meet one, as there are nine words. The hit comes
+from Cell's motion 57, 2: spark 23 and 200 damage, more than the 130 hit points of
+a tank. Seven break (`NATIVE_STAGE_BREAK_EFFECTS.md`), with the smoke `se00028`; two
+stand. The sounds asked for reach 100 and 150, and the camera is farther away. The
+code puts the tanks back only for another try and the next opponent of Z Survivor
+(`0x23F850`), so they stay broken in the match.
+
+Only after Chi-Chi's victory does the picture tremble in the ending, when she is
+gone (`0x296038`). `last_fight_oracle.py` runs the original code beside ours.
+
+## How the picture trembles
+
+`arika_tremble.py`: `0x2B0380` starts one of seven rows (`0x48F2D0`) with a
+strength. Each frame takes the next value (`0x2B5A10`), and the eye and the target
+move by it, up or sideways. Row 3 goes on until `0x2B0390`. The entrances
+of 2, 3, 26, 29 and 30 and the victories of 10, 11, 27 and 30 ask for it. The 16
+places elsewhere that do, mostly in fights, are not connected yet.
 
 ## What is said
 
@@ -112,7 +129,7 @@ and that of the winner with its words. Who loses against the computer hears none
 
 - The game wants its button 0x10 for scenes, and only that of the player who
   arrives. Here any button of either does it.
-- Nothing trembles yet (`0x2B0380`), and fighter 29 cannot be looked at from closer with the shoulder buttons.
+- Fighter 29 cannot be looked at from closer with the shoulder buttons.
 - After the scene the same match begins again, without the scenes before it.
 - When both win the last round there is no scene, only DRAW GAME; how the game
   goes on was not traced.

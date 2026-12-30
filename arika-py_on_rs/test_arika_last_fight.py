@@ -13,6 +13,7 @@ from arika_native_last_data import FILMS, SPEEDS, TARGETS, WAYS
 from test_arika_scenes import voice
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
+ARCHIVE = os.environ.get('SDBZ_EU_BETA_DATA')       # folder of INFO.DAT
 FILES = {ENTER + '.ase': voice(100), ENDING + '.ase': voice(100)}
 
 
@@ -38,6 +39,28 @@ def scene(kind, number=1):
 
 
 class c_scene_tests(unittest.TestCase):
+    def test_what_a_blast_meets_breaks_once(self):
+        fighters = c_actor(1), c_actor(CELL)
+        tank = SimpleNamespace(m_control=7)
+        arrives = c_cell_arrives(
+            FILES, fighters, strike=lambda _start, end, _wide: [
+                (tank, end)] if end[1] < 100 else [])
+        struck, sparks = [], 0
+        while not arrives.step():
+            struck += arrives.m_struck
+            sparks += len(fighters[1].m_sparks)
+        self.assertEqual([node for node, _spot, _way in struck], [7])
+        self.assertEqual((sparks, arrives.m_broken), (1, {7}))
+
+    def test_only_chi_chi_shakes_the_end(self):
+        for number in (1, 10):
+            ending, fighters = scene(c_ending, number)
+            shaken = 0
+            while not ending.step():
+                shaken += any(ending.m_trembles.m_far)
+            self.assertEqual(shaken, 8 if number == 10 else 0)
+            self.assertEqual(fighters[0].m_hidden, number == 10)
+
     def test_the_arrival(self):
         arrives, (one, cell) = scene(c_cell_arrives)
         shots, frames, spoke = set(), 0, 0
@@ -185,6 +208,8 @@ class c_original_last_tests(unittest.TestCase):
             for fighter in fighters:
                 fighter.m_plays.clear()
             before.clear()
+            shakes = []
+            ours.m_trembles.start = lambda *what: shakes.append(list(what))
             veil, fades = ours.m_veil, []
             start = veil.start
             veil.start = lambda covers, frames: (
@@ -199,7 +224,9 @@ class c_original_last_tests(unittest.TestCase):
                 fighters[1].m_action.m_state['sample_time'] * 60), 4)
             log = native.step()
             theirs = {what: [rest for name, *rest in log if name == what]
-                      for what in ('play', 'sound', 'says', 'lips', 'fade')}
+                      for what in (
+                          'play', 'sound', 'says', 'lips', 'fade',
+                          'trembles', 'flag')}
             if over:
                 break
             self.assertEqual(theirs['play'], [
@@ -207,6 +234,11 @@ class c_original_last_tests(unittest.TestCase):
                 for slot, index, blend in fighters[who].m_plays], frame)
             self.assertEqual(theirs['sound'], [
                 list(sound) for sound in ours.m_sounds], frame)
+            self.assertEqual(theirs['trembles'], shakes, (
+                frame, ours.m_part, ours.m_frame))
+            for who, what, on in theirs['flag']:
+                if what == 0x100:
+                    self.assertEqual(fighters[who].m_hidden, bool(on), frame)
             said = [ours.m_speech.m_line] if ours.m_speech.m_begins else []
             self.assertEqual([one for one, in theirs['says']], said, frame)
             self.assertEqual([lips for _who, lips in theirs['lips']], [
@@ -230,9 +262,9 @@ class c_original_last_tests(unittest.TestCase):
                 self.assertEqual(sum(shown), sum(
                     now for other, (now, *_rest) in nodes.items()
                     if other.split('.')[0] == name), (frame, name))
-            for what, who, *place in log:
-                if what == 'place':
-                    self._near(place, fighters[who].m_position, (frame, who))
+            for who, place in {who: place for what, who, *place in log
+                               if what == 'place'}.items():
+                self._near(place, fighters[who].m_position, (frame, who))
         return ours, frame
 
     def _near(self, theirs, ours, where):
@@ -246,6 +278,56 @@ class c_original_last_tests(unittest.TestCase):
     def test_the_ending_beside_the_original(self):
         from last_fight_oracle import ENDS
         self.assertGreater(self._beside(c_ending, ENDS)[1], 1400)
+
+    @unittest.skipUnless(ARCHIVE, 'needs the archive')
+    def test_the_blasts_beside_the_original(self):
+        """What each of the ten meets, when and where: 0x1A9DC0."""
+        from arika_dat import Archive
+        from arika_hits import c_hits
+        from arika_last_fight import HIGH, LIVES, WIDE, c_blast_down
+        from arika_stage_walls import EVENT, read_walls
+        from arika_stages import parse_hit, parse_stg
+        from stage_walls_oracle import c_native_walls
+        record = self._ee().read(0x4AD8C0, 60)
+        self.assertEqual(struct.unpack_from('<f', record, 16)[0], WIDE)
+        self.assertEqual(struct.unpack_from('<f', record, 56)[0], LIVES)
+        folder, files = Path(ARCHIVE), {}
+        names = 'stg/s07/s07a.stg', 'stg/s07/s07a.hit', 'ply/p22/p22act.cht'
+        with open(folder / 'GAME.DAT', 'rb') as game:
+            for entry in Archive(str(folder / 'INFO.DAT'),
+                                 str(folder / 'GAME.DAT')).entries:
+                if entry.name in names:
+                    game.seek(entry.offset)
+                    files[entry.name] = game.read(entry.size)
+        hit, = c_hits(files[names[2]]).m_hits[57, 2]
+        self.assertEqual(hit.m_spark, c_cell_arrives.SPARKS)
+        self.assertEqual(hit.m_data[6], 0)      # which strength: c_breaks
+        self.assertAlmostEqual(struct.unpack('<f', self._ee().read(
+            0x4A0690, 4))[0], 1.6, 5)
+        walls = read_walls(parse_stg(files[names[0]]),
+                           parse_hit(files[names[1]]))
+        native, broken = c_native_walls(self.m_elf), []
+        objects = [one for one in walls.m_objects if one.m_kind & EVENT]
+        for index in range(10):
+            blast, ours = c_blast_down(HIGH, index), []
+            while not ours and blast.m_left > 0:
+                start = blast.step()
+                ours = walls.strike(start, blast.m_place, WIDE)
+                theirs = [(one, spot) for one in objects if math.dist(
+                    start, one.m_center) < one.m_radius + 60 for spot in [
+                        native.strikes(one, start, blast.m_place, WIDE)]
+                    if spot]
+                self.assertEqual([one for one, _spot in ours], [
+                    one for one, _spot in theirs], (index, blast.m_left))
+                for (_one, mine), (_same, its) in zip(ours, theirs):
+                    self.assertLess(math.dist(mine, its), 1.0, index)
+            broken += [one.m_control is not None for one, _spot in ours]
+        self.assertEqual((len(broken), sum(broken)), (9, 7))
+
+    def test_chi_chi_beside_the_original(self):
+        from last_fight_oracle import ARRIVES, ENDS
+        self._beside(c_cell_arrives, ARRIVES, 10)
+        self._beside(c_ending, ENDS, 10)
 
 
 if __name__ == '__main__':

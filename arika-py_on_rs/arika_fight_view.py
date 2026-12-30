@@ -1,6 +1,7 @@
 """Draws a match of `arika_fight.py` with WebGPU, from any camera.
 
-The stage stands as it is before anything breaks. The fighters hold the pose
+The stage stands as it is before anything breaks, but for what Cell breaks
+when he arrives for the last match (`c_breaks`). The fighters hold the pose
 of their motions, one flowing into the next, with the hands these ask for.
 """
 import math
@@ -18,13 +19,14 @@ from arika_dat import container, tim2_rgba
 from arika_effects import ADDS, CLEAR, DARKENS
 from arika_fight_body import MIDDLE
 from arika_fight import c_eyes, fighter_file, stage_files
-from arika_fight_flashes import MODEL, c_flashes
+from arika_fight_flashes import MODEL, SMOKE, c_flashes
 from arika_last_fight import MODELS as LAST_MODELS, PIECES as COME_AND_GO, RING
 from arika_limbs import CHICHI, STAFF, TAIL, staff
 from arika_fighter_specials import GLOWS
 from arika_models import build_gltf, local_matrix, parse_model
 from arika_planet import part_of
 from arika_stage_background import STAGE_CLASS_RGB
+from arika_stage_break_preview import c_stage_break_preview
 from arika_stages import build_stage_gltf, parse_stg
 from arika_shots import (
     FLARES, MODELS as SHOT_MODELS, model as shot_model)
@@ -202,6 +204,73 @@ class c_body:
         return shown | {self.m_face}
 
 
+class c_breaks:
+    """What breaks on the stage: the old half goes, and its pieces fly.
+
+    Batches of the stage carry `(node, half)` as their part.
+    """
+
+    POWER = 1.6                                     # 0x4A0690
+
+    def __init__(self, scene, document, stage):
+        self.m_nodes = scene['nodes']
+        self.m_preview = c_stage_break_preview(scene, document, stage)
+        self.m_whose, self.m_meshes = {}, {}
+        for index, node in enumerate(self.m_nodes):
+            control = node.get('state_control')
+            if control:
+                for half in ('primary_node', 'secondary_node'):
+                    if control[half] is not None:
+                        self.m_whose[control[half]] = index, half
+
+    def gone(self, broken):
+        """The halves that are not there now."""
+        gone = set()
+        for root, (node, half) in self.m_whose.items():
+            if (half == 'primary_node') == (node in broken):
+                gone.update(self.m_whose[one] for one in self._under(root)
+                            if one in self.m_whose)
+        return gone
+
+    def _under(self, root):
+        waiting = [root]
+        while waiting:
+            node = waiting.pop()
+            yield node
+            waiting += self.m_nodes[node]['children']
+
+    def start(self, struck, worlds):
+        """Returns the smoke of what was struck in this frame."""
+        puffs = []
+        for number, (node, spot, way) in enumerate(struck):
+            report = self.m_preview.start_break(
+                node, worlds, hit=spot, seed=node + number, direction=way,
+                power=self.POWER)
+            puffs += report.get('particles', ())
+        return puffs
+
+    def shifts(self):
+        """How far a half that shakes is moved now."""
+        moved = self.m_preview.shifts()
+        if not moved:
+            return {}
+        return {whose: place_matrix(moved[node])
+                for root, whose in self.m_whose.items()
+                for node in self._under(root) if node in moved}
+
+    def draw(self, actor, matrix):
+        """The pieces that fly."""
+        for piece in self.m_preview.draws():
+            if piece['mesh'] not in self.m_meshes:
+                self.m_meshes[piece['mesh']] = actor.mesh(piece['mesh'])
+            for batch in self.m_meshes[piece['mesh']]:
+                actor.m_renderer.draw(
+                    batch, matrix @ piece['matrix'],
+                    (1, 1, 1, piece['alpha']), limit=0.5 if (
+                        piece['alpha'] >= 1) else 0.0,
+                    **({} if piece['alpha'] >= 1 else {'how': 'clear'}))
+
+
 class c_fight_view:
     """The models of a match; `picture` draws it as it is now."""
 
@@ -213,10 +282,17 @@ class c_fight_view:
             Path(ground + '.stg'), scene=parse_stg(files[ground + '.stg']),
             model_data=files[looks + '.mdl'], texture_data=files[
                 looks + '.pix'])
-        document = self._as_new(document.to_document(), files[ground + '.stg'])
+        document, self.m_breaks = document.to_document(), None
+        if fight.m_stage == RING:
+            self.m_breaks = c_breaks(parse_stg(
+                files[ground + '.stg']), document, '%02d' % RING)
+            document['scenes'], document['scene'] = document['scenes'][:1], 0
+        else:
+            document = self._as_new(document, files[ground + '.stg'])
         self.m_stage = c_actor(render, document, True, self._part(
             document) if fight.m_planet is not None else self._piece(
-                document) if fight.m_stage == RING else None)
+                document, self.m_breaks.m_whose) if (
+                    self.m_breaks is not None) else None)
         self.m_sky = [value / 255 for value in STAGE_CLASS_RGB[
             'CStage%02d' % fight.m_stage][0]]
         self.m_bodies = [
@@ -247,7 +323,7 @@ class c_fight_view:
                 STREAK in files) else None for fighter in fight.m_fighters]
         self.m_flashes = c_flashes(files)
         self.m_lights = {
-            (name, batch['name']): batch for name in (MODEL, *(
+            (name, batch['name']): batch for name in (MODEL, SMOKE + 'z', *(
                 name + 'z' for name in {*GLOWS, *(
                     flare for number in fight.m_numbers
                     for flare in FLARES.get(number, ()))}))
@@ -257,13 +333,17 @@ class c_fight_view:
         self.restart()
 
     @staticmethod
-    def _piece(document):
-        """Which pieces of the ring come and go in the last scenes."""
+    def _piece(document, breaks):
+        """Which pieces of the ring come and go in the last scenes.
+
+        What is inside of a half that breaks goes with it.
+        """
         nodes, whose = document['nodes'], {}
 
         def mark(index, name):
             name = nodes[index].get('name') if nodes[index].get(
                 'name') in COME_AND_GO else name
+            name = breaks.get(index, name)
             whose[index] = name
             for child in nodes[index].get('children', ()):
                 mark(child, name)
@@ -486,6 +566,12 @@ class c_fight_view:
         for body, fighter in zip(self.m_bodies, self.m_fight.m_fighters):
             body.step(fighter)
         self.m_flashes.step(self.m_fight.m_fighters)
+        last = self.m_fight.last_scene()
+        if self.m_breaks is not None:
+            self.m_breaks.m_preview.update()
+            if last is not None and last.m_struck:
+                self.m_flashes.smoke(self.m_breaks.start(
+                    last.m_struck, self.m_stage.m_worlds))
 
     def picture(self, camera=None, eyes=None):
         """RGBA bytes, from a camera, a fighter's eyes, or as in the game."""
@@ -498,13 +584,18 @@ class c_fight_view:
         matrix = camera_matrix(*self.m_seen)
         parts = fight.m_planet.parts() if fight.m_planet else {}
         last = fight.last_scene()
-        gone = last.m_gone if last is not None else ()
+        gone = set(last.m_gone if last is not None else ())
+        if self.m_breaks is not None:
+            gone |= self.m_breaks.gone(fight.m_broken)
+            parts = self.m_breaks.shifts()
         for batch in self.m_stage.m_batches:
             if batch['part'] in gone:
                 continue
             place = parts.get(batch['part'])
             render.draw(batch, matrix if place is None else matrix @ place,
                         how='front', limit=0.5)
+        if self.m_breaks is not None:
+            self.m_breaks.draw(self.m_stage, matrix)
         for index, body in enumerate(self.m_bodies):
             if fight.m_fighters[index].m_hidden:
                 continue

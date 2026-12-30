@@ -406,7 +406,7 @@ class c_original_scene_tests(unittest.TestCase):
                 if what[0] == 'hide':
                     hidden[what[1]] = bool(what[3])
             self.assertEqual([one.m_hidden for one in two], hidden)
-            eye, target, roll, view = ours.m_camera.camera()
+            eye, target, roll, view = ours.m_camera.steady()
             for one, two_ in zip(theirs.camera(), (
                     *eye, *target, roll, view)):
                 self.assertAlmostEqual(one, two_, delta=0.02, msg=(

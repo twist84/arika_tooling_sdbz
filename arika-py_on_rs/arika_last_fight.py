@@ -9,8 +9,10 @@ import random
 
 from arika_game import c_credits
 from arika_native_last_data import FILMS, SPEEDS, TARGETS, WAYS
+from arika_native_sound_data import SPARK
 from arika_scenes import c_veil
 from arika_speech import lasts
+from arika_tremble import c_trembles
 from arika_wish_paths import c_path
 
 CELL, RING = 22, 7
@@ -24,6 +26,7 @@ STANDS, FACES = (0.0, 25.0, 0.0), (0.0, 25.0, 30.0)
 ROLL_FILM = 0x4B3740                # behind the credits
 PIECES = '_1kawara', 'bar00_Inst6'  # of the stage, which come and go
 WAITS, CLEARS, HURRIES = 60, 60, 15
+WIDE, LIVES = 10.0, 140              # of a blast: 0x4AD8C0
 
 
 class c_film:
@@ -108,25 +111,32 @@ class _c_last_scene:
         self.m_part, self.m_frame, self.m_view = 0, -1, view
         self.m_film = c_film(self.FILM[0], view)
         self.m_gone = set()             # pieces of the stage
-        self.m_ways = {}
+        self.m_ways, self.m_trembles = {}, c_trembles()
+        self.m_struck = []              # (what breaks, where, which way)
 
     def step(self, pressed=False):
         if pressed:
             self.m_speech.stop()
             self.m_over = True
             return True
-        self.m_sounds, self.m_lips = [], None
+        self.m_sounds, self.m_lips, self.m_struck = [], None, []
+        self.m_cell.m_sparks = []
         self.m_speech.step()
         self.m_veil.step()
         for fighter in self.m_fighters:
             fighter.advance()
         self.m_frame += 1
         getattr(self, self.PARTS[self.m_part])(self.m_frame + 1)
+        self._fly()
+        self.m_trembles.step()
         if self.m_frame >= self.m_film.m_lasts and not self._stays():
             self._next()
         if self.m_pose:
             self.m_pose()
         return self.m_over
+
+    def _fly(self):
+        """What was thrown goes on, whatever is shown."""
 
     def _stays(self):
         """Does the last picture of a film wait for the veil?"""
@@ -143,7 +153,8 @@ class _c_last_scene:
             self.FILM[self.m_part], self.m_view), -1
 
     def camera(self):
-        return self.m_film.at(min(max(0, self.m_frame), self.m_film.m_lasts))
+        return self.m_trembles.shaken(self.m_film.at(
+            min(max(0, self.m_frame), self.m_film.m_lasts)))
 
     def dark(self):
         return self.m_veil.m_value
@@ -205,14 +216,14 @@ class c_blast_down:
     def __init__(self, place, index):
         way = [b - a for a, b in zip(place, TARGETS[index])]
         far = math.hypot(*way)
-        self.m_place, self.m_left = tuple(place), far
+        self.m_place, self.m_left = tuple(place), LIVES
         self.m_step = [SPEEDS[index] * one / far for one in way]
-        self.m_fast = SPEEDS[index]
 
     def step(self):
-        self.m_left -= self.m_fast
-        self.m_place = tuple(a + b for a, b in zip(
-            self.m_place, self.m_step))
+        """Returns where it was."""
+        self.m_left, place = self.m_left - 1, self.m_place
+        self.m_place = tuple(a + b for a, b in zip(place, self.m_step))
+        return place
 
 
 class c_cell_arrives(_c_last_scene):
@@ -227,10 +238,14 @@ class c_cell_arrives(_c_last_scene):
               (-210.51, 81.307, 122.263), (-232.706, 81.307, 95.043),
               (-256.009, 81.307, 65.871))
     AFTER = 0, 10, 20, 30, 40, 50, 60, 80, 90       # 0x48CC60
+    SPARKS = 23                         # of the hit that motion 57, 2 has
 
-    def __init__(self, files, fighters, pose=None, view=VIEW, bone=None):
-        """`bone` tells where a place on a bone of a fighter is."""
+    def __init__(self, files, fighters, pose=None, view=VIEW, bone=None,
+                 strike=None):
+        """`bone` tells where a place on a bone of a fighter is, `strike` what
+        a ball meets on its way."""
         super().__init__(files, fighters, pose, view)
+        self.m_strike, self.m_broken = strike or (lambda *_: ()), set()
         self.m_bone = bone or (lambda fighter, *_: fighter.m_position)
         self.m_one.m_hidden, self.m_cell.m_hidden = True, False
         rings = [c_mesh('KkAA', (20.514, 307.089, -10.332),
@@ -266,11 +281,31 @@ class c_cell_arrives(_c_last_scene):
                 self.m_blasts.append(c_blast_down(self.m_bone(
                     self.m_cell, 'Chest', (4.0, 0.0, 0.0)), self.m_shots))
                 self.m_shots += 1
-        for blast in self.m_blasts:
-            blast.step()
-        self.m_blasts = [one for one in self.m_blasts if one.m_left > 0]
         if frame == 50:
             self._fade(2, 10)
+
+    def _fly(self):
+        """0x2AE540, 0x2AF1C0: nine of the ten meet something that breaks.
+
+        The game also asks for sounds there, but the camera is too far away
+        for any (0x240E20).
+        """
+        flying = []
+        for blast in self.m_blasts:
+            met = [(one, spot) for one, spot in self.m_strike(
+                blast.step(), blast.m_place, WIDE)
+                if one.m_control not in self.m_broken or (
+                    one.m_control is None)]
+            for one, spot in met:
+                self.m_cell.m_sparks.append((
+                    SPARK, self.SPARKS, 0, spot, 1.0, 0.0))
+                if one.m_control is not None:
+                    self.m_broken.add(one.m_control)
+                    self.m_struck.append((
+                        one.m_control, spot, tuple(blast.m_step)))
+            if not met and blast.m_left > 0:
+                flying.append(blast)
+        self.m_blasts = flying
 
     def _stays(self):
         return self.m_part == 1 and (
@@ -279,7 +314,7 @@ class c_cell_arrives(_c_last_scene):
     def _next(self):
         if self.m_part == 1:
             self._fade(1, 10)
-            self.m_blasts, self.m_shots = [], len(SPEEDS)
+            self.m_shots = len(SPEEDS)
             for mesh, _way, _part in self.m_grows:
                 mesh.m_shown = False
             self.m_gone.add('bar00_Inst6')
@@ -401,8 +436,11 @@ class c_ending(_c_last_scene):
         elif frame == 120:
             self.m_veil.m_value = 1.0
             self._fade(1, 10, True)
-        elif frame == 180:
-            one.m_hidden = True
+        elif frame == 160 and number == self.CHICHI:
+            self.m_sounds.append((2, 0x08))
+        elif frame == 180 and number == self.CHICHI:
+            one.m_hidden, one.m_position[1] = True, 0.0
+            self.m_trembles.start(6, 2.0)
         elif frame == 292:
             self._fade(2, 30, True)
         if frame >= 214 and not (frame - 214) % 4 and (
@@ -468,7 +506,7 @@ class c_finale:
     def m_meshes(self):
         return self.m_scene.m_meshes if self.m_credits is None else []
 
-    m_blasts, m_gone = (), frozenset()
+    m_blasts, m_struck, m_gone = (), (), frozenset()
 
     def camera(self):
         return self.m_scene.camera() if self.m_film is None else (

@@ -44,8 +44,14 @@ class c_native_last:
             ee.m_stubs[0x7F1000 + offset] = nothing
         ee.m_stubs[0x7F1000 + 20] = lambda node, *_: self._node(
             self.m_names[node], True)
-        ee.m_stubs[0x7F0000 + 64] = lambda who, at, *_: say(
-            'place', self._who(who), *self._floats(at, 3))
+        places = {who: bytes(16) for who in self.m_people}
+
+        def put(who, at, *_):
+            places[who] = ee.read(at, 16)
+            return say('place', self._who(who), *self._floats(at, 3))
+        ee.m_stubs[0x7F0000 + 64] = put
+        ee.m_stubs[0x7F0000 + 76] = lambda out, who, *_: ee.write(
+            out, places.get(who, bytes(16))) or out
         ee.m_stubs[0x7F0000 + 112] = lambda who, *_: say(
             'angle', self._who(who), round(number(ee.m_floats[12]), 5))
         ee.m_stubs.update(dict.fromkeys((
@@ -72,7 +78,8 @@ class c_native_last:
             0x1F5820: lambda _speech, line, *_: say('says', line),
             0x3A2200: lambda *_: self.m_lips,
             0x1E60A0: lambda who, lips, *_: say('lips', self._who(who), lips),
-            0x2B0380: lambda kind, *_: say('trembles', kind),
+            0x2B0380: lambda kind, *_: say(
+                'trembles', kind, number(ee.m_floats[12])),
             0x1C61D0: self._film, 0x1C6180: nothing,
             0x1C6150: lambda *_: int(self.m_frame < self.m_run),
             0x1C5F90: lambda *_: self.m_frame,

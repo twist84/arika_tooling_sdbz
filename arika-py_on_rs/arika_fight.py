@@ -180,6 +180,7 @@ class c_fight:
         """The match from its first round, and what comes before it."""
         self.m_rounds = c_rounds(*self.m_rules)
         self.m_result = self.m_asks = self.m_finale = None
+        self.m_broken = set()                   # nodes of the stage
         self.m_clicks = []                      # what a menu sounds like
         if self.m_run is not None:
             self.m_run.m_rating.begin_match(self.m_run.stronger())
@@ -190,7 +191,7 @@ class c_fight:
                 self.m_stage == RING and self.m_numbers[1] == CELL):
             self.m_before = c_cell_arrives(
                 self.m_scenes, self.m_fighters, self._pose,
-                bone=self._hand)                        # 0x3E6D90
+                bone=self._hand, strike=self.m_walls.strike)    # 0x3E6D90
         elif self.m_scenes:
             self.m_before = c_before_a_match(
                 self.m_scenes, self.m_stage, self.m_fighters,
@@ -333,6 +334,7 @@ class c_fight:
         if self.m_before is not None:
             if self.last_scene() is not None:
                 self.m_clicks = self.m_before.m_sounds
+                self.m_broken = self.m_before.m_broken
             if self.m_before.step(any(one & BUTTONS for one in new)):
                 self.skip()
                 return False

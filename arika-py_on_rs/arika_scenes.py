@@ -10,6 +10,7 @@ import random
 from arika_native_loading import SKIP, c_letters
 from arika_scene_script import c_machine, c_program, scripts
 from arika_speech import c_speech
+from arika_tremble import c_trembles
 
 LEAVES, ARRIVES = 15, 15                # frames to cover and uncover a stage
 SKIPPED = 5                             # to cover an entrance that is skipped
@@ -133,7 +134,7 @@ class c_scene_camera:
         self.m_roll = c_glide([math.radians(roll)], True)
         self.m_view = c_glide([view], True)
         # Curves by what they move: the curve, its age and a way to the world.
-        self.m_curves = {}
+        self.m_curves, self.m_trembles = {}, c_trembles()
 
     def go(self, what, goal, frames):
         """A new goal; one that is reached at once also ends a curve."""
@@ -159,6 +160,7 @@ class c_scene_camera:
         self.m_roll.step()
         self.m_view.step()
         self._along('lens')
+        self.m_trembles.step()
 
     def _along(self, what):
         if what not in self.m_curves:
@@ -178,6 +180,10 @@ class c_scene_camera:
         return True
 
     def camera(self):
+        return self.m_trembles.shaken(self.steady())
+
+    def steady(self):
+        """Without the trembling."""
         return (tuple(self.m_eye.m_values), tuple(self.m_target.m_values),
                 math.degrees(self.m_roll.m_values[0]),
                 self.m_view.m_values[0])
@@ -229,7 +235,7 @@ class c_scene:
             0x3C: lambda: float(not self.m_veil.busy()),
             0x4A: lambda _sound: float(             # 0x2E22E0
                 self.m_speech is None or not self.m_speech.speaks()),
-            0x4B: lambda _kind, _strength: None}    # the ground trembles
+            0x4B: self.m_camera.m_trembles.start}
 
     def _call(self, function, values):
         if function not in self.m_does:
