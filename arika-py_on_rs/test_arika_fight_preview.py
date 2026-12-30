@@ -177,6 +177,16 @@ class c_bar_tests(unittest.TestCase):
         self.assertIsNone(self.m_bar.m_menu)
         self.assertTrue(self.m_bar.playing())
 
+    def test_whose_commands_are_listed(self):
+        fight = self.m_bar.m_fight
+        for computers, listed in (
+                ((None, None), (4, 26)), ((None, 3), (4, None)),
+                ((2, None), (None, 26)), ((0, 1), (4, 26))):
+            fight.m_computers = computers
+            self.assertTrue(self.m_bar.pause())
+            self.assertEqual(self.m_bar.m_menu.m_numbers, listed)
+            self.m_bar.m_menu = None
+
     def test_leaving_by_the_pause_menu(self):
         led = []
         self.m_bar.leads.disconnect()

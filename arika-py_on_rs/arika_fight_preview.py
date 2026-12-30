@@ -461,8 +461,11 @@ class c_fight_bar(W.QWidget):
             return False
         self.m_held.clear()
         self.m_pressed.clear()
+        # Two computers never meet in the game: then both lists are shown.
+        watched = None not in fight.m_computers
         self.m_menu = c_pause([
-            None if rank is not None else number for number, rank in zip(
+            number if watched or rank is None else None
+            for number, rank in zip(
                 fight.m_numbers, fight.m_computers)], self.m_settings)
         return True
 
