@@ -80,8 +80,9 @@ begin. The game may take longer to load it. It comes from the middle, as loud as
 the voices are. Function `4A` lets an entrance wait for its end, and leaving the
 scene cuts it off (`0x1F5840`).
 
-There is no music before the match; that of the stage begins with the first
-round, that of the winner with its words.
+The music of the entrances (`sqm/knrn`, or `sqm/boss` before the last opponent)
+begins when all is loaded (`0x3E6C8C`), that of the stage with the first round,
+and that of the winner with its words. Who loses against the computer hears none.
 
 ## Different here
 

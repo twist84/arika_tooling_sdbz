@@ -12,6 +12,7 @@ from arika_memory_card_preview import (
     c_card_slots, c_dialog_host, c_save_store)
 from arika_native_card_data import ALL_BALLS, TEXTURES as CARD_TEXTURES
 from arika_native_cards import c_card
+from arika_game import LEVELS
 from arika_loading_preview import c_loading
 from arika_native_loading import SHENRON as SHENRON_PICTURE, SHENRON_STAGE
 from arika_native_customize import (
@@ -148,10 +149,11 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
     def saves(self):
         return self.m_store.saves()
 
-    def open(self, app_id, mode=None):
+    def open(self, app_id, mode=None, run=None, choose=True):
         """Start a screen; false when its files are not loaded.
 
-        `mode` is the main menu's choice among the four that share app 10.
+        `mode` is the main menu's choice among the four that share app 10. A
+        `run` through Original goes on; with `choose` another fighter comes first.
         """
         if app_id not in SCREENS or not self.m_view.ready():
             return False
@@ -164,7 +166,8 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
             title = MODES[mode]
             self.m_screen = screen(
                 self.cards(), mode, others=self.saves()[1],
-                fighters=self.m_store.fighters())
+                fighters=self.m_store.fighters(), run=run, choose=choose,
+                level=LEVELS[self.m_store.m_settings['difficulty']])
         elif app_id == CUSTOMIZE_APP_ID:
             self.m_screen = screen(
                 *self.saves(), fighters=self.m_store.fighters())

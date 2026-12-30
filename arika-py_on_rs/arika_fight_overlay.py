@@ -40,8 +40,8 @@ class c_overlay:
                 G.QImage.Format.Format_RGBA8888).copy()
         return self.m_parts[key]
 
-    def paint(self, painter, sprites, dark=0.0):
-        """Sprites from far to near, then a black veil over everything."""
+    def paint(self, painter, sprites, dark=0.0, white=False):
+        """Sprites from far to near, then a veil over everything."""
         modes = G.QPainter.CompositionMode
         for one in sprites:
             if one.picture not in self.m_pictures or not (
@@ -63,4 +63,5 @@ class c_overlay:
             painter.restore()
         if dark > 0:
             painter.fillRect(C.QRectF(0, 0, 512, 448),
-                             G.QColor(0, 0, 0, round(255 * min(1.0, dark))))
+                             G.QColor(*[255 * white] * 3, round(
+                                 255 * min(1.0, dark))))

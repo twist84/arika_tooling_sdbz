@@ -1,5 +1,6 @@
 """The match inside the Main menu tab: keys, mouse and cameras."""
 import os
+import random
 import unittest
 
 import numpy as np
@@ -16,7 +17,9 @@ else:
     from arika_fight_screen import DIGITS, sprite
     from arika_fighter import AHEAD, BACK, GUARD, HEAVY, JUMP, LIGHT, UP
     from arika_menu_editor import c_menu_editor
-    from arika_native_loading import VERSUS
+    from arika_fight import CHANGE, GIVE_UP, NEXT, SAME
+    from arika_game import c_run
+    from arika_native_loading import ORIGINAL, VERSUS
 
 
 class c_nothing:
@@ -32,6 +35,7 @@ class c_nothing:
         self.m_steps, self.m_drawn = [], []
         self.m_fighters = [self, self]
         self.m_rounds = self.m_words = self
+        self.m_result = None
 
     def camera(self):
         return self.SEEN
@@ -45,6 +49,9 @@ class c_nothing:
 
     def dark(self):
         return 0.0
+
+    def white(self):
+        return False
 
     def step(self, buttons=None):
         if buttons is not None:
@@ -91,7 +98,7 @@ class c_bar_tests(unittest.TestCase):
             self.m_bar.m_timer.stop()
             self.assertEqual(self.m_bar.m_fight.m_more, {
                 'scenes': on, 'versus': versus or None,
-                'computers': [None, None if versus else 0]})
+                'computers': [None, None if versus else 0], 'run': None})
 
     def test_the_computer_plays_as_one_of_ten(self):
         first, second = self.m_bar.m_plays
@@ -101,6 +108,44 @@ class c_bar_tests(unittest.TestCase):
         self.assertEqual(self.m_bar.m_fight.m_more['computers'], [None, 9])
         self.assertIsNone(self.m_bar.m_fight.m_more['versus'])
         self.assertEqual(first.count(), 11)
+
+    def _ends(self, result, run):
+        """A match of the original game ends so; where does it lead?"""
+        led = []
+        self.m_bar.leads.disconnect()
+        self.m_bar.leads.connect(led.append)
+        match = run.match()
+        self.assertTrue(self.m_editor.fight(
+            match['stage'], match['fighters'], 'ab', ORIGINAL, run))
+        self.m_bar.m_timer.stop()
+        self.assertFalse(self.m_bar.m_who[0].isEnabled())
+        if result == NEXT:
+            run.won()
+        self.m_bar.m_fight.m_result = result
+        self.m_bar.step()
+        self.m_bar.m_timer.stop()
+        return led
+
+    def test_a_game_for_one_goes_on(self):
+        run = c_run(1, chooser=random.Random(2))
+        self.assertEqual(self._ends(NEXT, run), [preview.LADDER])
+        self.assertIs(self.m_bar.m_run, run)
+        self.assertEqual(self._ends(CHANGE, run), [preview.SELECT])
+        self.assertEqual(self._ends(SAME, run), [])
+        self.assertIs(self.m_bar.m_fight.m_more['run'], run)
+        self.assertEqual(self.m_bar.numbers(), run.match()['fighters'])
+
+    def test_a_game_for_one_ends(self):
+        run = c_run(1, chooser=random.Random(2))
+        for result in (GIVE_UP, NEXT):
+            run.m_place = 6
+            led = self._ends(result, run)
+            self.assertFalse(self.m_bar.playing())
+            self.assertTrue(self.m_bar.active())
+            for _frame in range(600):
+                self.m_bar.step()
+            self.assertEqual(led, [preview.TITLE])
+            self.assertFalse(self.m_bar.active())
 
     def _last(self):
         self.m_bar.step()

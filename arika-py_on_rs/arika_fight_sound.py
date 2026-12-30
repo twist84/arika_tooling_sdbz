@@ -10,7 +10,7 @@ import random
 import numpy as np
 
 from arika_fight_screen import (
-    DRAW, FINAL, KNOCKOUT, PERFECT, ROUND, TIME_UP, WINNER)
+    DRAW, FINAL, KNOCKOUT, LOST, PERFECT, ROUND, TIME_UP, WINNER)
 from arika_native_sound_data import COMMON, CRIES, CRY, LIES, VOICE
 
 # How many of a kind one fighter makes at once; the next ends the first.
@@ -27,7 +27,9 @@ READY, LAST, FIGHT, FIRST = 0, 1, 6, 2
 STAGES = {0: 1, 1: 2, 2: 3, 3: 4, 4: 7, 5: 8, 6: 10, 7: 11, 8: 12, 9: 13,
           10: 14, 11: 15, 12: 16}
 RIVALS = {frozenset((1, 2)): 18, frozenset((5, 22)): 20}
-VICTORY = 26
+STRONGER = {2: 20, 5: 18}       # opponents of one player, by their place
+VICTORY, ENTRANCES, BOSS = 26, 21, 22                   # 0x3E6CF0, 0x3E6D20
+ENDING, CREDITS, GAME_OVER, ASKING = 23, 24, 28, 29
 
 
 def own_file(number):
@@ -106,6 +108,8 @@ class c_fight_sound:
             self.m_sound.play([(REFEREE, line)])
         self.m_words = words, words.m_age
         self._speak(fight.speech())
+        if fight.m_clicks:
+            self.m_sound.play(fight.m_clicks)
         self.m_sound.music(self._music(fight))
 
     def _speak(self, speech):
@@ -118,14 +122,27 @@ class c_fight_sound:
             self.m_sound.say(speech.m_begins)
 
     def _music(self, fight):
+        run = fight.m_run
         if fight.m_before is not None:
-            return None
-        if fight.m_rounds.m_words.m_what == WINNER or (
-                fight.m_after is not None):
-            return VICTORY
+            return BOSS if run is not None and run.last() else ENTRANCES
+        if fight.m_asks is not None:
+            return ASKING
+        words = fight.m_rounds.m_words
+        if words.m_what == WINNER or fight.m_after is not None:
+            return None if words.m_value == LOST else VICTORY
+        if run is not None:             # one player has another rule
+            stage = STAGES.get(fight.m_stage, 1)
+            return STRONGER.get(run.m_place, stage) if (
+                run.stronger()) else stage
         numbers = frozenset(
             fighter.m_moves.m_number for fighter in fight.m_fighters)
         return RIVALS.get(numbers, STAGES.get(fight.m_stage, 1))
+
+    def scene(self, music):
+        """What is heard on a screen after a match."""
+        if self.m_sound is not None and self.m_sound.start():
+            self.m_heard = True
+            self.m_sound.music(music)
 
     def stop(self):
         if self.m_sound is not None and self.m_heard:

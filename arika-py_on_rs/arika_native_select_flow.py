@@ -5,15 +5,17 @@ character select, then the opponent ladder or, when a second player joined,
 the stage select. The other modes need neither: those apps end at once there.
 Between the background and the grid the original also shows the chosen
 fighters as 3D models; those are not part of this model. It ends with
-`m_result` set to 'menu' or 'match'; `match` tells who fights and where.
+`m_result` set to 'menu' or 'match'; `match` tells who fights and where. One
+player in Original has a `c_run` there, which comes back after each match.
 """
 import random
 
+from arika_game import LEVELS, c_run
 from arika_native_cards import c_card_background
 from arika_native_select import NOBODY, ORIGINAL, c_native_select_screen
 from arika_native_select_data import FIGHTERS, LOCKED
 from arika_native_stage_select import (
-    LAST_STAGE, OPPONENTS, PLACE_OF, c_native_ladder_screen,
+    LAST_STAGE, PLACE_OF, c_native_ladder_screen,
     c_native_stage_select_screen)
 
 
@@ -21,14 +23,19 @@ class c_native_select_flow:
     """The whole of app 10; `m_state` ends as 'done'."""
 
     def __init__(self, cards=(), mode=ORIGINAL, chooser=random,
-                 others=(), fighters=FIGHTERS - LOCKED):
+                 others=(), fighters=FIGHTERS - LOCKED, level=LEVELS[1],
+                 run=None, choose=True):
+        """With a `run` that one goes on; `choose` asks for a fighter first."""
         self.m_mode, self.m_chooser = mode, chooser
+        self.m_level, self.m_run = level, run
         self.m_background = c_card_background()
         self.m_screen = c_native_select_screen(
             mode, cards, others=others, fighters=fighters)
         self.m_events = []
         self.m_state, self.m_result = 'run', None
         self.m_match = None
+        if run is not None and not choose:
+            self.m_match, self.m_screen = {}, self._ladder()
 
     def step(self, pressed=(), second=()):
         """Advance one frame; returns the sounds."""
@@ -45,10 +52,15 @@ class c_native_select_flow:
         if self.m_mode == ORIGINAL and result == 'stage':
             following = c_native_stage_select_screen(
                 before.m_other, roll=lambda: self.m_chooser.randrange(1000))
-        elif self.m_mode == ORIGINAL and result == 'ladder':
-            following = self._ladder()
         if self.m_match is None:
             self.m_match = self._match_of(before)
+        if self.m_mode == ORIGINAL and result == 'ladder':
+            who = self.m_match['fighters'][0], self.m_match['costumes'][0]
+            if self.m_run is None:
+                self.m_run = c_run(*who, self.m_level, self.m_chooser)
+            else:
+                self.m_run.become(*who)
+            following = self._ladder()
         if isinstance(before, (c_native_ladder_screen,
                                c_native_stage_select_screen)):
             self.m_match['stage'] = before.m_map.m_stage
@@ -74,11 +86,11 @@ class c_native_select_flow:
 
     def match(self):
         """The chosen match; what nobody chose is drawn by lot."""
+        if self.m_run is not None:
+            return self.m_run.match()
         match = dict(self.m_match)
         if len(match['fighters']) < 2:
-            other = getattr(self.m_screen, 'm_next', None)
-            if other is None:
-                other = self.m_chooser.choice(sorted(FIGHTERS - LOCKED))
+            other = self.m_chooser.choice(sorted(FIGHTERS - LOCKED))
             match['fighters'] = [*match['fighters'], other]
             match['costumes'] = [*match['costumes'], int(
                 other == match['fighters'][0])]
@@ -88,12 +100,11 @@ class c_native_select_flow:
         return match
 
     def _ladder(self):
-        """The game draws the opponents and stages by lot; so does this."""
-        opponents = self.m_chooser.sample(sorted(FIGHTERS - LOCKED), OPPONENTS)
-        stage = self.m_chooser.choice(
-            [stage for stage in PLACE_OF if stage not in (0, LAST_STAGE)])
+        run = self.m_run
         return c_native_ladder_screen(
-            opponents, 0, stage, player=self.m_screen.m_active)
+            run.m_opponents, run.m_place, run.m_stages[run.m_place],
+            unlocked=run.m_stages[run.m_place] == LAST_STAGE,
+            player=getattr(self.m_screen, 'm_active', 0))
 
     def loaded(self, cards=None, others=()):
         """End the memory card dialog, with both saves' cards if it read one."""

@@ -33,9 +33,9 @@ from arika_card_screens_preview import (
     SCREENS, SELECT_APP_ID, WISH_APP_ID, c_card_screens_bar, example_cards)
 from arika_native_cards import c_fade
 from arika_options_menu_preview import c_options_menu_bar
-from arika_fight_preview import c_fight_bar
+from arika_fight_preview import SELECT, TITLE, c_fight_bar
 from arika_fight_sound import c_fight_sound
-from arika_native_loading import VERSUS
+from arika_native_loading import ORIGINAL, VERSUS
 from arika_menu_frame_match import normalize_reference, rank_samples
 from PIL import Image
 
@@ -420,6 +420,7 @@ class c_menu_editor(W.QWidget):
         self.m_fight = c_fight_bar()
         self.m_fight.m_sound = c_fight_sound(self.m_sound)
         self.m_fight.closed.connect(self.close_fight)
+        self.m_fight.leads.connect(self.follow_fight)
         layout.addWidget(self.m_fight)
         self.m_store = store
         self.m_boot.m_play = lambda sounds: self.play_sounds(sounds, None)
@@ -774,14 +775,14 @@ class c_menu_editor(W.QWidget):
             return self.m_options
         return self.m_card_screens if app_id in SCREENS else None
 
-    def open_submenu(self, app_id, mode=None):
+    def open_submenu(self, app_id, mode=None, **more):
         """Show the options menu or a card screen in the main menu's place."""
         if self.m_playing:
             self.toggle_play()
         self.m_timer.stop()
         self.m_selection_age = None
         bar = self._submenu_bar(app_id)
-        if not (bar.open() if bar is self.m_options else bar.open(app_id, mode)):
+        if not (bar.open() if bar is self.m_options else bar.open(app_id, mode, **more)):
             missing = bar.m_view.m_errors
             self.update_navigation_status(
                 '%s needs an opened archive' % SUBMENU_NAMES[app_id])
@@ -834,7 +835,7 @@ class c_menu_editor(W.QWidget):
             match = bar.m_match
             if self.fight(match['stage'], match['fighters'], [
                     chr(ord('a') + costume) for costume in match['costumes']],
-                    bar.m_mode):
+                    bar.m_mode, match.get('run')):
                 return
             bar.m_ending = self.m_fight.m_failed
         if self.m_native_mode:
@@ -844,7 +845,19 @@ class c_menu_editor(W.QWidget):
             bar.m_ending or '%s → app 42' % bar.m_title.text())
         self.m_canvas.update()
 
-    def fight(self, stage=None, fighters=None, colors='ab', mode=VERSUS):
+    def follow_fight(self, where):
+        """The original game goes on, or its last screen is over."""
+        if where == TITLE:
+            if not self.boot('title', by_itself=False):
+                self.close_fight()
+            return
+        run, self.m_fight.m_run = self.m_fight.m_run, None
+        if not self.open_submenu(SELECT_APP_ID, ORIGINAL, run=run,
+                                 choose=where == SELECT):
+            self.close_fight()
+
+    def fight(self, stage=None, fighters=None, colors='ab', mode=VERSUS,
+              run=None):
         """Play a match in the menu's place; false when it cannot be shown."""
         self.set_native(True)               # also ends an open submenu
         if self.m_playing:
@@ -852,7 +865,7 @@ class c_menu_editor(W.QWidget):
         self.m_timer.stop()
         for bar in (self.m_boot, self.m_options, self.m_card_screens):
             bar.stop()
-        if not self.m_fight.open(stage, fighters, colors, mode):
+        if not self.m_fight.open(stage, fighters, colors, mode, run):
             self.update_navigation_status(self.m_fight.m_failed)
             self.resume()
             return False

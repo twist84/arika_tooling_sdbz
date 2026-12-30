@@ -135,7 +135,9 @@ def special(fighter, place):
     script = OWN_SCRIPTS.get((fighter.m_moves.m_number, kind), SCRIPTS[
         kind])(fighter, bool(fighter.m_specials.m_used.m_strength))
     next(script)
+    fighter.rate(1)
     if fighter.m_reversal:
+        fighter.rate(1)
         fighter.gain(REVERSAL)
     return script
 

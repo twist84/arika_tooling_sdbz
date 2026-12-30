@@ -64,7 +64,8 @@ class c_line_tests(unittest.TestCase):
             {'a.ase': voice(30)}, 'a')
         words = SimpleNamespace(m_what=None, m_age=0, m_value=0)
         fight = SimpleNamespace(
-            m_fighters=(), m_before=True, m_after=None,
+            m_fighters=(), m_before=True, m_after=None, m_run=None,
+            m_asks=None, m_clicks=[],
             m_rounds=SimpleNamespace(m_words=words), speech=lambda: speech)
         for _frame in range(10):
             speech.step()

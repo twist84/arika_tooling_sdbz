@@ -9,7 +9,7 @@ STATES = (
      256, 256, 0, 0, 0, 0, 1023, 434, 434, 434, 0, 0, 0, 0, 0, 0, 0, 1022, 0,
      8, 0, 0, 0, 0, 0, 0, 1023, 256, 256, 1023, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-# How skilled it is against the ten opponents of a game (0x474D50).
+# How skilled it is against the ten opponents of Z Survivor (0x474D50).
 SKILLS = (0, 0, 9, 5, 11, 19, 14, 24, 29, 29)
 # In danger: seconds left by the length of a round, health (0x474D70).
 SECONDS_LEFT = (

@@ -32,6 +32,8 @@ class c_rounds:
         self.m_seconds, self.m_needed = seconds, wins
         self.m_wins, self.m_before = [0, 0], 0
         self.m_next = False
+        self.m_speaks = False               # does the winner still speak?
+        self.m_ended = None                 # who won the match that is over
         self.m_gauges, self.m_supers = [], [0, 0]
 
     def begin(self, fighters):
@@ -146,7 +148,7 @@ class c_rounds:
         self._go(CHEER)
 
     def _cheer(self):
-        if self.m_words.done():
+        if self.m_words.done() and not self.m_speaks:       # 0x3E57B0
             self._go(LEAVE)
 
     def _fade(self):
@@ -158,6 +160,7 @@ class c_rounds:
 
     def _leave(self):
         """After the match: another one with the same two."""
+        self.m_ended = self.won()
         if self.m_age >= FADES:
             self.m_wins, self.m_before, self.m_supers = [0, 0], 0, [0, 0]
             self.m_next = True

@@ -13,7 +13,8 @@ import arika_fight_sound as sound
 import arika_native_sound_data as data
 from arika_effects import ADDS
 from arika_fight_screen import (
-    DRAW, FINAL, KNOCKOUT, PERFECT, ROUND, TIME_UP, WINNER, c_words)
+    DRAW, FINAL, KNOCKOUT, LOST, PERFECT, ROUND, TIME_UP, WINNER, WON,
+    c_words)
 from arika_fighter import GUARD, HEAVY, LIGHT
 from arika_menu_sound import c_menu_mixer
 from test_arika_effects import effect, emitter
@@ -50,7 +51,7 @@ class c_heard:
 def a_fight(fighters, words=None, stage=3):
     return SimpleNamespace(
         m_fighters=fighters, m_stage=stage, m_before=None, m_after=None,
-        speech=lambda: None,
+        speech=lambda: None, m_run=None, m_asks=None, m_clicks=[],
         m_rounds=SimpleNamespace(m_words=words or c_words(ROUND)))
 
 
@@ -157,6 +158,28 @@ class c_sound_tests(unittest.TestCase):
         match.stop()
         self.assertEqual(out.m_music, [4, 18, sound.VICTORY, None])
         self.assertEqual(out.m_quiet, 1)
+
+    def test_the_music_of_a_game_for_one(self):
+        out, place = c_heard(), [0]
+        fight, match = a_fight(pair(), stage=3), sound.c_fight_sound(out)
+        fight.m_run = SimpleNamespace(
+            last=lambda: place[0] == 6, stronger=lambda: place[0] in (2, 5))
+
+        def hears():
+            match.step(fight, CAMERA, False)
+            return out.m_music[-1]
+        for place[0], wanted in (0, 4), (2, 20), (5, 18), (6, 4):
+            fight.m_run.m_place, fight.m_before = place[0], True
+            self.assertEqual(hears(), (
+                sound.BOSS if place[0] == 6 else sound.ENTRANCES))
+            fight.m_before = None
+            self.assertEqual(hears(), wanted)
+        for value, wanted in (WON, sound.VICTORY), (LOST, None):
+            fight.m_rounds.m_words = c_words(WINNER, value)
+            self.assertEqual(hears(), wanted)
+        fight.m_asks, fight.m_clicks = True, [(0, 1)]
+        self.assertEqual(hears(), sound.ASKING)
+        self.assertEqual(out.m_said, [(0, 1)])
 
     def test_places_and_sides_in_the_mixer(self):
         mixer = c_menu_mixer()
@@ -270,7 +293,9 @@ class c_original_tests(unittest.TestCase):
     def test_the_music(self):
         from arika_menu_sound import MUSIC
         for number in {*sound.STAGES.values(), *sound.RIVALS.values(),
-                       sound.VICTORY}:
+                       sound.VICTORY, sound.ENTRANCES, sound.BOSS,
+                       sound.ENDING, sound.CREDITS, sound.GAME_OVER,
+                       sound.ASKING, *sound.STRONGER.values()}:
             at, = self._words(0x49A660 + 4 * number, 1)
             self.assertAlmostEqual(
                 self._words(at + 8, 1, 'f')[0], MUSIC[number][2], 5)
