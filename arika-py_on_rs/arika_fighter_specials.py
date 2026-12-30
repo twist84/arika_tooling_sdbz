@@ -12,10 +12,11 @@ import math
 from arika_beams import c_beam, c_beam_kind
 from arika_commands import c_command, c_pad
 from arika_fighter_homing import aim
-from arika_native_sound_data import OWN, VOICE
-from arika_native_special_data import SPECIAL_ACTIONS, SPECIALS
+from arika_native_sound_data import OWN, VOICE, VOICES
+from arika_native_special_data import (
+    OWN_SPECIAL_ACTIONS, SPECIAL_ACTIONS, SPECIALS)
 
-SPECIAL = 54
+STAND, SPECIAL = 0, 54
 LIGHT, HEAVY, GUARD = 0x100, 0x40, 0x80
 GROUND, AIR, HOVERING = 0, 1, 2
 ATTACK, HOMING, BLOCK = 53, (26, 27), 43
@@ -36,7 +37,7 @@ class c_specials:
             (kind, [c_command(row) for row in rows])
             for kind, rows in SPECIALS.get(number, ()) if (
                 kind in SCRIPTS and (only is None or kind in only))]
-        self.m_used = None                          # the command that did it
+        self.m_used, self.m_place = None, None      # the command that did it
 
     def step(self, fighter):
         """0x1CBAA0: the place of the first one that may begin, or None.
@@ -46,9 +47,15 @@ class c_specials:
         for place, (kind, commands) in enumerate(self.m_moves):
             for command in commands:
                 if command.step(self.m_pad) and self._ready(fighter, kind):
-                    self.m_used = command
+                    self.m_used, self.m_place = command, place
                     return place
         return None
+
+    def reset(self):
+        """0x1EBBC0"""
+        for _kind, commands in self.m_moves:
+            for command in commands:
+                command.reset()
 
     @staticmethod
     def _ready(fighter, kind):
@@ -61,6 +68,8 @@ class c_specials:
             return False
         if need is not None and not need(fighter):
             return False
+        if state == SPECIAL:                        # out of the afterimage
+            return fighter.m_open
         if state == BLOCK:
             return not fighter.m_buttons & GUARD
         return state in FROM and (fighter.m_grounded or fighter.m_ki > 0)
@@ -68,9 +77,9 @@ class c_specials:
 
 def actions(number):
     """The slots of the special moves of a fighter."""
-    return {slot: SPECIAL_ACTIONS[slot]
-            for kind, _rows in SPECIALS.get(number, ())
-            for slot in (kind + 237, kind + 537) if slot in SPECIAL_ACTIONS}
+    known = {**SPECIAL_ACTIONS, **OWN_SPECIAL_ACTIONS.get(number, {})}
+    return {slot: known[slot] for kind, _rows in SPECIALS.get(number, ())
+            for slot in (kind + 237, kind + 537) if slot in known}
 
 
 def special(fighter, place):
@@ -83,7 +92,8 @@ def special(fighter, place):
         fighter.m_stance = HOVERING
     fighter.m_since = 0
     fighter.halt()
-    script = SCRIPTS[kind](fighter, bool(fighter.m_specials.m_used.m_strength))
+    script = OWN_SCRIPTS.get((fighter.m_moves.m_number, kind), SCRIPTS[
+        kind])(fighter, bool(fighter.m_specials.m_used.m_strength))
     next(script)
     if fighter.m_reversal:
         fighter.gain(REVERSAL)
@@ -451,10 +461,241 @@ def transform(fighter, _heavy):
             fighter.come_to_rest()
 
 
-SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 33: wave(33),
+class c_whistle:
+    """0x30CFC0, 0x30D020: a sound two frames before each hit."""
+
+    def __init__(self, fighter, number=14):
+        self.m_fighter, self.m_number = fighter, number
+        self.m_firsts = [hit.m_first - 2 for hit in fighter.hits()]
+
+    def step(self):
+        if self.m_firsts and self.m_fighter.m_action.frame >= (
+                self.m_firsts[0]):
+            self.m_firsts.pop(0)
+            self.m_fighter.sound(self.m_number)
+
+
+def says(fighter, which):
+    """One of the shouts of a fighter (0x31BBA0, 0x2D66D0, 0x2DC960)."""
+    fighter.sound(VOICES[fighter.m_moves.m_number][which], VOICE)
+
+
+# Until when the first blow has to hit, and what one shouts when (0x47DD10).
+FLURRY = ((58, ((12, 6), (28, 6), (46, 6), (67, 6), (74, 6), (81, 6),
+                (98, 8))),
+          (60, ((14, 6), (30, 6), (48, 6), (67, 7), (128, 8))))
+
+
+def flurry(fighter, heavy):
+    """0x1F9930, 0x1F9AA0: blows that only go on when one hit."""
+    fighter.face()
+    fighter.play(slot_of(fighter, 9), 2 * heavy, 0.02)
+    fighter.gain(5)
+    until, shouts = FLURRY[heavy]
+    shouts, whistle, checked = list(shouts), None, False
+    while True:
+        yield
+        fighter.advance()
+        fighter.turn(math.radians(0.5))
+        fighter.drift()
+        frame = fighter.m_action.frame
+        whistle = whistle or c_whistle(fighter)
+        if not checked and frame >= until:
+            if not fighter.m_landed:
+                fighter.come_to_rest(STAND)
+                continue
+            checked = True
+        if shouts and frame >= shouts[0][0]:
+            says(fighter, shouts.pop(0)[1])
+        if fighter.m_action.m_finished:
+            fighter.come_to_rest()
+        else:
+            whistle.step()
+
+
+def flurry_of_29(fighter, heavy):
+    """0x231F80, 0x2320E0"""
+    fighter.face()
+    fighter.play(slot_of(fighter, 9), 2 * heavy, 0.02)
+    fighter.m_still = True
+    fighter.gain(5)
+    whistle, silent = None, True
+    while True:
+        yield
+        fighter.advance()
+        fighter.turn(math.radians(0.5))
+        fighter.drift()
+        if whistle is None:
+            whistle, fighter.m_still = c_whistle(fighter), False
+        if silent and fighter.m_action.frame >= (120 if heavy else 90):
+            silent = False
+            says(fighter, 6)
+        if fighter.m_action.m_finished:
+            fighter.come_to_rest()
+        else:
+            whistle.step()
+
+
+# Where one appears, seen from the opponent, by which command (0x47DF00).
+AROUND = ((0.0, 30.0, 15.0), (0.0, -25.0, 15.0), (0.0, 0.0, -15.0),
+          (0.0, 0.0, 15.0))
+
+
+def vanish(fighter, _heavy):
+    """0x1FAE50, 0x1FB050: to one of four places around the opponent."""
+    number = fighter.m_moves.m_number
+    fighter.play(slot_of(fighter, 12), 0, 0.02)
+    fighter.m_careful = True
+    if number == 9:
+        fighter.gain(1)
+    _kind, commands = fighter.m_specials.m_moves[fighter.m_specials.m_place]
+    way = AROUND[commands.index(fighter.m_specials.m_used)]
+    phase = frames = 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frames += 1
+        if phase == 0 and frames >= 10:
+            phase = 1
+            fighter.m_flares.append((VANISHES, list(fighter.m_position)))
+            says(fighter, 9)
+        elif phase == 1 and frames >= 15:
+            phase, frames = 2, 0
+            x, _y, z = (a - b for a, b in zip(
+                fighter.m_last, fighter.m_other.m_last))
+            yaw, (_side, up, out) = math.atan2(x, z), way
+            fighter.m_position = [a + b for a, b in zip(
+                fighter.m_other.m_position, (
+                    out * math.sin(yaw), up, out * math.cos(yaw)))]
+            fighter.settle()
+            fighter.m_flares.append((VANISHES, list(fighter.m_position)))
+            fighter.sound(0, OWN)
+        elif phase == 2 and frames >= 15:
+            fighter.m_careful = False
+            fighter.come_to_rest()
+
+
+def combination(fighter, heavy):
+    """0x2006E0, 0x200810: a kick, and if it hits many more."""
+    slot, index = slot_of(fighter, 20), 5 if heavy else 0
+    fighter.face()
+    fighter.play(slot, index, 0.02)
+    fighter.m_careful = True
+    fighter.gain(9)
+    phase, again, whistle = 0, 4 if heavy else 2, None
+
+    def part(which):
+        fighter.play(slot, which, 0.02)
+        fighter.advance()
+    while True:
+        yield
+        fighter.advance()
+        fighter.turn(math.radians(1))
+        fighter.drift()
+        over = fighter.m_action.m_finished
+        whistle = whistle or c_whistle(fighter)
+        if phase == 0:
+            whistle.step()
+            if fighter.m_action.frame >= 38:
+                if fighter.m_landed:
+                    phase, index = 10, index + 1
+                    part(index)
+                    along(fighter, 0.0, 0.7125, 0.0)
+                    fighter.m_still = True
+                    if heavy:
+                        fighter.sound(15, VOICE)
+                    whistle = c_whistle(fighter)
+                else:
+                    phase = 1
+            if fighter.m_action.m_finished:
+                fighter.come_to_rest()
+        elif phase == 1:
+            if over:
+                fighter.come_to_rest()
+        elif phase == 10:
+            whistle.step()
+            if over:
+                phase, index = 11, index + 1
+                part(index)
+                fighter.m_still = True
+                whistle = c_whistle(fighter)
+        elif phase == 11:
+            whistle.step()
+            if over:
+                again -= 1
+                if again > 0:
+                    part(index)
+                    fighter.m_still = True
+                else:
+                    phase, index = 30, index + 1
+                    fighter.halt()
+                    part(index)
+                    fighter.sound(13, VOICE)
+                whistle = c_whistle(fighter)
+        else:
+            whistle.step()
+            if over:
+                fighter.come_to_rest()
+
+
+def twins_kick(fighter, heavy):
+    """0x208DA0, 0x208F60"""
+    fighter.face()
+    fighter.play(slot_of(fighter, 43), int(heavy), 0.02)
+    fighter.gain(5)
+    whistle, silent = None, True
+    while True:
+        yield
+        fighter.advance()
+        fighter.turn(math.radians(0.5))
+        fighter.drift()
+        if whistle is None:
+            whistle = c_whistle(fighter)
+            says(fighter, 9)
+        if silent and fighter.m_action.frame >= 41:
+            silent = False
+            says(fighter, 10)
+        if fighter.m_action.m_finished:
+            fighter.come_to_rest()
+        else:
+            whistle.step()
+
+
+def afterimage(fighter, _heavy):
+    """0x203470, 0x203590: nobody pushes one away, and any way out of it."""
+    fighter.face()
+    fighter.play(slot_of(fighter, 34), 0, 0.02)
+    fighter.sound(7)
+    fighter.sound(22, VOICE)
+    fighter.gain(1)
+    fighter.m_specials.reset()
+    ready = False
+
+    def leaves():
+        """0x203720"""
+        return fighter._first(
+            fighter._descend, fighter._dash, fighter.homing,
+            fighter._jump) if ready else None
+    fighter.m_next = leaves
+    while True:
+        yield
+        fighter.m_unpushed = 1
+        fighter.advance()
+        fighter.drift()
+        if not ready and fighter.m_action.frame >= 29:
+            ready = fighter.m_open = True
+        elif ready and fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+OWN_SCRIPTS = {(29, 9): flurry_of_29}
+SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 9: flurry, 12: vanish,
+           20: combination, 33: wave(33), 34: afterimage, 43: twins_kick,
            104: great_wave, 134: transform}
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {104, 134}
-GLOWS = 'eff/e01/e01243', 'eff/e01/e01240'
+VANISHES = 'eff/e09/e09249'
+GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES
 NEEDS = {6: lambda fighter: fighter.m_health >= 2,
          134: lambda fighter: not fighter.m_super_form}

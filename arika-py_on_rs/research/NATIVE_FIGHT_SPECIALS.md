@@ -62,22 +62,47 @@ guarding, adds 10 to the super gauge.
 
 | Number | Whose | What |
 | --- | --- | --- |
+| 3, 33 | Goku, Krillin | the Kamehameha; held for longer it gets longer |
 | 4 | Goku | a kick on the way up; heavy goes higher and hits five times |
 | 5 | Goku | ahead; light dives at the opponent, heavy hops |
 | 6 | Goku | 40 health for 64 of the super gauge; never the last of it |
+| 9 | Vegeta, Majin Vegeta | a row of blows; Vegeta's ends unless the first hit |
+| 12 | Frieza, Cyborg Frieza | to one of four places around the opponent |
+| 20 | Gohan | a kick, and when it hits many more |
+| 34 | Krillin | an afterimage; dash, jump, home in or go on from it |
+| 43 | Android 17, 18 | a kick |
+| 104 | Goku | a great Kamehameha; pressing on makes it longer |
+| 134 | Goku, Vegeta, Gohan, Trunks | a Super Saiyan for the rest of the round |
 
-`eff/eNN/eNNmmm.ebz` is the effect of a move, named after its slot on the
-ground. The one of move 6 goes along with the fighter until the move is over.
+`18` of the `88` moves that fighters have without a card are there. The effect
+of a move is `eff/eNN/eNNmmm.ebz`, named after its slot on the ground.
+
+## Beams
+
+`arika_beams.py`, after the class at `0x4F3A20`. A beam is a row of points
+that starts at the hands. The first flies on (`0x3B3F60`), every eighth frame
+another stays behind, and once all pieces are out the last one follows. When
+it meets a body, the stage or another shot it stands still and loses a piece
+(`0x3B3620`); after the first time the later hits count. Up and down turn its
+way by 1.5 degrees a frame, for as long as the move goes on.
+
+## Supers
+
+They cost 80 of the super gauge. All stand still for 50 frames
+(`0x2D4C30`, `0x2D54B0`), and commands begun before are forgotten. A Super
+Saiyan does 5 percent more with blows, and beams grow thicker.
 
 ## Checked
 
 `test_arika_specials.py` compares with the ELF: the table of moves and
-commands, each of the 30 commands frame by frame, and the three moves on the
-ground, in the air and out of a blow. Random fights with the motions and hits
+commands, each of the 30 commands frame by frame, 160 random beams, and the moves on
+the ground, in the air and out of a blow. Random fights with the motions and hits
 of the game were equal too; those need the game's files.
 
 ## Not there yet
 
-All others: about 100 moves, 75 of them with shots of their own, the
-supers and ultimates with their camera, moves and skills from cards, the
-messages for a move just in time, and going on from one move into the next.
+- The other 70 moves: most have a shot of their own, some need more of the
+  fighters, such as parries, which look for blows and not for bodies.
+- Moves and skills from cards, the camera and the darker stage of supers, the
+  messages for a move just in time, and going on from one move into the next.
+- The golden light on a Super Saiyan's body; only the hair changes.

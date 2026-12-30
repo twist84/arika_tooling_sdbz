@@ -302,6 +302,7 @@ def step_match(fighters, buttons, camera=None, meets=None, pose=None,
     """
     for fighter in fighters:                    # one may tell for the other
         fighter.m_news, fighter.m_heard, fighter.m_sparks = [], [], []
+        fighter.m_flares = []
     for fighter, held in zip(fighters, buttons):
         fighter.step(held)
     push_apart(*fighters)
@@ -470,6 +471,8 @@ class c_fighter:
         self.m_specials = c_specials(moves.m_number)
         self.m_reversal = False                     # up again, just now
         self.m_super_form = False
+        self.m_open = False                         # any special may follow
+        self.m_flares = []                          # effects of special moves
         self.m_lean = 0.0                           # of a beam that hit it
         self.m_glow = None                          # of which special move
         self.m_slot, self.m_action = None, None
@@ -616,7 +619,7 @@ class c_fighter:
                 wanted = HOVER
         elif state in DASHES:
             wanted = self._first(self.homing, self._attack)
-        elif state in REACTIONS or state in HOMES_IN:
+        elif state in REACTIONS or state in HOMES_IN or state == SPECIAL:
             if callable(self.m_next):
                 wanted = self.m_next()
         elif state == ATTACK and self.m_fresh:      # 0x1DA8A0
@@ -750,7 +753,8 @@ class c_fighter:
             self.m_presses = []
         elif self.m_state == SPECIAL:               # 0x1E2D70
             self.m_careful = self.m_landed = False
-            self.m_presses, self.m_glow = [], None
+            self.m_presses, self.m_glow, self.m_next = [], None, None
+            self.m_open = False
         elif self.m_state == THROWS and self.m_other.m_state == HELD and (
                 state != RECOVER):
             self.m_other.enter(FALL)                # as nobody holds it now
@@ -995,11 +999,11 @@ class c_fighter:
         self._brake()
         self.come_to_rest()
 
-    def come_to_rest(self):
+    def come_to_rest(self, state=RECOVER):
         """0x1CC030"""
         if self.m_grounded or self.m_stance == HOVERING:
             self._touch_down()
-            self.enter(RECOVER)
+            self.enter(state)
         else:
             self.enter(HOVER if self.m_ki > 0 else FALL)
 
@@ -1229,6 +1233,7 @@ class c_fighter:
     def stop_time(self, bone):
         """0x2D4C30: all stand still for a super."""
         self.m_news.append(('still',))
+        self.m_specials.reset()
         self.effect(3, bone)
         self.sound(6)
 

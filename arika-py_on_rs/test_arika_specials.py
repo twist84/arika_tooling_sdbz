@@ -28,7 +28,8 @@ ALL_THREE = LIGHT | HEAVY | GUARD
 class c_long(c_lengths):
     FRAMES = {**c_lengths.FRAMES, 241: 70, 242: 75, 542: 75, 243: 100,
               543: 100, 736: 20, 240: 340, 540: 340, 270: 340, 570: 340,
-              341: 330, 641: 330, 371: 80, 671: 80}
+              341: 330, 641: 330, 371: 80, 671: 80, 246: 150, 546: 150,
+              257: 60, 557: 60, 280: 80, 580: 80}
 
 
 class c_shot_hits(dict):
@@ -335,6 +336,19 @@ class c_original_special_tests(unittest.TestCase):
             positions=((-apart, 0, 0), (apart, 0, 0)),
             script=lambda index, frame: 0 if index else script[frame],
             hits=c_shot_hits(), meets=near, blasts=shots, gauge=240)
+
+    def test_moves_without_shots(self):
+        leap = [JUMP] * 3 + [0] * 14
+        for index, (number, kind, button, after) in enumerate((
+                (2, 9, LIGHT, 150), (29, 9, HEAVY, 150), (9, 12, 0x200, 60),
+                (11, 12, 0x200, 60), (5, 20, HEAVY, 330), (24, 43, LIGHT, 90),
+                (4, 34, 0x200, 90))):
+            rows = dict(data.SPECIALS[number])[kind]
+            row = rows[index % len(rows)]
+            for before in ([], leap):
+                script = before + enter(
+                    [way & ~0x20 for way in row[2:-1]], button, after=after)
+                self.assertIn(SPECIAL, self._fires((number, 1), script, 15))
 
     def test_kamehamehas(self):
         for numbers, script, apart in (

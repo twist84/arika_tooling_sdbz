@@ -101,7 +101,7 @@ class c_native_fighter:
         self.m_at = at = allocate(0x1D00)
         own = allocate(0x200)               # with the throw of its class
         ee.write(own, ee.read(ee.m_class, 0x200))
-        for offset in (208, 212, 216, 224, 260, 264, 296, 304, 308):
+        for offset in (208, 212, 216, 224, 260, 264, 296, 304, 308, 312):
             write(own + offset, ee.word(OWN_CLASSES[number] + offset), 4)
         write(at, own, 4)
         write(at + 0x24, 0x40000, 4)
@@ -143,7 +143,7 @@ class c_native_fighter:
         write(ee.word(at + 0x1870) + 4, at, 4)      # its sounds
         self.m_heard = []
         if number in VOICE_LISTS:
-            for offset in (4, 8):                   # 0x1D21C0
+            for offset in (4, 8, 0x34):             # 0x1D21C0, 0x2DEDF0
                 write(at + 0x18C0 + offset, VOICE_LISTS[number], 4)
         self.m_gauge = gauge = ee.word(at + 0x1840)
         write(gauge + 4, at, 4)
@@ -500,7 +500,16 @@ class c_native_match:
         """0x2D4F60: what is seen and heard of it."""
         self._of(at).m_heard.append((COMMON, 6))
         self.m_sparks.append([EFFECTS, 3, 0, (0, 0, 0), 1.0])
+        self._aside(0x1EBBC0, self.m_ee.word(at + 0x186C))
         return 0
+
+    def _aside(self, function, *arguments):
+        """Call something from within a call."""
+        ee = self.m_ee
+        registers, floats = ee.m_registers, list(ee.m_floats)
+        ee.call(function, *arguments)
+        ee.m_registers = registers
+        ee.m_floats[:] = floats
 
     def _lets_go(self, source, which, *_):
         """0x1E5570"""
