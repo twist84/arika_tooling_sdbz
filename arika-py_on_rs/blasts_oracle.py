@@ -285,8 +285,9 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
         native.m_pieces = native.m_ee.allocate(16)
         native.m_ee.write(native.m_pieces, struct.pack(
             '<4f', *more['goal'], 1))
-    if 'late' in more or 'waits' in more:
-        native.m_pieces = more.get('waits', more.get('index'))
+    if 'late' in more or 'waits' in more or 'lasts' in more:
+        native.m_pieces = more.get('waits', more.get('index', more.get(
+            'lasts')))
     elif 'index' in more:                             # flags, and which bit
         place = native.m_pieces = native.m_ee.allocate(32)
         native.m_ee.write_int(place, place + 16, 4)

@@ -74,7 +74,7 @@ STARTS_OF_SHOTS = (
     0x3B8220, 0x3D3BE0, 0x3A3F70, 0x3A4F30, 0x3B4FB0,
     0x3B90D0, 0x3B9CF0, 0x3BD070, 0x3BD880, 0x3BAB20, 0x3D1F30, 0x3CB150,
     0x3B7C80, 0x3B8980, 0x3C1330, 0x3D3BE0,
-    0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130)
+    0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130, 0x3BF410, 0x3ADE30, 0x3AAE40)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -434,6 +434,9 @@ class c_native_match:
             0x2EE070: lambda *_: 0, 0x2EDEF0: lambda *_: 0,
             0x1CB670: lambda *_: 0, 0x2EE470: lambda *_: 0xFFFFFFFF,
             0x2EE040: lambda at, *_: at + 0x30,
+            0x2F06E0: lambda *_: 0, 0x2F09C0: lambda *_: 0,
+            0x2F03F0: lambda at, *_: self._hears(COMMON)(
+                ee.word(at + 0x1870), 45),
             0x31D5A0: self._stretched, 0x1FCC90: lambda *_: 0,
             0x1FCEC0: lambda *_: 0, 0x1FD160: lambda *_: 0,
             0x1FD190: lambda *_: 0,
