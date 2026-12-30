@@ -227,8 +227,9 @@ def _models(native):
         return one
     ee.m_stubs.update({address: lambda *_: 0 for address in (
         0x19E4E0, 0x19ED30, 0x19E4D0, 0x19EC00, 0x1C4F30, 0x1BE6E0,
-        0x1D1CB0)})
-    ee.m_stubs[0x19E7F0] = ee.m_stubs[0x1110C0] = new
+        0x1D1CB0, 0x19FE30, 0x273D80, 0x253C70, 0x29C9F0, 0x1BE200)})
+    for address in (0x19E7F0, 0x1110C0, 0x1B9F70, 0x19E2F0):
+        ee.m_stubs[address] = new
     part, offset = native.m_at, 0x594
     for _depth in range(4):
         ee.write_int(part + offset, new(), 4)
@@ -251,6 +252,10 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
             chance.uniform(-3, 3)]
     native = c_native_beam(elf, lengths, data, 0, level, 15, (0, 0, 0),
                            angle, hand)
+    if 'held' in more:                              # life and strength
+        native.m_pieces = native.m_ee.allocate(16)
+        native.m_ee.write(native.m_pieces, struct.pack(
+            '<fI', 40 + 5 * (more['held'] // 6), 0))
     if 'back' in more:
         native.m_pieces = more['back'].m_at
     ee, one = native.m_ee, native.m_match.m_fighters[0]

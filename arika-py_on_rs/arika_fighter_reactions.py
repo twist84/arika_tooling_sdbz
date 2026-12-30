@@ -13,7 +13,7 @@ from arika_native_sound_data import (
     BATS, BLOWN as BLOWN_UP, CRY, ESCAPES as ESCAPING, HURT, HURT_MORE,
     LAUNCHED as UPWARDS, LIES)
 from arika_fighter_throws import (
-    BOUNCES as BOUNCED, FLOORED, HELD, SENT_DOWN, THROWN, held)
+    BOUNCES as BOUNCED, FLOORED, HELD, SENT_DOWN, SKIPS, THROWN, held)
 from arika_stage_walls import SOFT, side_of
 
 GUARD, UP, DOWN, BACK, AHEAD = 0x80, 1, 2, 4, 8
@@ -57,6 +57,9 @@ def react(fighter, state, argument):
         return held(fighter)
     if state == HIT:
         kind, hit, angle = argument
+        fighter.m_reaction = kind
+        if kind == SKIPS:
+            return skip(fighter, hit, angle)
         if kind == LANDED:
             return land(fighter)
         if kind == ON_WALL:
@@ -322,6 +325,52 @@ def bounce(fighter, which, damage):
             fighter.play(177, 1, 0.0)
         elif phase == 2 and fighter.m_grounded:
             fighter.m_next = HIT, (LANDED, None, 0.0)
+
+
+# How often it comes up again (0x4F981C): along, up, and until when it does
+# not look for the floor; the last time it slows down.
+SKIPPING, SKIP_PULL, SKIP_STOPS = (
+    (1.3, 1.4, 17), (0.6, 0.8, 35), (0.3, 0.6, 0)), -0.11, 20
+
+
+def skip(fighter, slot, damage):
+    """0x316890, 0x316940: over the floor like a flat stone."""
+    fighter.m_careful = fighter.m_still = True
+    phase, waits = 0, False
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        fighter.keep_safe()
+        if waits:
+            if fighter.m_action.frame >= SKIPPING[phase - 1][2]:
+                waits = fighter.m_careful = False
+        elif phase == 3:
+            if fighter.m_action.m_finished:
+                fighter.m_careful = fighter.m_still = False
+                fighter.m_next = LIE, None
+        elif fighter.m_grounded and (
+                not phase or fighter.m_action.m_finished):
+            along, up, until = SKIPPING[phase]
+            x, _y, z = fighter.ahead()
+            fighter.halt()
+            fighter.m_speed = [along * x, up, along * z]
+            fighter.m_pull = [0.0, SKIP_PULL, 0.0]
+            if phase == 2:
+                fighter.m_drag = [-part / SKIP_STOPS
+                                  for part in fighter.m_speed]
+            fighter.follow(fighter.m_other, slot, 13 + phase,
+                           0.0 if phase else 0.02)
+            fighter.advance()
+            fighter.m_still = fighter.m_careful = True
+            if not phase:
+                fighter.effect(2, 'Head')
+                if damage > 0:
+                    fighter.lose(damage)
+                fighter.sound(45)
+            else:
+                fighter.sound(9)
+            phase, waits = phase + 1, until > 0
 
 
 def sent_down(fighter, then):

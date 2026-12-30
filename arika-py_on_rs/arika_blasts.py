@@ -283,7 +283,8 @@ class c_blasts:
                         blast.m_state = GONE
             for beam in self._solid():
                 if beam.m_owner is not fighter and self._crosses(
-                        beam, self.m_blow(fighter, hit), beam.m_data.m_radius):
+                        beam, self.m_blow(fighter, hit),
+                        beam.m_data.m_radius) is not None:
                     fighter.m_caught = True
                     beam.m_owner.sound(41 if hit.m_flags & SENDS_BACK
                                        else 20)
@@ -349,6 +350,8 @@ class c_blasts:
             pitch = beam.m_pitch if hit.m_flags & LEANS else 0.0
             self.m_met.append((fighter, hit, beam.m_owner, beam.m_yaw, pitch))
             fighter.take(hit, beam.m_owner, beam.m_yaw, True, point, pitch)
+            if hasattr(beam, 'touch'):
+                beam.touch()
         if point is not None:
             beam.meet()
         elif any(self._stops(*piece, beam.m_data.m_stage)

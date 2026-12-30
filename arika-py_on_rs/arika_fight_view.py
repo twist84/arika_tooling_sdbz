@@ -109,7 +109,8 @@ class c_body:
                  for name, place in self.m_skeleton.m_pose.m_pose.items()
                  if name in self.m_names and (
                      self.m_motions.m_bones.get(name, 0) & 7)}
-        for name in (MIDDLE, *self.m_skeleton.m_limbs):
+        arm = self.m_skeleton.m_arm
+        for name in (MIDDLE, *self.m_skeleton.m_limbs, *(arm or ())[:1]):
             index = self.m_names.get(name)
             if index is not None:
                 moved[index] = self.m_skeleton.shaped(name, moved.get(
@@ -318,15 +319,20 @@ class c_fight_view:
         for batch in actor.m_batches:
             if not shot.shows(batch['name']):
                 continue
-            world = actor.m_worlds[batch['node']]
-            if batch['name'].startswith('Bl'):      # always seen from ahead
-                middle = np.linalg.solve(matrix, place @ world)
-                world = matrix @ place_matrix(middle[:3, 3]) @ facing @ (
-                    np.diag((*np.linalg.norm(middle[:3, :3], axis=0), 1.0)))
-            else:
-                world = place @ world
-            self.m_renderer.draw(batch, world, (
-                1, 1, 1, max(0.0, shot.m_shown)), 'light', 0.0)
+            turn, size, clear = shot.part(batch['name'])
+            part = place_matrix((0, 0, 0), (
+                0, 0, math.sin(turn / 2), math.cos(turn / 2)), size)
+            for ahead in shot.copies(batch['name']):
+                self._draw_part(matrix, facing, place @ place_matrix(
+                    (0, 0, ahead)) @ actor.m_worlds[batch['node']] @ part,
+                    batch, max(0.0, shot.m_shown) * clear)
+
+    def _draw_part(self, matrix, facing, world, batch, clear):
+        if batch['name'].startswith('Bl'):          # always seen from ahead
+            middle = np.linalg.solve(matrix, world)
+            world = matrix @ place_matrix(middle[:3, 3]) @ facing @ (
+                np.diag((*np.linalg.norm(middle[:3, :3], axis=0), 1.0)))
+        self.m_renderer.draw(batch, world, (1, 1, 1, clear), 'light', 0.0)
 
     def _draw_blasts(self, matrix):
         """The blasts, and the flashes at the hands that threw them."""

@@ -70,7 +70,8 @@ SWINGS = {26, 27, 53, 54}               # where +0x698 counts
 # 0x3B7920, 0x3B1D70 and so on: what begins each kind of shot.
 STARTS_OF_SHOTS = (
     0x3B7920, 0x3B1D70, 0x3DE460, 0x3C9970, 0x3CA120, 0x3C8E50, 0x3BFF30,
-    0x3B8220, 0x3D3BE0)
+    0x3B8220, 0x3D3BE0, 0x3A3F70, 0x3A4F30, 0x3B4FB0,
+    0x3B90D0, 0x3B9CF0)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -388,7 +389,7 @@ class c_native_match:
         ee.m_stubs.update({address: nothing for address in (
             0x3B25A0, 0x1D00F0, 0x38A0C0, 0x1E5850,
             0xF40000, 0xF50000, 0x2E78C0, 0x2E77C0,
-            0x31D060, 0x31D600, 0x31D6E0, 0x35BD00, 0x35BD90,
+            0x31D600, 0x31D6E0, 0x35BD00, 0x35BD90,
             0x2D9EA0, 0x2EFFA0, 0x2F0660, 0x1D0150, 0x1D0110,
             0x30E840, 0x30E8A0, 0x2B0380,
             0x190450, 0x308EC0, 0x308EE0, 0x308F00, 0x308F20,
@@ -408,6 +409,10 @@ class c_native_match:
         ee.m_stubs.update({
             0x1E5500: self._hears(VOICE), 0x1E5780: self._hears(OWN),
             0x1E57F0: self._hears(COMMON), 0x1E5630: self._hears(CRY),
+            0x31D060: lambda at, *_: at, 0x31D500: self._stretches,
+            0x31D5A0: self._stretched, 0x1FCC90: lambda *_: 0,
+            0x1FCEC0: lambda *_: 0, 0x1FD160: lambda *_: 0,
+            0x1FD190: lambda *_: 0,
             0x2D4C30: self._stops_time, 0x1E5570: self._lets_go, 0x1E56F0: self._blow_voice, 0x1E5860: self._hit_sound,
             0x2B8A80: self._spark, 0x3899D0: self._particle,
             0x389B10: lambda one, kind, _camera, group, *_: (
@@ -438,6 +443,7 @@ class c_native_match:
             ee.write_int(met + 184, ee.allocate(0x10), 4)
         ee.m_stubs[0x1CD6D0] = self._leaves
         self.m_fired = []
+        self.m_long = bits(1.0)
         for address in STARTS_OF_SHOTS:
             ee.m_stubs[address] = self._fires
         ee.m_stubs[0x3B2970] = lambda *_: self.m_may_grow()
@@ -463,6 +469,15 @@ class c_native_match:
         for fighter in self.m_fighters:
             ee.write_int(fighter.m_at + 0x340, 16, 4)
             ee.write_int(fighter.m_at + 0x398, 1 + (fighter is two), 4)
+
+    def _stretches(self, *_):
+        """0x31D500: how long an arm is now."""
+        self.m_long = self.m_ee.m_floats[12]
+        return 0
+
+    def _stretched(self, *_):
+        self.m_ee.m_floats[0] = self.m_long
+        return 0
 
     def _of(self, address):
         return next(fighter for fighter in self.m_fighters
@@ -523,11 +538,11 @@ class c_native_match:
         ee.m_registers = registers
         ee.m_floats[:] = floats
 
-    def _lets_go(self, source, which, *_):
+    def _lets_go(self, source, which, place, *_):
         """0x1E5570"""
         number = signed_byte(self.m_ee.read(
             LETS_GO + 124 * which + 4 * self.m_ee.word(
-                self.m_ee.word(source + 4) + 0x528), 1)[0])
+                self.m_ee.word(source + 4) + 0x528) + place, 1)[0])
         return self._hears(VOICE)(source, number & 0xFFFFFFFF)
 
     def _hit_sound(self, source, kind, guarded, *_):
