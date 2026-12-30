@@ -461,6 +461,8 @@ class c_fighter:
         self.m_arm = None                   # a bone, and how far it is raised
         self.m_stretch = 1.0                # how long the right arm is
         self.m_tail = None                  # of Cell, while it reaches out
+        self.m_staff = None                 # of Chi-Chi: how long it is
+        self.m_fan = False                  # of Chi-Chi, in her hand
         self.m_clutch = None                # what its hand does in a move
         self.m_reaction, self.m_once = None, False  # done in this round
         self.m_met = False                  # a blow, in this frame
@@ -829,7 +831,8 @@ class c_fighter:
         if state not in (HIT, GUARDED, HELD):       # 0x47B950
             self.m_news.append(('free',))
         self.m_stop, self.m_stops, self.m_tumble = 0, [], 0.0
-        self.m_clutch = self.m_touch = self.m_tail = None
+        self.m_clutch = self.m_touch = self.m_tail = self.m_staff = None
+        self.m_fan = False
         self.m_parried = False
         if state in (RECOVER, LIE, *ESCAPES):
             self.m_blown = self.m_slammed = False
