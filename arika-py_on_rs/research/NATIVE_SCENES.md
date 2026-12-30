@@ -65,15 +65,30 @@ points, with handles from the points next to them (`0x30B3D0`).
   written for 260 frames (`0x3E5160`, `0x1EBFB0`).
 - Against the machine it is always the player who is shown, under YOU WIN, or
   under YOU LOSE with action 235 and the camera of `lse00` around it.
-- Which way a winner cheers belongs to what it says, which is drawn when the
-  match loads and depends on the opponent (`0x1F5870`). `WAYS` has the chances.
+- Which way a winner cheers belongs to what it says, see below.
+
+## What is said
+
+`ply/pNN/voi` has the lines, one in each file. `0x1F5870` picks three when the
+match loads: for the arrival, a victory and a defeat. They depend on the opponent
+and on luck; `arika_native_speech_data.py` has all of them, `arika_speech.py`
+picks. Nine files are never picked.
+
+A line begins in the third frame of an entrance (`0x1ECAD0`), a cheer (`0x1EC0E0`)
+or a defeat (`0x1EC580`): one frame each to forget the last one, to load, and to
+begin. The game may take longer to load it. It comes from the middle, as loud as
+the voices are. Function `4A` lets an entrance wait for its end, and leaving the
+scene cuts it off (`0x1F5840`).
+
+There is no music before the match; that of the stage begins with the first
+round, that of the winner with its words.
 
 ## Different here
 
 - The game wants its button 0x10 for scenes, and only that of the player who
   arrives. Here any button of either does it.
-- Nobody speaks and nothing trembles yet, and fighter 29 cannot be looked at
-  from closer with the shoulder buttons.
+- Lips do not move with what is said (`0x1E60A0`), nothing trembles yet, and
+  fighter 29 cannot be looked at from closer with the shoulder buttons.
 - After the scene the same match begins again, without the scenes before it.
 - When both win the last round there is no scene, only DRAW GAME; how the game
   goes on was not traced.

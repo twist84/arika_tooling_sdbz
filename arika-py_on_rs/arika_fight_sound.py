@@ -70,6 +70,7 @@ class c_fight_sound:
         """`sound` is a `c_menu_sound`, or None for silence."""
         self.m_sound, self.m_chooser = sound, chooser
         self.m_words, self.m_heard = None, False
+        self.m_speech = None
 
     def _pick(self, number, channel, what):
         """The channel and sample; chance tells which cry it is."""
@@ -104,7 +105,17 @@ class c_fight_sound:
         if line is not None and (words, words.m_age) != self.m_words:
             self.m_sound.play([(REFEREE, line)])
         self.m_words = words, words.m_age
+        self._speak(fight.speech())
         self.m_sound.music(self._music(fight))
+
+    def _speak(self, speech):
+        """What is said in a scene ends with it."""
+        if speech is not self.m_speech:
+            if self.m_speech is not None:
+                self.m_sound.hush()
+            self.m_speech = speech
+        if speech is not None and speech.m_begins is not None:
+            self.m_sound.say(speech.m_begins)
 
     def _music(self, fight):
         if fight.m_before is not None:
@@ -118,6 +129,6 @@ class c_fight_sound:
 
     def stop(self):
         if self.m_sound is not None and self.m_heard:
-            self.m_heard = False
+            self.m_heard, self.m_speech = False, None
             self.m_sound.silence()
             self.m_sound.music(None)

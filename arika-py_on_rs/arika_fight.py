@@ -25,6 +25,7 @@ from arika_scenes import (
     winner_script)
 from arika_planet import STAGE as PLANET, c_planet
 from arika_shots import FLARES, MODELS, model
+from arika_speech import ARRIVES, HAS_LOST, HAS_WON, line_file, pick
 from arika_stage_walls import read_walls
 from arika_stages import parse_hit, parse_stg
 
@@ -148,6 +149,11 @@ class c_fight:
         ends = [LOSER] + [winner_script(number) for number in numbers]
         self.m_scenes = {name: files[name] for name in scripts + ends
                          if name in files} if scenes else {}
+        if scenes:                              # and what is said in them
+            self.m_scenes.update({
+                name: data for name, data in files.items()
+                if name.startswith(tuple(
+                    line_file(number, '') for number in numbers))})
         self.m_age, self.m_rules = 0, (seconds, wins, all(
             name in self.m_scenes for name in ends), versus)
         self.m_pressed = BUTTONS, BUTTONS       # what is held does not count
@@ -156,11 +162,26 @@ class c_fight:
     def restart(self):
         """The match from its first round, and what comes before it."""
         self.m_rounds = c_rounds(*self.m_rules)
+        self._choose_lines()
         self._begin()
         self.m_before = c_before_a_match(
             self.m_scenes, self.m_stage, self.m_fighters,
-            self.m_camera.camera(), self._pose,
-            self._head) if self.m_scenes else None
+            self.m_camera.camera(), self._pose, self._head,
+            [self._line(index, ARRIVES) for index in range(2)]
+        ) if self.m_scenes else None
+
+    def _choose_lines(self):
+        """0x1E8AB0: once for a match."""
+        one, two = self.m_numbers
+        self.m_lines = pick(one, two), pick(two, one)
+
+    def _line(self, index, when):
+        return line_file(self.m_numbers[index], self.m_lines[index][0][when])
+
+    def speech(self):
+        """The `c_speech` of the scene that is shown, or None."""
+        scene = self.m_before or self.m_after
+        return scene.m_speech if scene is not None else None
 
     def _begin(self):
         """A round: both back to where they began."""
@@ -210,10 +231,12 @@ class c_fight:
             self.m_planet.reset((0.0, 0.0, 0.0))
         self._set_up([self._ground(*CHEERS[self.m_stage][index != shown])
                       for index in range(2)])
+        won = shown == self.m_rounds.won()
         self.m_after = c_after_a_match(
-            self.m_scenes, self.m_fighters, shown,
-            shown == self.m_rounds.won(), self.m_camera.camera(), self._pose,
-            self._head)
+            self.m_scenes, self.m_fighters, shown, won,
+            self.m_camera.camera(), self._pose, self._head,
+            self.m_lines[shown][1],
+            self._line(shown, HAS_WON if won else HAS_LOST))
 
     def _places(self, line):
         """0x23AC90: to both sides of the middle of a line.
@@ -249,6 +272,7 @@ class c_fight:
             self.m_after.step()
             self.m_rounds.step(False)
             if self.m_rounds.m_next:
+                self._choose_lines()
                 self._begin()
             return True
         if self.m_still:                        # 0x2D54B0: during a super

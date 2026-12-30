@@ -9,6 +9,7 @@ import random
 
 from arika_native_loading import SKIP, c_letters
 from arika_scene_script import c_machine, c_program, scripts
+from arika_speech import c_speech
 
 LEAVES, ARRIVES = 15, 15                # frames to cover and uncover a stage
 SKIPPED = 5                             # to cover an entrance that is skipped
@@ -20,21 +21,6 @@ ARRIVING = 55                           # the action of an entrance
 STANDING = 101
 IN = 'I'
 CHEERING, OTHERWISE, BEATEN = 232, 233, 235         # 0x1EBFB0, 0x1EC460
-# How a winner cheers goes with what is said, which is drawn (0x1F5870): the
-# chance of the first way, then by opponent. The rest is the second way.
-WAYS = {
-    1: (2 / 3, {5: 3 / 4, 9: 1, 10: 1, 22: 1}),
-    2: (1 / 2, dict.fromkeys((1, 2, 5, 12, 27, 29), 1)),
-    3: (1, dict.fromkeys((1, 3, 4, 5, 10, 12, 27, 28), 1 / 3)),
-    4: (1 / 2, {}), 5: (1, {}), 9: (3 / 5, {}), 10: (1 / 2, {5: 0}),
-    11: (1 / 2, {}), 12: (1 / 2, {}), 22: (4 / 5, {}), 23: (1 / 2, {1: 0}),
-    24: (1 / 2, {25: 0}), 25: (1 / 3, {}),
-    26: (1 / 2, dict.fromkeys((1, 10, 25, 28), 1 / 3)),
-    27: (1, dict.fromkeys((1, 3, 4, 5, 10, 12, 27, 28), 0)),
-    28: (1 / 3, {27: 0}), 29: (2 / 3, {12: 1}),
-    30: (1 / 3, {1: 3 / 4, **dict.fromkeys((4, 5, 10, 12, 27, 28), 2 / 3)})}
-SPECIAL = 28, 27                        # the second way, but no flag for it
-
 
 def stage_script(stage):
     return 'spt/stg/stg%02d00.spt' % SAME.get(stage, stage)
@@ -46,14 +32,6 @@ def entrance_script(number):
 
 def winner_script(number):
     return 'spt/fgt/win%02d.spt' % number
-
-
-def way(number, other, lot=random.random):
-    """The number in 0x1888: 0, 1, or 2 for the special pair."""
-    chance, others = WAYS[number]
-    if (number, other) == SPECIAL:
-        return 2
-    return int(lot() >= others.get(other, chance))
 
 
 class c_veil:
@@ -209,12 +187,14 @@ class c_scene:
     """One script, with a camera, a veil and the fighters it talks about.
 
     `mine` is the fighter of an entrance. `head(fighter)` tells where its head
-    is, and `flags` are what the script may ask for.
+    is, `flags` are what the script may ask for, and `speech` is a `c_speech`
+    that it waits for.
     """
 
     def __init__(self, script, camera, veil, fighters=(), mine=0, head=None,
-                 flags=()):
+                 flags=(), speech=None):
         self.m_camera, self.m_veil = camera, veil
+        self.m_speech = speech
         self.m_fighters, self.m_mine = fighters, mine
         self.m_head = head or (lambda fighter: fighter.m_position)
         self.m_flags, self.m_carried = flags, []
@@ -247,7 +227,8 @@ class c_scene:
                 random.randrange(int(count))),
             0x39: lambda: 1.0, 0x3B: self._fade,
             0x3C: lambda: float(not self.m_veil.busy()),
-            0x4A: lambda _sound: 1.0,               # no voice to wait for
+            0x4A: lambda _sound: float(             # 0x2E22E0
+                self.m_speech is None or not self.m_speech.speaks()),
             0x4B: lambda _kind, _strength: None}    # the ground trembles
 
     def _call(self, function, values):
@@ -324,6 +305,8 @@ class c_scene:
         self.m_veil.start(way != IN, frames)
 
     def step(self):
+        if self.m_speech is not None:
+            self.m_speech.step()
         over = self.m_machine.step()
         self._carried()
         self.m_camera.step()
@@ -344,8 +327,11 @@ def move(fighters, pose):
 class c_before_a_match:
     """The scenes in their order; a button leaves the one that plays."""
 
-    def __init__(self, files, stage, fighters, camera, pose=None, head=None):
+    def __init__(self, files, stage, fighters, camera, pose=None, head=None,
+                 says=(None, None)):
+        """`says` has the file of what each one says, without its ending."""
         self.m_fighters, self.m_first = fighters, camera
+        self.m_says, self.m_speech = says, None
         self.m_pose, self.m_head = pose, head
         self.m_veil, self.m_stage = c_veil(), stage
         self.m_letters, self.m_cut = c_letters(SKIP), False
@@ -359,15 +345,21 @@ class c_before_a_match:
         self._next()
 
     def _next(self):
+        if self.m_speech is not None:
+            self.m_speech.stop()
+        self.m_speech = None
         if not self.m_coming:
             self.m_over, self.m_scene = True, None
             for fighter in self.m_fighters:
                 fighter.m_hidden = False
             return
         name, self.m_who = self.m_coming.pop(0)
+        if self.m_who is not None and self.m_says[self.m_who]:
+            self.m_speech = c_speech(self.m_files, self.m_says[self.m_who])
         self.m_scene = c_scene(
             scripts(self.m_files[name])[0], c_scene_camera(self.m_first),
-            self.m_veil, self.m_fighters, self.m_who or 0, self.m_head)
+            self.m_veil, self.m_fighters, self.m_who or 0, self.m_head,
+            speech=self.m_speech)
         self.m_age, self.m_leaves, self.m_cut = 0, False, False
         for index, fighter in enumerate(self.m_fighters):
             fighter.m_hidden = self.m_who is None
@@ -420,20 +412,24 @@ class c_after_a_match:
     """Who won, or who lost against the machine; it goes on until told."""
 
     def __init__(self, files, fighters, shown, won, camera, pose=None,
-                 head=None, lot=random.random):
-        """`shown` is 0 or 1, and `won` whether that one has."""
+                 head=None, way=0, says=None):
+        """`shown` is 0 or 1, and `won` whether that one has.
+
+        `way` is how a winner cheers, and `says` the file of what is said.
+        """
         self.m_fighters, self.m_pose = fighters, pose
         one, other = fighters[shown], fighters[1 - shown]
-        numbers = one.m_moves.m_number, other.m_moves.m_number
-        self.m_way = way(*numbers, lot) if won else None
+        number = one.m_moves.m_number
+        self.m_way = way if won else None
+        self.m_speech = c_speech(files, says) if says else None
         one.play(BEATEN if not won else OTHERWISE if self.m_way else CHEERING)
         one.m_hidden, other.m_hidden = False, True
         # A loser is called the other one, as if the winner told of it.
         self.m_scene = c_scene(
-            scripts(files[winner_script(numbers[0]) if won else LOSER])[0],
+            scripts(files[winner_script(number) if won else LOSER])[0],
             c_scene_camera(camera), c_veil(), fighters,
             shown if won else 1 - shown, head,
-            {None: (), 0: (1,), 1: (0,), 2: (2,)}[self.m_way])
+            {None: (), 0: (1,), 1: (0,), 2: (2,)}[self.m_way], self.m_speech)
 
     def step(self):
         move(self.m_fighters, self.m_pose)

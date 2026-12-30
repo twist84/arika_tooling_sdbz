@@ -50,6 +50,7 @@ class c_heard:
 def a_fight(fighters, words=None, stage=3):
     return SimpleNamespace(
         m_fighters=fighters, m_stage=stage, m_before=None, m_after=None,
+        speech=lambda: None,
         m_rounds=SimpleNamespace(m_words=words or c_words(ROUND)))
 
 
