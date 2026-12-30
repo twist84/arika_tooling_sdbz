@@ -74,7 +74,7 @@ STARTS_OF_SHOTS = (
     0x3B8220, 0x3D3BE0, 0x3A3F70, 0x3A4F30, 0x3B4FB0,
     0x3B90D0, 0x3B9CF0, 0x3BD070, 0x3BD880, 0x3BAB20, 0x3D1F30, 0x3CB150,
     0x3B7C80, 0x3B8980, 0x3C1330, 0x3D3BE0,
-    0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130)
+    0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130, 0x3BF410, 0x3ADE30, 0x3AAE40)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -411,7 +411,7 @@ class c_native_match:
             0x3B25A0, 0x1D00F0, 0x38A0C0, 0x1E5850,
             0xF40000, 0xF50000, 0x2E78C0, 0x2E77C0, 0x361FB0,
             0x31D600, 0x31D6E0, 0x35BD00, 0x35BD90,
-            0x2D9EA0, 0x2EFFA0, 0x2F0660, 0x1D0150, 0x1D0110,
+            0x2D9EA0, 0x2F0660, 0x1D0150, 0x1D0110,
             0x30E840, 0x30E8A0, 0x2B0380,
             0x190450, 0x308EC0, 0x308EE0, 0x308F00, 0x308F20,
             0x308F40, 0x308F60, 0x309010, 0x309060, 0x1EDFB0, 0x1CBA70,
@@ -434,6 +434,8 @@ class c_native_match:
             0x2EE070: lambda *_: 0, 0x2EDEF0: lambda *_: 0,
             0x1CB670: lambda *_: 0, 0x2EE470: lambda *_: 0xFFFFFFFF,
             0x2EE040: lambda at, *_: at + 0x30,
+            0x2F06E0: lambda *_: 0, 0x2F09C0: lambda *_: 0,
+            0x2F03F0: self._ring,
             0x31D5A0: self._stretched, 0x1FCC90: lambda *_: 0,
             0x1FCEC0: lambda *_: 0, 0x1FD160: lambda *_: 0,
             0x1FD190: lambda *_: 0,
@@ -551,6 +553,12 @@ class c_native_match:
                     (channel, number))
             return 0
         return hear
+
+    def _ring(self, at, *_):
+        """Of 16, on the floor or in the air, with a sound of its own."""
+        number = self.m_ee.m_registers[8] & 0xFFFFFFFF
+        return self._hears(COMMON)(self.m_ee.word(at + 0x1870), (
+            45 if number == 0xFFFFFFFF else number))
 
     def _blow_voice(self, source, kind, *_):
         """0x1E56F0"""

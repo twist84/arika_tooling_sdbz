@@ -41,7 +41,8 @@ MODELS = {2: ('e02244', 'e02245', 'e02340'),
           10: ('e10346',),
           11: ('e09250', 'e09304', 'e09342', 'e11272'),
           12: ('e12273', 'e12319', 'e12349'),
-          22: ('e22276',), 23: ('e23282',),
+          22: ('e22276',), 23: ('e23282', 'e23353'),
+          24: ('e25352', 'e24286', 'e24354'), 25: ('e25352',),
           27: ('e05255', 'e05344'),
           29: ('e02244', 'e02245', 'e02340', 'e29291'),
           30: ('e03252',)}
@@ -1317,3 +1318,69 @@ class c_cross(c_shot):
     def part(self, name):
         return self.m_turn, tuple(
             self.m_wide if name == 'HdAA' else self.m_tall), 1.0
+
+
+class c_pulses(c_shot):
+    """0x3BF330: three of its shape, one behind the other."""
+    LATER, FAR = 3, -3.0
+    # How long each looks, by its age (0x4AE9F0): from when, and how fast.
+    LONG = (0, 0.0, 0.15), (13, 2.0, -0.3), (16, 1.5, 0.16)
+
+    def seen(self, name):
+        if name != 'BdAA':
+            return super().seen(name)
+        out = []
+        for index in range(3):
+            age = self.m_age - 1 - index * self.LATER
+            if age >= 0:
+                since, long, faster = next(
+                    key for key in reversed(self.LONG) if age >= key[0])
+                out.append((index * self.FAR * self.m_data.m_speed, 0.0, (
+                    1.0, 0.5, max(0.01, long + faster * (age - since + 1))),
+                    1.0))
+        return out
+
+
+class c_barrier(c_field):
+    """0x3ADCE0: a ball around who makes it, that hits again and again."""
+    STAYS, m_rises = True, None
+    PARTS_BY = ((('HdAA', 'BlAA', 'BlBA'), None, 0x4AD050, 0x4AD190),
+                (('HdAB', 'BlAB', 'BlBB'), None, 0x4AD110, 0x4AD1C0))
+
+    def __init__(self, *arguments, lasts=90, **more):
+        super().__init__(*arguments, **more)
+        self.m_life = lasts
+
+    def rise(self):
+        return self.m_level + (self.m_count == self.m_data.m_count)
+
+
+class c_flash_down(c_shot):
+    """0x3AAD70: out of an arm into the floor, where it bursts."""
+    STAYS, m_rises = True, None
+
+    def __init__(self, *arguments, burst=None, **more):
+        super().__init__(*arguments, **more)
+        self.m_burst = burst
+
+    def rise(self):
+        return self.m_level
+
+    def fired(self):
+        return (*super().fired()[:-1], self.m_yaw)
+
+    def step(self):
+        super().step()
+        if self.m_state == FADES and self.m_burst is not None:  # 0x3AB3C0
+            self.m_after.append(c_crater(
+                self.m_owner, self.m_burst, self.m_hits, self.m_bone,
+                (0.0, 0.0, 0.0), 2, look=self.m_look, pitch=0.0))
+            self.m_burst = None
+
+
+class c_crater(c_field):
+    """0x3ABC10: the burst of a shot that went into the floor."""
+    STAYS, m_rises = True, None
+
+    def rise(self):
+        return self.m_level

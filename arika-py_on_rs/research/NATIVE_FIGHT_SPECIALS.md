@@ -88,8 +88,14 @@ guarding, adds 10 to the super gauge.
 | 39 | Cell | up to three shots, heavy ones in pairs |
 | 40 | Cell | around where the opponent was, with four shots |
 | 41 | Cell | the tail takes hold: light drinks ki, heavy the super gauge |
+| 42 | Android 17, 18 | a shot out of one hand |
 | 43 | Android 17, 18 | a kick |
+| 44 | Android 18 | flies at the opponent, takes hold and comes down on top |
 | 45 | Android 16 | a shot out of his arm |
+| 46 | Android 16 | with the shoulder |
+| 47 | Android 16 | out of the air, straight down; both buttons |
+| 48 | Android 16 | a grab with one, two or three throws |
+| 49 | Android 17 | a leap with a kick; pressing goes on with more |
 | 54 | Majin Vegeta | a ball that waits, flies and bursts |
 | 67, 93 | Frieza, Cyborg Frieza | three shots, or one, that turn under the opponent |
 | 71 | Gohan | flies at the opponent; light or heavy once more goes on |
@@ -104,9 +110,12 @@ guarding, adds 10 to the super gauge.
 | 111 | Krillin | ten discs around him, then all at the opponent |
 | 112 | Trunks | five cuts, and when one hit a great one |
 | 114 | Cell | shots for 70 frames; pressing on hurries them |
+| 115 | Android 17, 18 | a row of shots; pressing on hurries them |
+| 116 | Android 16 | out of both arms into the floor, which bursts |
+| 117 | Android 17 | a ball around him, for all of the super gauge |
 | 134 | Goku, Vegeta, Gohan, Trunks | a Super Saiyan for the rest of the round |
 
-`61` of the `88` moves that fighters have without a card are there. The effect
+`72` of the `88` moves that fighters have without a card are there. The effect
 of a move is `eff/eNN/eNNmmm.ebz`, named after its slot on the ground.
 
 ## Beams
@@ -159,6 +168,16 @@ without a guard hangs in front of its tip until 80 of ki or 40 of the super
 gauge are gone, or none is left. With both buttons he would take over a
 command; that needs a card and is left out.
 
+## The grab of Android 16
+
+`0x20BD30` on. Every time it takes hold, the one after it goes a step further
+(`+0x18D8`, which counts 0, 1, 2 and begins again): first only `0x20BFB0`, then
+that and `0x20C4D0`, then both and `0x20D420`. Each part goes up in the air and
+comes down; the blow of a part counts when the next begins, and the last one is
+let go. After the first two that is reaction 28, which is the 27 of other
+throws with a ring instead of dust. While he holds somebody, walls do not
+matter for them (flag `0x10`).
+
 ## Parries
 
 A hit with `0x400` or `0x800` meets the opponent's blow of that moment and
@@ -183,7 +202,9 @@ the shots look was only judged by eye.
 
 ## Not there yet
 
-- The other 27 moves: many have a shot of their own, and some are throws.
+- The other 16 moves: some have a shot of their own, and some are throws.
+- The ring that 16 leaves on the floor (`0x3CD0D0`), the light around the leg
+  of 17 as he kicks, and that 16 is without hands while they are off.
 - The one with a bomb on the back does not flash yet.
 - Moves and skills from cards, the camera and the darker stage of supers, the
   messages for a move just in time, and going on from one move into the next.

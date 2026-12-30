@@ -62,9 +62,15 @@ class ActionClockTests(unittest.TestCase):
         with self.assertRaises(ValueError):startup_control([dict(flags=0x100000)],0)
         with self.assertRaises(ValueError):startup_control([dict(flags=0x400000)],0)
 
-    def test_zero_range_rejected(self):
-        segments=self.fixture();segments[0]['motion']['frame_count']=1
-        with self.assertRaises(ValueError):c_action_clock(segments)
+    def test_a_part_without_length_runs_out(self):
+        segments = self.fixture()
+        segments[0]['record'].update(speed=.2, start_frame=0, end_frame=0)
+        segments[0]['motion'].update(fps=60)
+        player, frames = c_action_clock(segments), 0
+        while not player.m_index:
+            player.step(1 / 60)
+            frames += 1
+        self.assertEqual(frames, 4)     # one of five was there at once
 
     def test_inheritance_precedes_special_setup_tick(self):
         clock=c_native_clock(2,1,blend=-1,inherited_blend=(2,1))

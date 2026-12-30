@@ -66,8 +66,8 @@ class c_action_clock:
         self.m_clock=c_native_clock(motion['fps'],motion['frame_count'],start=record['start_frame'],end=record['end_frame'],
             speed=record['speed'],blend=blend_request,scale_channels=motion['channel_counts'][2],
             inherited_blend=None if old is None else (old.m_blend_total,old.m_blend_remaining))
-        require(self.m_clock.m_initialization_tick is None,'zero-range common-action setup is not yet supported')
-        self.m_state=self.m_clock.snapshot()
+        # A part without length gets its first tick at once (0x1B9968).
+        self.m_state=self.m_clock.m_initialization_tick or self.m_clock.snapshot()
         self.m_events.append(dict(segment=index,reason=reason,carry_in=carry,settings=startup_settings(record,blend_request),
             clock_setup=copy.deepcopy(self.m_state),clears_previous_bridge=True))
 

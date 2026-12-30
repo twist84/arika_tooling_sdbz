@@ -9,6 +9,8 @@ from bisect import bisect_right
 import math
 import random
 
+import numpy as np
+
 from arika_action_clock import c_action_clock, startup_control
 from arika_fighter_attacks import begin_attack
 from arika_fighter_homing import (
@@ -118,8 +120,6 @@ class c_moves:
     def _record(self, slot, motion, variant, start, end, flags, speed=1.0):
         if self.m_number in BRISK and 102 <= slot <= 105:
             speed = BRISK_SPEED
-        if start == end:                # as good as still, for the clock
-            end, speed = start + 1.0, 0.01
         return dict(motion_id=motion, variant=variant, start_frame=start,
                     end_frame=end, flags=flags & ~AGAIN, speed=speed,
                     again=bool(flags & AGAIN))
@@ -434,6 +434,7 @@ class c_fighter:
         self.m_state, self.m_stance, self.m_timer = STAND, GROUND, 0
         self.m_grounded, self.m_rising = True, False
         self.m_careful = False                      # flag 8
+        self.m_unwalled = False                     # flag 0x10: no walls
         self.m_mirrored = False                     # the camera is behind
         self.m_away = False                         # its back to the opponent
         self.m_seen = [(0, 0)] * 3                  # newest first
@@ -473,6 +474,7 @@ class c_fighter:
         self.m_sword = c_sword(moves.m_number) if (
             moves.m_number in SWORDS) else None
         self.m_tumble = 0.0                         # turned head over heels
+        self.m_drivers = 0                          # what the next of 16 does
         self.m_trails = False                       # light while it homes in
         self.m_super, self.m_first = 0, False       # is the first hit over?
         self.m_counts = True                        # while a round goes on
@@ -757,6 +759,11 @@ class c_fighter:
         """0x302750: where the opponent was a frame ago."""
         x, _y, z = (b - a for a, b in zip(self.m_last, self.m_other.m_last))
         return math.atan2(x, z)
+
+    def above(self):
+        """0x302750: how steep it was up to the opponent, down is more."""
+        x, y, z = (b - a for a, b in zip(self.m_last, self.m_other.m_last))
+        return -math.atan2(y, math.hypot(x, z))
 
     def enter_later(self, state, argument=None):
         """0x1CC120: once it does not stand still any more after a hit."""
@@ -1289,11 +1296,22 @@ class c_fighter:
 
     def thrown_damage(self, hit):
         """0x30E120: here a tough one gets as much as any other."""
-        damage, combo = DAMAGE[hit.m_damage] * (
-            1 + self.m_other.more_power()), self.m_combo
-        less = min(0.65, 0.05 * max(0, combo - 2)) if combo <= 50 else (
-            0.65 + 0.01 * (combo - 50))
-        return int(damage - damage * min(MOST_DAMAGE_LESS, less) + 1e-4)
+        return self._less(DAMAGE[hit.m_damage] * (
+            1 + self.m_other.more_power()), self._combo_less())
+
+    def _combo_less(self):
+        """0x30E0A0: of the damage, after three hits in a row."""
+        if self.m_combo > 50:
+            return min(MOST_DAMAGE_LESS, 0.65 + 0.01 * (self.m_combo - 50))
+        return min(0.65, 0.05 * max(0, self.m_combo - 2))
+
+    @staticmethod
+    def _less(damage, *parts):
+        """So much less, as exact as the original's numbers are."""
+        less, damage = np.float32(0), np.float32(damage)
+        for part in parts:
+            less = np.float32(part) + less
+        return int(damage - damage * min(np.float32(1), less))
 
     def shoot(self, kind):
         """A blast that belongs to a throw."""
@@ -1328,15 +1346,12 @@ class c_fighter:
         """
         if guarded and not (hit.m_flags & 1 and hit.m_flags & 0x1E):
             return 0
-        combo = self.m_combo
-        less = min(0.65, 0.05 * max(0, combo - 2)) if combo <= 50 else (
-            min(0.8, 0.65 + 0.01 * (combo - 50)))
-        less += DEFENCE.get(self.m_moves.m_number, 0.15)
-        if guarded:
-            less += 0.7 if hit.m_flags & 0xA else 0.75
         damage = DAMAGE[hit.m_damage] * min(
             1.75, 1 + more + (0.05 if stronger else 0))
-        return int(max(1.0, damage - damage * min(1.0, less)) + 1e-4)
+        return max(1, self._less(
+            damage, DEFENCE.get(self.m_moves.m_number, 0.15),
+            (0.7 if hit.m_flags & 0xA else 0.75) if guarded else 0.0,
+            self._combo_less()))
 
     # -- movement -----------------------------------------------------------
 
@@ -1515,7 +1530,7 @@ class c_fighter:
         True when a wall was there.
         """
         x, y, z = self.m_position
-        stop = self.m_wall and self.m_wall(
+        stop = self.m_wall and not self.m_unwalled and self.m_wall(
             self.m_last, self.m_position, self.m_moves.m_wide)
         self.m_side = stop or None
         if max(abs(a - b) for a, b in zip(
