@@ -32,6 +32,7 @@ from arika_speech import (
     ARRIVES, HAS_LOST, HAS_WON, SCENE, c_face, face_programs, line_file, pick)
 from arika_stage_walls import read_walls
 from arika_stages import parse_hit, parse_stg
+from arika_training import c_partner, c_training_rounds
 from arika_tremble import KNOCKED_OUT, c_trembles
 
 COMMON = 'ply/p00/p00x.pmt'                 # motions that all may use
@@ -125,7 +126,7 @@ class c_fight:
 
     def __init__(self, files, stage, numbers, start=0, seconds=SECONDS,
                  wins=WINS, scenes=False, versus=None, computers=(None, None),
-                 run=None):
+                 run=None, training=None):
         """With `scenes` those are shown that the archive has.
 
         `computers` tells for each whether the computer plays it: as which of
@@ -133,7 +134,8 @@ class c_fight:
         both are played by somebody, or by nobody.
 
         With a `c_run` the first one plays a match of the original game. It
-        ends once, and `m_result` tells how.
+        ends once, and `m_result` tells how. A `c_training` tells how both
+        train, without rounds or scenes.
         """
         missing = [name for name in needed(stage, numbers)
                    if name not in files]
@@ -141,7 +143,9 @@ class c_fight:
             raise ValueError('not in the archive: ' + ', '.join(missing))
         ground = stage_files(stage)[0]
         self.m_stage, self.m_numbers = stage, tuple(numbers)
-        self.m_run = run
+        self.m_run, self.m_training = run, training
+        if training is not None:
+            scenes, computers, versus = False, (None, None), True
         if run is not None:
             computers, versus = (None, run.m_place), False
         self.m_computers = tuple(computers)
@@ -158,8 +162,11 @@ class c_fight:
             files[fighter_file(number) + 'a.mdl'], self.m_motions[number],
             self.m_motions)
             for number in numbers]
+        if training is not None:
+            self.m_walls.m_crates = training.crates()
         starts = STARTS[stage]
-        self.m_places = self._places(starts[start % len(starts)])
+        self.m_start = starts[start % len(starts)]
+        self.m_places = self._places(self.m_start)
         scripts = [stage_script(stage)] + [
             entrance_script(number) for number in numbers]
         ends = [LOSER] + [winner_script(number) for number in numbers]
@@ -180,7 +187,8 @@ class c_fight:
 
     def restart(self):
         """The match from its first round, and what comes before it."""
-        self.m_rounds = c_rounds(*self.m_rules)
+        self.m_rounds = c_rounds(*self.m_rules) if (
+            self.m_training is None) else c_training_rounds(self.m_training)
         self.m_result = self.m_asks = self.m_finale = None
         self.m_broken = set()                   # nodes of the stage
         self.m_clicks = []                      # what a menu sounds like
@@ -277,7 +285,43 @@ class c_fight:
             self.m_fighters, self._hand, self._body, self._blow,
             self.m_walls.strike)
 
+    def train(self, what=None):
+        """The pause menu changed something, or resets the numbers."""
+        if what == 'reset':
+            self.m_rounds.reset()
+        elif what == 'crates':
+            self.furnish()
+        elif what == 'opponent':
+            self._computers()
+        elif what in ('super', 'ki'):
+            self.m_rounds.tell()
+            if what == 'super':
+                self.m_rounds.fill_super()
+
+    def furnish(self):
+        """0x407920: what stands in the room, and both to their places."""
+        asked = self.m_training.crates()
+        if asked == self.m_walls.m_crates:
+            return
+        self.m_walls.m_crates = asked
+        self.m_places = self._places(self.m_start)
+        rounds = self.m_rounds
+        counts, history = rounds.m_counts, rounds.m_history
+        self._begin()
+        rounds.m_counts, rounds.m_history = counts, history
+
+    def back(self):
+        """0x407150: both stand still at once, where they are."""
+        for fighter in self.m_fighters:
+            fighter.enter(0)
+
     def _computers(self):
+        if self.m_training is not None:
+            other = self.m_fighters[1]
+            other.m_computer = c_partner(other, self.m_training) if (
+                self.m_training.partner()) else None
+            other.m_sees = lambda: ()
+            return
         for fighter, rank in zip(self.m_fighters, self.m_computers):
             if rank is not None:
                 fighter.m_computer = c_computer(
@@ -369,6 +413,8 @@ class c_fight:
             self.m_trembles.rest()
             return True
         moved = self.m_rounds.moves()
+        if self.m_training is not None:
+            self.m_rounds.m_history.step(buttons[0])
         if moved:
             step_match(self.m_fighters, buttons, self.m_camera, self._meets,
                        self._pose, self.m_blasts)
@@ -465,6 +511,8 @@ class c_fight:
             self.m_rounds.m_words.sprites())
 
     def letters(self):
+        if self.m_training is not None:
+            return self.m_rounds.letters()
         if self.m_before is not None:
             return self.m_before.letters()
         asks = self.m_asks or self.m_finale

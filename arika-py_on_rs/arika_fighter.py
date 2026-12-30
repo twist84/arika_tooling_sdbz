@@ -472,6 +472,8 @@ class c_fighter:
         self.m_staff = None                 # of Chi-Chi: how long it is
         self.m_fan = False                  # of Chi-Chi, in her hand
         self.m_clouds = []                  # under her feet
+        self.m_unbeaten = False             # in training
+        self.m_endless_ki = self.m_endless_super = False
         self.m_clutch = None                # what its hand does in a move
         self.m_reaction, self.m_once = None, False  # done in this round
         self.m_met = False                  # a blow, in this frame
@@ -599,7 +601,7 @@ class c_fighter:
 
     def pay(self, ki, wait=KI_WAIT):
         """0x1D0490, 0x1D2680"""
-        if self.m_counts:
+        if self.m_counts and not self.m_endless_ki:
             self.m_ki, self.m_wait = max(0.0, self.m_ki - ki), wait
 
     @staticmethod
@@ -1334,6 +1336,10 @@ class c_fighter:
         return -sum(a * b for a, b in zip(
             self.m_speed, way[0])) >= reach[1] * speed
 
+    def _as_a_player(self):
+        """0x30DD40: also one that stands there in training."""
+        return self.m_computer is None or self.m_computer.m_skill is None
+
     def lose(self, damage, flags=0):
         """0x1D0260: health, whatever the reason."""
         if self.m_counts and damage > 0:
@@ -1342,7 +1348,7 @@ class c_fighter:
 
     def _suffer(self, damage):
         alive = self.m_health
-        self.m_health = max(0, alive - damage)
+        self.m_health = max(int(self.m_unbeaten), alive - damage)
         if alive and not self.m_health:
             self.sound(BEATEN, CRY)
 
@@ -1352,13 +1358,13 @@ class c_fighter:
 
     def hurts(self, hit):
         """0x30DD40: how much a hit of it takes away."""
-        return DAMAGE[hit.m_damage] if self.m_computer is None else (
+        return DAMAGE[hit.m_damage] if self._as_a_player() else (
             DAMAGES[hit.m_damage][self.m_computer.m_skill])
 
     def _tough(self):
         """0x30DE50"""
         number = self.m_moves.m_number
-        return DEFENCE.get(number, 0.15) if self.m_computer is None else (
+        return DEFENCE.get(number, 0.15) if self._as_a_player() else (
             DEFENCES[number][self.m_computer.m_skill])
 
     def thrown_damage(self, hit):
@@ -1400,7 +1406,7 @@ class c_fighter:
 
     def spend(self, amount):
         """0x1D0550"""
-        if self.m_counts:
+        if self.m_counts and not self.m_endless_super:
             self.m_super = max(0, self.m_super - amount)
 
     def stop_time(self, bone):

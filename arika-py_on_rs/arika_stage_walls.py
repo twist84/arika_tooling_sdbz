@@ -9,6 +9,7 @@ import math
 
 import numpy as np
 
+from arika_crates import crate_of
 from arika_models import local_matrix, quaternion
 from arika_planet import part_of
 
@@ -139,6 +140,7 @@ class c_hit_object:
         self.m_center, self.m_radius = center, radius
         self.m_polygons, self.m_part = polygons, None
         self.m_control = None           # the node that breaks with it
+        self.m_crate = None             # what stands in the training room
 
     def moved(self, matrix):
         """The same, taken elsewhere by a matrix that keeps its shape."""
@@ -225,6 +227,7 @@ class c_stage_walls:
 
     def __init__(self, objects):
         self.m_objects, self.m_gone = list(objects), set()
+        self.m_crates = frozenset()     # those that are there
         self.m_marked = all(one.m_flags & NOT_FIGHTERS for one in (
             self.m_objects) if one.m_kind & FLOOR)
         self.m_kinds, self.m_parts, self.m_moved = {}, {}, {}
@@ -253,7 +256,9 @@ class c_stage_walls:
         gaps = centers - start - parts[:, None] * along
         near = (gaps * gaps).sum(1) <= (2 * radius + radii) ** 2
         return [self._now(objects[index]) for index in np.flatnonzero(near)
-                if objects[index].m_name not in self.m_gone]
+                if objects[index].m_name not in self.m_gone and (
+                    objects[index].m_crate is None or
+                    objects[index].m_crate in self.m_crates)]
 
     def _now(self, one):
         matrix = self.m_parts.get(one.m_part)
@@ -446,6 +451,7 @@ def read_walls(scene, hit):
                 objects.append(place(one, hit, world, reference['flags']))
                 objects[-1].m_part = part_of(names, parents, index)
                 objects[-1].m_control = control
+                objects[-1].m_crate = crate_of(names, parents, index)
         waiting += [(child, world, control)
                     for child in reversed(node['children'])]
     return c_stage_walls(objects)

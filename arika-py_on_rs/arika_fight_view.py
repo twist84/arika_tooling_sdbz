@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image
 
 from arika_actions import resolve_hands, sample_hands
+from arika_crates import crate_of
 from arika_face_bake import resolve_faces
 from arika_beams import JOINTS, LOOK, c_beam
 from arika_blasts import OWN_SPIN, SPIN, SWELL, SWELLS, THROWERS, look
@@ -30,6 +31,7 @@ from arika_stage_break_preview import c_stage_break_preview
 from arika_stages import build_stage_gltf, parse_stg
 from arika_shots import (
     FLARES, MODELS as SHOT_MODELS, model as shot_model)
+from arika_training import STAGE as ROOM
 from arika_sword import FULL, HAND, OTHER, PIECES, STREAK, SWORDS
 from arika_wish_view import (
     c_actor, c_renderer, camera_matrix, place_matrix, shown_parts)
@@ -292,7 +294,8 @@ class c_fight_view:
         self.m_stage = c_actor(render, document, True, self._part(
             document) if fight.m_planet is not None else self._piece(
                 document, self.m_breaks.m_whose) if (
-                    self.m_breaks is not None) else None)
+                    self.m_breaks is not None) else self._part(
+                        document, crate_of) if fight.m_stage == ROOM else None)
         self.m_sky = [value / 255 for value in STAGE_CLASS_RGB[
             'CStage%02d' % fight.m_stage][0]]
         self.m_bodies = [
@@ -533,8 +536,8 @@ class c_fight_view:
                         (1, 1, 1, flash.m_shown), 'light', 0.0)
 
     @staticmethod
-    def _part(document):
-        """Which part of the planet a node belongs to."""
+    def _part(document, part_of=part_of):
+        """Which part of the planet, or crate, a node belongs to."""
         nodes = document['nodes']
         names = [node.get('name') for node in nodes]
         parents = {child: index for index, node in enumerate(nodes)
@@ -591,7 +594,9 @@ class c_fight_view:
             gone |= self.m_breaks.gone(fight.m_broken)
             parts = self.m_breaks.shifts()
         for batch in self.m_stage.m_batches:
-            if batch['part'] in gone:
+            if batch['part'] in gone or fight.m_stage == ROOM and (
+                    batch['part'] is not None) and (
+                        batch['part'] not in fight.m_walls.m_crates):
                 continue
             place = parts.get(batch['part'])
             render.draw(batch, matrix if place is None else matrix @ place,
