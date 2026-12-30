@@ -7,6 +7,7 @@ import unittest
 
 import arika_native_special_data as data
 from arika_commands import CIRCLE, c_command, c_pad
+from arika_fight_flashes import c_flashes, glow
 from arika_fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, HOVERING, JUMP, LIGHT, SPECIAL,
     c_fighter, c_moves, flat_floor, step_match)
@@ -108,6 +109,17 @@ class c_special_tests(unittest.TestCase):
         self.assertEqual((one.m_health, one.m_super), (health - 40, 64))
         one.m_health = 1
         self.assertNotIn(SPECIAL, play(fighters, [0] * 20 + [ALL_THREE] * 2))
+
+    def test_the_glow_lasts_as_long_as_the_move(self):
+        one, _two = fighters = pair()
+        play(fighters, [ALL_THREE] * 2)
+        self.assertEqual(glow(1, one.m_glow), 'eff/e01/e01243')
+        flashes = c_flashes({})
+        flashes.step(fighters)
+        self.assertEqual(flashes.m_glows[0][2], 'eff/e01/e01243z')
+        play(fighters, [0] * 90)
+        flashes.step(fighters)
+        self.assertEqual((one.m_glow, flashes.m_glows), (None, {}))
 
     def test_a_blow_goes_on_into_it_only_when_it_hit(self):
         for apart, wanted in ((16.0, True), (90.0, False)):

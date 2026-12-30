@@ -311,7 +311,8 @@ class c_native_fighter:
             ground=bool(word(self.m_at + 0x340) & 16),
             action=(self.m_slot, self.m_action.m_index, self.m_action.frame),
             safe=self._timers(), sword=(self.m_drawn, self.m_glows),
-            since=self._since(), homes=self._homes(), heard=heard(self.m_heard))
+            since=self._since(), homes=self._homes(),
+            heard=heard(self.m_heard))
 
     def _since(self):
         """What 0x1CCDF0 asks: how long a swing lasts, may it be left?"""
@@ -354,7 +355,8 @@ class c_native_match:
         for function in ROWS_BEGIN:
             ee.call(function)
         for address in (0x1110C0, 0x1DA010):
-            ee.m_stubs[address] = lambda size, *_: ee.allocate(size + 15 & ~15)
+            ee.m_stubs[address] = lambda size, *_: ee.allocate(
+                size + 15 & ~15)
         nothing = lambda *_: 0
         world, table, engine = (ee.allocate(size) for size in (16, 256, 1024))
         ee.write_int(engine + 132, ee.allocate(1024), 4)

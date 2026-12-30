@@ -280,6 +280,7 @@ def trade(fighter, _heavy):
     """0x1F8440, 0x1F85D0: health for the super gauge."""
     fighter.face()
     fighter.play(slot_of(fighter, 6), 0, 0.02)
+    fighter.m_glow = 6
     done = False
     while True:
         yield

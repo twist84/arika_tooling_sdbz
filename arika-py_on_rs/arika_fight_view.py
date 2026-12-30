@@ -17,7 +17,8 @@ from arika_dat import container, tim2_rgba
 from arika_effects import ADDS, CLEAR, DARKENS
 from arika_fight_body import MIDDLE
 from arika_fight import c_eyes, fighter_file, stage_files
-from arika_fight_flashes import MODEL, c_flashes
+from arika_fight_flashes import MODEL, c_flashes, glow
+from arika_fighter_specials import SCRIPTS
 from arika_models import build_gltf, local_matrix, parse_model
 from arika_planet import part_of
 from arika_stage_background import STAGE_CLASS_RGB
@@ -178,8 +179,11 @@ class c_fight_view:
             self._streak(files) if fighter.m_sword is not None and (
                 STREAK in files) else None for fighter in fight.m_fighters]
         self.m_flashes = c_flashes(files)
-        self.m_lights = {batch['name']: batch for batch in self._model(
-            files, MODEL).m_batches} if MODEL + '.mdl' in files else {}
+        self.m_lights = {
+            (name, batch['name']): batch for name in {MODEL, *(
+                glow(number, move) + 'z' for number in set(fight.m_numbers)
+                for move in SCRIPTS)} if name + '.mdl' in files
+            for batch in self._model(files, name).m_batches}
         self.m_eyes, self.m_seen = c_eyes(), fight.camera()
         self.restart()
 
@@ -243,8 +247,8 @@ class c_fight_view:
         right /= np.linalg.norm(right) or 1.0
         facing = np.eye(4)
         facing[:3, :3] = np.stack((right, np.cross(back, right), back), 1)
-        for place, copy in self.m_flashes.copies():
-            batch = self.m_lights.get(copy.name)
+        for place, copy, model in self.m_flashes.copies():
+            batch = self.m_lights.get((model, copy.name))
             if batch is None:
                 continue
             at, size = place @ copy.matrix, np.linalg.norm(place[:3, 0])

@@ -461,6 +461,7 @@ class c_fighter:
         self.m_phase, self.m_bob = 0, 0.0           # up and down in the air
         self.m_specials = c_specials(moves.m_number)
         self.m_reversal = False                     # up again, just now
+        self.m_glow = None                          # of which special move
         self.m_slot, self.m_action = None, None
         self.play(101)
 
@@ -739,7 +740,7 @@ class c_fighter:
             self.m_presses = []
         elif self.m_state == SPECIAL:               # 0x1E2D70
             self.m_careful = self.m_landed = False
-            self.m_presses = []
+            self.m_presses, self.m_glow = [], None
         elif self.m_state == THROWS and self.m_other.m_state == HELD and (
                 state != RECOVER):
             self.m_other.enter(FALL)                # as nobody holds it now

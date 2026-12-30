@@ -92,7 +92,8 @@ instead (`0x318470`, `0x1DF110`), unless the hit has the flag `0x80`.
 
 ## Not played yet
 
-What skills change and special moves. Sounds and sparks are in
+What skills change. Special moves are in
+`NATIVE_FIGHT_SPECIALS.md`. Sounds and sparks are in
 `NATIVE_FIGHT_SOUND.md`, the homing attack is in
 `NATIVE_FIGHT_HOMING.md`, ki blasts in `NATIVE_FIGHT_BLASTS.md`, grabs in
 `NATIVE_FIGHT_THROWS.md`. What a match is around the hits stands in
