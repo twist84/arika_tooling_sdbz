@@ -36,6 +36,7 @@ class c_native_blast:
         self.m_match = match = c_native_match(
             elf, [c_moves(number, lengths) for number in numbers],
             ((0, 0, 0), (0, 0, 0)), flat_floor, None)
+        match.m_ee.m_stubs.pop(0x3CFE10, None)      # here a shot has bones
         self.m_ee = ee = match.m_ee
         self.m_at, model = ee.allocate(0xA00), ee.allocate(0x400)
         for place in STATES:
@@ -292,7 +293,6 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
         0x2B86F0)})
     ee.m_stubs.update({address: lambda *_: 0 for address in (
         0x1F5480, 0x1F5440, 0x309310, 0x309330)})
-    ee.m_stubs.pop(0x3CFE10, None)                  # here it has bones
     _models(native)
     native.m_control = ee.call(control)
     native.m_init = ee.word(ee.word(native.m_control) + 12)
