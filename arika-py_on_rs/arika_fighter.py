@@ -29,8 +29,8 @@ from arika_native_fight_data import (
 from arika_native_hit_data import (
     DAMAGE, DEFENCE, FIRST_ATTACK, HEALTH, MOST_SUPER, STOPS, WEIGHT)
 from arika_native_sound_data import (
-    BEATEN, BLOW_VOICES, COMMON, CRY, CUES, EFFECT, HIT_SOUNDS, OWN_HIT_SOUNDS,
-    SILENT, SPARK, STILL, VOICE, WHISTLE, WHISTLE_BEFORE)
+    BEATEN, BLOW_VOICES, COMMON, CRY, CUES, EFFECT, HIT_SOUNDS, OWN,
+    OWN_HIT_SOUNDS, SILENT, SPARK, STILL, VOICE, WHISTLE, WHISTLE_BEFORE)
 from arika_native_stage_break_runtime import quaternion_product
 from arika_pose import sample_native_track
 from arika_stage_walls import LIFTS, SOFT, side_of
@@ -81,6 +81,7 @@ CATCH_WAIT, CATCH_HOLDS = 10, 3
 STEERED = 74                    # straight up: may still be moved sideways
 CROUCH_FRAMES, LANDING_FRAMES = 3, 4
 WALK_FASTER = 1.15
+MORE_POWER, MORE_SPEED = 0.3, 0.5       # 0x4F9918: powered up
 NEAR, FAR, CEILING = 4.0, 100.0, 250.0
 BEHIND, TURN_NEAR, TURN_STEP = 1.745329, 5.0, 0.1221731    # 100 and 7 degrees
 CATCH, CATCH_FALL = 3.5, 0.1    # how close to the floor one comes down to it
@@ -286,6 +287,8 @@ def exchange(fighters, meets, blasts=None):
                 blow.m_flags & FOR_THROWS) for who, blow, *_rest in met))
         else:
             two.take(hit, one, angle, point=points[id(two)])
+            if one.m_touch is not None:
+                one.m_touch()
     if blasts is not None:
         blasts.meet()
     if any(fighter.m_first for fighter in fighters):    # 0x2AD860
@@ -446,6 +449,10 @@ class c_fighter:
         self.m_stretch = 1.0                # how long the right arm is
         self.m_clutch = None                # what its hand does in a move
         self.m_reaction, self.m_once = None, False  # done in this round
+        self.m_hung = ()                    # the hits of its motion
+        self.m_boosts = [0, 0]              # frames of more power, and speed
+        self.m_touch = None                 # what a move does when it hits
+        self.m_out = []                     # shots it has to wait for
         self.m_cues, self.m_whistles = [], []       # those of its motion
         self.m_whistling = self.m_played = False
         self.m_sword = c_sword(moves.m_number) if (
@@ -524,6 +531,7 @@ class c_fighter:
         elif not (catches or later or begins):
             self._choose()
         if moves:
+            self.m_boosts = [max(0, left - 1) for left in self.m_boosts]
             self._update()
         if self.m_wait > 0:                         # 0x1D2950
             self.m_wait -= 1
@@ -799,7 +807,7 @@ class c_fighter:
         if state not in (HIT, GUARDED, HELD):       # 0x47B950
             self.m_news.append(('free',))
         self.m_stop, self.m_stops, self.m_tumble = 0, [], 0.0
-        self.m_clutch = None
+        self.m_clutch = self.m_touch = None
         if state in (RECOVER, LIE, *ESCAPES):
             self.m_blown = self.m_slammed = False
         if before == HIT:                           # 0x1CD410
@@ -1043,7 +1051,11 @@ class c_fighter:
             self._descend())
 
     def hits(self):
-        """Those that hang on the motion it plays."""
+        """0x1D74A0: of the motion it plays, since that went on once."""
+        return self.m_hung
+
+    def motion_hits(self):
+        """Those that the motion has, also before it went on."""
         record = self.m_action.m_records[self.m_action.m_index]
         return self.m_moves.m_hits.get(
             (record['motion_id'], record['variant']), ())
@@ -1097,10 +1109,11 @@ class c_fighter:
         if number >= 0:
             self.m_heard.append((channel, number))
 
-    def sound_far(self, number):
+    def sound_far(self, number, own=False):
         """A sound of something it threw."""
-        self.m_far.append((COMMON, number))
-        self.sound(number)
+        channel = OWN if own else COMMON
+        self.m_far.append((channel, number))
+        self.sound(number, channel)
 
     def struck(self, number, guarded=False):
         """0x1E5860: the sound of a hit."""
@@ -1157,7 +1170,8 @@ class c_fighter:
         guarded = hit.m_breaks != 3 and (self.m_state == GUARDED or (
             self.m_state == BLOCK and abs(wrap(
                 self._bearing() - self.m_angle)) <= math.radians(120)))
-        damage = self._damage(hit, guarded, one.m_super_form and not flew)
+        damage = self._damage(hit, guarded, one.m_super_form and not flew,
+                              one.more_power())
         self.m_lean = pitch
         if damage and self.m_counts:
             self.m_news.append(('hurt', self.m_health, hit.m_flags))
@@ -1225,9 +1239,14 @@ class c_fighter:
         if alive and not self.m_health:
             self.sound(BEATEN, CRY)
 
+    def more_power(self):
+        """0x323A30: after the power-up of Gohan."""
+        return MORE_POWER if self.m_boosts[0] else 0.0
+
     def thrown_damage(self, hit):
         """0x30E120: here a tough one gets as much as any other."""
-        damage, combo = DAMAGE[hit.m_damage], self.m_combo
+        damage, combo = DAMAGE[hit.m_damage] * (
+            1 + self.m_other.more_power()), self.m_combo
         less = min(0.65, 0.05 * max(0, combo - 2)) if combo <= 50 else (
             0.65 + 0.01 * (combo - 50))
         return int(damage - damage * min(MOST_DAMAGE_LESS, less) + 1e-4)
@@ -1258,7 +1277,7 @@ class c_fighter:
         self.effect(3, bone)
         self.sound(6)
 
-    def _damage(self, hit, guarded=False, stronger=False):
+    def _damage(self, hit, guarded=False, stronger=False, more=0.0):
         """0x1CCAD0: less for a tough one, and after three hits in a row.
 
         Special moves also hurt a little through a guard.
@@ -1271,7 +1290,8 @@ class c_fighter:
         less += DEFENCE.get(self.m_moves.m_number, 0.15)
         if guarded:
             less += 0.7 if hit.m_flags & 0xA else 0.75
-        damage = DAMAGE[hit.m_damage] * (1.05 if stronger else 1)
+        damage = DAMAGE[hit.m_damage] * min(
+            1.75, 1 + more + (0.05 if stronger else 0))
         return int(max(1.0, damage - damage * min(1.0, less)) + 1e-4)
 
     # -- movement -----------------------------------------------------------
@@ -1402,6 +1422,8 @@ class c_fighter:
         angle = self.m_angle + turn
         speed = self.m_moves.m_speeds[which] * (
             HOVER_FASTER if self.m_stance == HOVERING else WALK_FASTER)
+        if self.m_boosts[1]:
+            speed *= 1 + MORE_SPEED
         self.halt()
         self.m_speed = [speed * math.sin(angle), 0.0, speed * math.cos(angle)]
 
@@ -1505,7 +1527,7 @@ class c_fighter:
                 (slot - 300 if slot >= 500 and slot < 600 else slot, index),
                 ()))
             self.m_whistles = [hit.m_first - WHISTLE_BEFORE for hit in (
-                self.hits() if self.m_whistling and (
+                self.motion_hits() if self.m_whistling and (
                     self.m_moves.m_number, slot % 300, index) not in STILL
                 else ())]
             self.m_played = self.m_attack is not None
@@ -1525,5 +1547,6 @@ class c_fighter:
 
     def advance(self, speed=1.0):
         self.m_action.step(speed / 60)
+        self.m_hung = self.motion_hits()
         if self.m_state == ATTACK:
             self._cue()

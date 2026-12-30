@@ -74,22 +74,28 @@ guarding, adds 10 to the super gauge.
 | 15 | Piccolo, King Piccolo | a long arm that takes a foot; hurls back, or swings and spits |
 | 16 | Piccolo | a burst in front of the hand |
 | 17 | Piccolo | a field around him; held back it lasts longer |
+| 18 | Gohan, Ultimate Gohan | the Masenko; up and down turn him before it leaves |
 | 20 | Gohan | a kick, and when it hits many more |
+| 31 | Krillin | a disc that cuts through everybody; held up long it cuts deeper |
+| 32 | Krillin | a ball that comes apart in the air; five fires where it lands |
 | 34 | Krillin | an afterimage; dash, jump, home in or go on from it |
 | 39 | Cell | up to three shots, heavy ones in pairs |
 | 43 | Android 17, 18 | a kick |
 | 45 | Android 16 | a shot out of his arm |
 | 54 | Majin Vegeta | a ball that waits, flies and bursts |
+| 71 | Gohan | flies at the opponent; light or heavy once more goes on |
 | 103 | Vegeta, Majin Vegeta | Final Flash; pressing on makes it denser |
 | 104 | Goku | a great Kamehameha; pressing on makes it longer |
 | 105 | Frieza, Cyborg Frieza | a ball that grows while the button is held |
 | 106 | Piccolo | a drill through everybody; held for longer it is larger |
 | 107 | Gohan, Ultimate Gohan | ten shots, fifteen as a Super Saiyan |
+| 108 | Gohan | for 900 frames light hits 30 percent harder, heavy walks 50 percent faster |
 | 109 | Chi-Chi | comes back; up and down steer it |
+| 111 | Krillin | ten discs around him, then all at the opponent |
 | 114 | Cell | shots for 70 frames; pressing on hurries them |
 | 134 | Goku, Vegeta, Gohan, Trunks | a Super Saiyan for the rest of the round |
 
-`40` of the `88` moves that fighters have without a card are there. The effect
+`47` of the `88` moves that fighters have without a card are there. The effect
 of a move is `eff/eNN/eNNmmm.ebz`, named after its slot on the ground.
 
 ## Beams
@@ -110,6 +116,9 @@ turns after the opponent, how often it hits and how long it lasts.
 
 - One that hits more often stops for some frames after each hit; the last
   hit, or all after the first, is another one of the motion.
+- It brings the hits of the motion that went on last when it leaves. A motion
+  only begun has not given its own yet (`0x1D7870`), and some moves keep
+  those of an earlier one.
 - With `0x400` up and down steer it, with `0x800` it follows the opponent.
 - The shots of the Final Flash turn along with the fighter, a frame late.
 - A shot may leave another one where it ends (`0x3DE6F0`).
@@ -148,7 +157,7 @@ the shots look was only judged by eye.
 
 ## Not there yet
 
-- The other 48 moves: many have a shot of their own, some are throws, and
+- The other 41 moves: many have a shot of their own, some are throws, and
   parries look for blows and not for bodies.
 - Moves and skills from cards, the camera and the darker stage of supers, the
   messages for a move just in time, and going on from one move into the next.

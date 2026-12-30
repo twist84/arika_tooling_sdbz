@@ -195,7 +195,7 @@ def goku(grip):
     grip.m_spins = True
     grip.begin(0, 3, 9.0)
     grip.careful(True, True, True)
-    grip.m_hits = me.hits()
+    grip.m_hits = me.motion_hits()
     phase = timer = 0
     says = True
     while True:
@@ -324,7 +324,7 @@ def krillin(grip):
     me.play(grip.m_slot, 0, 0.05)
     it.follow(me, grip.m_slot, 1, 0.02)
     grip.careful(True, True)
-    grip.m_hits = me.hits()
+    grip.m_hits = me.motion_hits()
     phase, step, last = 0, (0.0, 0.0), 95
 
     def lies():
@@ -445,7 +445,7 @@ def gohan(grip):
                      me.m_position[2] + z * far]
     me.play(grip.m_slot, 0, 0.05)
     it.follow(me, grip.m_slot, 1, 0.02)
-    grip.m_hits = me.hits()
+    grip.m_hits = me.motion_hits()
     phase = timer = 0
     plays = True
     while True:
@@ -538,7 +538,7 @@ def frieza(grip):
     me, it = grip.m_me, grip.m_it
     grip.begin(0, 1, 9.0, blend=0.17)
     grip.careful(True, True)
-    grip.m_hits = me.hits()
+    grip.m_hits = me.motion_hits()
     first, voices, says = True, VOICES[me.m_moves.m_number], [6]
     for strike in (0, 1, 2, 4 if grip.m_back else 3, 5):
         (along, up, turn, index, frame, rise, speed, pull, round_, its,
@@ -615,7 +615,7 @@ def chichi(grip):
     grip.m_spins = True
     grip.begin(1, 0, 9.0, turns=True)
     grip.careful(True, True, True)
-    grip.m_hits = me.hits()
+    grip.m_hits = me.motion_hits()
     slaps, phase = [37, 45, 53, 61, 69, 77], 0
     says = [6, 34, 42, 50, 58, 66, 74]          # 0x4935A0
     while True:
@@ -807,7 +807,7 @@ def cell(grip):
     first = 4 if grip.m_back else 0
     grip.begin(first, first + 2, 8.16)
     grip.careful(True, True)
-    grip.m_hits = me.hits()
+    grip.m_hits = me.motion_hits()
     says = True
     while True:
         yield

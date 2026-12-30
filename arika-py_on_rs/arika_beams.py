@@ -134,7 +134,7 @@ class c_beam:
         part = self.m_shrink / self.m_data.m_frames
         self.m_points[-1] = self.m_points[-2] + self.m_tail * (1 - part)
 
-    def meet(self, _stage=False):
+    def meet(self, _stage=False, _body=False):
         """0x3B3620: it hit, or was hit."""
         if not self.m_hit:
             self.m_level += 1

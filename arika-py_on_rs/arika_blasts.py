@@ -353,7 +353,9 @@ class c_blasts:
             if hasattr(beam, 'touch'):
                 beam.touch()
         if point is not None:
-            beam.meet()
+            beam.meet(False, True)
+        elif getattr(beam, 'm_deaf', 0) > 0:        # 0x2AE800
+            beam.m_deaf -= 1
         elif any(self._stops(*piece, beam.m_data.m_stage)
                  for piece in beam.pieces()):
             beam.meet(True)

@@ -319,10 +319,9 @@ class c_fight_view:
         for batch in actor.m_batches:
             if not shot.shows(batch['name']):
                 continue
-            turn, size, clear = shot.part(batch['name'])
-            part = place_matrix((0, 0, 0), (
-                0, 0, math.sin(turn / 2), math.cos(turn / 2)), size)
-            for ahead in shot.copies(batch['name']):
+            for ahead, turn, size, clear in shot.seen(batch['name']):
+                part = place_matrix((0, 0, 0), (
+                    0, 0, math.sin(turn / 2), math.cos(turn / 2)), size)
                 self._draw_part(matrix, facing, place @ place_matrix(
                     (0, 0, ahead)) @ actor.m_worlds[batch['node']] @ part,
                     batch, max(0.0, shot.m_shown) * clear)
