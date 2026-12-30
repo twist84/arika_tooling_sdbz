@@ -70,8 +70,25 @@ was not looked up.
 ## Not played yet
 
 The swing out of a blow, and from guarding with a skill; blasts of skills
-(records 2 and 3); sparks, trails, bursts and sounds. Things on the stage that
-break do not stop a blast.
+(records 2 and 3); sparks, trails, bursts and sounds.
 
-In a match our shots still stop at the floors and walls of fighters. The original
-tries them only against objects of kind 4 (`c_stage_walls.strike` does that).
+
+## What shots meet on the stage
+
+Each reference to a hit object in the `.stg` file has flags. `0x23CE38` turns them
+into marks: 1 it breaks, 2 shots do not meet it, 4 fighters do not. Shots are tried
+(`0x2AE540`) against
+
+1. what breaks (`0x2AEBA0`, `0x3D1450`; kind 4 with flag 1),
+2. walls and floors without flag 2 (`0x2AEC50`, `0x3D1790`),
+
+with the radius for the stage. The lid over an arena and the walls around what breaks
+have flag 2. Objects of kind 4 without flag 1 are never met. A shot has to come from
+behind a face or move against it. Where it lands there are the spark of its hit and
+sound 11 of the stage, heard up to 100 from what the camera looks at (`0x2AF1C0`,
+`0x240E20`).
+
+`compare_shots` of `stage_walls_oracle.py` runs the original for whole flights: about
+one in a hundred differs, when it grazes a corner. On the planet all objects have
+flags 2 and 4; what the game does there instead was not looked up. What a shot
+breaks is in `NATIVE_FIGHT_BREAKS.md`.

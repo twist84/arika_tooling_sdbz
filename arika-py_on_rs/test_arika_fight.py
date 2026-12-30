@@ -126,6 +126,31 @@ class c_match_tests(unittest.TestCase):
                 self.assertAlmostEqual(
                     fighter.m_position[1], place[1] + 6, delta=0.5)
 
+    def test_the_picture_trembles(self):
+        match = fight.c_fight(self.m_files, 12, (1, 30))
+        for _ in range(130):
+            match.step()
+        steady = match.m_camera.camera
+        self.assertEqual(match.camera(), steady())
+        match.m_trembles.start(6, 2.0)
+        match.step()
+        self.assertGreater(math.dist(match.camera()[0], steady()[0]), 1)
+        match.m_still = 2                           # time stands still
+        match.step()
+        self.assertEqual(match.camera(), steady())
+        self.assertTrue(match.m_trembles.m_running)
+
+    def test_a_knockout_shakes_most(self):
+        match = fight.c_fight(self.m_files, 12, (1, 30))
+        while match.m_rounds.m_phase != FIGHT:
+            match.step()
+        two = match.m_fighters[1]
+        two.m_health = 0
+        two.step = lambda _held: two.m_news.append(('hurt', 1, 0))
+        match.step()
+        self.assertTrue(match.m_rounds.m_slow)
+        self.assertEqual(max(map(abs, match.m_trembles.m_far)), 3)
+
     def _run(self, losers, presses=()):
         """A match of the original game; `losers` fall in their rounds."""
         run = c_run(5, chooser=random.Random(1))

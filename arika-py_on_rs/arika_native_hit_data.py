@@ -2,6 +2,10 @@
 HEALTH = 250
 MOST_SUPER, FIRST_ATTACK = 240, 30         # 0x1D2730, 0x4F97A4
 # By the number in a hit: damage at the usual setting (0x49B834, column 4).
+# How the picture trembles by the flags of a hit (0x4F97AC): the row, how much.
+HIT_SHAKING = 0x60000000
+HIT_SHAKES = {0x20000000: (2, 0.75), 0x40000000: (0, 1.125),
+              0x60000000: (1, 0.75)}
 DAMAGE = (1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 50, 60, 70,
           80, 90, 100, 36, 42, 45, 49)
 DEFENCE = {3: 0.2, 4: 0.1, 5: 0.1, 10: 0.1, 11: 0.2, 23: 0.2, 26: 0.1, 28: 0.1,

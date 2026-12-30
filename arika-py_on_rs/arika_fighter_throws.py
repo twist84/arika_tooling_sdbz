@@ -141,6 +141,7 @@ class c_grip:
     def hurt(self, index, hits=None):
         """0x30E400"""
         self.m_it.lose(self.damage(index, hits))
+        self.m_it.shaken_by((hits or self.m_hits)[index])
 
     def strike(self, index):
         """One that also fills the super gauge, as only 4, 5 and 27 do."""
@@ -694,6 +695,7 @@ def trunks(grip):
             it.enter(HIT, (SENT_DOWN, FLOORED, 0))
             sent, part = True, part + 1
         it.lose(it.thrown_damage(level))
+        it.shaken_by(level)                         # 0x30E270
         me.spark(level.m_spark, it.m_position)
         if cuts < 3:
             it.struck(0)

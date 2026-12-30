@@ -141,7 +141,12 @@ def shots(fighters):
         sine, cosine = np.sin(fighter.m_angle), np.cos(fighter.m_angle)
         return [a + b for a, b in zip(fighter.m_last, (
             x * cosine + z * sine, y, z * cosine - x * sine))]
-    return c_blasts(fighters, place, ball, ball, flat_floor, None)
+
+    def strike(start, end, radius):
+        stop = end[1] < start[1] and flat_floor(
+            start, (end[0], end[1] - radius, end[2]))
+        return [(None, stop[0] if len(stop) == 2 else stop)] if stop else []
+    return c_blasts(fighters, place, ball, ball, strike)
 
 
 def flipped(buttons, sideways, upside=False):

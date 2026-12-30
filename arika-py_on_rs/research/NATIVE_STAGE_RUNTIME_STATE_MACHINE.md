@@ -109,10 +109,7 @@ LOD nodes are treated as active, and three engine helpers are stubbed.
 ## Still unresolved
 
 - How often the game runs the update pass. The editor says "pass", not "frame".
-- All particle effects. See
-  [break effects](NATIVE_STAGE_BREAK_EFFECTS.md) for what is recovered.
 - Camera culling. The game does not update controls below a clip node that is
   out of view, so a broken object there waits. The editor treats all as in view.
 - The condition at `0x23B3E4` that decides whether a stage reset runs.
-- Damage amounts per attack. They come from `0x30DD40`, which is not modelled.
 - Nothing here has been observed in a running game.

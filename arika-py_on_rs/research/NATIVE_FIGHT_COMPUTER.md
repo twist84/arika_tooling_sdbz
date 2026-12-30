@@ -85,4 +85,3 @@ shoots now and then with `11`; and strikes at the end of the arc of `84`.
 
 - What it does with moves and skills from cards; its scripts order them, but
   nothing comes of it, like for a fighter without the card.
-- The opponent of the training mode, which does what its menu tells.

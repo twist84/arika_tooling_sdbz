@@ -12,6 +12,8 @@ import numpy as np
 from PIL import Image
 
 from arika_actions import resolve_hands, sample_hands
+from arika_breaks import FILES as PUFFS, puff_look
+from arika_crates import CRATE
 from arika_face_bake import resolve_faces
 from arika_beams import JOINTS, LOOK, c_beam
 from arika_blasts import OWN_SPIN, SPIN, SWELL, SWELLS, THROWERS, look
@@ -19,7 +21,7 @@ from arika_dat import container, tim2_rgba
 from arika_effects import ADDS, CLEAR, DARKENS
 from arika_fight_body import MIDDLE
 from arika_fight import c_eyes, fighter_file, stage_files
-from arika_fight_flashes import MODEL, SMOKE, c_flashes
+from arika_fight_flashes import MODEL, c_flashes
 from arika_last_fight import MODELS as LAST_MODELS, PIECES as COME_AND_GO, RING
 from arika_limbs import CHICHI, STAFF, TAIL, staff
 from arika_fighter_specials import GLOWS
@@ -210,26 +212,34 @@ class c_breaks:
     Batches of the stage carry `(node, half)` as their part.
     """
 
-    POWER = 1.6                                     # 0x4A0690
-
     def __init__(self, scene, document, stage):
         self.m_nodes = scene['nodes']
         self.m_preview = c_stage_break_preview(scene, document, stage)
-        self.m_whose, self.m_meshes = {}, {}
+        self.m_whose, self.m_meshes, self.m_crates = {}, {}, {}
+        self.m_now = self.m_gone = None
         for index, node in enumerate(self.m_nodes):
+            if CRATE.match(node['name'] or ''):
+                self.m_crates[index] = node['name']
+                self.m_whose[index] = index, 'crate'
             control = node.get('state_control')
             if control:
                 for half in ('primary_node', 'secondary_node'):
                     if control[half] is not None:
                         self.m_whose[control[half]] = index, half
 
-    def gone(self, broken):
-        """The halves that are not there now."""
+    def gone(self, broken, crates=()):
+        """The halves and crates that are not there now."""
+        now = frozenset(broken), frozenset(crates)
+        if now == self.m_now:
+            return self.m_gone
         gone = set()
         for root, (node, half) in self.m_whose.items():
-            if (half == 'primary_node') == (node in broken):
+            if half == 'crate' and self.m_crates[root] not in crates or (
+                    half != 'crate' and (half == 'primary_node') == (
+                        node in broken)):
                 gone.update(self.m_whose[one] for one in self._under(root)
                             if one in self.m_whose)
+        self.m_now, self.m_gone = now, gone
         return gone
 
     def _under(self, root):
@@ -242,12 +252,16 @@ class c_breaks:
     def start(self, struck, worlds):
         """Returns the smoke of what was struck in this frame."""
         puffs = []
-        for number, (node, spot, way) in enumerate(struck):
+        for number, (node, spot, way, power) in enumerate(struck):
             report = self.m_preview.start_break(
                 node, worlds, hit=spot, seed=node + number, direction=way,
-                power=self.POWER)
+                power=power)
             puffs += report.get('particles', ())
         return puffs
+
+    def shake(self, nodes, worlds):
+        for node in nodes:
+            self.m_preview.start_hit(node, worlds)
 
     def shifts(self):
         """How far a half that shakes is moved now."""
@@ -283,16 +297,14 @@ class c_fight_view:
             model_data=files[looks + '.mdl'], texture_data=files[
                 looks + '.pix'])
         document, self.m_breaks = document.to_document(), None
-        if fight.m_stage == RING:
+        document['scenes'], document['scene'] = document['scenes'][:1], 0
+        if fight.m_planet is None:
             self.m_breaks = c_breaks(parse_stg(
-                files[ground + '.stg']), document, '%02d' % RING)
-            document['scenes'], document['scene'] = document['scenes'][:1], 0
-        else:
-            document = self._as_new(document, files[ground + '.stg'])
+                files[ground + '.stg']), document, '%02d' % fight.m_stage)
         self.m_stage = c_actor(render, document, True, self._part(
             document) if fight.m_planet is not None else self._piece(
-                document, self.m_breaks.m_whose) if (
-                    self.m_breaks is not None) else None)
+                document, self.m_breaks.m_whose, COME_AND_GO if (
+                    fight.m_stage == RING) else ()))
         self.m_sky = [value / 255 for value in STAGE_CLASS_RGB[
             'CStage%02d' % fight.m_stage][0]]
         self.m_bodies = [
@@ -323,7 +335,8 @@ class c_fight_view:
                 STREAK in files) else None for fighter in fight.m_fighters]
         self.m_flashes = c_flashes(files)
         self.m_lights = {
-            (name, batch['name']): batch for name in (MODEL, SMOKE + 'z', *(
+            (name, batch['name']): batch for name in (MODEL, *{
+                puff_look(one) for one in PUFFS}, *(
                 name + 'z' for name in {*GLOWS, *(
                     flare for number in fight.m_numbers
                     for flare in FLARES.get(number, ()))}))
@@ -333,8 +346,8 @@ class c_fight_view:
         self.restart()
 
     @staticmethod
-    def _piece(document, breaks):
-        """Which pieces of the ring come and go in the last scenes.
+    def _piece(document, breaks, names):
+        """Which pieces of the stage come and go, some by their name.
 
         What is inside of a half that breaks goes with it.
         """
@@ -342,7 +355,7 @@ class c_fight_view:
 
         def mark(index, name):
             name = nodes[index].get('name') if nodes[index].get(
-                'name') in COME_AND_GO else name
+                'name') in names else name
             name = breaks.get(index, name)
             whose[index] = name
             for child in nodes[index].get('children', ()):
@@ -541,20 +554,6 @@ class c_fight_view:
                    for child in node.get('children', ())}
         return lambda index: part_of(names, parents, index)
 
-    @staticmethod
-    def _as_new(document, layout):
-        """Without what only shows after something broke."""
-        hidden = {node['state_control']['secondary_node'] for node in
-                  parse_stg(layout)['nodes'] if node.get('state_control')}
-        nodes = document['nodes']
-        for node in nodes:
-            if 'children' in node:
-                node['children'] = [child for child in node['children']
-                                    if child not in hidden]
-        document['scenes'] = document['scenes'][:1]
-        document['scene'] = 0
-        return document
-
     def restart(self):
         self.m_eyes.reset()
         self.m_flashes.clear()
@@ -566,13 +565,17 @@ class c_fight_view:
         """After each frame of the match: the poses flow along."""
         for body, fighter in zip(self.m_bodies, self.m_fight.m_fighters):
             body.step(fighter)
-        self.m_flashes.step(self.m_fight.m_fighters)
+        self.m_flashes.step(
+            self.m_fight.m_fighters, self.m_fight.m_blasts.m_sparks)
         last = self.m_fight.last_scene()
         if self.m_breaks is not None:
             self.m_breaks.m_preview.update()
-            if last is not None and last.m_struck:
-                self.m_flashes.smoke(self.m_breaks.start(
-                    last.m_struck, self.m_stage.m_worlds))
+            worlds = self.m_stage.m_worlds
+            self.m_breaks.shake(self.m_fight.shaken(), worlds)
+            struck = self.m_fight.struck()
+            if struck:
+                self.m_flashes.smoke(self.m_fight.m_stage, self.m_breaks.start(
+                    struck, worlds))
 
     def picture(self, camera=None, eyes=None):
         """RGBA bytes, from a camera, a fighter's eyes, or as in the game."""
@@ -587,7 +590,9 @@ class c_fight_view:
         last = fight.last_scene()
         gone = set(last.m_gone if last is not None else ())
         if self.m_breaks is not None:
-            gone |= self.m_breaks.gone(fight.m_broken)
+            gone |= self.m_breaks.gone(
+                last.m_broken if hasattr(last, 'm_broken') else (
+                    fight.m_broken), fight.m_walls.m_crates)
             parts = self.m_breaks.shifts()
         for batch in self.m_stage.m_batches:
             if batch['part'] in gone:

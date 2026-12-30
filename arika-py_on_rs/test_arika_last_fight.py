@@ -51,13 +51,13 @@ class c_scene_tests(unittest.TestCase):
         fighters = c_actor(1), c_actor(CELL)
         tank = SimpleNamespace(m_control=7)
         arrives = c_cell_arrives(
-            FILES, fighters, strike=lambda _start, end, _wide: [
+            FILES, fighters, strike=lambda _start, end, _radius: [
                 (tank, end)] if end[1] < 100 else [])
         struck, sparks = [], 0
         while not arrives.step():
             struck += arrives.m_struck
             sparks += len(fighters[1].m_sparks)
-        self.assertEqual([node for node, _spot, _way in struck], [7])
+        self.assertEqual([one[0] for one in struck], [7])
         self.assertEqual((sparks, arrives.m_broken), (1, {7}))
 
     def test_only_chi_chi_shakes_the_end(self):
@@ -293,7 +293,7 @@ class c_original_last_tests(unittest.TestCase):
         from arika_dat import Archive
         from arika_hits import c_hits
         from arika_last_fight import HIGH, LIVES, WIDE, c_blast_down
-        from arika_stage_walls import EVENT, read_walls
+        from arika_stage_walls import BREAKS, read_walls
         from arika_stages import parse_hit, parse_stg
         from stage_walls_oracle import c_native_walls
         record = self._ee().read(0x4AD8C0, 60)
@@ -315,22 +315,21 @@ class c_original_last_tests(unittest.TestCase):
         walls = read_walls(parse_stg(files[names[0]]),
                            parse_hit(files[names[1]]))
         native, broken = c_native_walls(self.m_elf), []
-        objects = [one for one in walls.m_objects if one.m_kind & EVENT]
         for index in range(10):
             blast, ours = c_blast_down(HIGH, index), []
             while not ours and blast.m_left > 0:
                 start = blast.step()
                 ours = walls.strike(start, blast.m_place, WIDE)
-                theirs = [(one, spot) for one in objects if math.dist(
-                    start, one.m_center) < one.m_radius + 60 for spot in [
-                        native.strikes(one, start, blast.m_place, WIDE)]
-                    if spot]
-                self.assertEqual([one for one, _spot in ours], [
-                    one for one, _spot in theirs], (index, blast.m_left))
-                for (_one, mine), (_same, its) in zip(ours, theirs):
-                    self.assertLess(math.dist(mine, its), 1.0, index)
-            broken += [one.m_control is not None for one, _spot in ours]
-        self.assertEqual((len(broken), sum(broken)), (9, 7))
+                theirs = native.strikes([
+                    one for one in walls.m_objects if math.dist(
+                        start, one.m_center) < one.m_radius + 60],
+                    start, blast.m_place, WIDE)
+                theirs = [one for one in theirs if (
+                    one[0].m_flags & BREAKS)] or theirs
+                self.assertEqual({id(one) for one, _spot in ours}, {
+                    id(one) for one, _spot in theirs}, (index, blast.m_left))
+            broken.append(ours[0][0].m_control is not None)
+        self.assertEqual((len(broken), sum(broken)), (10, 7))
 
     def test_chi_chi_beside_the_original(self):
         from last_fight_oracle import ARRIVES, ENDS

@@ -10,6 +10,7 @@ import math
 import numpy as np
 
 from arika_beams import BONES, FLIES as BEAMS, GONE as OVER
+from arika_native_sound_data import LANDS, SPARK
 from arika_shots import follow
 
 FLIES, WAITS, FADES, GONE = 'flies', 'waits', 'fades', 'gone'
@@ -215,16 +216,24 @@ class c_blasts:
     `body` and `blow` give spheres as in `arika_fight_body.py`.
     """
 
-    def __init__(self, fighters, place, body, blow, floor=None, wall=None):
+    def __init__(self, fighters, place, body, blow, strike=None,
+                 hurt=None):
         self.m_fighters, self.m_place = fighters, place
         self.m_body, self.m_blow = body, blow
-        self.m_floor, self.m_wall = floor, wall
+        self.m_strike, self.m_hurt = strike or (lambda *_: ()), hurt
+        self.m_landed = []                  # sounds: which, how far, where
+        self.m_sparks = []                  # as a fighter has them
         self.m_blasts, self.m_met, self.m_flashes = [], [], []
         self.m_beams = []
 
+    def quiet(self):
+        """A frame in which nothing moves."""
+        self.m_landed, self.m_sparks = [], []
+
     def step(self):
         """After the fighters moved: new ones, and all fly on."""
-        self.m_met = []                             # who was hit, by what
+        self.m_met, self.m_landed = [], []          # who was hit, by what
+        self.m_sparks = []
         for fighter in self.m_fighters:
             for heavy, hits in fighter.m_thrown:
                 if hasattr(heavy, 'pieces'):        # a beam or other shot
@@ -312,7 +321,8 @@ class c_blasts:
                              blast.m_place, blast.m_pitch if (
                                  hit.m_flags & LEANS) else 0.0)
                 blast.m_state = GONE
-            elif self._on_stage(blast):
+            elif self._lands(blast, blast.m_from, blast.m_place,
+                             blast.m_wide):
                 blast.m_state = GONE
         for beam in self._solid():
             self._beam_meets(beam)
@@ -361,7 +371,7 @@ class c_blasts:
             beam.meet(False, True)
         elif getattr(beam, 'm_deaf', 0) > 0:        # 0x2AE800
             beam.m_deaf -= 1
-        elif any(self._stops(*piece, beam.m_data.m_stage)
+        elif any(self._lands(beam, *piece, beam.m_data.m_stage)
                  for piece in beam.pieces()):
             beam.meet(True)
 
@@ -370,12 +380,17 @@ class c_blasts:
         return any(apart(blast.m_from, blast.m_place, middle, middle) < (
             blast.m_radius + radius) for middle, radius in spheres)
 
-    def _on_stage(self, blast):
-        return self._stops(blast.m_from, blast.m_place, blast.m_wide)
-
-    def _stops(self, start, end, wide):
-        if end[1] < start[1] and self.m_floor and self.m_floor(
-                tuple(start), (end[0], end[1] - wide, end[2])):
-            return True
-        return bool(self.m_wall and self.m_wall(
-            tuple(start), tuple(end), wide))
+    def _lands(self, shot, start, end, radius):
+        """0x2AEBA0, 0x2AEC50, 0x2AF1C0: a spark at all that it meets."""
+        met = self.m_strike(tuple(start), tuple(end), radius)
+        hit = shot.hit() if met else None
+        for one, spot in met:
+            if self.m_hurt is not None and hit is not None and (
+                    one.m_control is not None):
+                self.m_hurt(shot.m_owner, hit, one.m_control, spot, [
+                    b - a for a, b in zip(start, end)])
+            if hit is not None:
+                self.m_sparks.append((
+                    SPARK, hit.m_spark, 0, tuple(spot), 1.0, 0.0))
+            self.m_landed.append((*LANDS, tuple(spot)))
+        return bool(met)

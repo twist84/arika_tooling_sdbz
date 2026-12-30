@@ -84,13 +84,12 @@ looks at, of how it leans and of its angle. The eye and the target bend through 
 keys at a time (`0x1C1030`). What moves goes straight from key to key, but takes only
 one key further in a frame (`0x291730`). The meshes are in `stg/se07`.
 
-The ten blasts (`0x2919B0`) are ordinary shots of record `0x4AD8C0`. Shots meet
-only the objects of kind 4 of the stage (`0x3D1450`, `0x1A9DC0`): what breaks, and
-what only sounds. Nine of the ten meet one, as there are nine words. The hit comes
-from Cell's motion 57, 2: spark 23 and 200 damage, more than the 130 hit points of
-a tank. Seven break (`NATIVE_STAGE_BREAK_EFFECTS.md`), with the smoke `se00028`; two
-stand. The sounds asked for reach 100 and 150, and the camera is farther away. The
-code puts the tanks back only for another try and the next opponent of Z Survivor
+The ten blasts (`0x2919B0`) are ordinary shots of record `0x4AD8C0`, and meet what
+all shots do (`NATIVE_FIGHT_BLASTS.md`). The hit comes from Cell's motion 57, 2:
+spark 23 and 200 damage, more than the 130 hit points of a tank. Seven break one
+(`NATIVE_STAGE_BREAK_EFFECTS.md`), with the dust of `NATIVE_FIGHT_BREAKS.md`; three meet a wall. Only
+the first few are near enough to what the camera looks at to be heard. The code puts
+the tanks back only for another try and the next opponent of Z Survivor
 (`0x23F850`), so they stay broken in the match.
 
 Chi-Chi gets away on the flying nimbus (`eff/e10/e10401`, `arika_nimbus.py`). In a
@@ -105,8 +104,12 @@ gone (`0x296038`). `last_fight_oracle.py` runs the original code beside ours.
 `arika_tremble.py`: `0x2B0380` starts one of seven rows (`0x48F2D0`) with a
 strength. Each frame takes the next value (`0x2B5A10`), and the eye and the target
 move by it, up or sideways. Row 3 goes on until `0x2B0390`. The entrances
-of 2, 3, 26, 29 and 30 and the victories of 10, 11, 27 and 30 ask for it. The 16
-places elsewhere that do, mostly in fights, are not connected yet.
+of 2, 3, 26, 29 and 30 and the victories of 10, 11, 27 and 30 ask for it. In fights
+a hit does by two of its flags (`0x30E7D0`): `0x20000000` row 2 at 0.75, `0x40000000`
+row 0 at 1.125, both row 1 at 0.75. So does who hits a wall (row 1) or the floor
+(row 0), who lands hard, the throws of 16, and a knockout most of all (`0x2D5220`,
+row 2 at 3). `fighter_oracle.py` compares them in each frame. Two more belong to
+moves of cards, one to a guard with a card (`0x1F0D80`).
 
 ## What is said
 

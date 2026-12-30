@@ -9,6 +9,7 @@ import math
 
 import numpy as np
 
+from arika_crates import crate_of
 from arika_models import local_matrix, quaternion
 from arika_planet import part_of
 
@@ -17,6 +18,8 @@ TINY = 1e-5
 # Of a reference in the `.stg` file: nobody is slammed on it (0x30D8C0), and
 # one is moved up or down by it even when going level (0x1D0BB0).
 SOFT, LIFTS = 0x20, 0x80
+# Also there (0x23CE38): it breaks; shots, or fighters, do not meet it.
+BREAKS, NOT_SHOTS, NOT_FIGHTERS = 1, 2, 4
 
 
 def sub(a, b):
@@ -96,6 +99,63 @@ class c_polygon:
     def edges(self):
         return zip(self.m_points, self.m_points[1:] + self.m_points[:1])
 
+    def closest(self, point):
+        """The point of it that is closest, and whether that is inside."""
+        spot = add(point, self.m_normal, -self.height(point))
+        if self.covers(spot):
+            return spot, True
+        return min((nearest(point, *edge) for edge in self.edges()),
+                   key=lambda one: math.dist(point, one)), False
+
+    def reached(self, start, middle, radius):
+        """0x1AB230: is it met on the way from a point to a ball?"""
+        near = self.height(middle)
+        if abs(near) <= radius and self.covers(
+                add(middle, self.m_normal, -near)):
+            return True
+        far = self.height(start)
+        if near > 0 and far > radius or near < 0 and far < -radius:
+            return False
+        foot, begins = add(start, self.m_normal, -far), start
+        if not (near < 0 and far < 0 or near > 0 and far > 0 or (
+                near == far == 0)):
+            along = sub(middle, start)
+            down = dot(along, self.m_normal)
+            if abs(down) >= TINY and 0 <= -far / down <= 1:
+                foot = begins = add(start, along, -far / down)
+        if self.covers(foot):
+            return True
+        # 0x1AAD70: only where its border is closest to the beginning counts.
+        border = min((nearest(begins, *edge) for edge in self.edges()),
+                     key=lambda one: math.dist(begins, one))
+        return math.dist(border, nearest(border, middle, start)) <= radius
+
+    def touched(self, start, way, last, radius):
+        """How far along its way a ball first touches it, where, and whether
+        that is inside; or None."""
+        def far(part):
+            point = add(start, way, part)
+            return math.dist(point, self.closest(point)[0])
+        steps = max(2, math.ceil(math.sqrt(dot(way, way)) * last))
+        before = 0.0
+        for step in range(steps + 1):
+            part = last * step / steps
+            if far(part) <= radius:
+                break
+            before = part
+        else:
+            return None
+        if not part and not self.closest(start)[1] and far(last) > radius:
+            return None                     # it leaves an edge
+        if part:
+            for _half in range(16):
+                middle = (before + part) / 2
+                if far(middle) <= radius:
+                    part = middle
+                else:
+                    before = middle
+        return part, *self.closest(add(start, way, part))
+
 
 class c_hit_object:
     def __init__(self, name, kind, center, radius, polygons, flags=0):
@@ -103,6 +163,8 @@ class c_hit_object:
         self.m_center, self.m_radius = center, radius
         self.m_polygons, self.m_part = polygons, None
         self.m_control = None           # the node that breaks with it
+        self.m_crate = None             # what stands in the training room
+        self.m_halves = ()              # (node, is it there once that broke)
 
     def moved(self, matrix):
         """The same, taken elsewhere by a matrix that keeps its shape."""
@@ -118,20 +180,15 @@ class c_hit_object:
         out.m_part, out.m_control = self.m_part, self.m_control
         return out
 
-    def closest(self, point):
-        """How far the nearest of its polygons is, and where."""
-        found = math.inf, None
-        for polygon in self.m_polygons:
-            spot = add(point, polygon.m_normal, -polygon.height(point))
-            if not polygon.covers(spot):
-                spot = min((nearest(point, *edge) for edge in (
-                    polygon.edges())), key=lambda one: math.dist(point, one))
-            found = min(found, (math.dist(point, spot), spot))
-        return found
-
     def near(self, start, end, radius):
         gap = sub(self.m_center, nearest(self.m_center, start, end))
         return dot(gap, gap) <= (2 * radius + self.m_radius) ** 2
+
+    def hides(self, start, middle, radius):
+        """0x1AB230: is it in the way from a point to a ball?"""
+        return self.near(start, middle, radius) and any(
+            polygon.reached(start, middle, radius)
+            for polygon in self.m_polygons)
 
     def rest(self, start, end, radius):
         """0x1A5FC0 for floors: the ball sits on top, or None."""
@@ -196,13 +253,20 @@ class c_hit_object:
 
 
 class c_stage_walls:
-    """All objects of a stage; those in `m_gone` are not there now."""
+    """All objects of a stage; those in `m_gone` are not there now.
+
+    `m_broken` has the nodes that broke, which the match fills.
+    """
 
     def __init__(self, objects):
-        self.m_objects, self.m_gone = list(objects), set()
+        everything, self.m_gone, self.m_broken = list(objects), set(), set()
+        self.m_objects = [one for one in everything if self._whole(one)]
+        self.m_crates = frozenset()     # those that are there
+        self.m_marked = all(one.m_flags & NOT_FIGHTERS for one in (
+            self.m_objects) if one.m_kind & FLOOR)
         self.m_kinds, self.m_parts, self.m_moved = {}, {}, {}
         for kind in (WALL, FLOOR, EVENT):
-            mine = [one for one in self.m_objects if one.m_kind & kind]
+            mine = [one for one in everything if one.m_kind & kind]
             self.m_kinds[kind] = mine, np.array(
                 [one.m_center for one in mine], float).reshape(-1, 3), np.array(
                 [one.m_radius for one in mine], float)
@@ -226,7 +290,16 @@ class c_stage_walls:
         gaps = centers - start - parts[:, None] * along
         near = (gaps * gaps).sum(1) <= (2 * radius + radii) ** 2
         return [self._now(objects[index]) for index in np.flatnonzero(near)
-                if objects[index].m_name not in self.m_gone]
+                if self._there(objects[index])]
+
+    def _whole(self, one):
+        """Is it part of the half that shows now?"""
+        return all((node in self.m_broken) == later
+                   for node, later in one.m_halves)
+
+    def _there(self, one):
+        return one.m_name not in self.m_gone and self._whole(one) and (
+            one.m_crate is None or one.m_crate in self.m_crates)
 
     def _now(self, one):
         matrix = self.m_parts.get(one.m_part)
@@ -237,24 +310,79 @@ class c_stage_walls:
         return self.m_moved[one]
 
     def strike(self, start, end, radius):
-        """0x1A9DC0: each object that a shot meets on its way, and where."""
-        met = []
-        steps = max(1, math.ceil(math.dist(start, end)))
-        for one in self._around(EVENT, start, end, radius):
-            if not one.near(start, end, radius):
+        """What a shot meets on its way, and where: 0x3D1450, 0x3D1790.
+
+        First what breaks, else walls and floors. It has to come from behind
+        a face, or move against it.
+        """
+        way = sub(end, start)
+        met = [found for one in self._around(EVENT, start, end, radius)
+               if one.m_flags & BREAKS and not self._spared(one, NOT_SHOTS)
+               for found in self._struck(one, start, end, radius, way)]
+        if met:
+            return met
+        return [found for kind in (WALL, FLOOR)
+                for one in self._around(kind, start, end, radius)
+                if not self._spared(one, NOT_SHOTS)
+                for found in self._struck(one, start, end, radius, way)]
+
+    def smash(self, middle, hand, radius):
+        """What the ball of a blow meets on the way to a hand: things that
+        break, and where (0x2AE3E0)."""
+        for one in self._around(EVENT, middle, hand, radius):
+            met = one.m_flags & BREAKS and self._touched(
+                one, middle, hand, radius)
+            if met:
+                yield one, met[0]
+
+    def crowded(self, place, radius):
+        """Is anything so close?"""
+        return any(math.dist(place, polygon.closest(place)[0]) <= radius
+                   for kind in (WALL, FLOOR, EVENT)
+                   for one in self._around(kind, place, place, radius)
+                   for polygon in one.m_polygons)
+
+    def _spared(self, one, mark):
+        """Does it let these through? On the planet all have both marks,
+        and what the game does there instead was not looked up."""
+        return one.m_flags & mark and not self.m_marked
+
+    def _struck(self, one, start, end, radius, way):
+        """0x3D1450: a shot comes from behind a face, or moves against it."""
+        met = self._touched(one, start, end, radius)
+        if met and (dot(met[1], sub(start, met[0])) < 0 or (
+                dot(met[1], way) < 0)):
+            yield one, met[0]
+
+    @staticmethod
+    def _touched(one, start, end, radius):
+        """0x1A9DC0: where a ball meets it, and which way that faces.
+
+        Each polygon that is touched ends the way earlier.
+        """
+        if not one.near(start, end, radius):
+            return None
+        way, last, spot, normal = sub(end, start), 1.0, None, None
+        for polygon in one.m_polygons:
+            heights = polygon.height(start), polygon.height(end)
+            if min(heights) > radius or max(heights) < -radius:
                 continue
-            for step in range(steps + 1):
-                far, spot = one.closest(add(
-                    start, sub(end, start), step / steps))
-                if far <= radius:
-                    met.append((one, spot))
-                    break
-        return met
+            found = polygon.touched(start, way, last, radius)
+            if found is None:
+                continue
+            last, touch, inside = found
+            if not inside and spot is not None and (
+                    math.dist(touch, spot) < TINY ** 0.5):
+                normal = unit(add(normal, polygon.m_normal))
+            else:
+                normal = polygon.m_normal
+            spot = touch
+        return None if spot is None else (spot, normal)
 
     def floor(self, start, end, radius=1.5):
         start, end, found = tuple(start), tuple(end), None
         for one in self._around(FLOOR, start, end, radius):
-            if one.near(start, end, radius):
+            if not self._spared(one, NOT_FIGHTERS) and one.near(start, end, radius):
                 stop = one.rest(start, end, radius)
                 if stop is not None:
                     end = stop[0]
@@ -266,7 +394,8 @@ class c_stage_walls:
         start, end = tuple(start), tuple(end)
         goal, hit, touch, normal = end, None, end, (0.0, 0.0, 0.0)
         near = [(one, set(range(len(one.m_polygons)))) for one in
-                self._around(WALL, start, end, radius)]
+                self._around(WALL, start, end, radius)
+                if not self._spared(one, NOT_FIGHTERS)]
         edges, corner, flags = [], False, 0
         for turn in range(2):
             for one, left in near:
@@ -356,20 +485,25 @@ def world_matrix(node, parent):
 def read_walls(scene, hit):
     """The objects of a stage from `parse_stg` and `parse_hit`.
 
-    The second look of a thing that can break is hidden until it breaks.
+    The second half of a thing that can break is there once it broke.
     """
     named, objects = {}, []
     for one in hit['objects']:
         named.setdefault(one['name'], one)
-    hidden = {node['state_control']['secondary_node'] for node in
-              scene['nodes'] if node.get('state_control')} - {None}
+    halves = {}
+    for node in scene['nodes']:
+        control = node.get('state_control') or {}
+        for name in ('primary_node', 'secondary_node'):
+            if control.get(name) is not None:
+                halves[control[name]] = (
+                    node['index'], name == 'secondary_node')
     names = [node['name'] for node in scene['nodes']]
     parents = {node['index']: node['parent'] for node in scene['nodes']}
-    waiting = [(scene['stage_root'], np.eye(4), None)]
+    waiting = [(scene['stage_root'], np.eye(4), None, ())]
     while waiting:
-        index, parent, control = waiting.pop()
-        if index in hidden:
-            continue
+        index, parent, control, half = waiting.pop()
+        if index in halves:
+            half = *half, halves[index]
         node = scene['nodes'][index]
         world = world_matrix(node, parent)
         if node.get('state_control'):
@@ -379,8 +513,9 @@ def read_walls(scene, hit):
             if one is not None:
                 objects.append(place(one, hit, world, reference['flags']))
                 objects[-1].m_part = part_of(names, parents, index)
-                objects[-1].m_control = control
-        waiting += [(child, world, control)
+                objects[-1].m_control, objects[-1].m_halves = control, half
+                objects[-1].m_crate = crate_of(names, parents, index)
+        waiting += [(child, world, control, half)
                     for child in reversed(node['children'])]
     return c_stage_walls(objects)
 

@@ -32,7 +32,8 @@ from arika_native_fight_data import (
     HOVER_FASTER, HOVER_KI, KI_PER_FRAME, KI_WAIT, OWN_ACTIONS, OWN_STAND,
     SAME_SWING, SHORT_JUMP, WIDE, JUMPS as JUMP_TABLE)
 from arika_native_hit_data import (
-    DAMAGE, DEFENCE, FIRST_ATTACK, HEALTH, MOST_SUPER, STOPS, WEIGHT)
+    DAMAGE, DEFENCE, FIRST_ATTACK, HEALTH, HIT_SHAKES, HIT_SHAKING, MOST_SUPER,
+    STOPS, WEIGHT)
 from arika_native_sound_data import (
     BEATEN, BLOW_VOICES, COMMON, CRY, CUES, EFFECT, HIT_SOUNDS, OWN,
     OWN_HIT_SOUNDS, SILENT, SPARK, STILL, VOICE, WHISTLE, WHISTLE_BEFORE)
@@ -274,7 +275,7 @@ def push_apart(one, two):
         fighter.m_position[2] += gap[2] / apart * overlap * way
 
 
-def exchange(fighters, meets, blasts=None):
+def exchange(fighters, meets, blasts=None, smash=None):
     """0x2ADAF0, 0x1CC220: whose blows meet the other, and what they do."""
     met, points = [], {}
     for one, two in (fighters, fighters[::-1]):
@@ -296,6 +297,10 @@ def exchange(fighters, meets, blasts=None):
             one.m_struck = one.m_connected = True
             met.append((two, hit, one, one.m_angle))
             points[id(two)] = None if point is True else point
+        if smash is not None:
+            hit = one.strikes(True)
+            if hit is not None:                 # 0x2AE200
+                smash(one, hit)
     for fighter in fighters:
         fighter.m_met = any(entry[0] is fighter for entry in met)
     for two, hit, one, angle in sorted(
@@ -316,17 +321,17 @@ def exchange(fighters, meets, blasts=None):
 
 
 def step_match(fighters, buttons, camera=None, meets=None, pose=None,
-               blasts=None):
+               blasts=None, smash=None):
     """One frame of two fighters, and of the camera that tells left.
 
     `meets(one, two, hit)` tells whether, or where, a hit of the first reaches
     the second;
     `pose` is called before that, when all have moved. `blasts` are the
-    `c_blasts` of a match.
+    `c_blasts` of a match, and `smash(one, hit)` lets a blow meet the stage.
     """
     for fighter in fighters:                    # one may tell for the other
         fighter.m_news, fighter.m_heard, fighter.m_sparks = [], [], []
-        fighter.m_far = []
+        fighter.m_far, fighter.m_shakes = [], []
         fighter.m_flares, fighter.m_arm = [], None
         fighter.m_stretch = 1.0
     for fighter, held in zip(fighters, buttons):
@@ -338,7 +343,7 @@ def step_match(fighters, buttons, camera=None, meets=None, pose=None,
         blasts.step()                       # from where the hands were
     if pose:
         pose()
-    met = exchange(fighters, meets, blasts) if meets else []
+    met = exchange(fighters, meets, blasts, smash) if meets else []
     if camera is not None:
         camera.step()
     for fighter in fighters:
@@ -463,6 +468,7 @@ class c_fighter:
         self.m_hidden = False                       # by a scene
         self.m_reach = None                         # tells where a bone is
         self.m_heard, self.m_sparks = [], []        # sounds, flashes
+        self.m_shakes = []                  # the picture: a row, how much
         self.m_far = []                     # those of what it threw
         self.m_arm = None                   # a bone, and how far it is raised
         self.m_stretch = 1.0                # how long the right arm is
@@ -470,6 +476,8 @@ class c_fighter:
         self.m_staff = None                 # of Chi-Chi: how long it is
         self.m_fan = False                  # of Chi-Chi, in her hand
         self.m_clouds = []                  # under her feet
+        self.m_unbeaten = False             # in training
+        self.m_endless_ki = self.m_endless_super = False
         self.m_clutch = None                # what its hand does in a move
         self.m_reaction, self.m_once = None, False  # done in this round
         self.m_met = False                  # a blow, in this frame
@@ -501,6 +509,7 @@ class c_fighter:
         self.m_later = None                         # what follows that
         self.m_level = self.m_hit = 0               # which of a blow's hits
         self.m_struck = False                       # and whether it did
+        self.m_smashed = []                 # and things of the stage it met
         self.m_attack = None                        # a step of it each frame
         self.m_still = False                        # flag 4: without `Trans`
         self.m_free = False                         # to break off a blow
@@ -597,7 +606,7 @@ class c_fighter:
 
     def pay(self, ki, wait=KI_WAIT):
         """0x1D0490, 0x1D2680"""
-        if self.m_counts:
+        if self.m_counts and not self.m_endless_ki:
             self.m_ki, self.m_wait = max(0.0, self.m_ki - ki), wait
 
     @staticmethod
@@ -1132,7 +1141,7 @@ class c_fighter:
         while self.m_hit < len(hits) and hits[self.m_hit].m_last < frame:
             self.m_hit += 1
         if self.m_hit != old:
-            self.m_struck = False
+            self.m_struck, self.m_smashed = False, []
         if (self.m_struck and not again) or self.m_hit >= len(hits):
             return None
         hit = hits[self.m_hit]
@@ -1203,6 +1212,16 @@ class c_fighter:
         if number != SILENT:
             self.sound(OWN_HIT_SOUNDS.get(self.m_moves.m_number, {}).get(
                 number, HIT_SOUNDS[number])[guarded])
+
+    def shake(self, kind, strength):
+        """0x2B0380: the picture trembles."""
+        self.m_shakes.append((kind, strength))
+
+    def shaken_by(self, hit):
+        """0x30E7D0"""
+        found = HIT_SHAKES.get(hit.m_flags & HIT_SHAKING)
+        if found:
+            self.shake(*found)
 
     def spark(self, kind, place, size=1.0):
         """0x2B8A80"""
@@ -1291,6 +1310,7 @@ class c_fighter:
             if hit.m_flags & 0x10080000 == 0x80000:
                 self.m_slams = [True, True]
             self.gain(hit.m_reward * 0.25)
+            self.shaken_by(hit)
             one._lands_first()
             one.gain(hit.m_reward)
         self.struck(hit.m_sound, guarded)
@@ -1321,6 +1341,10 @@ class c_fighter:
         return -sum(a * b for a, b in zip(
             self.m_speed, way[0])) >= reach[1] * speed
 
+    def _as_a_player(self):
+        """0x30DD40: also one that stands there in training."""
+        return self.m_computer is None or self.m_computer.m_skill is None
+
     def lose(self, damage, flags=0):
         """0x1D0260: health, whatever the reason."""
         if self.m_counts and damage > 0:
@@ -1329,7 +1353,7 @@ class c_fighter:
 
     def _suffer(self, damage):
         alive = self.m_health
-        self.m_health = max(0, alive - damage)
+        self.m_health = max(int(self.m_unbeaten), alive - damage)
         if alive and not self.m_health:
             self.sound(BEATEN, CRY)
 
@@ -1339,13 +1363,13 @@ class c_fighter:
 
     def hurts(self, hit):
         """0x30DD40: how much a hit of it takes away."""
-        return DAMAGE[hit.m_damage] if self.m_computer is None else (
+        return DAMAGE[hit.m_damage] if self._as_a_player() else (
             DAMAGES[hit.m_damage][self.m_computer.m_skill])
 
     def _tough(self):
         """0x30DE50"""
         number = self.m_moves.m_number
-        return DEFENCE.get(number, 0.15) if self.m_computer is None else (
+        return DEFENCE.get(number, 0.15) if self._as_a_player() else (
             DEFENCES[number][self.m_computer.m_skill])
 
     def thrown_damage(self, hit):
@@ -1387,7 +1411,7 @@ class c_fighter:
 
     def spend(self, amount):
         """0x1D0550"""
-        if self.m_counts:
+        if self.m_counts and not self.m_endless_super:
             self.m_super = max(0, self.m_super - amount)
 
     def stop_time(self, bone):
@@ -1669,6 +1693,7 @@ class c_fighter:
         self.m_action = moves.action(slot, index, blend, self.m_action)
         self.m_level = self.m_hit = 0
         self.m_struck = self.m_connected = False
+        self.m_smashed = []
         self.m_heading = self.m_angle
 
     def advance(self, speed=1.0):

@@ -19,6 +19,7 @@ LOUD = {VOICE: 1.0, 'own': 0.57, COMMON: 0.57}          # 0x49A700
 NEAR, FAR = 60.0, 150.0         # between them it moves more and more aside
 ASPECT = 4 / 3
 EFFECTS = 'snd/comeff'
+STAGE, STAGE_PLACES = 'stage', 4        # a guess: how many at once
 REFEREE = 3                     # the bank, and what is said at which frame
 SAYS = {KNOCKOUT: {10: 7}, DRAW: {0: 8}, PERFECT: {10: 7, 125: 9},
         TIME_UP: {0: 10}}
@@ -50,6 +51,26 @@ def side(camera, place):
     eye, target = camera[:2]
     much = min(1.0, max(0.0, math.dist(eye, target) - NEAR) / (FAR - NEAR))
     return max(-1.0, min(1.0, across(camera, place))) * much
+
+
+def beside(camera, place):
+    """0x240E20: as `side`, but by how far it is from what is looked at."""
+    eye, target = camera[:2]
+    x, _y, z = np.subtract(place, target)
+    far = math.dist(target, place)
+    right = np.cross((0.0, 1.0, 0.0), np.subtract(eye, target))
+    size = math.hypot(x, z) * float(np.linalg.norm(right))
+    much = min(1.0, max(0.0, far - NEAR) / (FAR - NEAR))
+    return much * float(x * right[0] + z * right[2]) / size if size else 0.0
+
+
+def loudness(camera, place, reach):
+    """0x240E20: full up to half of how far it is heard, then less and less.
+
+    It goes by what the camera looks at.
+    """
+    far = math.dist(camera[1], place)
+    return max(0.0, min(1.0, 2 - 2 * far / reach))
 
 
 def across(camera, place):
@@ -101,6 +122,13 @@ class c_fight_sound:
                     (index, channel), PLACES[channel],
                     EFFECTS if channel == COMMON else own_file(number), what,
                     LOUD[channel], at, channel == VOICE)
+        for number, reach, place in fight.landed() if moved else ():
+            volume = loudness(camera, place, reach)
+            if volume:
+                name, number = number if isinstance(number, tuple) else (
+                    EFFECTS, number)
+                self.m_sound.play_at(STAGE, STAGE_PLACES, name, number,
+                                     volume, beside(camera, place), False)
         self.m_heard = True
         words = fight.m_rounds.m_words
         line = said(words)

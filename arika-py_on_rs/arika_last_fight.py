@@ -8,8 +8,9 @@ import math
 import random
 
 from arika_game import c_credits
+from arika_native_hit_data import PUSHES
 from arika_native_last_data import FILMS, SPEEDS, TARGETS, WAYS
-from arika_native_sound_data import SPARK
+from arika_native_sound_data import LANDS, SPARK, TANK_BREAKS
 from arika_nimbus import HOVERING, mount, ride
 from arika_scenes import c_veil
 from arika_speech import lasts
@@ -114,6 +115,7 @@ class _c_last_scene:
         self.m_gone = set()             # pieces of the stage
         self.m_ways, self.m_trembles = {}, c_trembles()
         self.m_struck = []              # (what breaks, where, which way)
+        self.m_landed = []              # sounds: which, how far, where
 
     def step(self, pressed=False):
         if pressed:
@@ -121,6 +123,7 @@ class _c_last_scene:
             self.m_over = True
             return True
         self.m_sounds, self.m_lips, self.m_struck = [], None, []
+        self.m_landed = []
         for fighter in self.m_fighters:
             fighter.m_sparks, fighter.m_heard = [], []
         self.m_speech.step()
@@ -288,11 +291,7 @@ class c_cell_arrives(_c_last_scene):
             self._fade(2, 10)
 
     def _fly(self):
-        """0x2AE540, 0x2AF1C0: nine of the ten meet something that breaks.
-
-        The game also asks for sounds there, but the camera is too far away
-        for any (0x240E20).
-        """
+        """0x2AE540, 0x2AF1C0: seven of the ten break a tank."""
         flying = []
         for blast in self.m_blasts:
             met = [(one, spot) for one, spot in self.m_strike(
@@ -303,9 +302,12 @@ class c_cell_arrives(_c_last_scene):
                 self.m_cell.m_sparks.append((
                     SPARK, self.SPARKS, 0, spot, 1.0, 0.0))
                 if one.m_control is not None:
+                    self.m_landed.append((*TANK_BREAKS, spot))
                     self.m_broken.add(one.m_control)
                     self.m_struck.append((
-                        one.m_control, spot, tuple(blast.m_step)))
+                        one.m_control, spot, tuple(blast.m_step),
+                        PUSHES[0][0]))
+                self.m_landed.append((*LANDS, spot))
             if not met and blast.m_left > 0:
                 flying.append(blast)
         self.m_blasts = flying
@@ -511,7 +513,7 @@ class c_finale:
     def m_meshes(self):
         return self.m_scene.m_meshes if self.m_credits is None else []
 
-    m_blasts, m_struck, m_gone = (), (), frozenset()
+    m_blasts, m_struck, m_landed, m_gone = (), (), (), frozenset()
 
     def camera(self):
         return self.m_scene.camera() if self.m_film is None else (

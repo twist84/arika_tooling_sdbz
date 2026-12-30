@@ -52,11 +52,11 @@ def ball(fighter, *_):
     return [(np.array(fighter.m_position), 5.0)]
 
 
-def world(fighters, floor=None, wall=None):
+def world(fighters, strike=None):
     return blasts.c_blasts(
         fighters, lambda fighter, _bone, _offset: np.array(
             fighter.m_position), ball, lambda fighter, _hit: [
-                (np.array(fighter.m_position), 9.0)], floor, wall)
+                (np.array(fighter.m_position), 9.0)], strike)
 
 
 class c_blast_tests(unittest.TestCase):
@@ -134,8 +134,8 @@ class c_blast_tests(unittest.TestCase):
         self.assertEqual(self.m_world.m_blasts, [])
 
     def test_a_wall_ends_it(self):
-        one, two = self._pair(wall=lambda start, end, _radius: (
-            end[0] > 0 and end))
+        one, two = self._pair(strike=lambda start, end, _radius: (
+            [(None, end)] if end[0] > 0 else []))
         self._play(THROW + [AHEAD | LIGHT], frames=70)
         self.assertEqual((self.m_world.m_blasts, two.m_health), ([], 250))
 

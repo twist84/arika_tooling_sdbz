@@ -141,7 +141,7 @@ class c_preview_tests(unittest.TestCase):
     def test_the_mode_tells_what_is_shown(self):
         self._open(native.TRAINING)
         self.assertEqual(self.m_bar.m_loading.m_view.m_wanted,
-                         native.textures(3, 4))
+                         native.textures(10, 4))
         self.assertFalse(self.m_bar.m_loading.m_screen.m_words)
 
     def test_escape_leaves_and_the_match_is_forgotten(self):

@@ -19,7 +19,7 @@ else:
     from arika_menu_editor import c_menu_editor
     from arika_fight import CHANGE, GIVE_UP, NEXT, SAME
     from arika_game import c_run
-    from arika_native_loading import ORIGINAL, VERSUS
+    from arika_native_loading import ORIGINAL, TRAINING, VERSUS
 
 
 class c_nothing:
@@ -36,6 +36,7 @@ class c_nothing:
         self.m_fighters = [self, self]
         self.m_rounds = self.m_words = self
         self.m_result = self.m_finale = None
+        self.m_training = more.get('training')
         self.m_numbers, self.m_computers = (4, 26), (None, None)
 
     def camera(self):
@@ -102,7 +103,8 @@ class c_bar_tests(unittest.TestCase):
             self.m_bar.m_timer.stop()
             self.assertEqual(self.m_bar.m_fight.m_more, {
                 'scenes': on, 'versus': versus or None,
-                'computers': [None, None if versus else 0], 'run': None})
+                'computers': [None, None if versus else 0], 'run': None,
+                'training': None})
 
     def test_the_computer_plays_as_one_of_ten(self):
         first, second = self.m_bar.m_plays
@@ -176,6 +178,32 @@ class c_bar_tests(unittest.TestCase):
         self._press('Return', 'Escape')                 # back, not out
         self.assertIsNone(self.m_bar.m_menu)
         self.assertTrue(self.m_bar.playing())
+
+    def test_whose_commands_are_listed(self):
+        fight = self.m_bar.m_fight
+        for computers, listed in (
+                ((None, None), (4, 26)), ((None, 3), (4, None)),
+                ((2, None), (None, 26)), ((0, 1), (4, 26))):
+            fight.m_computers = computers
+            self.assertTrue(self.m_bar.pause())
+            self.assertEqual(self.m_bar.m_menu.m_numbers, listed)
+            self.m_bar.m_menu = None
+
+    def test_training_has_its_room_and_menu(self):
+        self.m_bar.open(3, (4, 26), 'ab', TRAINING)
+        self.m_bar.m_timer.stop()
+        self.assertEqual(self.m_bar.m_stage.currentData(), 10)
+        self.assertFalse(self.m_bar.m_stage.isEnabled())
+        self.assertTrue(self.m_bar.m_who[1].isEnabled())
+        fight = self.m_bar.m_fight
+        self.assertIs(fight.m_training, self.m_bar.m_training)
+        fight.train = fight.m_more.get
+        self.assertTrue(self.m_bar.pause())
+        self.assertIsInstance(self.m_bar.m_menu, preview.c_training_pause)
+        self.m_bar.open(3, (4, 26), 'ab', VERSUS)
+        self.m_bar.m_timer.stop()
+        self.assertIsNone(self.m_bar.m_fight.m_training)
+        self.assertTrue(self.m_bar.m_stage.isEnabled())
 
     def test_leaving_by_the_pause_menu(self):
         led = []

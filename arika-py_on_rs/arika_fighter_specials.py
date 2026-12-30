@@ -2759,6 +2759,7 @@ def stomp(fighter, heavy):
                 down, fighter.m_speed = True, [0.0] * 3
                 fighter.play(slot, 2, 0.02)
                 fighter.advance()
+                fighter.shake(1, 1.0)               # 0x2F03F0
                 fighter.sound(45)
         elif fighter.m_action.m_finished or (
                 not heavy and fighter.m_action.frame >= 55):
@@ -2979,6 +2980,7 @@ class c_driver:
         """The other one goes up first, a bit further back."""
         me, it = self.m_fighter, self.m_grip.m_it
         me.sound(ring)
+        me.shake(1, 1.0)                            # 0x2F03F0
         x, _y, z = me.toward_opponent()
         it.m_speed = [along * x, up, along * z]
         it.m_pull = [0.0, -0.08, 0.0]
@@ -3140,6 +3142,7 @@ class c_driver:
                 grip.mine(23, advance=False)
                 grip.its(14, advance=False)
                 me.effect(21, size=2.5)
+                me.shake(1, 1.0)                    # 0x2F03F0
                 me.sound(80)
                 me.sound(17)
                 me.sound(16, VOICE)
@@ -3284,6 +3287,7 @@ def _crushes(fighter, grip):
             grip.its(10)
             grip.hurt(0, fighter.motion_hits())
             fighter.effect(2)
+            fighter.shake(0, 1.0)
             fighter.sound(9)
             grip.release()
         elif phase == 3 and grip.over():
