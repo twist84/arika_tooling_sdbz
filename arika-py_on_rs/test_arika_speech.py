@@ -87,7 +87,8 @@ class c_line_tests(unittest.TestCase):
         fight = SimpleNamespace(
             m_fighters=(), m_before=True, m_after=None, m_run=None,
             m_asks=None, m_clicks=[],
-            m_rounds=SimpleNamespace(m_words=words), speech=lambda: speech)
+            m_rounds=SimpleNamespace(m_words=words),
+            landed=lambda: (), speech=lambda: speech)
         for _frame in range(10):
             speech.step()
             player.step(fight, None)
