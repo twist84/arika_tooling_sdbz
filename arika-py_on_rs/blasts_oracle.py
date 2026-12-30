@@ -292,6 +292,8 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
         place = native.m_pieces = native.m_ee.allocate(32)
         native.m_ee.write_int(place, place + 16, 4)
         native.m_ee.write_int(place + 4, more['index'], 4)
+    if 'power' in more:                             # of 120 frames
+        native.m_pieces = int(more['power'] * 120)
     if 'back' in more:
         native.m_pieces = more['back'].m_at
     ee, one = native.m_ee, native.m_match.m_fighters[0]

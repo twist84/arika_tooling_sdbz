@@ -1439,3 +1439,95 @@ class c_shout(c_barrier):
     def __init__(self, *arguments, **more):
         super().__init__(*arguments, **more)
         self.m_life = self.m_data.m_life
+
+
+class c_globe(c_grows):
+    """0x3D9AD0: in front of who holds it, and larger the longer that is."""
+    SMALL, MOST, MORE = 8.0, 16.0, 4 / 30
+
+    def __init__(self, owner, data, hits, bone, offset, level=1, **more):
+        super().__init__(owner, data, hits, bone, offset, level, None, False,
+                         **more)
+
+    def rise(self):
+        """0x3D96F0"""
+        return self.m_level if self.m_hit_before else 2 if self.m_held else 4
+
+    def throw(self, record, pitch, yaw, power):
+        """0x3D9F30"""
+        self.m_pitch, self.m_yaw, self.m_first = pitch, yaw, record
+        self.m_held, self.m_hit_before, self.m_level = False, False, 3
+        self.m_life, self.m_count = record.m_life, int(3 * power) + 2
+        self.m_flags = record.m_flags
+
+    def pieces(self):
+        return c_shot.pieces(self)
+
+
+class c_splash(c_late):
+    """0x3DAB00: what a lump leaves where it ends."""
+    STAYS, WAITS = True, 5
+
+    def rise(self):
+        return self.m_level
+
+
+class c_lump(c_shot):
+    """0x3DA660: larger the longer it was held back."""
+    FASTER, LARGER = 4.0, 0.8
+
+    def __init__(self, owner, data, hits, bone, offset, level, power, burst,
+                 **more):
+        super().__init__(owner, data, hits, bone, offset, level, **more)
+        self.m_power, self.m_burst = power, burst
+        self.m_size = (0.5 + 0.5 * power,) * 3
+
+    def _pace(self):
+        return self.m_data.m_speed + self.FASTER
+
+    def fly(self):
+        super().fly()
+        if self.m_state == FADES:
+            self._end()
+
+    def meet(self, stage=False, body=False):
+        super().meet(stage, body)
+        self._end()
+
+    def _end(self):
+        """0x3DA340"""
+        self.m_state = ENDS
+        data = copy.copy(self.m_burst)
+        size = data.m_looks + self.LARGER * self.m_power
+        data.m_radius *= size
+        data.m_wide *= size
+        data.m_stage *= size
+        data.m_looks = size
+        self.m_after.append(c_splash(
+            self.m_owner, data, self.m_hits, self.m_bone,
+            level=self.m_began + 1, pitch=0.0))
+        self.m_owner.sound_far(40)
+
+
+class c_print(c_splash):
+    """0x3DB220: where somebody ran; it bursts a little later."""
+    WAITS = 11
+
+    def fly(self):
+        """0x3DAF00"""
+        super().fly()
+        if self.m_time == self.WAITS:
+            self.m_owner.sound_far(33)
+
+
+class c_howl(c_shout):
+    """0x3DBFB0: all around who howls."""
+
+
+class c_gale(c_breath):
+    """0x3DF730: the breath of a super, which hits again and again."""
+    WEAK, m_rises = 6, None
+
+    def rise(self):
+        """0x3DC620"""
+        return self.m_level
