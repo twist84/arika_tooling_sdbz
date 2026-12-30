@@ -28,7 +28,7 @@ from arika_native_sound_data import (
     COMMON, CRY, EFFECT, LIES, OWN, SPARK, VOICE)
 from arika_stage_walls import side_of
 from arika_sword import DRAWN, FADES, GLOWS, RISES, SHEATHED
-from stage_break_oracle import c_break_oracle
+from stage_break_oracle import STACK, c_break_oracle
 
 CLASS, STATES, WORLD, ENGINE = 0x4E4460, 0x49C8B0, 0x4FE4F8, 0x4FE500
 OWN_CLASSES = {
@@ -507,7 +507,9 @@ class c_native_match:
         """Call something from within a call."""
         ee = self.m_ee
         registers, floats = ee.m_registers, list(ee.m_floats)
+        kept = ee.read(STACK - 0x4000, 0x4000)      # which it uses as well
         ee.call(function, *arguments)
+        ee.write(STACK - 0x4000, kept)
         ee.m_registers = registers
         ee.m_floats[:] = floats
 

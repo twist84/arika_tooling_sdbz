@@ -269,6 +269,7 @@ def vegeta(grip):
             waits = False
             grip.m_me.shoot('vegeta')
             grip.m_me.sound(31)
+            grip.say(VOICES[grip.m_me.m_moves.m_number][3])
         elif not waits and grip.over():
             rest(grip, False)
 

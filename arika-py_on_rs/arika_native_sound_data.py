@@ -77,6 +77,9 @@ VOICES = {
 _THREE = lambda voices: {(215, 2): ((0, VOICE, voices[0]),),
                          (215, 3): ((0, VOICE, voices[1]),),
                          (216, 1): ((0, VOICE, voices[2]),)}
+_VEGETA = lambda voices: {(215, 1): ((0, VOICE, voices[0]),),
+                          (216, 1): ((0, VOICE, voices[1]),),
+                          (216, 2): ((0, VOICE, voices[2]),)}
 _FRIEZA = lambda voices: {
     (215, 2): ((3, VOICE, voices[0]), (11, COMMON, 14)),
     (216, 1): ((4, VOICE, voices[1]),),
@@ -105,7 +108,8 @@ CUES = {
     27: {(201, 0): ((0, OWN, 0),), (215, 0): ((0, OWN, 0),),
          (215, 6): ((0, VOICE, 15), (0, COMMON, 22)),
          (215, 9): ((0, OWN, 1),)},
-    29: {(217, 2): ((57, VOICE, 11),)}}
+    2: _VEGETA(VOICES[2]),
+    29: {**_VEGETA(VOICES[29]), (217, 2): ((57, VOICE, 11),)}}
 CUES[30] = {part: ((0, VOICE, 12),) for part in CUES[3]}
 IN_TIME = {5: 9, 12: 19, 27: 15}        # for the last blow, just in time
 # Whose strings do not whistle before each hit (0x30D020).
