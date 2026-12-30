@@ -13,6 +13,7 @@ BONES = ('Head', 'Chest', 'HipBone', 'LBicep', 'LForearm', 'LHand', 'RBicep',
          'RForearm', 'RHand', 'LThigh', 'LShin', 'LFoot', 'RThigh', 'RShin',
          'RFoot', 'TailABone', 'TailBBone', 'TailCBone', 'TailDBone', 'Ground',
          'TailEBone', 'TailCBone')      # the last two of Cell (0x2EDCB0)
+OWN_BONES = {10: {20: 'AtkA', 21: 'AtkB'}}      # the ends of her staff
 # Which of the 18 spheres of a body hang on which bone, and belong together.
 BODY = (('Head', 1), ('Chest', 2), ('HipBone', 2), ('LForearm', 2),
         ('RForearm', 2), ('LShin', 3), ('RShin', 3), ('TailABone', 1),
@@ -23,6 +24,13 @@ GRABBING = 0x100                                # one that begins a throw
 HOLDS_NOTHING = 0x1000000
 PARRIES = 0xC00                                 # meets blows, not bodies
 NO_BLOW = 0x9000D80                             # what a parry cannot meet
+
+
+def on_bones(number, spheres):
+    """With the names of what they hang on, which two of them share."""
+    own = OWN_BONES.get(number, {})
+    return [(*place, own.get(bone) or BONES[bone])
+            for *place, bone in spheres if bone < len(BONES)]
 
 
 class c_hit:

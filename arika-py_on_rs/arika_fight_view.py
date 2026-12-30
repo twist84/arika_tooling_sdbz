@@ -19,7 +19,7 @@ from arika_effects import ADDS, CLEAR, DARKENS
 from arika_fight_body import MIDDLE
 from arika_fight import c_eyes, fighter_file, stage_files
 from arika_fight_flashes import MODEL, c_flashes
-from arika_limbs import TAIL
+from arika_limbs import CHICHI, STAFF, TAIL, staff
 from arika_fighter_specials import GLOWS
 from arika_models import build_gltf, local_matrix, parse_model
 from arika_planet import part_of
@@ -33,12 +33,7 @@ from arika_wish_view import (
 HEAD = 'Head'
 # What is on a head, and would hang before one's own eyes.
 GOLDEN = 'MeshHairS'                    # as a Super Saiyan
-# The staff of Chi-Chi is two halves, of which one grows; and her fan. Where
-# the staff hangs and how it is turned there (0x4934C0, 0x493510).
-CHICHI, STAFF, FAN = 10, ('MeshWeaponA', 'MeshWeaponB'), 'MeshWeaponC'
-STOWED = 'Chest', (0.0, -1.0, 0.0), (0.0, -1.0, 0.0)
-HELD_STAFF = HAND, (0.823, 0.219, 0.154), (-0.2332, 0.0987, -3.1025)
-SHORT = 0.5, 0.3
+FAN = 'MeshWeaponC'                     # of Chi-Chi
 ON_HEAD = ('MeshHair', GOLDEN, 'LMeshTentacle', 'RMeshTentacle',
            'MeshTentacle',
            'MeshLEarring', 'MeshREarring', 'MeshPotara')
@@ -46,14 +41,6 @@ ON_HEAD = ('MeshHair', GOLDEN, 'LMeshTentacle', 'RMeshTentacle',
 MIXED = {(CLEAR, True): 'clear', (ADDS, True): 'light',
          (DARKENS, True): 'dark', (CLEAR, False): 'clear over',
          (ADDS, False): 'over', (DARKENS, False): 'dark over'}
-
-
-def quaternion(angles):
-    """About x, then y, then z."""
-    (a, b, c), (x, y, z) = ([turn(angle / 2) for angle in angles]
-                            for turn in (math.cos, math.sin))
-    return (c * x * b - z * a * y, z * x * b + c * a * y,
-            z * a * b - c * x * y, z * x * y + c * a * b)
 
 
 class c_body:
@@ -169,11 +156,10 @@ class c_body:
 
     def _place_staff(self, fighter, worlds):
         """0x2D9900, 0x2D9EA0: on the back and the hip, or in the hand."""
-        long = fighter.m_staff
-        bone, offset, turned = STOWED if long is None else HELD_STAFF
-        for name, size in zip(STAFF, SHORT if long is None else (1.0, long)):
+        for name in STAFF:
+            bone, place = staff(name, fighter.m_staff)
             self._hang(worlds, name, worlds[self.m_names[bone]] @ (
-                place_matrix(offset, quaternion(turned), (1.0, 1.0, size))))
+                self._matrix(place)))
         if fighter.m_fan:
             self._hang(worlds, FAN, worlds[self.m_names[HAND]])
 

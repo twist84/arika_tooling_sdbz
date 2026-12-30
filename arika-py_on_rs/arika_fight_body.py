@@ -7,8 +7,8 @@ import math
 
 import numpy as np
 
-from arika_hits import ALWAYS, BODY, BONES
-from arika_limbs import TAIL, limbs, tail
+from arika_hits import ALWAYS, BODY, on_bones
+from arika_limbs import CHICHI, STAFF, TAIL, limbs, staff, tail
 from arika_models import local_matrix, parse_model
 from arika_pose import c_native_pose
 
@@ -22,6 +22,8 @@ def turned(place):
 
 
 class c_skeleton:
+    m_armed = False                     # with the staff of Chi-Chi
+
     def __init__(self, nodes, motions, others=None):
         """`others` has the motions of each fighter, for who is thrown."""
         self.m_nodes, self.m_motions = nodes, motions
@@ -43,12 +45,14 @@ class c_skeleton:
             if name in rest and name != 'Trans'})
         self.m_playing, self.m_action, self.m_time = None, None, None
         self.m_tumble, self.m_last, self.m_limbs = 0.0, None, {}
-        self.m_arm = self.m_tail = None
+        self.m_arm = self.m_tail = self.m_staff = None
 
     def step(self, fighter):
         """Follow the action of the fighter by one frame."""
         self.m_tumble, self.m_arm = fighter.m_tumble, fighter.m_arm
         self.m_tail, self.m_last = fighter.m_tail, self.world(fighter)
+        self.m_staff = fighter.m_staff
+        self.m_armed = fighter.m_moves.m_number == CHICHI
         action = fighter.m_action
         record = action.m_segments[action.m_index]['record']
         self.m_limbs = limbs(fighter.m_moves.m_number, (
@@ -107,6 +111,9 @@ class c_skeleton:
 
     def bone(self, name, known):
         """A bone in the model; `known` keeps what was worked out."""
+        if self.m_armed and name in STAFF:
+            bone, place = staff(name, self.m_staff)
+            return self.bone(bone, known) @ turned(place)
         if name not in known:
             index = self.m_index[name]
             node, pose = self.m_nodes[index], self.m_pose.m_pose.get(name)
@@ -139,9 +146,8 @@ class c_skeleton:
             *offset, 1.0))[:3]
 
     def blow(self, fighter, hit):
-        return self.spheres(fighter, [
-            (*sphere[:4], BONES[sphere[4]]) for sphere in hit.m_spheres
-            if sphere[4] < len(BONES)])
+        return self.spheres(fighter, on_bones(
+            fighter.m_moves.m_number, hit.m_spheres))
 
     def body(self, fighter, hits, rests=None):
         """0x1CF410, 0x1CF8A0, 0x1CFF30: what of it can be hit now.
@@ -161,6 +167,5 @@ class c_skeleton:
                   if not resting >> part & 1]
         for first, last, more in hits.m_more.get(key, ()):
             if (first, last) == ALWAYS or first <= frame <= last:
-                wanted += [(*sphere[:4], BONES[sphere[4]]) for sphere in more
-                           if sphere[4] < len(BONES)]
+                wanted += on_bones(fighter.m_moves.m_number, more)
         return self.spheres(fighter, wanted)
