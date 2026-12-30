@@ -1,1 +1,0 @@
-/tmp/claude-0/s/682288909319/scratchpad/venv/bin/python: can't open file '/home/user/arika_tooling_sdbz/arika-py_on_rs/sp5.py': [Errno 2] No such file or directory
