@@ -66,15 +66,26 @@ guarding, adds 10 to the super gauge.
 | 4 | Goku | a kick on the way up; heavy goes higher and hits five times |
 | 5 | Goku | ahead; light dives at the opponent, heavy hops |
 | 6 | Goku | 40 health for 64 of the super gauge; never the last of it |
+| 7 | Vegeta, Majin Vegeta | a shot for each press of light or heavy |
+| 8, 95 | Vegeta, Majin Vegeta | five shots from one side to the other |
 | 9 | Vegeta, Majin Vegeta | a row of blows; Vegeta's ends unless the first hit |
 | 12 | Frieza, Cyborg Frieza | to one of four places around the opponent |
+| 13 | Frieza, Cyborg Frieza | a disc; beside the opponent it turns a corner |
 | 20 | Gohan | a kick, and when it hits many more |
 | 34 | Krillin | an afterimage; dash, jump, home in or go on from it |
+| 39 | Cell | up to three shots, heavy ones in pairs |
 | 43 | Android 17, 18 | a kick |
+| 45 | Android 16 | a shot out of his arm |
+| 54 | Majin Vegeta | a ball that waits, flies and bursts |
+| 103 | Vegeta, Majin Vegeta | Final Flash; pressing on makes it denser |
 | 104 | Goku | a great Kamehameha; pressing on makes it longer |
+| 105 | Frieza, Cyborg Frieza | a ball that grows while the button is held |
+| 107 | Gohan, Ultimate Gohan | ten shots, fifteen as a Super Saiyan |
+| 109 | Chi-Chi | comes back; up and down steer it |
+| 114 | Cell | shots for 70 frames; pressing on hurries them |
 | 134 | Goku, Vegeta, Gohan, Trunks | a Super Saiyan for the rest of the round |
 
-`18` of the `88` moves that fighters have without a card are there. The effect
+`35` of the `88` moves that fighters have without a card are there. The effect
 of a move is `eff/eNN/eNNmmm.ebz`, named after its slot on the ground.
 
 ## Beams
@@ -86,6 +97,21 @@ it meets a body, the stage or another shot it stands still and loses a piece
 (`0x3B3620`); after the first time the later hits count. Up and down turn its
 way by 1.5 degrees a frame, for as long as the move goes on.
 
+## Other shots
+
+`arika_shots.py`, after the class at `0x4F5160` and those built on it. The
+record of a shot has 72 bytes (`arika_native_shot_data.py`): speed, how thick
+it is for bodies, other shots and the stage, how steeply it may aim, how it
+turns after the opponent, how often it hits and how long it lasts.
+
+- One that hits more often stops for some frames after each hit; the last
+  hit, or all after the first, is another one of the motion.
+- With `0x400` up and down steer it, with `0x800` it follows the opponent.
+- The shots of the Final Flash turn along with the fighter, a frame late.
+- A shot may leave another one where it ends (`0x3DE6F0`).
+- Its model is `eff/eNN/eNNmmm.mdl`, named like the effects. Parts called
+  `Fi..` stay at the hand, and parts called `Bl..` face the camera.
+
 ## Supers
 
 They cost 80 of the super gauge. All stand still for 50 frames
@@ -95,14 +121,16 @@ Saiyan does 5 percent more with blows, and beams grow thicker.
 ## Checked
 
 `test_arika_specials.py` compares with the ELF: the table of moves and
-commands, each of the 30 commands frame by frame, 160 random beams, and the moves on
-the ground, in the air and out of a blow. Random fights with the motions and hits
-of the game were equal too; those need the game's files.
+commands, each of the 30 commands frame by frame, random beams, each kind of
+shot but the ball of Frieza, what a move fires, when and from where, and the
+moves on the ground, in the air and out of a blow. Random fights with the
+motions and hits of the game were equal too; those need the game's files. How
+the shots look was only judged by eye.
 
 ## Not there yet
 
-- The other 70 moves: most have a shot of their own, some need more of the
-  fighters, such as parries, which look for blows and not for bodies.
+- The other 53 moves: many have a shot of their own, some are throws, and
+  parries look for blows and not for bodies.
 - Moves and skills from cards, the camera and the darker stage of supers, the
   messages for a move just in time, and going on from one move into the next.
 - The golden light on a Super Saiyan's body; only the hair changes.
