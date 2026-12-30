@@ -17,8 +17,8 @@ from arika_beams import (
     ENDS, FLIES as BEAMS, HITS, c_beam, c_beam_kind)
 from arika_shots import (
     ENDS as SHOT_ENDS, FADES as SHOT_FADES, FLIES as SHOT_FLIES,
-    GONE as SHOT_GONE, HITS as SHOT_HITS, c_bomb, c_seeker,
-    c_shot, c_shot_kind)
+    GONE as SHOT_GONE, HITS as SHOT_HITS, c_bomb, c_dashes,
+    c_seeker, c_shot, c_shot_kind)
 from arika_fighter import c_moves, flat_floor
 from fighter_oracle import STARTS_OF_SHOTS, THROWN_BLASTS, c_native_match
 from stage_break_oracle import STACK, c_break_oracle
@@ -279,6 +279,12 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
         native.m_pieces = native.m_ee.allocate(16)
         native.m_ee.write(native.m_pieces, struct.pack(
             '<fI', 40 + 5 * (more['held'] // 6), 0))
+    if 'way' in more:
+        native.m_pieces = more['way']
+    if 'goal' in more:
+        native.m_pieces = native.m_ee.allocate(16)
+        native.m_ee.write(native.m_pieces, struct.pack(
+            '<4f', *more['goal'], 1))
     if 'late' in more or 'waits' in more:
         native.m_pieces = more.get('waits', more.get('index'))
     elif 'index' in more:                             # flags, and which bit
@@ -309,6 +315,8 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
         native.put(index, fighter.m_position)
     native.launch()
     ee.write_int(one.m_at + 0x538, 54, 4)
+    if shot is c_dashes:                            # as long as it dashes
+        ee.write_int(native.m_at + 0x5D0, 54, 4)
     if more.get('late'):
         ee.write_int(native.m_at + 0x528, 1, 2)
 
