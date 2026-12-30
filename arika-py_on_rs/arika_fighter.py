@@ -9,6 +9,8 @@ from bisect import bisect_right
 import math
 import random
 
+import numpy as np
+
 from arika_action_clock import c_action_clock, startup_control
 from arika_fighter_attacks import begin_attack
 from arika_fighter_homing import (
@@ -1296,11 +1298,22 @@ class c_fighter:
 
     def thrown_damage(self, hit):
         """0x30E120: here a tough one gets as much as any other."""
-        damage, combo = DAMAGE[hit.m_damage] * (
-            1 + self.m_other.more_power()), self.m_combo
-        less = min(0.65, 0.05 * max(0, combo - 2)) if combo <= 50 else (
-            0.65 + 0.01 * (combo - 50))
-        return int(damage - damage * min(MOST_DAMAGE_LESS, less) + 1e-4)
+        return self._less(DAMAGE[hit.m_damage] * (
+            1 + self.m_other.more_power()), self._combo_less())
+
+    def _combo_less(self):
+        """0x30E0A0: of the damage, after three hits in a row."""
+        if self.m_combo > 50:
+            return min(MOST_DAMAGE_LESS, 0.65 + 0.01 * (self.m_combo - 50))
+        return min(0.65, 0.05 * max(0, self.m_combo - 2))
+
+    @staticmethod
+    def _less(damage, *parts):
+        """So much less, as exact as the original's numbers are."""
+        less, damage = np.float32(0), np.float32(damage)
+        for part in parts:
+            less = np.float32(part) + less
+        return int(damage - damage * min(np.float32(1), less))
 
     def shoot(self, kind):
         """A blast that belongs to a throw."""
@@ -1335,15 +1348,12 @@ class c_fighter:
         """
         if guarded and not (hit.m_flags & 1 and hit.m_flags & 0x1E):
             return 0
-        combo = self.m_combo
-        less = min(0.65, 0.05 * max(0, combo - 2)) if combo <= 50 else (
-            min(0.8, 0.65 + 0.01 * (combo - 50)))
-        less += DEFENCE.get(self.m_moves.m_number, 0.15)
-        if guarded:
-            less += 0.7 if hit.m_flags & 0xA else 0.75
         damage = DAMAGE[hit.m_damage] * min(
             1.75, 1 + more + (0.05 if stronger else 0))
-        return int(max(1.0, damage - damage * min(1.0, less)) + 1e-4)
+        return max(1, self._less(
+            damage, DEFENCE.get(self.m_moves.m_number, 0.15),
+            (0.7 if hit.m_flags & 0xA else 0.75) if guarded else 0.0,
+            self._combo_less()))
 
     # -- movement -----------------------------------------------------------
 

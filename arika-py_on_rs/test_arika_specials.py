@@ -30,7 +30,7 @@ BOTH, ALL_THREE = LIGHT | HEAVY, LIGHT | HEAVY | GUARD
 SHOOT = {number + part for part in (0, 300) for number in (
     240, 270, 341, 244, 245, 276, 332, 340, 351, 250, 282, 291, 342, 344,
     346, 253, 254, 343, 268, 269, 348, 255, 248, 251, 304, 330, 272,
-    273, 277)}
+    273, 277, 279, 352, 353, 354)}
 
 
 class c_long(c_lengths):
@@ -50,6 +50,10 @@ class c_long(c_lengths):
               **dict.fromkeys((273, 573, 274, 574, 278, 578), 60),
               **dict.fromkeys((277, 577), 80), 319: 17, 619: 17,
               **dict.fromkeys((349, 649), 50),
+              **dict.fromkeys((279, 579, 352, 652, 353, 653), 60),
+              **dict.fromkeys((283, 583, 284, 584, 286, 586), 45),
+              **dict.fromkeys((354, 654), 120),
+              **dict.fromkeys((281, 581, 285, 585), 74),
               **dict.fromkeys((342, 642, 344, 644), 200),
               **dict.fromkeys((340, 640, 351, 651), 150)}
 
@@ -95,6 +99,26 @@ class c_reach_hits(c_shot_hits):
             part == 1) else [a_hit(first=1, last=3, damage=10 + index)
                              for index in range(3)] if part in (7, 9) else []
         return hits
+
+
+# When the hands of 18 and 16 take somebody, and what their throws do.
+GRIPS = {(281, 0): ((11, 25, 0),), (281, 2): ((0, 0, 23), (0, 0, 11)),
+         (285, 0): ((14, 17, 0),), (285, 23): ((14, 17, 0),),
+         (285, 4): ((1, 2, 15), (2, 3, 5), (3, 4, 5)),
+         (285, 10): ((1, 2, 16), (2, 3, 5)), (285, 18): ((1, 1, 19),)}
+
+
+class c_grip_hits(c_shot_hits):
+    """Hands that take somebody, and what the throws do."""
+
+    def __missing__(self, key):
+        slot, part = key
+        if slot % 300 not in (281, 285):
+            return super().__missing__(key)
+        self[key] = [a_hit(first=first, last=last, damage=damage, flags=(
+            0x30000103 if damage else 0x103)) for first, last, damage in (
+                GRIPS.get((slot % 300, part), ()))]
+        return self[key]
 
 
 def shots(fighters):
@@ -271,11 +295,13 @@ class c_special_tests(unittest.TestCase):
                 (3, 106, 1), (10, 109, 1), (22, 39, 1), (23, 45, 1),
                 (29, 54, 2), (4, 31, 1), (4, 32, 3), (4, 111, 10),
                 (5, 18, 1), (27, 18, 1), (9, 14, 5), (9, 67, 3),
-                (11, 93, 1), (12, 36, 1), (22, 40, 4)):
+                (11, 93, 1), (12, 36, 1), (22, 40, 4), (24, 42, 1),
+                (25, 42, 1), (24, 115, 3), (25, 115, 3)):
             hurt, seen = self._shoots(
                 number, kind, apart=25.0 if kind == 32 else 40.0)
             self.assertGreater(hurt, 0, (number, kind))
             self.assertGreaterEqual(seen, min(2, count), (number, kind))
+        self.assertGreater(self._shoots(23, 116, apart=15.0)[0], 0)
         self.assertEqual(self._shoots(3, 16)[0], 0)         # too far
         self.assertGreater(self._shoots(3, 16, apart=20.0)[0], 0)
 
@@ -308,6 +334,37 @@ class c_special_tests(unittest.TestCase):
                 states.add(fighters[1].m_state)
             self.assertLessEqual({51, 36}, states)
             self.assertEqual([one.m_state for one in fighters], [0, 0])
+
+    def test_the_grabs_of_two_androids(self):
+        for number, kind, ways in ((25, 44, None), (23, 48, (1, 8, 2, 4, 1))):
+            fighters = pair((number, 1), 8.0)
+            for fighter in fighters:
+                fighter.m_moves.m_hits = c_grip_hits()
+            row = dict(data.SPECIALS[number])[kind][0]
+            begins = enter(ways or [way & ~0x20 for way in row[2:-1]], LIGHT)
+            lost = []
+            for _again in range(3 if kind == 48 else 1):
+                health, states = fighters[1].m_health, set()
+                for buttons in begins + [0] * 700:
+                    step_match(fighters, (buttons, 0), None,
+                               lambda *_: True, None, None)
+                    states.add(fighters[1].m_state)
+                self.assertLessEqual({51, 36}, states)
+                self.assertEqual([one.m_state for one in fighters], [0, 0])
+                self.assertFalse(fighters[1].m_unwalled)
+                lost.append(health - fighters[1].m_health)
+            self.assertGreater(lost[0], 0)
+            self.assertEqual(lost, sorted(set(lost)))   # more each time
+
+    def test_a_barrier_needs_the_whole_gauge(self):
+        for gauge in (239, 240):
+            fighters = pair((24, 1), 40.0)
+            blasts, seen = shots(fighters), set()
+            fighters[0].m_super = gauge
+            for buttons in enter((1, 8, 2, 4, 1), BOTH) + [0] * 200:
+                step_match(fighters, (buttons, 0), None, near, None, blasts)
+                seen |= {id(shot) for shot in blasts.m_beams}
+            self.assertEqual(bool(seen), gauge == 240)
 
     def test_a_tail_takes_hold_and_drinks_ki(self):
         fighters, tails, held = pair((22, 1), 20.0), set(), 0
@@ -487,7 +544,9 @@ class c_original_special_tests(unittest.TestCase):
         for index, (number, kind, button, after) in enumerate((
                 (2, 9, LIGHT, 150), (29, 9, HEAVY, 150), (9, 12, 0x200, 60),
                 (11, 12, 0x200, 60), (5, 20, HEAVY, 330), (24, 43, LIGHT, 90),
-                (4, 34, 0x200, 90))):
+                (4, 34, 0x200, 90), (23, 46, HEAVY, 150),
+                (23, 46, LIGHT, 150), (24, 49, LIGHT, 150),
+                (24, 49, HEAVY, 150))):
             rows = dict(data.SPECIALS[number])[kind]
             row = rows[index % len(rows)]
             for before in ([], leap):
@@ -666,6 +725,57 @@ class c_original_special_tests(unittest.TestCase):
         for button in (LIGHT, HEAVY, BOTH):
             self.assertIn(51, self._tail(button, 330))
 
+    def test_shots_of_the_androids(self):
+        for number, kind, button, leaps in (
+                (24, 42, LIGHT, False), (25, 42, HEAVY, True),
+                (24, 115, LIGHT, False), (25, 115, HEAVY, True),
+                (23, 116, LIGHT, False), (23, 116, HEAVY, True)):
+            self._with_presses((number, 1), kind, button, leaps)
+
+    def test_the_barrier_of_an_android(self):
+        for before in ([], [JUMP] * 3 + [0] * 14):
+            script = before + enter((1, 8, 2, 4, 1), BOTH, after=200)
+            for apart in (6, 30):
+                self.assertIn(SPECIAL, self._fires((24, 1), script, apart))
+
+    def test_kicks_of_two_androids(self):
+        leap = [JUMP] * 3 + [0] * 14
+        for number, kind, button, before, after in (
+                (23, 47, BOTH, leap, []), (23, 47, BOTH, leap + [0] * 9, []),
+                (24, 49, HEAVY, [], [0, 0, 0, LIGHT] * 12),
+                (24, 49, LIGHT, [], [BACK, BACK, HEAVY | BACK] * 18),
+                (24, 49, LIGHT, leap, [0, 0, HEAVY] * 12)):
+            row = dict(data.SPECIALS[number])[kind][0]
+            self.assertIn(SPECIAL, self._fires((number, 1), before + enter(
+                [way & ~0x20 for way in row[2:-1]], button) + after + (
+                    [0] * 150), 15))
+
+    def _grip(self, number, script, apart=4, meets=near):
+        from fighter_oracle import compare
+        return compare(
+            self.m_elf, (number, 1), frames=len(script), lengths=c_long(),
+            positions=((-apart, 0, 0), (apart, 0, 0)),
+            script=lambda index, frame: 0 if index else script[frame],
+            hits=c_grip_hits(), meets=meets, blasts=shots, gauge=240)
+
+    def test_the_grab_of_18(self):
+        row = dict(data.SPECIALS[25])[44][0]
+        ways = [way & ~0x20 for way in row[2:-1]]
+        self.assertNotIn(51, self._grip(25, enter(ways, LIGHT, after=150), 40))
+        for button, leaps in ((LIGHT, False), (HEAVY, False), (HEAVY, True)):
+            self.assertIn(51, self._grip(25, (
+                [JUMP] * 3 + [0] * 14 if leaps else []) + enter(
+                    ways, button, after=250), meets=lambda *_: True))
+
+    def test_the_grab_of_16(self):
+        ways = 1, 8, 2, 4, 1
+        self.assertNotIn(51, self._grip(23, enter(ways, HEAVY, after=80), 40))
+        self.assertIn(51, self._grip(23, enter(ways, HEAVY, after=330)))
+
+    def test_the_grab_of_16_three_times(self):
+        self.assertIn(51, self._grip(23, enter(
+            (1, 8, 2, 4, 1), LIGHT, after=560) * 3, meets=lambda *_: True))
+
     def test_shots_of_krillin(self):
         for kind, button, frames, leaps in (
                 (31, LIGHT, 0, True), (31, HEAVY, 100, False),
@@ -703,7 +813,7 @@ class c_original_special_tests(unittest.TestCase):
         for place, keys in CURVES.items():
             wide = 20 if len(keys) and place in (
                 0x4AB6E0, 0x4ABA30, 0x4ABA60, 0x4ABA90, 0x4ABAC0,
-                0x4B2190, 0x4B0D30) else 64
+                0x4B2190, 0x4B0D30, 0x4AD190, 0x4AD1C0) else 64
             for index, key in enumerate(keys):
                 numbers = struct.unpack('<%dfI' % (wide // 4 - 1 if (
                     wide == 20) else 13), ee.read(
@@ -717,11 +827,13 @@ class c_original_special_tests(unittest.TestCase):
         from blasts_oracle import compare_shot, thrown_up
         from arika_native_shot_data import RECORDS
         from arika_shots import (
-            c_beamlet, c_blown, c_bomb, c_breath, c_bursts, c_circler,
-            c_corner, c_cross, c_dashes, c_disc, c_drill, c_first, c_lengthens,
-            c_lob, c_mine, c_past, c_pillar, c_ray, c_returns, c_rises,
+            c_barrier, c_beamlet, c_blown, c_bomb, c_breath, c_bursts,
+            c_circler, c_corner, c_crater, c_cross, c_dashes, c_disc, c_drill,
+            c_first, c_flash_down, c_lengthens, c_lob, c_mine, c_past,
+            c_pillar, c_pulses, c_ray, c_returns, c_rises,
             c_scatters, c_seeker, c_spit, c_under, c_wave)
         seen, fire, up = set(), RECORDS[0x4AC020], math.radians(-31.5)
+        half = math.radians(45)
         for control, record, kind in (
                 (0x3B7840, 0x4ADAC0, {}), (0x3B7840, 0x4ADB50, {}),
                 (0x3B7840, 0x4ADD48, {}), (0x3B7840, 0x4AE918, {}),
@@ -738,6 +850,13 @@ class c_original_special_tests(unittest.TestCase):
                     0x4B03B8]}),
                 (0x3DE390, 0x4B1AD0, {'shot': c_bursts, 'burst': RECORDS[
                     0x4B1B18]}),
+                (0x3BF330, 0x4AEBB8, {'shot': c_pulses}),
+                (0x3ADCE0, 0x4ACC10, {'shot': c_barrier, 'lasts': 90}),
+                (0x3AAD70, 0x4AC7B0, {
+                    'shot': c_flash_down, 'burst': RECORDS[0x4ACBC0],
+                    'pitch': half, 'weight': thrown_up(half, 1.8, 0.0)}),
+                (0x3ABC10, 0x4ACBC0, {
+                    'shot': c_crater, 'pitch': 0.0, 'level': 2}),
                 (0x3BAA50, 0x4AE258, {'shot': c_beamlet}),
                 (0x3BCFA0, 0x4AE570, {'shot': c_disc}),
                 (0x3CB080, 0x4B0420, {

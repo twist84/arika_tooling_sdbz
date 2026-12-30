@@ -1384,14 +1384,3 @@ class c_crater(c_field):
 
     def rise(self):
         return self.m_level
-
-
-class c_quake(c_shot):
-    """0x3CD0D0: a ring on the floor where somebody came down."""
-
-    def start(self, place):
-        super().start(place)
-        self.m_solid = False
-
-    def hit(self):
-        return None

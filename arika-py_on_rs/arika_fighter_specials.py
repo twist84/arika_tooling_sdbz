@@ -2684,7 +2684,7 @@ def tackle(fighter, heavy):
             dust()
             time -= 1
             if time <= 0:
-                phase = 30
+                phase, fighter.m_speed = 30, [0.0] * 3
                 fighter.play(slot, 2, 0.02)
                 fighter.advance()
         else:
@@ -2698,7 +2698,6 @@ def tackle(fighter, heavy):
 def stomp(fighter, heavy):
     """0x20B8B0, 0x20B9C0: straight down out of the air."""
     slot, down = slot_of(fighter, 47), False
-    fighter.face()
     fighter.play(slot, 0, 0.02)
     fighter.gain(12)
     fighter.sound(17, VOICE)
@@ -2717,7 +2716,7 @@ def stomp(fighter, heavy):
         fighter.drift()
         if not down:
             if fighter.m_grounded:
-                down = True
+                down, fighter.m_speed = True, [0.0] * 3
                 fighter.play(slot, 2, 0.02)
                 fighter.advance()
                 fighter.sound(45)
