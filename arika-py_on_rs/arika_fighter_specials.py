@@ -23,10 +23,11 @@ from arika_native_sound_data import OWN, VOICE, VOICES
 from arika_native_special_data import (
     OWN_SPECIAL_ACTIONS, SPECIAL_ACTIONS, SPECIALS)
 from arika_shots import (
-    c_barrier, c_beamlet, c_bomb, c_breath, c_bursts, c_circler, c_comet,
-    c_corner, c_cross, c_dashes, c_disc, c_drill, c_first, c_flash_down,
-    c_grows, c_lengthens, c_lob, c_mine, c_past, c_pulses, c_ray,
-    c_returns, c_rises, c_seeker, c_shot, c_spit, c_under, c_wave)
+    c_barrier, c_beamlet, c_blade, c_bomb, c_breath, c_bursts, c_circler,
+    c_comet, c_corner, c_cross, c_dashes, c_disc, c_drill, c_first,
+    c_flash_down, c_grows, c_gust, c_lengthens, c_lob, c_mine, c_past,
+    c_pulses, c_ray, c_returns, c_rises, c_seeker, c_shot, c_shout, c_spit,
+    c_under, c_wave)
 from arika_sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8
@@ -3152,12 +3153,15 @@ def nears(angle, goal, step):
 
 def crush(fighter, heavy):
     """0x2091A0, 0x2094B0: flies at the opponent and takes it down."""
-    slot, speed = slot_of(fighter, 44), FLIES[heavy]
+    slot, speed = slot_of(fighter, fighter.m_kind), FLIES[heavy]
     fighter.face()
     fighter.play(slot, 4 if heavy else 0, 0.02)
     fighter.m_careful = True
-    fighter.sound(19, VOICE)
-    fighter.gain(3)
+    if fighter.m_kind == 94:                        # 0x238CA0, 0x209420
+        says(fighter, 11)
+        fighter.gain(3)
+    else:
+        fighter.sound(19, VOICE)
     grips = []
 
     def take(two):
@@ -3217,7 +3221,10 @@ def _crushes(fighter, grip):
         grip.move()
         if phase == 0 and grip.frame() >= 15:
             phase = 1
-            fighter.sound(33, VOICE)
+            if fighter.m_kind == 94:
+                says(fighter, 12)
+            else:
+                fighter.sound(33, VOICE)
         elif phase == 1 and grip.frame() >= 70:
             phase = 2
             fighter.m_speed, it.m_speed = [0.0, -5.0, 0.0], [0.0, -5.0, 0.0]
@@ -3238,21 +3245,435 @@ def _crushes(fighter, grip):
             fighter.come_to_rest()
 
 
+# Around the opponent, by the way (0x481B70): how fast, how much slower each
+# frame at the end, for how long, and which way at first; what that and the
+# fighter turn in a frame.
+ARCS = ((2.0, 0.2, 25, 1.396263, -0.0907571, -0.1256637),
+        (2.0, 0.2, 25, -1.396263, 0.0907571, 0.1256637))
+
+
+def around(fighter, _heavy):
+    """0x218F10, 0x219160: in an arc to the side, and a blow on the way."""
+    slot, which = slot_of(fighter, 84), fighter.m_specials.which()
+    speed, brake, left, aside, bends, turns = ARCS[which]
+    fighter.face()
+    fighter.play(slot, 3 * which, 0.02)
+    fighter.m_still = True
+    way = wrap(fighter.m_angle + aside)
+    phase, ready, waits, every, size = 0, False, 0, 2, 0.7
+    says(fighter, 13)
+
+    def goes():
+        fighter.m_speed = [speed * math.sin(way), 0.0, speed * math.cos(way)]
+    while True:
+        yield
+        button = fighter._pressed(LIGHT | HEAVY) if ready else 0
+        if button:                                  # 0x2191D4, 0x2192B4
+            ready, heavy = False, bool(button & HEAVY)
+            phase = 20 if heavy else 10
+            fighter.halt()
+            fighter.face()
+            fighter.play(slot, 7 if heavy else 6, 0.0)
+            fighter.advance()
+            fighter.drift()
+            whistle = c_whistle(fighter, 22)
+            says(fighter, 14)
+            fighter.gain(4)
+            continue
+        if phase == 0:
+            fighter.advance()
+            if fighter.m_action.frame >= 5:
+                phase = 1
+                fighter.sound(0, OWN)
+        elif phase in (1, 2):
+            way = wrap(way + bends)                 # 0x2198B0
+            goes()
+            fighter.m_angle = wrap(fighter.m_angle + turns)
+            waits -= 1                              # 0x219B20
+            if waits <= 0:
+                waits, every, size = every, every + 1, size - 0.1
+                fighter.effect(29, size=size + 0.2 * random.random())
+            left -= 1
+            fighter.advance()
+            fighter.drift()
+            if phase == 1:
+                if fighter.m_action.m_changed:
+                    phase, ready = 2, True
+                continue
+            stops = fighter.m_moves.m_number == 28 and (
+                fighter.m_buttons & GUARD)
+            if stops:
+                ready = False
+            if stops or left <= 0:
+                phase, left = 3, 10
+                fighter.play(slot, 5 if which else 2, 0.0)
+                fighter.m_still = True
+        elif phase == 3:
+            speed = max(0.0, speed - brake)
+            goes()
+            left -= 1
+            fighter.advance()
+            fighter.drift()
+            if left <= 0:
+                fighter.come_to_rest()
+        else:
+            fighter.advance()
+            fighter.drift()
+            whistle.step()
+            if fighter.m_action.m_finished or (
+                    phase == 20 and fighter.m_action.frame >= 51):
+                fighter.come_to_rest()
+
+
+# The kicks out of the air (0x4F8470 to 0x4F84A8): how fast one goes there and
+# for how long at most and at least, how near is enough, then each kick.
+NEARS, NEAR = ((1.6, 10, 7), (1.8, 15, 9)), 25.0
+KICKS_ON, KICK_BRAKE, KICK_FALLS = 1.5, -0.05, -0.05
+LAST_KICK, LAST_KICK_UP, LAST_FALLS = -1.0, 1.5, -0.1
+
+
+def flying_kicks(fighter, heavy):
+    """0x230C10, 0x230DC0: up to three kicks, each when one presses on."""
+    slot, (speed, most, least) = slot_of(fighter, 50), NEARS[heavy]
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.m_careful = fighter.m_still = True
+    fighter.gain(4)
+    phase, time, pitch, goal, brake = 0, 0, 0.0, 0.0, KICK_BRAKE
+    both = (LIGHT | HEAVY,)
+
+    def goes(angle):
+        nonlocal speed
+        along(fighter, angle, speed, -brake)
+        speed += brake
+
+    def kicks(index, moves=True):
+        fighter.play(slot, index, 0.02)
+        fighter.m_still = True
+        if moves:
+            fighter.advance()
+        return c_whistle(fighter)
+
+    def level():
+        """0x231D60"""
+        fighter.m_tumble = math.copysign(max(
+            0.0, abs(fighter.m_tumble) - LEVELS), fighter.m_tumble)
+
+    def falls():
+        """Until it is over, or the floor is there (0x23127C)."""
+        nonlocal phase
+        if fighter.m_action.m_finished:
+            fighter.come_to_rest()
+        elif fighter.m_grounded:
+            phase, fighter.m_tumble = 100, 0.0
+            fighter.sound(12)
+            fighter.play(slot, 4, 0.02)
+            fighter.advance()
+    while True:
+        yield
+        frame = fighter.m_action.frame
+        if phase in (0, 1):
+            if phase == 0:
+                phase = 1
+                fighter.face()
+                goal = max(-STEEPEST, min(STEEPEST, fighter.above()))
+                fighter.m_tumble = pitch = goal
+            goal = fighter.above()
+            pitch = nears(pitch, goal, STEEPER)
+            along(fighter, pitch, speed, 0.0)
+            fighter.m_tumble = nears(fighter.m_tumble, goal, STEEPER)
+            fighter.advance()
+            fighter.turn(math.radians(0.5))
+            fighter.drift()
+            time += 1
+            if time >= least and math.dist(
+                    fighter.m_position, fighter.m_other.m_position) <= NEAR:
+                time = most
+            if time >= most:
+                phase, speed = 10, KICKS_ON
+                whistle = kicks(1, False)
+                fighter.sound(18, VOICE)
+        elif phase == 10:
+            whistle.step()
+            fighter.turn(math.radians(0.5))
+            fighter.advance()
+            if fighter.m_action.frame < 35:
+                goes(wrap(fighter.m_tumble - math.radians(35)))
+            else:
+                phase = 11
+                fighter.expect(both)
+                goes(fighter.m_tumble)
+            fighter.drift()
+        elif phase in (11, 20, 21):
+            if phase == 20:
+                goes(fighter.m_tumble)
+                if frame >= 11:
+                    phase = 21
+                    fighter.expect(both)
+            if phase != 11:
+                whistle.step()
+            fighter.turn(math.radians(0.5))
+            if phase != 20 and frame >= (49 if phase == 11 else 22):
+                if fighter.m_presses[0].m_count:
+                    if phase == 11:
+                        phase, speed = 20, KICKS_ON
+                        along(fighter, fighter.m_tumble, speed, -brake)
+                        whistle = kicks(2)
+                        fighter.drift()
+                        fighter.sound(18, VOICE)
+                    else:
+                        phase = 30
+                        whistle = kicks(3)
+                        fighter.m_speed = [0.0] * 3
+                    continue
+                phase += 1
+                fighter.m_pull = [0.0, KICK_FALLS, 0.0]
+            fighter.advance()
+            fighter.drift()
+        elif phase in (12, 22):
+            fighter.turn(math.radians(0.5))
+            level()
+            fighter.advance()
+            fighter.drift()
+            falls()
+        elif phase == 30:
+            pitch = nears(pitch, 0.0, STEEPER)
+            goes(pitch)
+            fighter.m_tumble = nears(fighter.m_tumble, 0.0, STEEPER)
+            fighter.advance()
+            if fighter.m_action.frame >= 9:
+                phase = 31
+                along(fighter, fighter.m_tumble, KICKS_ON, -LAST_KICK)
+                fighter.m_speed[1] += LAST_KICK_UP
+                fighter.m_pull = [0.0, LAST_FALLS, 0.0]
+                fighter.sound(13, VOICE)
+            fighter.turn(math.radians(0.5))
+            fighter.drift()
+        elif phase == 31:
+            whistle.step()
+            if frame >= 20:
+                level()
+            fighter.turn(math.radians(0.5))
+            fighter.advance()
+            fighter.drift()
+            falls()
+        else:
+            fighter.advance()
+            fighter.turn(math.radians(0.5))
+            fighter.drift()
+            if fighter.m_action.m_finished:
+                fighter.come_to_rest()
+
+
+# Of each blow with the staff: how it grows (0x47ED00), by the frame.
+STAFFS = (((77, 0.0), (81, 1.0), (84, 1.0), (90, 0.0), (999, 0.0)),
+          ((77, 0.0), (81, 1.0), (90, 1.0), (97, 0.0), (999, 0.0)),
+          ((10, 0.0), (12, 1.0), (15, 1.0), (20, 0.0), (999, 0.0)),
+          ((10, 0.0), (14, 1.0), (23, 1.0), (27, 0.0), (999, 0.0)))
+
+
+class c_staff:
+    """0x2D9900, 0x2D9DA0: in the hand, and how much longer it is."""
+
+    def __init__(self, fighter, keys):
+        self.m_fighter, self.m_grows = fighter, 0.0
+        fighter.m_staff = 1.0
+        self.swing(keys)
+
+    def swing(self, keys):
+        self.m_keys, self.m_at, self.m_long, self.m_slope = keys, 0, 0.0, 0.0
+
+    def step(self):
+        """0x2017F0"""
+        if self.m_fighter.m_action.frame >= self.m_keys[self.m_at][0]:
+            (start, self.m_long), (end, value) = self.m_keys[
+                self.m_at:self.m_at + 2]
+            self.m_at += 1
+            self.m_slope = (value - self.m_long) / (end - start)
+        self.m_long += self.m_slope
+        self.m_fighter.m_staff = 1.0 + self.m_grows * self.m_long
+
+    def away(self):
+        self.m_fighter.m_staff = None
+
+
+def staff(fighter, heavy):
+    """0x200D50, 0x200F40: a blow that grows while held, and two more."""
+    slot, index = slot_of(fighter, 21), 7 * heavy
+    fighter.face()
+    fighter.play(slot, index, 0.02)
+    pole, phase = c_staff(fighter, STAFFS[heavy]), 0
+    fighter.gain(2)
+    both, humming = (LIGHT | HEAVY,), False
+    fighter.expect(both)
+
+    def strikes(more, angle, blend):
+        nonlocal index
+        index += more
+        fighter.turn(math.radians(angle))
+        fighter.play(slot, index, blend)
+        fighter.advance()
+    while True:
+        yield
+        fighter.advance()
+        fighter.turn(math.radians(0.5))
+        fighter.drift()
+        frame = fighter.m_action.frame
+        goes_on = fighter.m_presses[0].m_count
+        if phase == 0:
+            if frame < 8:
+                continue
+            if fighter.m_buttons & (LIGHT | HEAVY):     # 0x201730
+                pole.m_grows += 1 / 15
+                if not humming:
+                    humming = True
+                    fighter.sound(49)
+                if frame < 77:
+                    continue
+            phase = 1
+            fighter.sound(33, VOICE)
+            fighter.sound(1, OWN)
+            strikes(1, 30, 0.02)
+        elif phase == 1:
+            pole.step()
+            if fighter.m_action.m_changed:
+                phase = 2
+            elif frame >= 90 and goes_on:
+                phase = 20
+                strikes(2, 10, 0.0)
+                fighter.expect(both)
+                fighter.m_staff = 1.0
+                fighter.gain(2)
+        elif phase == 2:
+            if frame >= (110 if heavy else 13):
+                phase = 3
+                pole.away()
+        elif phase == 3:
+            if fighter.m_action.m_finished or not heavy and frame >= 18:
+                fighter.come_to_rest()
+        elif phase in (20, 30):
+            if frame >= 9:
+                pole.swing(STAFFS[2 if phase == 20 else 3])
+                fighter.sound(33 if phase == 20 else 26, VOICE)
+                fighter.sound(1, OWN)
+                phase += 1
+        elif phase == 21:
+            pole.step()
+            if fighter.m_action.m_changed:
+                phase = 22
+            elif frame >= 20 and goes_on:
+                phase = 30
+                strikes(2, 10, 0.0)
+                fighter.expect(both)
+                fighter.m_staff = 1.0
+                fighter.gain(2)
+        elif phase == 31:
+            pole.step()
+            phase += fighter.m_action.m_changed
+        elif phase in (22, 32):
+            if frame >= (9 if phase == 22 else 14):
+                phase = 40
+                pole.away()
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+def blade(fighter, heavy):
+    """0x201A90, 0x201B80: throws a blade; it comes back."""
+    fighter.face()
+    fighter.play(slot_of(fighter, 22), 3 * heavy, 0.02)
+    fighter.gain(3)
+    thrown, record = False, 0x4AE3C0 + 72 * heavy
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        if not thrown:
+            if fighter.m_action.frame >= 13:
+                thrown = True
+                shoot(fighter, c_blade, record, AT_FEET, (0.0, 10.0, 8.0),
+                      back=RECORDS[record + 144], look='e10346',
+                      spin=(30, 0, 0))
+                fighter.sound(35, VOICE)
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+def whirlwind(fighter, heavy):
+    """0x201F40, 0x202010: a wind that is slow at first, or at last."""
+    fighter.face()
+    fighter.play(slot_of(fighter, 23), 3 * heavy, 0.02)
+    fighter.gain(2)
+    phase = 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0 and frame >= 2:
+            phase, fighter.m_fan = 1, True
+        if phase == 1 and frame >= 21:
+            phase = 2
+            fighter.sound(4, OWN)
+        if phase == 2 and frame >= 22:
+            phase = 3
+            shoot(fighter, c_gust, 0x4AE4E0 + 72 * heavy, AT_FEET,
+                  (0.0, 10.0, 8.0), 2, look='e10260', heavy=heavy)
+            fighter.sound(36, VOICE)
+            fighter.sound(5, OWN)
+        elif phase == 3 and frame >= 52:
+            phase, fighter.m_fan = 4, False
+        if frame >= 55:
+            fighter.come_to_rest()
+
+
+def shout(fighter, _heavy):
+    """0x2308A0, 0x230920: a super that hits in front again and again."""
+    fighter.face()
+    fighter.play(slot_of(fighter, 118), 0, 0.02)
+    fighter.m_still = True
+    fighter.sound(25, VOICE)
+    fighter.keep_safe(11)
+    phase = 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0:
+            if frame >= 4:
+                phase = 1
+                fighter.spend(80)
+                fighter.stop_time('Head')
+        elif phase == 1:
+            if frame >= 12:
+                phase = 2
+                shoot(fighter, c_shout, 0x4B19E0, AT_FEET, (0.0, 10.0, 10.0),
+                      look='e28355z')
+                fighter.sound(50)
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
-           20: combination, 31: disc, 32: scatter, 33: wave(33),
+           20: combination, 21: staff, 22: blade,
+           23: whirlwind, 31: disc, 32: scatter, 33: wave(33),
            34: afterimage, 35: bomb, 36: waves, 37: cuts, 39: cells_shots,
            40: aside, 41: drain, 42: photon, 43: twins_kick, 44: crush,
            45: hell_flash, 46: tackle, 47: stomp, 48: driver,
-           49: leap_kick, 54: burst_ball,
-           67: stalkers, 71: charge, 82: through, 91: parry, 93: stalkers,
+           49: leap_kick, 50: flying_kicks, 54: burst_ball,
+           67: stalkers, 71: charge, 82: through, 84: around, 91: parry,
+           93: stalkers, 94: crush,
            95: fan, 103: final_flash, 104: great_wave, 105: death_ball,
            106: drill, 107: masenko, 108: power_up, 109: returning,
            111: circle_of_discs, 112: cross_cut, 114: cells_storm,
-           115: photon_storm, 116: hell_burst, 117: barrier, 134: transform}
+           115: photon_storm, 116: hell_burst, 117: barrier, 118: shout,
+           134: transform}
 FOR_SUPERS = 80                         # of the super gauge
-SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 134}
+SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 118,
+          134}
 ALL_OF_IT = {117}                       # an ultimate one takes 240
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES
@@ -3262,4 +3683,6 @@ NEEDS = {6: lambda fighter: fighter.m_health >= 2,
          14: lambda fighter: not burning(fighter),
          32: lambda fighter: not burning(fighter),
          47: lambda fighter: not fighter.m_grounded,
+         84: lambda fighter: not (
+             fighter.m_state == SPECIAL and fighter.m_kind == 84),
          134: lambda fighter: not fighter.m_super_form}

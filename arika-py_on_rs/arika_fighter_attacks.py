@@ -90,6 +90,8 @@ def throw(fighter, heavy):
         if silent and fighter.m_action.frame >= 10:
             silent = False
             fighter.shout(SHOOTS)
+        if fighter.m_moves.m_number == 10:          # 0x2DAB50
+            fighter.m_fan = 2 <= fighter.m_action.frame < 30
         if is_over(fighter, 4 + heavy):
             fighter.come_to_rest()
         elif left and fighter.m_action.frame >= left[0]:

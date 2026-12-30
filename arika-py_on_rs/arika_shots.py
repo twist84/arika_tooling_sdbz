@@ -38,12 +38,13 @@ MODELS = {2: ('e02244', 'e02245', 'e02340'),
           4: ('e04268', 'e04269'),
           5: ('e05255', 'e05308', 'e05344'),
           9: ('e09248', 'e09250', 'e09251', 'e09304', 'e09342'),
-          10: ('e10346',),
+          10: ('e10260', 'e10346'),
           11: ('e09250', 'e09304', 'e09342', 'e11272'),
           12: ('e12273', 'e12319', 'e12349'),
           22: ('e22276',), 23: ('e23282', 'e23353'),
           24: ('e25352', 'e24286', 'e24354'), 25: ('e25352',),
           27: ('e05255', 'e05344'),
+          28: ('e28355z',),
           29: ('e02244', 'e02245', 'e02340', 'e29291'),
           30: ('e03252',)}
 THINNER = 1.0, 0.8, 0.5                 # of a row, one after the other
@@ -161,10 +162,13 @@ class c_shot:
                     self.m_yaw, math.atan2(x, z), turns, widest)
         self.m_from = self.m_place if self.m_age > 1 else self.m_from
         self.m_place = self.m_place + self.ahead() * (
-            self.m_data.m_speed * self.m_slower)
+            self._pace() * self.m_slower)
         if self.m_life <= 0:
             self.m_state = FADES
             self.m_solid = False
+
+    def _pace(self):
+        return self.m_data.m_speed
 
     def _turns(self):
         """How fast it follows up and down, and to the sides."""
@@ -1384,3 +1388,54 @@ class c_crater(c_field):
 
     def rise(self):
         return self.m_level
+
+
+class c_gust(c_shot):
+    """0x3BC2F0: a wind that a light one speeds up, and a heavy one slows."""
+    CHANGES = (0.02, 1.2), (-0.07, 0.3)
+
+    def __init__(self, *arguments, heavy=False, **more):
+        super().__init__(*arguments, **more)
+        self.m_fast, self.m_heavy = self.m_data.m_speed, heavy
+
+    def fly(self):
+        """0x3BCEC0"""
+        change, end = self.CHANGES[self.m_heavy]
+        self.m_fast += change
+        if (end - self.m_fast) * change <= 0:
+            self.m_fast = end
+        super().fly()
+
+    def _pace(self):
+        return self.m_fast
+
+
+class c_blade(c_returns):
+    """0x3BB5C0: a blade, and faintly where it was some frames before."""
+    BEFORE = (2, 50 / 255), (5, 30 / 255)
+
+    def start(self, place):
+        super().start(place)
+        self.m_places = [self.m_place] * 6
+
+    def rise(self):
+        return self.m_level
+
+    def fly(self):
+        super().fly()
+        self.m_places = [self.m_place, *self.m_places[:5]]
+
+    def seen(self, name):
+        (_ahead, turned, size, clear), = super().seen(name)
+        return [(0.0, turned, size, clear)] + [
+            (-math.dist(self.m_place, self.m_places[index]), turned, size,
+             clear * part) for index, part in self.BEFORE]
+
+
+class c_shout(c_barrier):
+    """0x3D8880: in front of who shouts, and it hits again and again."""
+    PARTS_BY = ()
+
+    def __init__(self, *arguments, **more):
+        super().__init__(*arguments, **more)
+        self.m_life = self.m_data.m_life

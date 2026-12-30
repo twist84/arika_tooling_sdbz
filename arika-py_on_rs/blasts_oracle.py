@@ -318,7 +318,7 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
     ee.write_int(one.m_at + 0x538, 54, 4)
     if shot is c_dashes:                            # as long as it dashes
         ee.write_int(native.m_at + 0x5D0, 54, 4)
-    if more.get('late'):
+    if more.get('late') or more.get('heavy'):
         ee.write_int(native.m_at + 0x528, 1, 2)
 
     def reach(_other, _bone, offset):

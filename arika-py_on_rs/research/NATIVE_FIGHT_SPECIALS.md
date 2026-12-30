@@ -79,6 +79,9 @@ guarding, adds 10 to the super gauge.
 | 17 | Piccolo | a field around him; held back it lasts longer |
 | 18 | Gohan, Ultimate Gohan | the Masenko; up and down turn him before it leaves |
 | 20 | Gohan | a kick, and when it hits many more |
+| 21 | Chi-Chi | a blow with the staff, longer while held; pressing goes on twice |
+| 22 | Chi-Chi | throws a blade that comes back |
+| 23 | Chi-Chi | a whirlwind out of the fan |
 | 31 | Krillin | a disc that cuts through everybody; held up long it cuts deeper |
 | 32 | Krillin | a ball that comes apart in the air; five fires where it lands |
 | 34 | Krillin | an afterimage; dash, jump, home in or go on from it |
@@ -96,10 +99,13 @@ guarding, adds 10 to the super gauge.
 | 47 | Android 16 | out of the air, straight down; both buttons |
 | 48 | Android 16 | a grab with one, two or three throws |
 | 49 | Android 17 | a leap with a kick; pressing goes on with more |
+| 50 | Videl | flies at the opponent and kicks; pressing goes on twice |
 | 54 | Majin Vegeta | a ball that waits, flies and bursts |
 | 67, 93 | Frieza, Cyborg Frieza | three shots, or one, that turn under the opponent |
 | 71 | Gohan | flies at the opponent; light or heavy once more goes on |
 | 82 | Trunks | a dash through the opponent; heavy goes further and hits more |
+| 84 | Videl | in an arc to either side, and a blow on the way |
+| 94 | Videl | the same grab as `44` |
 | 103 | Vegeta, Majin Vegeta | Final Flash; pressing on makes it denser |
 | 104 | Goku | a great Kamehameha; pressing on makes it longer |
 | 105 | Frieza, Cyborg Frieza | a ball that grows while the button is held |
@@ -113,9 +119,10 @@ guarding, adds 10 to the super gauge.
 | 115 | Android 17, 18 | a row of shots; pressing on hurries them |
 | 116 | Android 16 | out of both arms into the floor, which bursts |
 | 117 | Android 17 | a ball around him, for all of the super gauge |
+| 118 | Videl | a shout that hits in front again and again |
 | 134 | Goku, Vegeta, Gohan, Trunks | a Super Saiyan for the rest of the round |
 
-`72` of the `88` moves that fighters have without a card are there. The effect
+`79` of the `88` moves that fighters have without a card are there. The effect
 of a move is `eff/eNN/eNNmmm.ebz`, named after its slot on the ground.
 
 ## Beams
@@ -178,6 +185,16 @@ let go. After the first two that is reaction 28, which is the 27 of other
 throws with a ring instead of dust. While he holds somebody, walls do not
 matter for them (flag `0x10`).
 
+## The staff and the fan of Chi-Chi
+
+Both are meshes of her model that `0x2D92B0` takes off their bone. The staff is
+two halves, `MeshWeaponA` and `MeshWeaponB`; it hangs at `Chest`, half as long
+and shorter, and `0x2D9900` puts it into the right hand for move `21`. Only the
+second half grows: by a fifteenth in each frame the button is held, times a
+curve over the blow (`0x47ED00`). The fan, `MeshWeaponC`, stays at
+`WeaponNull` until `0x2D9EA0` puts it into the hand, for move `23` and for her
+ki blast. The clothes `8` and `9` hide both; the editor does not have those.
+
 ## Parries
 
 A hit with `0x400` or `0x800` meets the opponent's blow of that moment and
@@ -202,7 +219,7 @@ the shots look was only judged by eye.
 
 ## Not there yet
 
-- The other 16 moves: some have a shot of their own, and some are throws.
+- The other 9 moves: some have a shot of their own, and some are throws.
 - The ring that 16 leaves on the floor (`0x3CD0D0`), the light around the leg
   of 17 as he kicks, and that 16 is without hands while they are off.
 - The one with a bomb on the back does not flash yet.

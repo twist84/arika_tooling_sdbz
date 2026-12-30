@@ -96,3 +96,30 @@ def limbs(number, motion, frame):
             out[bone] = (size,) * 3 if hand is None else (
                 1 / size if hand else size, 1.0, 1.0)
     return out
+
+
+# The staff of Chi-Chi is two halves, of which one grows. Where it hangs, how
+# it is turned there (0x4934C0, 0x493510) and how long the halves are then.
+CHICHI, STAFF = 10, ('MeshWeaponA', 'MeshWeaponB')
+STOWED = 'Chest', (0.0, -1.0, 0.0), (0.0, -1.0, 0.0)
+HELD_STAFF = 'RHand', (0.823, 0.219, 0.154), (-0.2332, 0.0987, -3.1025)
+SHORT = 0.5, 0.3
+
+
+def quaternion(angles):
+    """About x, then y, then z."""
+    (a, b, c), (x, y, z) = ([turn(angle / 2) for angle in angles]
+                            for turn in (math.cos, math.sin))
+    return (c * x * b - z * a * y, z * x * b + c * a * y,
+            z * a * b - c * x * y, z * x * y + c * a * b)
+
+
+def staff(name, long):
+    """0x2D9900: on which bone a half of it is, and how it lies there.
+
+    `long` is how much longer the second half is, or None on the back.
+    """
+    bone, offset, angles = STOWED if long is None else HELD_STAFF
+    size = (SHORT if long is None else (1.0, long))[STAFF.index(name)]
+    return bone, dict(translation=offset, rotation=quaternion(angles),
+                      scale=(1.0, 1.0, size))

@@ -74,7 +74,8 @@ STARTS_OF_SHOTS = (
     0x3B8220, 0x3D3BE0, 0x3A3F70, 0x3A4F30, 0x3B4FB0,
     0x3B90D0, 0x3B9CF0, 0x3BD070, 0x3BD880, 0x3BAB20, 0x3D1F30, 0x3CB150,
     0x3B7C80, 0x3B8980, 0x3C1330, 0x3D3BE0,
-    0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130, 0x3BF410, 0x3ADE30, 0x3AAE40)
+    0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130, 0x3BF410, 0x3ADE30, 0x3AAE40,
+    0x3BB6A0, 0x3BC3D0, 0x3D8960)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -864,7 +865,7 @@ def heard(sounds):
 def flashed(sparks):
     """What began, with its size where that is not up to chance."""
     return sorted((what, kind, group, 0 if what == SPARK or (
-        kind, group) == (25, 1) else round((size or 1.0) + 1e-4, 2))
+        kind, group) in ((25, 1), (29, 0)) else round((size or 1.0) + 1e-4, 2))
         for what, kind, group, _place, size, *_turn in sparks)
 
 

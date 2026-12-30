@@ -7,7 +7,8 @@ from types import SimpleNamespace
 import numpy as np
 
 from arika_fight_body import c_skeleton
-from arika_limbs import LIMBS, grown, limbs
+from arika_hits import on_bones
+from arika_limbs import LIMBS, STAFF, grown, limbs, staff
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The records of the game, by fighter and motion.
@@ -50,7 +51,7 @@ class c_limb_tests(unittest.TestCase):
             m_moves=SimpleNamespace(m_number=3, m_size=1.0), m_angle=0.0,
             m_position=[0.0, 5.8, 0.0], m_bob=0.0, m_tumble=0.0,
             m_borrowed=None, m_action=action, m_state=53, m_arm=None,
-            m_stretch=1.0, m_tail=None)
+            m_stretch=1.0, m_tail=None, m_staff=None)
         for state, far in ((53, 1 + 5 * 5), (0, 1 + 5)):
             fighter.m_state, skeleton.m_action = state, None
             skeleton.step(fighter)
@@ -60,6 +61,38 @@ class c_limb_tests(unittest.TestCase):
         self.assertAlmostEqual(skeleton.point(fighter, 'RHand')[0], 6)
         skeleton.step(fighter)
         self.assertAlmostEqual(skeleton.point(fighter, 'RHand')[0], 15)
+
+
+class c_staff_tests(unittest.TestCase):
+    def test_its_hits_hang_on_its_ends(self):
+        blow = [(0.0, 0.0, -2.0, 4.0, 20), (0.0, 0.0, 0.0, 4.0, 21)]
+        self.assertEqual([name for *_place, name in on_bones(10, blow)],
+                         ['AtkA', 'AtkB'])
+        self.assertEqual([name for *_place, name in on_bones(22, blow)],
+                         ['TailEBone', 'TailCBone'])
+
+    def _end(self, long):
+        """Where the end of the half that grows is."""
+        def node(name, parent, place=(0.0, 0.0, 0.0)):
+            return dict(name=name, parent=parent, translation=place,
+                        rotation=(0.0, 0.0, 0.0, 1.0), scale=(1.0,) * 3)
+        skeleton = c_skeleton([
+            node('Chest', -1), node('RHand', 0, (5.0, 0.0, 0.0)),
+            node(STAFF[1], 0), node('AtkB', 2, (0.0, 0.0, 7.0))],
+            SimpleNamespace(m_bones={}, m_motions={}))
+        skeleton.m_armed, skeleton.m_staff = True, long
+        return skeleton.bone('AtkB', {})[:3, 3]
+
+    def test_it_reaches_as_far_as_it_is_long(self):
+        grip = np.array((5.0, 0.0, 0.0)) + staff(STAFF[1], 1.0)[1][
+            'translation']
+        for long in (1.0, 2.5, 6.0):
+            self.assertAlmostEqual(float(np.linalg.norm(
+                self._end(long) - grip)), 7.0 * long, 4)
+
+    def test_on_the_back_it_is_short(self):
+        self.assertAlmostEqual(float(np.linalg.norm(
+            self._end(None) - (0.0, -1.0, 0.0))), 7.0 * 0.3, 4)
 
 
 @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')

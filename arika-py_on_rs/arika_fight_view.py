@@ -19,7 +19,7 @@ from arika_effects import ADDS, CLEAR, DARKENS
 from arika_fight_body import MIDDLE
 from arika_fight import c_eyes, fighter_file, stage_files
 from arika_fight_flashes import MODEL, c_flashes
-from arika_limbs import TAIL
+from arika_limbs import CHICHI, STAFF, TAIL, staff
 from arika_fighter_specials import GLOWS
 from arika_models import build_gltf, local_matrix, parse_model
 from arika_planet import part_of
@@ -33,6 +33,7 @@ from arika_wish_view import (
 HEAD = 'Head'
 # What is on a head, and would hang before one's own eyes.
 GOLDEN = 'MeshHairS'                    # as a Super Saiyan
+FAN = 'MeshWeaponC'                     # of Chi-Chi
 ON_HEAD = ('MeshHair', GOLDEN, 'LMeshTentacle', 'RMeshTentacle',
            'MeshTentacle',
            'MeshLEarring', 'MeshREarring', 'MeshPotara')
@@ -58,6 +59,8 @@ class c_body:
         self.m_motions = skeleton.m_motions
         self.m_hands, self.m_open = resolve_hands(model), (0, 0)
         self.m_shown = shown_parts(self.m_actor.names(), number)
+        if number == CHICHI:                        # 0x2D92B0
+            self.m_shown |= {*STAFF, FAN}
         face = resolve_faces(model)[0]
         self.m_face = face['mesh']['name']
         for batch in self.m_actor.m_batches:
@@ -127,6 +130,8 @@ class c_body:
                 worlds[parent] @ local)
         if fighter.m_sword is not None:
             self._place_sword(fighter.m_sword, fighter, worlds)
+        if fighter.m_moves.m_number == CHICHI:
+            self._place_staff(fighter, worlds)
         self.m_actor.m_worlds = worlds
         head = self.m_world @ worlds[self.m_names[HEAD]]
         turn = head[:3, :3] @ self.m_upright
@@ -147,6 +152,20 @@ class c_body:
             return
         for batch in self.m_actor.m_batches:
             if batch['name'] == sword.m_blade:
+                worlds[batch['node']] = place
+
+    def _place_staff(self, fighter, worlds):
+        """0x2D9900, 0x2D9EA0: on the back and the hip, or in the hand."""
+        for name in STAFF:
+            bone, place = staff(name, fighter.m_staff)
+            self._hang(worlds, name, worlds[self.m_names[bone]] @ (
+                self._matrix(place)))
+        if fighter.m_fan:
+            self._hang(worlds, FAN, worlds[self.m_names[HAND]])
+
+    def _hang(self, worlds, name, place):
+        for batch in self.m_actor.m_batches:
+            if batch['name'] == name:
                 worlds[batch['node']] = place
 
     def parts(self, headless=False):
