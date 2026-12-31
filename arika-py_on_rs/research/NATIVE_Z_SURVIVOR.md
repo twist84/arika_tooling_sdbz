@@ -46,8 +46,8 @@ Each of its seven balls draws one of two or three prizes, with better chances by
 
 ## Open
 
-- Cards: what is earned for one (app 36), the prizes for it, the dragon balls, and
-  the cards that the opponents bring (`0x3E8300`). These prizes do nothing yet.
+- What is earned for a card (app 36), the prizes for it, and the dragon balls. These
+  prizes do nothing yet. `NATIVE_FIGHT_SKILLS.md` has the cards of the opponents.
 - Which moves count 3 and which 2 is a guess: here the supers count 3.
 - Where the first stamp of the rank is, a moving picture above the question
   (`0x35AC60`), and what is behind these screens; here it is black.
