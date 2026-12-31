@@ -107,6 +107,7 @@ class c_native_select_flow:
             match['costumes'] = [*match['costumes'], int(
                 other == match['fighters'][0])]
             match['skills'] = [*match['skills'], c_skills()]
+            match['cards'] = [*match['cards'], None]
         if not match['stage']:
             match['stage'] = self.m_chooser.choice(
                 [stage for stage in PLACE_OF if stage not in (0, LAST_STAGE)])

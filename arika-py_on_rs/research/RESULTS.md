@@ -34,8 +34,13 @@ The page goes up before down when both are pressed, and only lists of three
 rows and more go round (`0x339C40`). The question of the pause menu shares
 that code; ours went round until now.
 
-Not here yet: what a fighter with a card has gained (`0x38AD40`, `0x38B920`)
-comes between the signs and the window.
+With cards the rounds of the screen wait for each other (`0x410670`): first
+the signs, the wins and the battle points of both, then the experience of
+both, then up to 120 frames to read. A button hurries one's own side; who has
+no card always hurries, so that two of those see the window in frame 72. The
+loser's experience starts 25 frames later. `c_versus_power` (`0x38AD40`) and
+`c_versus_experience` (`0x38B920`) are in `arika_native_gains.py`, and
+`gains_oracle.py --both` compares them. The gain shows six digits at most.
 
 ## What a card gains
 
@@ -73,4 +78,5 @@ that follows a defeat, which calls it the final result.
 `gains_oracle.py` plays a random match with a random card and compares each
 frame. The chosen card itself changes; it is written to a memory card only
 where the menus save. Not here: the balls that fly in 3D (`0x309200`), the
-turning roulette itself, and what Z Survivor and two players give a card.
+turning roulette itself, and what Z Survivor and two
+players of the original game give a card.

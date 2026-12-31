@@ -8,16 +8,17 @@ a match without a card: the screen ends at once.
 import copy
 from dataclasses import dataclass, field
 import math
+import random
 
 from arika_native_card_data import YOUNG_LEVEL
 from arika_native_cards import c_card, c_fade
 from arika_native_options_menu import CENTRE, _follow, sprite, text_width
-from arika_native_results import (
-    COVERS, DIMMED, DIMS, TEXTURES as RESULT_TEXTURES)
-from arika_rewards import _places, _single, c_reward
+from arika_rewards import _places, _single, c_reward, reward_both
 
-TEXTURES = {'result': RESULT_TEXTURES['result'],
+TEXTURES = {'result': ('dis/d01/d01t05.pix', 0),
+            'small': ('dis/result.pix', 0),
             'ball_icons': ('dis/result.pix', 22)}
+DIMS, COVERS, DIMMED = 30, 15, 0.5      # 0x40BB00, 0x4104E0
 SCALE = 0.75
 GREEN, RED = (0.0, 0.9, 0.0, 1.0), (0.9, 0.0, 0.0, 1.0)
 SKIPS = {'confirm', 'cancel', 'start'}
@@ -52,6 +53,8 @@ UP, DOWN, MORE = ('B.P. upgrade!',), ('B.P. down!',), (
 LEARNED = (None, ('EXP up!', 'Basic Award'), ('EXP up!', 'Victory Bonus'),
            ('EXP up!', 'Technical Bonus'),
            ('Bonus Point!', 'Additional EXP Bonus!'))
+REASONS = 'Standard Acquisiton', 'Victory Bonus', 'Technical Bonus'
+LEFTS, SMALL_COMMA = (13, 279), (108, 0, 117, 16)       # 0x410330
 BALL_TEXTS = (('Got a Dragon Ball!',), *(
     ('Bonus Point!', 'They were carrying %s Dragon Ball!' % many)
     for many in ('an additional', 'two additional', 'three additional')))
@@ -65,10 +68,23 @@ class c_gains:
     reward: c_reward = field(default_factory=c_reward)
 
 
-def slide(age, starts, lasts=5.0):
-    """0x34B960: from the right side into its place, with a shake."""
+def gains_of_two(cards, records, winner, chooser=random):
+    """0x3E9B10 after Versus: both cards learn; a `c_gains` or None each."""
+    before = [copy.copy(card) for card in cards]
+    out = [None, None]
+    for player, got in enumerate(reward_both(
+            cards, records, winner, chooser)):
+        if got is not None:
+            card = before[player]
+            card.points, card.rank = got.points, got.rank
+            out[player] = c_gains(card, got)
+    return out
+
+
+def slide(age, starts, lasts=5.0, side=1):
+    """0x34B960: from the right side, or the left, and with a shake."""
     ends = starts + lasts
-    x = _follow((LEAPS, 0.0), (starts, ends), age)
+    x = _follow((side * LEAPS, 0.0), (starts, ends), age)
     return x + math.fmod(age, 3.0) - 1.0 if ends <= age < ends + 5 else x
 
 
@@ -143,10 +159,11 @@ class c_power:
         """0x34B660"""
         if not amount:
             return self.m_age >= 20
-        self.m_shown = self.m_power + counted(amount, self.m_age, 60)
+        self.m_shown = max(0, self.m_power + counted(
+            amount, self.m_age, 60))
         if self.m_age <= 60:
             return False
-        self.m_shown = self.m_power = self.m_power + amount
+        self.m_shown = self.m_power = max(0, self.m_power + amount)
         return True
 
     def update(self):
@@ -246,7 +263,9 @@ def gauge(out, card, x, y):
 class c_experience:
     """0x34DAB0: a bar that fills for one reason after the other."""
 
-    def __init__(self, card, reward, x=150, y=217, wait=0):
+    def __init__(self, card, reward, x=150, y=217, wait=0, player=0):
+        self.m_tick, self.m_rises = [
+            (bank, number + player) for bank, number in (TICK, RISES)]
         self.m_x, self.m_y, self.m_wait, self.m_seen = x, y, wait, False
         self.m_state, self.m_part, self.m_age, self.m_quiet = 0, 0, 0, 0
         self.m_card = card and copy.copy(card)
@@ -323,10 +342,10 @@ class c_experience:
         if full(card):
             card.points = 0
         if self.m_quiet <= 0 and self.m_last < card.points:
-            sounds.append(TICK)
+            sounds.append(self.m_tick)
             self.m_quiet = 3
         if self.m_rank < card.rank:
-            sounds.append(RISES)
+            sounds.append(self.m_rises)
         self.m_last, self.m_rank = card.points, card.rank
         if self.m_age < 30:
             return
@@ -347,6 +366,136 @@ class c_experience:
         if self.m_state == 2 and 1 <= self.m_part <= 4:
             message(out, LEARNED[self.m_part])
         label(out, 'EXP Gauge', self.m_x - 24, self.m_y - 24)
+
+
+class c_versus_experience(c_experience):
+    """0x38B920: the same for each of two players, without the slide."""
+
+    def __init__(self, card, reward, player, lost):
+        super().__init__(card, reward, LEFTS[player], 314, 25 * lost, player)
+        self.m_part = -1
+
+    def update(self):
+        """0x38BE20; returns whether it is over, and the sounds."""
+        sounds = []
+        if self.m_card is None or self.m_part == 8:
+            return True, sounds
+        if self.m_wait > 0:
+            self.m_wait -= 1
+            return False, sounds
+        self.m_part = max(0, self.m_part)
+        if self.m_quiet > 0:
+            self.m_quiet -= 1
+        self.m_age += 1
+        if self.m_part == 0:
+            if self.m_age >= 10:
+                self.m_age = 0
+                self._begins(1)
+        elif self.m_part <= 4:
+            self._adds(self.m_amounts[self.m_part - 1], sounds)
+        else:
+            self.m_age, self.m_part = 0, 7 if self.m_part == 5 else 8
+        return self.m_part == 8, sounds
+
+    def skip(self):
+        """0x38C2C0"""
+        if 1 <= self.m_part <= 4:
+            self.m_age = 30
+
+    def draw(self, out):
+        """0x38C320"""
+        if self.m_card is None or self.m_part < 0:
+            return
+        gauge(out, self.m_card, self.m_x, self.m_y)
+        if 1 <= self.m_part <= 3:
+            label(out, REASONS[self.m_part - 1], self.m_x, self.m_y + 43)
+
+
+def small_number(out, value, x, y, color=(1.0,) * 4, drops=0):
+    """0x38B790, 0x38B490: with the small digits; `drops` is for commas."""
+    for place, figure in enumerate(reversed(str(value))):
+        if place and place % 3 == 0:
+            x -= 7
+            _small(out, SMALL_COMMA, x, y + drops, color)
+            x -= 8
+        else:
+            x -= 11
+        left = 18 + 9 * int(figure)
+        _small(out, (left, 0, left + 9, 16), x, y, color)
+    return x
+
+
+def _small(out, rect, x, y, color=(1.0,) * 4):
+    out.append(sprite('small', x, y, 50.0, rect, color))
+
+
+class c_versus_power:
+    """0x38AD40: the battle points of one of two players."""
+
+    SLIDES, COUNTS, ALL = (0, 15, 30), 45, 105          # 0x4E2590
+    WAITS, SLIDE_IN, COUNT, ADD, OVER = 0, 1, 2, 49, 50
+
+    def __init__(self, power, gained, player, y=238):
+        self.m_shown = self.m_power = power
+        self.m_gained, self.m_player, self.m_y = gained, player, y
+        self.m_state, self.m_age, self.m_skips = self.WAITS, 0, False
+        self.m_x, self.m_lines = [0.0] * 3, [0.0] * 3
+
+    def skip(self):
+        """0x38B360"""
+        self.m_skips = True
+
+    def update(self):
+        """0x38B0B0; returns whether it is over."""
+        if self.m_state == self.OVER:
+            return True
+        self.m_state = max(self.SLIDE_IN, self.m_state)
+        if self.m_skips:
+            self.m_state, self.m_age = self.ADD, self.ALL
+        self.m_age += 1
+        age, side = self.m_age, 1 if self.m_player else -1
+        self.m_x = [slide(age, starts, side=side) for starts in self.SLIDES]
+        self.m_lines = [_follow((0.0, 2.0), (starts, starts + 5), age)
+                        for starts in self.SLIDES]
+        if self.m_state == self.SLIDE_IN:
+            if self.m_gained:
+                self.m_state = self.COUNT
+            elif age >= 55:
+                self.m_state = self.OVER
+        elif self.m_state == self.COUNT and age >= self.COUNTS:
+            self.m_shown = max(0, self.m_power + counted(
+                self.m_gained, age - self.COUNTS, 60))
+            if age >= self.ALL:
+                self.m_state = self.ADD
+        if self.m_state == self.ADD:
+            self.m_shown = self.m_power = max(
+                0, self.m_power + self.m_gained)
+            self.m_state = self.OVER
+            return True
+        return False
+
+    def draw(self, out):
+        """0x38B370"""
+        if self.m_state == self.WAITS:
+            return
+        left, y = 264 * self.m_player, self.m_y
+        _small(out, (65, 17, 102, 31), self.m_x[1] + 29 + left, y + 25)
+        small_number(out, self.m_shown, self.m_x[1] + 227 + left, y + 21,
+                     drops=1)
+        self._line(out, 1, left, y + 41)
+        x, y = self.m_x[2] + 227 + left, y + 47
+        if self.m_gained:
+            color = GREEN if self.m_gained > 0 else RED
+            x = small_number(out, str(abs(self.m_gained))[-6:], x, y, color)
+            _small(out, (0, 0, 9, 16) if self.m_gained > 0 else (
+                9, 0, 18, 16), x - 11, y, color)
+        else:
+            small_number(out, 0, x, y)
+        self._line(out, 2, left, y + 20)
+
+    def _line(self, out, which, left, y):
+        out.append(sprite('small', 123.0 + left, y, 50.0, (0, 37, 105, 39),
+                          scale=(self.m_lines[which], 1.0), anchor=CENTRE))
 
 
 class c_balls:

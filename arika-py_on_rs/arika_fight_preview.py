@@ -18,7 +18,8 @@ from arika_loading_preview import c_loading
 from arika_native_card_data import FIGHTERS
 from arika_native_computer_data import SKILLS
 from arika_native_fight_data import STARTS
-from arika_native_gains import MUSIC, TEXTURES as GAIN_TEXTURES
+from arika_native_gains import (
+    MUSIC, TEXTURES as GAIN_TEXTURES, gains_of_two)
 from arika_native_loading import (
     NEXT_STAGE, ORIGINAL, SURVIVOR, TRAINING, VERSUS, shown_fighter)
 from arika_native_results import (
@@ -26,6 +27,7 @@ from arika_native_results import (
 from arika_options_menu_preview import SCREEN, c_options_menu_view
 from arika_pause import (
     GOES_ON, MENU, TEXTURES as PAUSE_TEXTURES, c_pause, c_training_pause)
+from arika_rewards import c_record
 from arika_rounds import c_tally
 from arika_survivor import (
     TEXTURES as SURVIVOR_TEXTURES, c_challenger, c_survivor, c_wheel)
@@ -244,13 +246,16 @@ class c_fight_bar(W.QWidget):
         return [box.currentData() for box in self.m_plays]
 
     def open(self, stage=None, fighters=None, colors='ab', mode=VERSUS,
-             run=None, skills=None, counts_on=False):
+             run=None, skills=None, counts_on=False, cards=(None, None)):
         """Load a match behind its screen; false when it cannot be shown.
 
         `mode` is the choice in the main menu, which the screen depends on, and
         `run` the game that the match belongs to. `skills` are those of cards.
-        With `counts_on` the wins before this match still count.
+        With `counts_on` the wins before this match still count. `cards` are
+        those of both players in Versus, which learn from it.
         """
+        self.m_cards = cards
+        self.m_records = [card and c_record() for card in cards]
         if not counts_on:
             self.m_tally = c_tally()
         if fighters is not None:
@@ -330,7 +335,7 @@ class c_fight_bar(W.QWidget):
         if self.m_overlay is None:
             self.m_overlay = c_overlay(self.m_files)
         if self.m_mode == VERSUS and None in fight.m_computers:
-            fight.tell(self.m_tally)
+            fight.tell(self.m_tally, self.m_records)
         view.m_eyes.m_steady = self.m_steady.isChecked()
         self.m_free.take(fight.m_camera.camera())
         self.m_pause.setChecked(False)
@@ -344,7 +349,8 @@ class c_fight_bar(W.QWidget):
     def _reload(self, _index=0):
         if self.m_loading is not None:
             self.open(colors=self.m_colors, mode=self.m_mode,
-                      skills=self.m_skills, counts_on=True)
+                      skills=self.m_skills, counts_on=True,
+                      cards=self.m_cards)
         elif self.playing() and not self._load():
             self.closed.emit()
 
@@ -478,7 +484,8 @@ class c_fight_bar(W.QWidget):
                 key in MENU_KEYS | MENU_KEYS_2):
             name = MENU_KEYS.get(key) or MENU_KEYS_2[key]   # of either player
             if down and (not event.isAutoRepeat() or name in ('up', 'down')):
-                self.m_pressed.append(name)
+                (self.m_pressed if key in MENU_KEYS else (
+                    self.m_others)).append(name)
             return True
         if self.m_menu is not None and key in MENU_KEYS | MENU_KEYS_2:
             both = MENU_KEYS, MENU_KEYS_2
@@ -617,9 +624,12 @@ class c_fight_bar(W.QWidget):
             self._step_results()
         elif self.m_fight.winner() is not None:
             self.m_pressed.clear()
+            self.m_others.clear()
             self.m_results = c_versus_results(
                 self.m_fight.winner(), self.m_tally.m_wins,
-                self.m_tally.m_draws)
+                self.m_tally.m_draws, gains_of_two(
+                    self.m_cards, self.m_records, self.m_fight.winner())
+                if any(self.m_cards) else (None, None))
         self.changed.emit()
 
     def _step_gains(self):
@@ -640,8 +650,9 @@ class c_fight_bar(W.QWidget):
     def _step_results(self):
         """0x3E7980: again, other fighters, or the main menu."""
         results = self.m_results
-        self.m_sound.click(results.step(
-            [self.m_pressed.pop(0)] if self.m_pressed else ()))
+        self.m_sound.click(results.step(*(
+            [keys.pop(0)] if keys else () for keys in (
+                self.m_pressed, self.m_others))))
         if results.m_result == AGAIN:
             self.m_results = None
             self.m_fight.go_on()

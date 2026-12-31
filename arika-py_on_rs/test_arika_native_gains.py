@@ -8,8 +8,10 @@ from arika_game import c_run
 from arika_menu_sound import MUSIC as TUNES
 from arika_native_cards import c_card
 from arika_native_gains import (
-    BALL_MUSIC, MUTE, RISES, TICK, c_card_results, c_gains, counted)
-from arika_rewards import c_reward
+    BALL_MUSIC, MUTE, RISES, TICK, c_card_results, c_gains, counted,
+    gains_of_two)
+from arika_native_results import c_versus_results
+from arika_rewards import c_record, c_reward
 import gains_oracle as oracle
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
@@ -85,6 +87,41 @@ class c_run_tests(unittest.TestCase):
         self.assertEqual(run.m_record.row, 0)
 
 
+class c_two_tests(unittest.TestCase):
+    def test_both_cards_learn_and_tell_it(self):
+        cards = [c_card(fighter=1, level=1), c_card(fighter=2, level=4,
+                                                    power=9000)]
+        records = [c_record(), c_record()]
+        gains = gains_of_two(cards, records, 1, random.Random(1))
+        self.assertEqual([card.wins for card in cards], [0, 1])
+        self.assertEqual([one.card.points for one in gains], [0, 0])
+        self.assertGreater(min(card.points for card in cards), 0)
+        slow = self._told(c_versus_results(1, (0, 1), 0, gains))
+        self.assertEqual(slow[0], {'Standard Acquisiton', 'Victory Bonus',
+                                   'Technical Bonus'})
+        self.assertIn((TICK[0], TICK[1] + 1), slow[1])  # the second player
+        fast = self._told(c_versus_results(1, (0, 1), 0, gains),
+                          ('confirm',))
+        self.assertLess(fast[2], slow[2] / 2)
+
+    def test_one_card_of_two(self):
+        cards = [None, c_card(fighter=2, level=1)]
+        gains = gains_of_two(cards, [None, c_record()], 0, random.Random(1))
+        self.assertIsNone(gains[0])
+        self.assertEqual(cards[1].losses, 1)
+        self._told(c_versus_results(0, (1, 0), 0, gains))
+
+    def _told(self, screen, pressed=()):
+        """All until the question: what was said, heard, and for how long."""
+        texts, sounds = set(), []
+        for frame in range(1500):
+            sounds += screen.step(pressed, pressed)
+            if screen.m_asks:
+                return texts, sounds, frame
+            texts |= {one[4] for one in screen.draw() if one[0] == 'text'}
+        raise AssertionError('it never asks')
+
+
 @unittest.skipUnless(ELF, 'set SDBZ_EU_BETA_ELF')
 class c_original_tests(unittest.TestCase):
     def test_matches(self):
@@ -93,6 +130,9 @@ class c_original_tests(unittest.TestCase):
         for seed in (4, 10, 1495):
             with self.subTest(seed=seed):
                 oracle.compare_alone(elf, seed)
+        for seed in (4, 8, 16, 22):         # both cards, and one of them
+            with self.subTest(seed=seed, players=2):
+                oracle.compare_both(elf, seed)
 
 
 if __name__ == '__main__':

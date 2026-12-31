@@ -78,8 +78,8 @@ class c_native_rewards(c_native_app):
             ee.write_int(PLAYERS + 10 + place, 0x81, 1)
         for player, record in enumerate(records):
             at = self.record(player)
-            ee.call(NEW_RECORD, at, player)
             ee.write_int(self.gains(player) + 4, player, 4)
+            ee.call(NEW_RECORD, at, player)
             ee.call(BEGIN_GAINS, self.gains(player))
             for offset, value in (
                     (8, record.row), (0x20, record.against),
@@ -128,7 +128,7 @@ def compare_reward(elf, seed):
         if card.level < 5:
             card.points = min(card.points, card.needed() - 1)
     if not alone and chooser.random() < 0.3:
-        cards[1] = None
+        cards[chooser.randrange(2)] = None
     records = [c_record(*(
         chooser.choice((0, chooser.randrange(25))) for _one in range(2)),
         *(chooser.randrange(2) for _one in range(3)),

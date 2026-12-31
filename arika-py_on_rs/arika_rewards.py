@@ -274,9 +274,11 @@ def reward(card, other, record, won, place=None, chooser=random):
 def reward_both(cards, records, winner, chooser=random):
     """The same after a match of two players; no balls change hands.
 
-    One of the cards may be None. Returns a `c_reward` or None for each.
-    """
-    records[winner].against = min(MOST_COUNT, records[winner].against + 1)
+    One of the cards may be None, and its record. Returns a `c_reward` or
+    None for each.
+    if records[winner] is not None:
+        records[winner].against = min(
+            MOST_COUNT, records[winner].against + 1)
     out = [None, None]
     for player, card in enumerate(cards):
         if card is not None:

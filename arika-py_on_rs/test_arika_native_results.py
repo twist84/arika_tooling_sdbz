@@ -5,11 +5,12 @@ import random
 import unittest
 
 from arika_native_results import (
-    AGAIN, ASKS, COUNTS, DIMMED, DIMS, LARGE, MENU, SELECT, WIN,
-    c_versus_results, digits, drop)
+    AGAIN, DIMMED, DIMS, LARGE, MENU, SELECT, WIN, c_versus_results, digits,
+    drop)
 from arika_rounds import MOST_WINS, NOBODY, c_tally
 import results_oracle as oracle
 
+COUNTS, ASKS = 40, 72                  # without cards
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 
 

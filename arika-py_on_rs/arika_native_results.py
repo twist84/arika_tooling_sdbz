@@ -7,13 +7,17 @@ same 512x448 space. The last picture of the match stays behind them.
 import math
 
 from arika_native_cards import c_fade
+from arika_native_gains import (
+    COVERS, DIMMED, DIMS, SKIPS, TEXTURES as GAIN_TEXTURES,
+    c_versus_experience, c_versus_power)
 from arika_native_options_data import TEXTURES as OPTIONS_TEXTURES
 from arika_native_options_menu import (
     CENTRE, _c_manager, _c_window, sprite)
 from arika_pause import _c_rows_page
 
 TEXTURES = {'window': OPTIONS_TEXTURES['window'],
-            'result': ('dis/d01/d01t05.pix', 0)}
+            'result': GAIN_TEXTURES['result'],
+            'small': GAIN_TEXTURES['small']}
 AGAIN, SELECT, MENU = 'again', 'select', 'menu'
 CHOICES = 'Retry', 'Character Select', 'Main Menu'
 # Pictures of `result` (0x4B8F40): the signs, WIN and DRAW, and digits.
@@ -26,9 +30,9 @@ LARGE = tuple((*at, at[0] + 53, at[1] + 53) for at in (
 SMALL = tuple((140 + 22 * place, 471, 162 + 22 * place, 493)
               for place in range(10))
 DROPS, SWAYS = 10, 10
-DIMS, COVERS, DIMMED = 30, 15, 0.5      # 0x40BB00, 0x4104E0
 BOTH = 32, 88               # the frame of a window that is nobody's
-LATER, COUNTS, ASKS = 10, 40, 72        # the loser's sign, wins, choices
+LATER, SHORT, STAYS = 10, 40, 50        # the loser's sign, and all signs
+READS, LONGEST = 30, 120                # before the choices, 0x410C50
 
 
 def drop(age, lasts=DROPS, above=True):
@@ -75,40 +79,78 @@ class _c_choice_page(_c_rows_page):
 
 
 class _c_side:
-    """What one player reads (0x34E9D0, 0x35F4E0)."""
+    """What one player reads (0x4101D0): sign, wins, and gains of a card."""
 
-    def __init__(self, player, lost, wins):
+    SIGN, WINS, POWER, LEARNS, DONE = 0, 1, 2, 3, 5
+
+    def __init__(self, player, lost, wins, gains=None):
         self.m_x, self.m_lost, self.m_wins = 128 + 256 * player, lost, wins
         self.m_wait, self.m_age = LATER * lost, 0
+        self.m_state, self.m_counted, self.m_card = self.SIGN, False, None
+        if gains is not None:
+            got, self.m_card = gains.reward, gains.card
+            self.m_power = c_versus_power(got.power, got.gained_power, player)
+            self.m_learns = c_versus_experience(
+                gains.card, got, player, lost)
 
-    def update(self):
-        if self.m_wait:
-            self.m_wait -= 1
-        else:
+    def update(self, hurries, age, sounds):
+        """0x410970; who has no card always hurries. Is this part over?"""
+        if self.m_state == self.SIGN:
+            if hurries and age >= SHORT:
+                self.m_wait, self.m_age = 0, STAYS
+            if self.m_wait:
+                self.m_wait -= 1
+                return False
             self.m_age += 1
+            if self.m_age < STAYS:
+                return False
+            self.m_state = self.WINS
+        if self.m_state == self.WINS:
+            self.m_counted = True
+            self.m_state = self.DONE if self.m_card is None else self.POWER
+        if self.m_state == self.POWER:
+            if hurries:
+                self.m_power.skip()
+            return self.m_power.update()
+        if self.m_state == self.LEARNS:
+            if hurries:
+                self.m_learns.skip()
+            over, heard = self.m_learns.update()
+            sounds += heard
+            return over
+        return True
 
-    def draw(self, out, counted):
+    def draw(self, out):
         if self.m_age:
             out.append(sprite(
                 'result', self.m_x + 3, 137 + drop(
                     self.m_age, above=not self.m_lost), 50.0,
                 SIGNS[self.m_lost], anchor=CENTRE))
-        if counted:
+        if self.m_counted:
             out.append(sprite('result', self.m_x, 234, 52.0, WIN,
                               anchor=CENTRE))
             digits(out, self.m_wins, self.m_x, 208, 50.0, LARGE)
+        if self.m_card is not None:
+            self.m_power.draw(out)
+            self.m_learns.draw(out)
 
 
 class c_versus_results:
     """`step` until `m_result` is set."""
 
-    def __init__(self, winner=0, wins=(1, 0), draws=0):
-        """The wins and draws of these two, this match included."""
+    SIGNS, POWER, LEARNS, READS, DONE = range(5)
+
+    def __init__(self, winner=0, wins=(1, 0), draws=0, gains=(None, None)):
+        """The wins and draws of these two, this match included.
+
+        `gains` has a `c_gains` for each player with a card.
+        """
         self.m_draws = draws
-        self.m_sides = [_c_side(player, player != winner, wins[player])
-                        for player in range(2)]
-        self.m_age, self.m_choice, self.m_result = 0, None, None
-        self.m_sounds, self.m_leaves = [], False
+        self.m_sides = [_c_side(player, player != winner, wins[player],
+                                gains[player]) for player in range(2)]
+        self.m_state, self.m_age, self.m_drawn = self.SIGNS, 0, 0
+        self.m_choice, self.m_result, self.m_started = None, None, False
+        self.m_sounds, self.m_leaves, self.m_asks = [], False, False
         # One lies over the match, behind all this; the other over all.
         self.m_shade, self.m_fade = c_fade(False), c_fade(False)
         self.m_shade.start(DIMMED, DIMS)
@@ -117,23 +159,48 @@ class c_versus_results:
     def step(self, pressed=(), second=()):
         """One frame; returns the sounds. Either player may choose."""
         self.m_sounds = []
-        if self.m_age:                      # a fade starts a frame later
+        if self.m_started:                  # a fade starts a frame later
             self.m_shade.update()
             self.m_fade.update()
-        self.m_age += 1
-        for side in self.m_sides:
-            side.update()
+        self.m_started = True
         if self.m_leaves:
             if not self.m_fade.busy():
                 self.m_result = self.m_choice
-        elif self.m_age == ASKS:
-            self.m_manager.start(_c_choice_page(self), 148.0, 274.0)
-        elif self.m_age > ASKS:
+        elif self.m_asks:
             self.m_manager.update(frozenset(pressed) | frozenset(second))
             if not (self.m_manager.busy() or self.m_manager.m_switch):
                 self.m_leaves = True
                 self.m_fade.start(True, COVERS)
+        elif self._tell(pressed, second):
+            self.m_asks = True
+            self.m_manager.start(_c_choice_page(self), 148.0, 274.0)
         return tuple(self.m_sounds)
+
+    def _tell(self, *pads):
+        """0x410670: all that is read; true when it is over."""
+        self.m_age += 1
+        hurries = [side.m_card is None or bool(SKIPS.intersection(pad))
+                   for side, pad in zip(self.m_sides, pads)]
+        over = all([side.update(hurry, self.m_age, self.m_sounds)
+                    for side, hurry in zip(self.m_sides, hurries)])
+        self.m_drawn += self.m_drawn > 0
+        if self.m_state == self.DONE:
+            return True
+        if self.m_state == self.SIGNS and all(
+                side.m_state >= side.POWER for side in self.m_sides):
+            self.m_state = self.POWER
+            self.m_drawn = max(1, self.m_drawn)
+        if self.m_state in (self.POWER, self.LEARNS) and over:
+            if self.m_state == self.POWER:
+                for side in self.m_sides:
+                    side.m_state = side.DONE if side.m_card is None else (
+                        side.LEARNS)
+            self.m_state += 1
+            self.m_age = 0
+        elif self.m_state == self.READS and (
+                self.m_age >= (READS if all(hurries) else LONGEST)):
+            self.m_state = self.DONE
+        return False
 
     def fade(self):
         return self.m_fade.m_value
@@ -144,7 +211,7 @@ class c_versus_results:
     def draw(self):
         out = []
         self.m_manager.draw(out)
-        if self.m_age > COUNTS:
+        if self.m_drawn > 1:
             out.append(sprite('result', 256, 230, 52.0, DRAW, anchor=CENTRE))
             digits(out, self.m_draws, 256, 210, 51.0, SMALL)
             left, top, right, bottom = BOX
@@ -152,5 +219,5 @@ class c_versus_results:
             out.append(sprite('result', 255, 220, 50.0, (
                 right, top, left, bottom), anchor=4))
         for side in self.m_sides:
-            side.draw(out, self.m_age >= COUNTS)
+            side.draw(out)
         return out

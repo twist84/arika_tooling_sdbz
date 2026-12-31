@@ -48,7 +48,8 @@ class c_nothing:
     def camera(self):
         return self.SEEN
 
-    def tell(self, tally):
+    def tell(self, tally, records):
+        self.m_records = records
         self.m_tally, self.m_won, self.m_went_on = tally, None, 0
 
     def winner(self):
@@ -269,6 +270,21 @@ class c_bar_tests(unittest.TestCase):
         self._press('K', 'O', frames=40)        # the other one's keys
         self.assertEqual(led, [preview.SELECT])
         self.assertFalse(self.m_bar.playing())
+
+    def test_cards_learn_in_versus(self):
+        cards = [c_card(fighter=4, level=1), None]
+        self.m_editor.fight(3, (4, 26), cards=cards)
+        self.m_bar.m_timer.stop()
+        fight = self.m_bar.m_fight
+        self.assertEqual([bool(one) for one in fight.m_records],
+                         [True, False])
+        fight.m_won = 0
+        self.m_bar.step()
+        self.assertEqual((cards[0].wins, fight.m_records[0].against), (1, 1))
+        for _frame in range(300):
+            self.m_canvas.grab()
+            self.m_bar.step()
+        self.assertEqual(cards[0].wins, 1)          # only once
 
     def test_how_long_wins_count(self):
         tally = self.m_bar.m_tally

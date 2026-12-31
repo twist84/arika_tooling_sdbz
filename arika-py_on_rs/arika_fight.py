@@ -206,6 +206,7 @@ class c_fight:
             name in self.m_scenes for name in ends), versus)
         self.m_pressed = BUTTONS, BUTTONS       # what is held does not count
         self.m_tally = None                     # with one, results follow
+        self.m_records = None, None             # what cards learn from
         self.restart()
 
     def restart(self):
@@ -216,7 +217,8 @@ class c_fight:
         self.m_gains = None             # what the card of the first one got
         if getattr(self.m_run, 'm_card', None) is not None:
             self.m_rounds.m_waits = True
-            self.m_run.m_record.begin()
+            self.m_records = self.m_run.m_record, None
+        self._begin_records()
         self.m_rounds.m_starts = [one.begins() for one in self.m_skills]
         self.m_rounds.m_supers = list(self.m_rounds.m_starts)
         for one in self.m_skills:
@@ -551,7 +553,7 @@ class c_fight:
             return moved
         slow, fights = self.m_rounds.m_slow, self.m_rounds.m_phase == FIGHT
         self.m_rounds.step(moved)
-        if self.m_rounds.m_waits:
+        if any(self.m_records):
             self._record(moved, fights and self.m_rounds.m_phase != FIGHT)
         if self.m_rounds.m_slow > slow:         # 0x2D5220
             self.m_trembles.start(*KNOCKED_OUT)
@@ -602,14 +604,21 @@ class c_fight:
                 self.m_result = NEXT
         return won in (0, 1)
 
+    def _begin_records(self):
+        for record in self.m_records:
+            if record is not None:
+                record.begin()
+
     def _record(self, moved, over):
-        """What counts for the card of the first one."""
-        one, two = self.m_fighters
-        record = self.m_run.m_record
-        if moved:
-            record.watch(one.m_news, two.m_news)
-        if over and self.m_rounds.m_winner == 0:
-            record.won_round(one.m_health)
+        """What counts for the cards of the two."""
+        for index, record in enumerate(self.m_records):
+            if record is None:
+                continue
+            one, two = self.m_fighters[index], self.m_fighters[1 - index]
+            if moved:
+                record.watch(one.m_news, two.m_news)
+            if over and self.m_rounds.m_winner == index:
+                record.won_round(one.m_health)
 
     def gains_seen(self):
         """The results of the card are over; what follows the match?"""
@@ -628,9 +637,14 @@ class c_fight:
             if self.m_result != GIVE_UP:
                 self.m_run.goes_on()
 
-    def tell(self, tally):
-        """Count who wins, and keep the last picture for the results."""
+    def tell(self, tally, records=(None, None)):
+        """Count who wins, and keep the last picture for the results.
+
+        `records` has a `c_record` for each player with a card.
+        """
         self.m_tally = self.m_rounds.m_tally = tally
+        self.m_records = records
+        self._begin_records()
 
     def winner(self):
         """Whose results are to be shown now; None before that."""
@@ -639,6 +653,7 @@ class c_fight:
     def go_on(self):
         """0x3E79F0: another match, without the scenes before it."""
         self.m_rounds.m_goes_on = True
+        self._begin_records()
 
     def pauses(self):
         """May it be paused? Not in a scene, nor once it is won."""
