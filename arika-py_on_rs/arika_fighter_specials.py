@@ -21,7 +21,7 @@ from arika_limbs import TIP, grown
 from arika_native_shot_data import RECORDS
 from arika_native_sound_data import OWN, SHOUTS, VOICE, VOICES
 from arika_native_special_data import (
-    OWN_SPECIAL_ACTIONS, RANKS, SHARED, SPECIAL_ACTIONS, SPECIALS)
+    CARD_MOVES, OWN_SPECIAL_ACTIONS, RANKS, SHARED, SPECIAL_ACTIONS, SPECIALS)
 from arika_nimbus import mount
 from arika_shots import (
     c_barrier, c_beamlet, c_blade, c_bomb, c_breath, c_bursts, c_circler,
@@ -47,13 +47,15 @@ END = 0.1919862                         # 11 degrees: 0x4F8180
 class c_specials:
     """The commands of one fighter, and which of its moves they are."""
 
-    def __init__(self, number, only=None, shared=0):
-        """`shared` has a bit for each of the moves that a card taught."""
+    def __init__(self, number, only=None, shared=0, own=0):
+        """The last two have a bit for each move that a card taught."""
         self.m_pad = c_pad()
         known = [row for place, row in enumerate(SHARED) if (
             shared >> place & 1)] + [(kind, rank, rows) for (
                 kind, rows), rank in zip(
-                    SPECIALS.get(number, ()), RANKS.get(number, ()))]
+                    SPECIALS.get(number, ()), RANKS.get(number, ()))] + [
+                        row for place, row in enumerate(CARD_MOVES.get(
+                            number, ())) if own >> place & 1]
         known.sort(key=lambda one: -one[1])         # 0x1EBAE0
         self.m_moves = [
             (kind, [c_command(row) for row in rows])
@@ -104,16 +106,16 @@ class c_specials:
                 fighter.m_since > (
                     LATE_SUPER if kind in SUPERS | ALL_OF_IT else LATE))):
             return False
-        skills = fighter.m_skills
-        if kind in SUPERS and fighter.m_super < FOR_SUPERS or (
-                kind in ALL_OF_IT and fighter.m_super < 240):
+        skills, cost = fighter.m_skills, cost_of(
+            kind, fighter.m_moves.m_number)
+        if fighter.m_super < cost:
             return False
         if need is not None and not need(fighter):
             return False
         if state == SPECIAL:                        # out of the afterimage
             return fighter.m_open or skills.m_opens and (   # 0x1CCDF0
                 kind in SUPERS | ALL_OF_IT and kind != fighter.m_kind)
-        if skills.cancels(state, fighter.m_super, cost_of(kind)):
+        if skills.cancels(state, fighter.m_super, cost):
             return True
         if state == BLOCK:
             return not fighter.m_buttons & GUARD
@@ -123,14 +125,17 @@ class c_specials:
 def actions(number):
     """The slots of the special moves of a fighter."""
     known = {**SPECIAL_ACTIONS, **OWN_SPECIAL_ACTIONS.get(number, {})}
-    kinds = [row[0] for row in (*SPECIALS.get(number, ()), *SHARED)] + [91]
+    kinds = [row[0] for row in (*SPECIALS.get(number, ()), *SHARED,
+                                *CARD_MOVES.get(number, ()))] + [91, 92]
     return {slot: known[slot] for kind in kinds
             for slot in (kind + 237, kind + 537) if slot in known}
 
 
-def cost_of(kind):
+def cost_of(kind, number=None):
     """How much of the super gauge a move takes."""
-    return 240 if kind in ALL_OF_IT else FOR_SUPERS if kind in SUPERS else 0
+    if kind in ALL_OF_IT or (number, kind) in ALL_OF_IT:
+        return 240
+    return FOR_SUPERS if kind in SUPERS else 0
 
 
 def special(fighter, place, escapes=False):
@@ -494,7 +499,8 @@ def great_wave(fighter, _heavy):
     fighter.face()
     slot = 341                                      # also in the air
     fighter.play(slot, 0, 0.02)
-    fighter.sound(28, VOICE)
+    gohan = fighter.m_moves.m_number == 5           # only by a card
+    fighter.sound(20 if gohan else 28, VOICE)
     fighter.keep_safe(11)
     phase, pieces, data = 0, 6, GREAT[0]
     while True:
@@ -504,13 +510,13 @@ def great_wave(fighter, _heavy):
         if phase == 0:
             if frame >= 7:
                 phase = 1
-                fighter.spend(80)
+                fighter.spend(cost_of(104, fighter.m_moves.m_number))
                 fighter.stop_time('RHand')
                 fighter.sound(48)
         elif phase == 1:
             if frame >= 252:
                 phase, level, wait = 2, 1, pieces * 8 - 10
-                fighter.sound(23, VOICE)
+                fighter.sound(21 if gohan else 23, VOICE)
                 fighter.sound(66)
                 if fighter.m_super_form:
                     data, level = GREAT[1], 3
@@ -1363,6 +1369,31 @@ def mine(fighter, heavy):
             fighter.come_to_rest()
 
 
+def quick_mine(fighter, heavy):
+    """0x235D90, 0x235EF0: that of King Piccolo, who does not hold it back."""
+    slot, phase = slot_of(fighter, 92), 0
+    fighter.face()
+    fighter.play(slot, 3 * heavy, 0.02)
+    fighter.gain(7)
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        if phase == 0:
+            if fighter.m_action.m_finished:
+                phase = 1
+                fighter.play(slot, 4 if heavy else 1, 0.02)
+        elif phase == 1:
+            if fighter.m_action.frame >= 5:
+                phase = 2
+                fighter.sound(13, VOICE)
+                fighter.sound(58)
+                shoot(fighter, c_mine, 0x4ABD50 + 72 * heavy, MIDDLE,
+                      heavy=heavy, held=0, look='e03254')
+        elif fighter.m_action.frame > 47:
+            fighter.come_to_rest()
+
+
 DRILL_WAITS, DRILL_LARGER = 160, 70
 DRILL_SINKS, DRILL_ENDS = (75, 72), (90, 89)
 
@@ -2077,9 +2108,12 @@ def rising(fighter, heavy):
                 fighter, c_rises, 0x4ADED0 + 72 * heavy, AT_FEET,
                 (0.0, 0.0, RISING[done][1]), index=done, late=heavy,
                 look='e09251'))
-            if not done:
+            taught = fighter.m_moves.m_number == 22     # 0x1FBAF0
+            if not done and taught:
+                fighter.sound(13, VOICE)
+            elif not done:
                 says(fighter, 11)
-            fighter.sound(3, OWN)
+            fighter.sound(25 if taught else 3, OWN)
             done += 1
         elif done == len(RISING) and (
                 frame >= fighter.m_action.length + RISING_ENDS[
@@ -2963,7 +2997,7 @@ def leap_kick(fighter, heavy):
                 fighter.come_to_rest()
 
 
-OWN_SCRIPTS = {(29, 9): flurry_of_29}
+OWN_SCRIPTS = {(29, 9): flurry_of_29, (30, 17): quick_mine}
 
 
 # How far apart 16 and what it lifts stand, and how fast they go up; a stop
@@ -4230,6 +4264,90 @@ def pillar_of_fire(fighter, _heavy):
             fighter.come_to_rest()
 
 
+
+# What Goku shouts in his flurry, and when (0x483268).
+FISTS = (8, 30), (24, 30), (39, 31), (83, 22)
+
+
+def blast_flurry(fighter, _heavy):
+    """0x229040, 0x229130: more and more blows."""
+    slot, phase, words = slot_of(fighter, 147), 0, list(FISTS)
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.keep_safe(10)
+    whistle = None
+    while True:
+        yield
+        fighter.advance()
+        fighter.turn(BITE_TURN)
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0:
+            phase, whistle = 1, c_whistle(fighter)
+            whistle.m_firsts = whistle.m_firsts[1:]
+        if phase == 1:
+            if frame >= 5:
+                phase = 2
+                fighter.stop_time('Center')
+                fighter.spend(80)
+                fighter.sound(27, VOICE)
+        elif phase in (2, 3):
+            if phase == 2 and frame >= 9:
+                phase = 3
+                fighter.sound(30, VOICE)
+            if fighter.m_action.m_finished:
+                phase = 4
+                fighter.play(slot, 1, 0.02)
+                fighter.advance()
+                whistle = c_whistle(fighter)
+        else:
+            if words and frame >= words[0][0]:
+                fighter.sound(words.pop(0)[1], VOICE)
+            if fighter.m_action.m_finished:
+                fighter.come_to_rest()
+                continue
+        whistle.step()
+
+
+# From where one looks at the opponent: how far up and ahead (0x481E70).
+TELEPORTS = (30.0, 15.0), (-25.0, 15.0), (0.0, 15.0), (0.0, 30.0)
+TELEPORT = 'eff/e01/e01323'
+
+
+def teleport(fighter, _heavy):
+    """0x21AA90, 0x21ABA0: to one of four places by the command."""
+    slot, phase = slot_of(fighter, 86), 0
+    up, ahead = TELEPORTS[fighter.m_specials.which()]
+    fighter.play(slot, 0, 0.17)
+    fighter.m_careful = True
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        if phase == 0:
+            if fighter.m_action.frame >= 12:
+                phase = 1
+                fighter.m_flares.append((TELEPORT, list(
+                    fighter.m_position), 0))
+                fighter.sound(
+                    23 if fighter.m_moves.m_number == 22 else 2, OWN)
+        elif phase == 1:
+            if fighter.m_action.m_finished:
+                phase = 2
+                x, _y, z = (a - b for a, b in zip(
+                    fighter.m_last, fighter.m_other.m_last))
+                yaw = math.atan2(x, z)
+                fighter.m_position = [a + b for a, b in zip(
+                    fighter.m_other.m_position, (
+                        ahead * math.sin(yaw), up, ahead * math.cos(yaw)))]
+                fighter.settle()
+                fighter.face()
+                fighter.play(slot, 1, 0.17)
+        elif fighter.m_action.frame >= 18:
+            fighter.m_careful = False
+            fighter.come_to_rest()
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -4241,7 +4359,8 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            49: leap_kick, 50: flying_kicks, 51: globe,
            52: lumps, 53: runs, 54: burst_ball, 55: two_shots, 56: dart,
            57: flash_blow, 58: other_sword,
-           67: stalkers, 71: charge, 82: through, 84: around, 91: parry,
+           67: stalkers, 71: charge, 82: through, 84: around,
+           86: teleport, 91: parry,
            93: stalkers, 94: crush,
            89: bites, 90: pillar_of_fire, 95: fan, 103: final_flash,
            104: great_wave, 105: death_ball,
@@ -4249,12 +4368,12 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            111: circle_of_discs, 112: cross_cut, 114: cells_storm,
            115: photon_storm, 116: hell_burst, 117: barrier, 118: shout,
            119: howl, 120: gale, 134: transform,
-           210: parry}                          # 10, as a card teaches it
+           147: blast_flurry, 210: parry}                          # 10, as a card teaches it
 ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 118,
-          119, 120, 134}
-ALL_OF_IT = {117}                       # an ultimate one takes 240
+          119, 120, 134, 147}
+ALL_OF_IT = {117, (5, 104)}                       # an ultimate one takes 240
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES
 NEEDS = {6: lambda fighter: fighter.m_health >= 2,

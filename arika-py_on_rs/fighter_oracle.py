@@ -70,6 +70,11 @@ ROWS = {
     24: (0x493890, 5), 25: (0x494150, 4), 26: (0x4A6FC0, 4),
     27: (0x4A9280, 5), 28: (0x4A7C90, 4), 29: (0x4A7FA0, 6),
     30: (0x4A87F0, 4)}
+CARD_ROWS = {
+    1: 0x4A1370, 2: 0x4A1AC0, 3: 0x4A2270, 4: 0x4A2E70, 5: 0x4A3750,
+    9: 0x491E40, 10: 0x492710, 11: 0x4A4320, 12: 0x4957A0, 22: 0x4961F0,
+    23: 0x496A20, 24: 0x493970, 25: 0x494200, 26: 0x4A7070, 27: 0x4A9360,
+    28: 0x4A7D40, 29: 0x4A80B0, 30: 0x4A88A0}
 SWINGS = {26, 27, 53, 54}               # where +0x698 counts
 # 0x3B7920, 0x3B1D70 and so on: what begins each kind of shot.
 STARTS_OF_SHOTS = (
@@ -109,8 +114,9 @@ def number_of(value):
 
 
 class c_native_fighter:
-    def __init__(self, ee, moves, position, shared=0):
-        self.m_ee, self.m_moves, self.m_shared = ee, moves, shared
+    def __init__(self, ee, moves, position, shared=0, own=0):
+        self.m_ee, self.m_moves = ee, moves
+        self.m_shared, self.m_own = shared, own
         self.m_drawn = self.m_glows = False         # the sword
         allocate, write, number = ee.allocate, ee.write_int, moves.m_number
         self.m_at = at = allocate(0x1D00)
@@ -210,6 +216,10 @@ class c_native_fighter:
         for place in range(row, row + 44 * count, 44):
             if ee.word(place) - 137 in kinds:
                 ee.call(0x1EBA30, mine, self.m_at, place)
+        for place in range(6):
+            if self.m_own >> place & 1:
+                ee.call(0x1EBA30, mine, self.m_at,
+                        CARD_ROWS[number] + 44 * place)
         ee.call(0x1EBAE0, mine)
 
     def _float(self, place):
@@ -376,7 +386,7 @@ class c_native_fighter:
 
 
 class c_native_match:
-    def __init__(self, elf, moves, positions, floor, wall, shared=0):
+    def __init__(self, elf, moves, positions, floor, wall, shared=0, own=0):
         self.m_ee = ee = c_break_oracle(elf)
         classes = self._constructors()
         for place in [*(ee.word(STATES + 4 * state) for state in range(83)), *(
@@ -502,8 +512,9 @@ class c_native_match:
         ee.write_int(self.m_blast, 0x4F50A0, 4)
         for offset in (0x594, 0x598):
             ee.write_int(self.m_blast + offset, ee.allocate(0x200), 4)
-        self.m_fighters = [c_native_fighter(ee, *pair, shared)
-                           for pair in zip(moves, positions)]
+        self.m_fighters = [
+            c_native_fighter(ee, *pair, shared, own * (not place))
+            for place, pair in enumerate(zip(moves, positions))]
         one, two = self.m_fighters
         self.m_line, manager = ee.allocate(0x100), ee.allocate(0x100)
         ee.write_int(manager + 0xE8, self.m_line, 4)
@@ -993,13 +1004,14 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
         (-15, 0, 0), (15, 0, 0)), lengths=None, script=None, floor=flat_floor,
             wall=None, trails=None, steer=None, hits=None,
             meets=None, pose=None, blasts=None, moves=None, gauge=0,
-            shared=0):
+            shared=0, own=0):
     chooser = random.Random(seed)
     if moves is None:
         moves = [c_moves(number, lengths, trails, hits) for number in numbers]
-    native = c_native_match(elf, moves, positions, floor, wall, shared)
-    fighters = [c_fighter(*pair, floor, wall, c_skills(shared=shared))
-                for pair in zip(moves, positions)]
+    native = c_native_match(elf, moves, positions, floor, wall, shared, own)
+    fighters = [c_fighter(*pair, floor, wall, c_skills(
+        shared=shared, own=own * (not place)))
+        for place, pair in enumerate(zip(moves, positions))]
     fighters[0].m_other, fighters[1].m_other = fighters[1], fighters[0]
     for left, fighter in zip(native.m_fighters, fighters):
         fighter.m_first = True              # replaced in the original

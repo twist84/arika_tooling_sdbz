@@ -107,6 +107,10 @@ class c_pause_tests(unittest.TestCase):
         own = [name for name, _command in COMMANDS[1]]
         self.assertEqual(names, [
             *own[:-2], 'G. Slicer', "Wolf's Fang Fist", *own[-2:]])
+        names = [name for name, _command in moves_of(1, 1, 0b101)]
+        self.assertEqual(names, [
+            *own[:-2], 'Kiai Blast', 'Kamehameha', *own[-2:],
+            'Spirit Bomb'])
 
     def test_a_command_ends_at_the_right(self):
         out = []

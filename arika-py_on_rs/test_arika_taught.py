@@ -5,11 +5,14 @@ from pathlib import Path
 import struct
 import unittest
 
-from arika_fighter import HEAVY, JUMP, LIGHT, c_fighter, c_moves
+from arika_fighter import (
+    DOWN, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves, flat_floor)
 from arika_fighter_specials import SCRIPTS, SHOUTS, SPECIAL, c_specials
 from arika_native_fight_data import FIGHTERS
 from arika_native_shot_data import RECORDS
-from arika_native_special_data import RANKS, SHARED, SPECIALS
+from arika_native_skill_data import OWN_SKILLS
+from arika_native_special_data import (
+    CARD_MOVES, RANKS, SHARED, SPECIALS)
 from arika_shots import GONE, c_fire, flares, models
 from arika_skills import c_skills
 from test_arika_fighter import c_lengths
@@ -17,6 +20,10 @@ from test_arika_specials import (
     c_grip_hits, c_long, c_parry_hits, c_shot_hits, enter, near, shots)
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
+# The own moves of cards that are not here yet.
+NOT_YET = {19, 38, 63, 64, 65, 66, 68, 69, 70, 72, 73, 74, 78, 79, 80, 81,
+           83, 85, 87, 88, 133, 135, 136, 137, 139, 141, 142, 143, 144, 145,
+           146, 148, 149, 150, 151, 152, 153}
 BOTH = 0x240                            # light and heavy together
 
 
@@ -52,6 +59,20 @@ class c_taught_tests(unittest.TestCase):
         self.assertLessEqual({row[0] for row in SHARED}, set(SCRIPTS))
         for kind, *_rest in SHARED:
             self.assertEqual(set(SHOUTS.get(kind, FIGHTERS)), set(FIGHTERS))
+
+    def test_own_moves_of_cards(self):
+        kinds = {row[0] for rows in CARD_MOVES.values() for row in rows}
+        self.assertEqual(kinds - set(SCRIPTS), NOT_YET)
+        for number, rows in CARD_MOVES.items():
+            self.assertEqual(len(rows), len(OWN_SKILLS[number]))
+        for number, wanted in (1, 80), (5, 240):
+            fighter = c_fighter(c_moves(number, c_longer()), skills=c_skills(
+                own=1))
+            fighter.m_super = wanted - 1
+            for more in (False, True):
+                fighter.m_super += more
+                self.assertEqual(
+                    fighter.m_specials._ready(fighter, 104), more)
 
     def test_only_who_was_taught_can_do_it(self):
         for shared in (0, bits(89)):
@@ -102,15 +123,18 @@ class c_original_tests(unittest.TestCase):
     def _at(self, place, form):
         return struct.unpack_from(form, self.m_elf, place - 0xFFF80)
 
-    def _compare(self, kind, number, script, lengths=None, **more):
+    def _compare(self, kind, number, script, lengths=None, hits=None,
+                 **more):
         from fighter_oracle import compare
-        hits = {210: c_parry_hits, 44: c_grip_hits}.get(kind, c_shot_hits)
+        hits = hits or {210: c_parry_hits, 44: c_grip_hits}.get(
+            kind, c_shot_hits)
+        shared = 0 if kind is None else bits(kind)
         self.assertIn(SPECIAL, compare(
             self.m_elf, (number, 1), frames=len(script),
             lengths=lengths or c_long(),
             positions=((-12, 0, 0), (12, 0, 0)), hits=hits(), meets=near,
             script=lambda index, frame: 0 if index else script[frame],
-            blasts=shots, gauge=240, shared=bits(kind), **more))
+            blasts=shots, gauge=240, shared=shared, **more))
 
     def test_the_tables(self):
         for place, (kind, rank, commands) in enumerate(SHARED):
@@ -123,6 +147,53 @@ class c_original_tests(unittest.TestCase):
             words = self._at(0x47CBC0 + 0x7C * place, '<124b')
             for number, said in SHOUTS.get(kind, {}).items():
                 self.assertEqual(words[4 * number:4 * number + 2], said)
+
+    def test_the_table_of_own_moves(self):
+        from fighter_oracle import CARD_ROWS, c_native_match
+        moves = [c_moves(number, c_lengths()) for number in (1, 2)]
+        ee = c_native_match(self.m_elf, moves, ((0, 0, 0), (9, 0, 0)),
+                            flat_floor, None).m_ee
+        for number, rows in CARD_MOVES.items():
+            for place, (kind, rank, commands) in enumerate(rows):
+                row = CARD_ROWS[number] + 44 * place
+                self.assertEqual((ee.word(row) - 137, ee.word(row + 8)),
+                                 (kind, rank))
+                for index, command in enumerate(commands):
+                    self.assertEqual(struct.unpack(
+                        '<%dH' % (len(command) + 1), ee.read(ee.word(
+                            row + 12 + 4 * index), 2 * len(command) + 2)),
+                        (*command[:2], len(command) - 3, *command[2:]))
+
+    def _own(self, number, kind, **more):
+        """Low and light, and heavy in the air; held, and let go."""
+        place, commands = next(
+            (place, row[2]) for place, row in enumerate(CARD_MOVES[number])
+            if row[0] == kind)
+        for heavy, leaps in ((0, False), (1, True)):
+            row = commands[heavy % len(commands)]
+            button = HEAVY if heavy else LIGHT
+            if row[1] & 1 or row[-1] == 0x200:
+                button = row[-1]
+            script = ([JUMP] * 3 + [0] * 14 if leaps else []) + enter(
+                [way & ~0x20 for way in row[2:-1]], button, after=0) + [
+                    button | DOWN] * 30 + [button | UP] * 30 + [0] * 240
+            with self.subTest(number=number, kind=kind, heavy=heavy):
+                self._compare(None, number, script, own=1 << place, **more)
+
+    def test_own_moves_that_others_have_too(self):
+        for number, kind in (24, 84), (30, 17), (5, 104):
+            self._own(number, kind)
+
+    def test_more_own_moves_that_others_have_too(self):
+        for number, kind in (22, 14), (28, 10):
+            self._own(number, kind, hits=c_parry_hits if kind == 10 else None)
+
+    def test_the_flurry_of_goku(self):
+        self._own(1, 147)
+
+    def test_teleports(self):
+        self._own(1, 86)
+        self._own(22, 86)
 
     def _some(self, *kinds):
         """Each by somebody whose own move it is not."""

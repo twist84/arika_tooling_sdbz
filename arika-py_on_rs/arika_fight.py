@@ -67,7 +67,8 @@ def needed(stage, numbers, skills=None):
     names = [ground + '.stg', ground + '.hit', looks + '.mdl', looks + '.pix',
              COMMON]
     for index, number in enumerate(numbers):
-        shared = skills[index].m_shared if skills else 0
+        taught = (skills[index].m_shared, skills[index].m_own) if (
+            skills) else ()
         name = fighter_file(number)
         names += [name + 'act.cht', name + 'act.pmt', name + 'a.mdl',
                   name + 'a.pix', look(number) + '.mdl',
@@ -75,9 +76,9 @@ def needed(stage, numbers, skills=None):
         if number in THROWERS:
             ball = look(number, THROWERS[number])
             names += [ball + '.mdl', ball + '.pix']
-        for shot in models(number, shared):
+        for shot in models(number, *taught):
             names += [model(shot) + '.mdl', model(shot) + '.pix']
-        for flare in flares(number, shared):
+        for flare in flares(number, *taught):
             names += [flare + '.ebz', flare + 'z.mdl', flare + 'z.pix']
     return names + puff_files(stage)
 # How many frames all stand still when a super begins.

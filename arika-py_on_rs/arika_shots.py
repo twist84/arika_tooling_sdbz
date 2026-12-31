@@ -10,7 +10,7 @@ import math
 import numpy as np
 
 from arika_native_shot_curves import CURVES
-from arika_native_special_data import SHARED
+from arika_native_special_data import CARD_MOVES, SHARED
 
 
 STARTS, FLIES, HITS, FADES, ENDS, GONE = (
@@ -60,25 +60,30 @@ def model(name):
     return 'eff/%s/%s' % (name[:3], name)
 
 
-# The same for the moves that a card teaches everybody.
-TAUGHT_MODELS = {8: 'e02245', 17: 'e03254', 22: 'e10346', 31: 'e04268',
-                 35: 'e11272', 40: 'e22276', 67: 'e09304', 71: 'e05308',
-                 82: 'e12319', 90: 'e11379'}
-TAUGHT_FLARES = {57: 'eff/e27/e27294', 89: 'eff/e00/e00326'}
+# The same for the moves that a card teaches.
+TAUGHT_MODELS = {
+    8: 'e02245', 14: 'e09251', 17: 'e03254', 22: 'e10346', 31: 'e04268', 35:
+    'e11272', 40: 'e22276', 67: 'e09304', 71: 'e05308', 82: 'e12319', 90:
+    'e11379'}
+TAUGHT_FLARES = {86: 'eff/e01/e01323', 57: 'eff/e27/e27294', 89: 'eff/e00/e00326'}
 
 
-def _taught(table, shared):
-    return [table[kind] for place, (kind, *_rest) in enumerate(SHARED) if (
-        shared >> place & 1 and kind in table)]
+def _taught(table, number, shared, own):
+    return [table[kind] for moves, bits in (
+        (SHARED, shared), (CARD_MOVES.get(number, ()), own))
+            for place, (kind, *_rest) in enumerate(moves) if (
+                bits >> place & 1 and kind in table)]
 
 
-def models(number, shared=0):
+def models(number, shared=0, own=0):
     """What its shots look like, and those of the moves that it was taught."""
-    return {*MODELS.get(number, ()), *_taught(TAUGHT_MODELS, shared)}
+    return {*MODELS.get(number, ()), *_taught(
+        TAUGHT_MODELS, number, shared, own)}
 
 
-def flares(number, shared=0):
-    return {*FLARES.get(number, ()), *_taught(TAUGHT_FLARES, shared)}
+def flares(number, shared=0, own=0):
+    return {*FLARES.get(number, ()), *_taught(
+        TAUGHT_FLARES, number, shared, own)}
 
 
 class c_shot_kind:

@@ -334,7 +334,8 @@ class c_fight_view:
         self.m_shots = {name: self._model(files, shot_model(name))
                         for number, skills in zip(
                             fight.m_numbers, fight.m_skills)
-                        for name in shot_models(number, skills.m_shared)}
+                        for name in shot_models(
+                            number, skills.m_shared, skills.m_own)}
         self.m_extras = {
             (index, batch['name']): batch
             for index, names in enumerate(LAST_MODELS)
@@ -351,7 +352,8 @@ class c_fight_view:
                 name + 'z' for name in {*GLOWS, *(
                     flare for number, skills in zip(
                         fight.m_numbers, fight.m_skills)
-                    for flare in flares(number, skills.m_shared))}))
+                    for flare in flares(
+                        number, skills.m_shared, skills.m_own))}))
             if name + '.mdl' in files
             for batch in self._model(files, name).m_batches}
         self.m_eyes, self.m_seen = c_eyes(), fight.camera()

@@ -47,6 +47,16 @@ stands, falls or recovers (`0x1F0580`). They last until the end of the round:
 | Infinite rage | | | | 50 and 50 |
 | Enhanced force | 10 | 10 | 10 | |
 
+## Own moves (`0x1EDD70`)
+
+Each fighter can learn two to six more, with commands like those that it has. Many
+are the same for two or three fighters. The supers among them take the whole super
+gauge when their rank is 460 or 470, and 80 when it is 260 or 270.
+
+There are: the six that others have without a card, Blast Flurry Fist (`0x229040`) and
+Instant Transmission (`0x21AA90`): to a place above, below, near or far before the
+opponent, by the command.
+
 ## Moves for everybody (`0x49F720`)
 
 A card can teach 20 moves to any fighter. 17 of them are special moves that another
@@ -72,7 +82,7 @@ card from four others.
 
 ## Open
 
-- The own moves of cards.
+- The other own moves of cards.
 - What the computer does to make use of a skill.
 - The colour of a fighter whose skill began, and the words beside the gauge.
 - The place in the hand of the senzu bean, and the sounds of Krillin with it.

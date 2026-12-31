@@ -528,7 +528,7 @@ class c_fighter:
         self.m_middle, self.m_step = (0.0, 0.0), 0.0
         self.m_phase, self.m_bob = 0, 0.0           # up and down in the air
         self.m_specials = c_specials(
-            moves.m_number, shared=self.m_skills.m_shared)
+            moves.m_number, None, self.m_skills.m_shared, self.m_skills.m_own)
         self.m_computer = None                      # who plays it, if so
         self.m_rating = None                        # of who plays it
         self.m_turn = None                          # any way, in some scenes

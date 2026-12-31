@@ -58,10 +58,10 @@ class c_skills:
     `stats` and `system` are names or the bits of a card.
     """
 
-    def __init__(self, stats=(), system=(), shared=0):
+    def __init__(self, stats=(), system=(), shared=0, own=0):
         self.m_stats = _bits(stats, STATS)
         self.m_system = _bits(system, SYSTEM)
-        self.m_shared = shared                      # moves for everybody
+        self.m_shared, self.m_own = shared, own     # moves that it teaches
         self.m_eaten = False                        # the only senzu bean
         self.reset()
 
@@ -69,7 +69,7 @@ class c_skills:
     def of(cls, card):
         """0x1EDE90, 0x1EDF20, 0x1EDFB0"""
         return cls(card.second_skills, card.third_skills | card.fourth_skills,
-                   card.first_skills)
+                   card.first_skills, card.own_skills)
 
     def reset(self):
         """0x1CB260: at the begin of a round."""
