@@ -32,7 +32,7 @@ from arika_stage_break_preview import c_stage_break_preview
 from arika_stages import build_stage_gltf, parse_stg
 from arika_sight import c_sight
 from arika_shots import (
-    FLARES, MODELS as SHOT_MODELS, model as shot_model)
+    flares, model as shot_model, models as shot_models)
 from arika_sword import FULL, HAND, OTHER, PIECES, STREAK, SWORDS
 from arika_wish_view import (
     c_actor, c_renderer, camera_matrix, place_matrix, shown_parts)
@@ -332,8 +332,9 @@ class c_fight_view:
             for number in fight.m_numbers:
                 self.m_balls[number, 'beam'] = self.m_beams[0]
         self.m_shots = {name: self._model(files, shot_model(name))
-                        for number in set(fight.m_numbers)
-                        for name in SHOT_MODELS.get(number, ())}
+                        for number, skills in zip(
+                            fight.m_numbers, fight.m_skills)
+                        for name in shot_models(number, skills.m_shared)}
         self.m_extras = {
             (index, batch['name']): batch
             for index, names in enumerate(LAST_MODELS)
@@ -348,8 +349,9 @@ class c_fight_view:
             (name, batch['name']): batch for name in (MODEL, *{
                 puff_look(one) for one in PUFFS}, *(
                 name + 'z' for name in {*GLOWS, *(
-                    flare for number in fight.m_numbers
-                    for flare in FLARES.get(number, ()))}))
+                    flare for number, skills in zip(
+                        fight.m_numbers, fight.m_skills)
+                    for flare in flares(number, skills.m_shared))}))
             if name + '.mdl' in files
             for batch in self._model(files, name).m_batches}
         self.m_eyes, self.m_seen = c_eyes(), fight.camera()

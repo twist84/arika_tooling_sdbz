@@ -10,6 +10,7 @@ import math
 import numpy as np
 
 from arika_native_shot_curves import CURVES
+from arika_native_special_data import SHARED
 
 
 STARTS, FLIES, HITS, FADES, ENDS, GONE = (
@@ -57,6 +58,27 @@ THINNER = 1.0, 0.8, 0.5                 # of a row, one after the other
 
 def model(name):
     return 'eff/%s/%s' % (name[:3], name)
+
+
+# The same for the moves that a card teaches everybody.
+TAUGHT_MODELS = {8: 'e02245', 17: 'e03254', 22: 'e10346', 31: 'e04268',
+                 35: 'e11272', 40: 'e22276', 67: 'e09304', 71: 'e05308',
+                 82: 'e12319'}
+TAUGHT_FLARES = {57: 'eff/e27/e27294', 89: 'eff/e00/e00326'}
+
+
+def _taught(table, shared):
+    return [table[kind] for place, (kind, *_rest) in enumerate(SHARED) if (
+        shared >> place & 1 and kind in table)]
+
+
+def models(number, shared=0):
+    """What its shots look like, and those of the moves that it was taught."""
+    return {*MODELS.get(number, ()), *_taught(TAUGHT_MODELS, shared)}
+
+
+def flares(number, shared=0):
+    return {*FLARES.get(number, ()), *_taught(TAUGHT_FLARES, shared)}
 
 
 class c_shot_kind:
