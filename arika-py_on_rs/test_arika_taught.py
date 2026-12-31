@@ -14,8 +14,8 @@ from arika_native_skill_data import OWN_SKILLS
 from arika_native_special_data import (
     CARD_MOVES, RANKS, SHARED, SPECIALS)
 from arika_shots import (
-    GONE, c_big_bang, c_big_burst, c_fire, c_guided, c_kiai, c_shot, c_stalks,
-    flares, models)
+    GONE, c_big_bang, c_big_burst, c_fire, c_guided, c_kiai, c_shot, c_spirit,
+    c_stalks, flares, models)
 from arika_skills import c_skills
 from test_arika_fighter import c_lengths
 from test_arika_specials import (
@@ -24,7 +24,7 @@ from test_arika_specials import (
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
 NOT_YET = {19, 38, 68, 69, 70, 72, 73, 74, 78, 79, 80, 81, 83, 85, 87, 88,
-           133, 136, 137, 139, 141, 142, 143, 144, 146, 148, 149, 150, 151,
+           136, 137, 139, 141, 142, 143, 144, 146, 148, 149, 150, 151,
            152, 153}
 BOTH = 0x240                            # light and heavy together
 
@@ -196,6 +196,9 @@ class c_original_tests(unittest.TestCase):
     def test_the_flurry_of_goku(self):
         self._own(1, 147)
 
+    def test_the_spirit_bomb(self):
+        self._own(1, 133)
+
     def test_the_kiai_and_the_guided_wave(self):
         self._own(1, 63)
         self._own(1, 64)
@@ -239,6 +242,25 @@ class c_original_tests(unittest.TestCase):
             for seed in range(4):
                 self.assertIn('flies', compare_shot(
                     self.m_elf, c_lengths(), control, record, seed, **kind))
+
+    def test_the_ball_of_the_spirit_bomb(self):
+        """Held, thrown, and left alone when who holds it is hit."""
+        from blasts_oracle import compare_shot
+
+        class c_ball(c_spirit):
+            def __init__(self, *arguments, **more):
+                super().__init__(*arguments, records=(
+                    RECORDS[0x4B05A8], RECORDS[0x4B05F0]), **more)
+        for turn, frames in (
+                (None, 220),
+                ((60, (0x3CC2E0, 0x3CC3A0), ('aim', 'throw')), 220),
+                ((60, (0x3CC470,), ('_leave',)), 400)):
+            for seed in range(4):
+                with self.subTest(turn=turn, seed=seed):
+                    self.assertIn('flies', compare_shot(
+                        self.m_elf, c_lengths(), 0x3CBCC0, 0x4B0560, seed,
+                        shot=c_ball, level=2, index=1, turn_at=turn,
+                        frames=frames))
 
     def test_the_balls_of_the_kiai(self):
         for row, (far, wide) in enumerate(c_kiai.BALLS):

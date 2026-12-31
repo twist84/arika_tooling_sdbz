@@ -266,9 +266,11 @@ def thrown_up(pitch, speed, pull, brake=0.0):
 
 
 def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
-                 frames=220, weight=None, wide=60,
-                 **more):
-    """One of `arika_shots.py`: it flies, is steered and meets somebody."""
+                 frames=220, weight=None, wide=60, turn_at=None, **more):
+    """One of `arika_shots.py`: it flies, is steered and meets somebody.
+
+    `turn_at` has a frame, what the original calls then, and a method.
+    """
     chance = random.Random(seed)
     angle = chance.uniform(-3, 3)
     hand = [chance.uniform(-3, 3), chance.uniform(3, 20),
@@ -304,6 +306,8 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
         0x1F5480, 0x1F5440, 0x309310, 0x309330)})
     _models(native)
     pad = ee.allocate(0x40)
+    for place in turn_at[1] if turn_at else ():
+        ee.m_stubs.pop(place, None)
     if 'button' in more:                            # 0x1CB9E0
         ee.m_stubs.update({0x1CB9E0: lambda *_: pad,
                            0x1CD7F0: lambda *_: pad + 0x20})
@@ -354,6 +358,13 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
             native.put(index, fighter.m_position)
         if not frame:
             ours.start(hand)
+        if turn_at and frame == turn_at[0]:
+            for place in turn_at[1]:
+                ee.call(place, native.m_control, native.m_at)
+            for name in turn_at[2]:
+                getattr(ours, name)()
+            ee.write_int(native.m_at + 0x5A0, ee.word(      # steered now?
+                native.m_at + 0x5A0) & ~0x400 | ours.m_flags & 0x400, 4)
         if ours.m_state == SHOT_FLIES and ours.m_solid and frame and (
                 chance.random() < 0.05):
             stage = chance.random() < 0.3

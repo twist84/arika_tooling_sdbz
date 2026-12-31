@@ -64,11 +64,12 @@ def model(name):
 TAUGHT_MODELS = {
     8: 'e02245', 14: 'e09251', 17: 'e03254', 22: 'e10346', 31: 'e04268',
     35: 'e11272', 40: 'e22276', 63: 'e01300', 64: 'e01301', 65: 'e02302',
-    67: 'e09304', 71: 'e05308', 82: 'e12319', 90: 'e11379', 135: 'e02372',
-    145: 'e02340', (2, 66): 'e02303', (4, 66): 'e04314'}
+    67: 'e09304', 71: 'e05308', 82: 'e12319', 90: 'e11379', 133: 'e01370',
+    135: 'e02372', 145: 'e02340', (2, 66): 'e02303', (4, 66): 'e04314'}
 TAUGHT_FLARES = {
     57: 'eff/e27/e27294', 86: 'eff/e01/e01323', 89: 'eff/e00/e00326',
-    (2, 66): 'eff/e02/e02303', (4, 66): 'eff/e04/e04314'}
+    133: 'eff/e01/e01370', (2, 66): 'eff/e02/e02303',
+    (4, 66): 'eff/e04/e04314'}
 
 
 def _taught(table, number, shared, own):
@@ -1747,6 +1748,105 @@ class c_shout(c_barrier):
         """0x3DE1D0"""
         super().start(place)
         self.flare(self.SEEN)
+
+
+class c_spirit(c_shot):
+    """0x3CBD90, 0x3CCC10: grows overhead, is thrown, or stays there alone."""
+    LEAST, MOST, MORE, HIGH = 15.0, 100.0, 0.225, 5.0
+    HOVERS, A_HIT, FADES_BY, GONE_AT = 1.05, 3.0, 0.15, 3.0
+    HELD, THROWN, LEFT, SEEN = 0, 1, 2, 'eff/e01/e01370'
+
+    def __init__(self, owner, data, hits, bone, offset, level=2, golden=False,
+                 hovers=False, records=(), index=1, **more):
+        """`records` are those of a thrown one, and of one that is left."""
+        super().__init__(owner, data, hits, bone, offset, level, **more)
+        self.m_first, self.m_records, self.m_grows = data, records, bool(index)
+        self.m_phase, self.m_power = self.HELD, self.LEAST
+        self.m_more = self.MORE * (1 + golden) * (
+            self.HOVERS if hovers else 1)
+        self.m_move, self.m_off = owner.m_attack, None
+        self.m_strong = level                       # which hit it is
+        self._grown()
+
+    def hit(self):
+        """0x3CC870"""
+        return self.m_hits[self.m_strong] if not self.m_spent and (
+            self.m_strong < len(self.m_hits)) else None
+
+    def _grown(self):
+        size = self.m_power / 10
+        self.m_data = data = copy.copy(self.m_first)
+        data.m_radius, data.m_wide = data.m_radius * size, data.m_wide * size
+        data.m_stage = max(5.0, data.m_stage * size)
+        self.m_size = (size,) * 3
+
+    def start(self, place):
+        super().start(place)
+        self.flare(self.SEEN, 0, True)
+
+    def _goes_on(self, phase, level):
+        self.m_phase, self.m_strong = phase, level
+        self.m_first = self.m_records[phase - 1]
+        self.m_life = self.m_first.m_life
+        self.m_count = int(self.m_power / self.A_HIT)
+        self._grown()
+
+    def aim(self):
+        """0x3CC2E0: at the opponent; returns which way that is."""
+        x, y, z = self._there() - self.m_place
+        self.m_pitch = math.atan2(-y, math.hypot(x, z))
+        self.m_yaw = math.atan2(x, z)
+        return self.m_yaw
+
+    def throw(self):
+        """0x3CC3A0: up and down steer it as long as the move goes on."""
+        if self.m_phase == self.HELD:
+            self._goes_on(self.THROWN, 3)
+            self.m_flags |= STEERED
+
+    def _leave(self):
+        """0x3CC470: who held it does something else, or was hit."""
+        if self.m_owner.m_state == HIT:
+            self.m_power = 10 + (self.m_power - 10) / 2
+        self._goes_on(self.LEFT, 4)
+
+    def rise(self):
+        return self.m_level
+
+    def fly(self):
+        owner = self.m_owner
+        if self.m_phase == self.HELD:
+            if self.m_off is None:
+                self.m_off = self.m_place - owner.m_position
+            self.m_from = self.m_place = self.m_off + owner.m_position
+            if owner.m_attack is not self.m_move or owner.m_state != 54:
+                self._leave()
+            elif self.m_grows:
+                self.m_power = min(self.MOST, self.m_power + self.m_more)
+        else:
+            if owner.m_attack is not self.m_move:
+                self.m_flags &= ~STEERED
+            super().fly()
+            if self.m_phase == self.LEFT:
+                self.m_power -= self.FADES_BY
+                self.m_count = int(self.m_power / self.A_HIT)
+                if self.m_power <= self.GONE_AT:
+                    self.m_state = GONE
+        self._grown()
+
+    def meet(self, stage=False, body=False):
+        """0x3CCA60: smaller by each hit."""
+        if self.m_phase != self.HELD:
+            self.m_power -= self.A_HIT
+            self.m_count = int(self.m_power / self.A_HIT)
+            self._grown()
+        super().meet(stage, body)
+
+    def pieces(self):
+        if self.m_place is None:
+            return []
+        up = (0.0, self.HIGH * self.m_size[1], 0.0)
+        return [(self.m_from + up, self.m_place + up)]
 
 
 class c_globe(c_grows):

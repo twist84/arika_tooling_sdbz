@@ -28,8 +28,8 @@ from arika_shots import (
     c_circler, c_comet, c_corner, c_cross, c_dashes, c_disc, c_drill, c_fire,
     c_first, c_flash_down, c_gale, c_globe, c_grows, c_guided, c_gust, c_howl,
     c_kiai, c_lengthens, c_lob, c_lump, c_mine, c_past, c_print, c_pulses,
-    c_ray, c_returns, c_rises, c_seeker, c_shot, c_shout, c_spat, c_spit,
-    c_stalks, c_under, c_wave, c_worn, model)
+    c_ray, c_returns, c_rises, c_seeker, c_shot, c_shout, c_spat, c_spirit,
+    c_spit, c_stalks, c_under, c_wave, c_worn)
 from arika_sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8
@@ -4625,6 +4625,72 @@ def endive(fighter, _heavy):
 
 
 
+
+SPIRIT_TURN = 0.2094395                 # in a frame, to throw it
+
+
+def spirit_bomb(fighter, heavy):
+    """0x221350, 0x2214E0: grows until the button is let go."""
+    slot, button = slot_of(fighter, 133), HEAVY if heavy else LIGHT
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.keep_safe(18)
+    phase, ball, wanted, patience = 0, None, 0.0, 180
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0:
+            if frame >= 16:
+                phase = 1
+                fighter.spend(240)
+                fighter.stop_time('Center')
+                fighter.sound(29, VOICE)
+        elif phase == 1:
+            if frame >= 17:
+                phase = 10
+                fighter.m_next = lambda: 18 if (    # 0x221B70: runs away
+                    fighter._dash() == 18) else None
+                ball = shoot(
+                    fighter, c_spirit, 0x4B0560, AT_FEET, (0.0, 18.0, 0.0), 2,
+                    golden=fighter.m_super_form,
+                    hovers=fighter.m_stance == HOVERING, look='e01370',
+                    records=(RECORDS[0x4B05A8], RECORDS[0x4B05F0]))
+        elif phase in (10, 11):
+            if phase == 10 and fighter.m_action.m_finished:
+                phase = 11
+                fighter.play(slot, 1, 0.17)
+            holds = ball.m_state != 'gone'
+            if fighter.m_computer is not None:
+                patience -= 1
+                holds = holds and patience > 0
+            elif not fighter.m_seen[0][0] & button:
+                holds = False
+            if holds and ball.m_power < ball.MOST:
+                continue
+            phase, ball.m_grows, fighter.m_next = 20, False, None
+            fighter.play(slot, 2, 0.17)
+            wanted = fighter.m_angle if ball.m_state == 'gone' or (
+                ball.m_place is None) else ball.aim()
+        else:
+            if phase == 20:
+                off = wrap(wanted - fighter.m_angle)
+                if abs(off) <= SPIRIT_TURN:
+                    phase, fighter.m_angle = 21, wanted
+                else:
+                    fighter.m_angle = wrap(fighter.m_angle + math.copysign(
+                        SPIRIT_TURN, off))
+            if phase == 21 and frame >= 15:
+                phase = 30
+                if ball.m_state != 'gone':
+                    ball.throw()
+                fighter.sound(20, VOICE)
+            if fighter.m_action.m_finished:
+                fighter.come_to_rest()
+
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -4650,13 +4716,14 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            66: stalk_energy,
            145: last_flash,
            135: endive,
+           133: spirit_bomb,
            147: blast_flurry,
            210: parry}                          # 10, as a card teaches it
 ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 118,
           119, 120, 134, 135, 147}
-ALL_OF_IT = {117, 145, (5, 104)}        # an ultimate one takes 240
+ALL_OF_IT = {117, 133, 145, (5, 104)}        # an ultimate one takes 240
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES
 NEEDS = {64: lambda fighter: bool(free_hands(fighter, LIGHT | HEAVY)),

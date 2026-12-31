@@ -53,8 +53,7 @@ Each fighter can learn two to six more, with commands like those that it has. Ma
 are the same for two or three fighters. The supers among them take the whole super
 gauge when their rank is 460 or 470, and 80 when it is 260 or 270.
 
-There are the six that others have without a card, and all of Goku but the Spirit
-Bomb:
+There are the six that others have without a card, and all of Goku:
 
 - Blast Flurry Fist (`0x229040`).
 - Instant Transmission (`0x21AA90`, also Cell): to a place above, below, near or far
@@ -63,6 +62,12 @@ Bomb:
 - Guided Kamehameha (`0x210270`): light and heavy are the left and the right hand,
   each with one wave. It waits where it is while the button is held, at least 45
   frames, and then goes straight to where the opponent is (`0x3C0680`).
+- Spirit Bomb (`0x221350`, its ball `0x3CBD90`): from 15 to 100 while the button is
+  held, 0.225 a frame, twice that in the super form and 1.05 times that in the air.
+  It then flies at the opponent (`0x3CC3A0`), and up and down steer it until the
+  move ends. One hit for each 3 of it. A fighter who is hit, or dashes away, leaves
+  the ball where it is (`0x3CC470`): it shrinks by 0.15 a frame, and starts with less
+  than all of it after a hit. The computer holds it for 180 frames.
 
 And those of Vegeta:
 

@@ -28,7 +28,7 @@ from arika_native_special_data import SPECIALS
 from arika_native_sound_data import (
     COMMON, CRY, EFFECT, LIES, OWN, SPARK, VOICE)
 from arika_native_shot_data import RECORDS
-from arika_shots import c_disc, c_shot
+from arika_shots import c_disc, c_shot, c_spirit
 from arika_skills import c_skills
 from arika_stage_walls import side_of
 from arika_sword import DRAWN, FADES, GLOWS, RISES, SHEATHED
@@ -84,7 +84,7 @@ STARTS_OF_SHOTS = (
     0x3C1330, 0x3D3BE0, 0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130, 0x3BF410,
     0x3ADE30, 0x3AAE40, 0x3BB6A0, 0x3BC3D0, 0x3D8960, 0x3D9BA0, 0x3DA730,
     0x3DB300, 0x3DC090, 0x3DD420, 0x3DF580, 0x3C04A0, 0x3A85F0, 0x3C0AD0,
-    0x3C0E30)
+    0x3C0E30, 0x3CBD90)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -465,6 +465,8 @@ class c_native_match:
             0x1FCEC0: lambda *_: 0, 0x1FD160: lambda *_: 0,
             0x1FD190: lambda *_: 0,
             0x3BD190: self._aims, 0x3BD270: lambda *_: 0,
+            0x3CC2D0: self._spirit, 0x3CC2E0: self._spirit_aims,
+            0x3CC3A0: lambda *_: 0,
             0x3CFE10: lambda *_: 0,
             0x3BD380: lambda *_: 0, 0x3A3B10: lambda *_: 0,
             0x2D4C30: self._stops_time, 0x1E5570: self._lets_go, 0x1E56F0: self._blow_voice, 0x1E5860: self._hit_sound,
@@ -730,6 +732,17 @@ class c_native_match:
             elif op == 0x2B and source == 28 and target in registers:
                 found[GLOBALS + signed(word)] = registers[target]
         return found
+
+    def _gives(self, value):
+        self.m_ee.m_floats[0], = struct.unpack('<I', struct.pack('<f', value))
+        return 0
+
+    def _spirit(self, *_):
+        """How strong the ball of the model is before this frame."""
+        return self._gives(self.m_spirit.m_power if self.m_spirit else 15.0)
+
+    def _spirit_aims(self, *_):
+        return self._gives(self.m_spirit.aim())
 
     def _leaves(self, at, *_):
         if self.m_ee.m_registers[31] >> 8 == NIMBUS >> 8:
@@ -1051,6 +1064,8 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
         native.m_discs = [
             (fighters.index(shot.m_owner), shot) for shot in getattr(
                 blasts, 'm_beams', ()) if isinstance(shot, c_disc)]
+        native.m_spirit = next((shot for shot in getattr(
+            blasts, 'm_beams', ()) if isinstance(shot, c_spirit)), None)
         native.step(held)
         for two, hit, one, angle in step_match(
                 fighters, held, camera, meets,
