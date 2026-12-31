@@ -205,6 +205,21 @@ class c_bar_tests(unittest.TestCase):
         self.assertIsNone(self.m_bar.m_fight.m_training)
         self.assertTrue(self.m_bar.m_stage.isEnabled())
 
+    def test_the_second_player_pauses(self):
+        self.m_bar.m_plays[1].setCurrentIndex(0)
+        self.m_bar.m_fight.m_computers = None, 3
+        self._press('M')
+        self.assertIsNone(self.m_bar.m_menu)        # a computer plays it
+        self.m_bar.m_fight.m_computers = None, None
+        self._press('M', 'K')
+        self.assertEqual(self.m_bar.m_menu.m_player, 1)
+        page = self.m_bar.m_menu.m_manager.m_page
+        self.assertEqual(page.m_row, 1)
+        self._press('Down', 'Return', 'Z')          # the first one cannot
+        self.assertEqual(page.m_row, 1)
+        self._press('M')
+        self.assertIsNone(self.m_bar.m_menu)
+
     def test_leaving_by_the_pause_menu(self):
         led = []
         self.m_bar.leads.disconnect()

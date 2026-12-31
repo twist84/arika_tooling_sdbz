@@ -86,6 +86,13 @@ class _c_title_window(_c_window):
         kind, texture, x, y, *rest = out[before]
         out[before] = kind, texture, x, y + self.m_pad, *rest
 
+    def arrows(self, out, row, lower, higher, width):
+        before = len(out)
+        super().arrows(out, row, lower, higher, width)
+        for index in range(before, len(out)):
+            kind, texture, x, y, *rest = out[index]
+            out[index] = kind, texture, x, y + self.m_pad, *rest
+
     def title(self, out, x):
         for picture, aside in ((PLAYERS[self.m_player], 0), (PAUSE, 57)):
             out.append(sprite('pause', self.m_x + x + aside, self.m_y + 10,
@@ -280,7 +287,9 @@ class _c_commands_page(_c_page):
         if self.m_lock:
             self.m_lock -= 1
             return False
-        for one, held in zip(self.m_lists, (pressed, self.m_menu.m_second)):
+        both = pressed, self.m_menu.m_second
+        for one, held in zip(
+                self.m_lists, both[::-1] if self.m_menu.m_player else both):
             if one.scroll(('down' in held) - ('up' in held)):
                 self.sound(CURSOR_SOUND)
             one.step()
@@ -351,11 +360,11 @@ STATUS_ROWS = (
 class _c_choices_page(_c_settings_page):
     """Rows of which some have a value beside them."""
 
-    def __init__(self, menu, rows, columns, message):
+    def __init__(self, menu, rows, columns, message, window=None):
         self.m_name, self.m_rows = '', rows
         self.m_data = dict(rows=rows, columns=columns, title='')
         _c_page.__init__(
-            self, menu, _c_window(columns, len(rows)), message)
+            self, menu, window or _c_window(columns, len(rows)), message)
 
     def values(self):
         return self.m_menu.m_training
@@ -380,12 +389,17 @@ class _c_training_page(_c_choices_page):
 
     m_kept = True                       # where one was, coming back
 
-    def __init__(self, menu):
-        super().__init__(menu, TRAINING_ROWS, 0x22, False)
+    def __init__(self, menu, player):
+        super().__init__(menu, TRAINING_ROWS, 0x22, False, _c_title_window(
+            0x22, len(TRAINING_ROWS), 38, player))
         self.m_pages = dict(
             commands=_c_commands_page(menu), keys=_c_keys_page(menu),
             status=_c_status_page(menu), crates=_c_crates_page(menu))
-        self.m_ask = _c_ask_page(menu, 0)
+        self.m_ask = _c_ask_page(menu, player)
+
+    def draw_rows(self, out):
+        super().draw_rows(out)
+        self.m_window.title(out, 24)
 
     def disabled(self, row):
         return row.get('action') == 'status' and (
@@ -505,7 +519,7 @@ class c_pause:
         self.m_settings = settings or default_settings()
         self.m_second, self.m_sounds, self.m_events = frozenset(), [], []
         self.m_title, self.m_result = _c_no_title(), None
-        self.m_shade, self.m_left = 0.0, None
+        self.m_shade, self.m_left, self.m_player = 0.0, None, player
         self.m_manager = _c_manager()
         self.m_manager.start(self._first(player), 144.0, 160.0)
 
@@ -516,7 +530,7 @@ class c_pause:
         return tuple(range(len(row['choices'])))
 
     def step(self, pressed=(), second=()):
-        """One frame; returns the sounds."""
+        """One frame; returns the sounds. `pressed` by who opened it."""
         self.m_sounds, self.m_events = [], []
         self.m_second = frozenset(second)
         if self.m_left is None:
@@ -544,12 +558,12 @@ class c_pause:
 class c_training_pause(c_pause):
     """That of training (0x33E140); `tell` hears what was changed."""
 
-    def __init__(self, numbers, training, tell, settings=None):
+    def __init__(self, numbers, training, tell, settings=None, player=0):
         self.m_training, self.m_tell = training, tell
-        super().__init__(numbers, settings)
+        super().__init__(numbers, settings, player)
 
-    def _first(self, _player):
-        return _c_training_page(self)
+    def _first(self, player):
+        return _c_training_page(self, player)
 
     def step(self, pressed=(), second=()):
         left = self.m_left

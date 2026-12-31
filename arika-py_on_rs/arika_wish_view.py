@@ -248,13 +248,13 @@ class c_actor:
                             self.m_reader.accessor(
                                 skin['inverseBindMatrices'])])
                 self.m_batches.append(batch)
-        for (name, _picture, part), (texture, parts) in merged.items():
+        for (name, picture, part), (texture, parts) in merged.items():
             starts = np.cumsum([0] + [len(part[0]) for part in parts])
             self.m_batches.append(self.m_renderer.batch(
                 *(np.vstack([part[k] for part in parts]) for k in range(3)),
                 np.concatenate([part[3] + start for part, start in zip(
                     parts, starts)]), texture))
-            self.m_batches[-1].update(name=name, part=part)
+            self.m_batches[-1].update(name=name, part=part, picture=picture)
 
     def mesh(self, index):
         """The batches of one mesh of the document, with its colors."""
@@ -352,6 +352,7 @@ class c_renderer:
                 ('solid', 'one-minus-src-alpha', True),
                 ('front', 'one-minus-src-alpha', True, 'back'),
                 ('clear', 'one-minus-src-alpha', False),
+                ('clear front', 'one-minus-src-alpha', False, 'back'),
                 ('light', 'one', False),
                 ('dark', 'one', False, 'none', 'less-equal',
                  'reverse-subtract'),

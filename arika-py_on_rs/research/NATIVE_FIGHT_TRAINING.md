@@ -21,7 +21,7 @@ its own (15, `0x406D20` to `0x408000`). `arika_training.py` does the same;
 
 ## The pause menu
 
-Twelve rows (`0x33E140`). Opponent, Display and both gauges change at once.
+Twelve rows below the usual heading (`0x33E140`, `0x33E650`). Opponent, Display and both gauges change at once.
 "Ultimate Gauge" is endless or empty, "Action Gauge" endless. "Data Reset"
 clears the numbers and fills all gauges (`0x4079D0`).
 
@@ -48,11 +48,10 @@ stand, each low, medium, high and indestructible, under names such as
 `at00_In1`. `0x297030` hides them all and shows those that were asked for: the
 one in the middle, or several (nine boxes, five pillars, three stands without
 the middle one). At first there are none. When the page changed something both
-go back to where they began (`0x407920`).
+go back to where they began (`0x407920`). One in the middle fades, as in
+`NATIVE_FIGHT_SIGHT.md`, so it does not hide the fighters.
 
 ## Open
 
-- One in the middle can hide both fighters. Whether the game does something
-  about that was not looked up.
 - The marks around a row of the obstacle page are an empty part of its
   picture in the beta; the pointer of the other pages is shown instead.

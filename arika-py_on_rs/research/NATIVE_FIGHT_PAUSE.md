@@ -17,5 +17,6 @@ closed. The rows (`0x338CD0`, `0x339020`):
   (`0x3598C0`). Z Survivor has other words for it; they are not here yet.
 - **Return to Game**, as do Start and cancel.
 
-In the editor Enter is the Start button of the first player. The second one has
-none, though in the game either player can pause.
+Either player can pause, unless a computer plays it. The menu is in their color
+then, and only they choose; in the command list each scrolls their own. In the
+editor Enter is the Start button of the first player and M that of the second.
