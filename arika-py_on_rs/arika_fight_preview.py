@@ -26,6 +26,7 @@ from arika_native_gains import (
 from arika_native_loading import (
     NEXT_STAGE, ORIGINAL, SURVIVOR, TRAINING, VERSUS, shown_fighter)
 from arika_native_options_menu import default_settings
+from arika_native_select_data import STAGE_TITLES
 from arika_native_results import (
     AGAIN, MENU as TO_MENU, TEXTURES as RESULT_TEXTURES, c_versus_results)
 from arika_options_menu_preview import SCREEN, c_options_menu_view
@@ -80,13 +81,10 @@ HELP = ('Player 1: arrows, Space jumps, X guards, Z and V attack. Player 2:'
         'it leaves a scene and opens the pause menu, M that of player 2; P stops the picture, Escape leaves. Controllers '
         'have the buttons of Options, Key Config.')
 LOADING = 'Loading. A button goes on as soon as it is done, Escape leaves.'
-NIGHT = {8: 1, 9: 2}
 
 
 def stage_name(stage):
-    if stage in NIGHT:
-        return 'Stage %d at night' % NIGHT[stage]
-    return 'Test ground' if stage == 0 else 'Stage %d' % stage
+    return STAGE_TITLES.get(stage, 'Stage %d' % stage)
 
 
 class c_fight_bar(W.QWidget):

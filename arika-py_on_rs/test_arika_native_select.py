@@ -122,6 +122,28 @@ class c_model_tests(unittest.TestCase):
                              ('done', 'match'), mode)
             self.assertEqual(flow.step(('confirm',)), ())
 
+    def test_a_stage_of_ones_own(self):
+        for mode, stages in ((ORIGINAL, (5,)), (Z_SURVIVOR, (5,)),
+                             (VERSUS, (5,)), (TRAINING, None)):
+            forced = [5]
+            flow = c_native_select_flow([CARD], mode, random.Random(1),
+                                        forces=lambda: forced[0])
+            finish(flow)
+            if stages:
+                self.assertEqual(flow.match()['stage'], 5, mode)
+            else:                               # which has a room of its own
+                self.assertNotEqual(flow.match()['stage'], 5)
+        flow = c_native_select_flow([CARD], ORIGINAL, random.Random(1),
+                                    forces=lambda: forced[0])
+        run(flow, 60)
+        while type(flow.m_screen) is c_native_select_screen:
+            run(flow, 20, ('confirm',))
+        self.assertEqual(flow.m_screen.m_map.m_stage, 5)    # on the map, too
+        forced[0] = 12
+        self.assertEqual(flow.match()['stage'], 12)     # from the next match
+        forced[0] = None
+        self.assertEqual(flow.match()['stage'], flow.m_run.m_stages[0])
+
     def test_costumes_count_from_nought(self):
         screen = c_native_select_screen(VERSUS)
         cursor = screen.m_cursors[0]
@@ -272,6 +294,16 @@ class c_editor_tests(unittest.TestCase):
     def _frames(self, count):
         for _ in range(count):
             self.m_bar.step()
+
+    def test_the_list_of_stages_forces_one(self):
+        combo = self.m_editor.m_stage_combo
+        self.assertEqual(
+            [combo.itemData(index) for index in range(combo.count())],
+            [None, *range(1, 10), 12])
+        self._open(0)
+        self.assertIsNone(self.m_bar.m_screen.m_forces())
+        combo.setCurrentIndex(combo.findText("Enma's Palace"))
+        self.assertEqual(self.m_bar.m_screen.m_forces(), 4)
 
     def test_four_rows_open_it_in_their_mode(self):
         for item, title, mode in ((0, 'Original', ORIGINAL),

@@ -79,6 +79,7 @@ class c_survivor:
         self.m_super = self.m_skills.begins()       # 0x22CD80
         self.m_power = self.m_tough = 0.0       # shares more, and less
         self.m_points = self.m_before = 0
+        self.m_forces = lambda: None    # a stage of one's own, if any
         self.begin()
 
     def begin(self):
@@ -112,7 +113,7 @@ class c_survivor:
     def match(self):
         other = self.m_opponents[self.m_place]
         return dict(
-            fighters=[self.m_number, other], stage=STAGE,
+            fighters=[self.m_number, other], stage=self.m_forces() or STAGE,
             costumes=[self.m_costume, 0], run=self)
 
     def enters(self, fighter):

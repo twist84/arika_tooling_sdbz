@@ -56,6 +56,13 @@ TEXTURES = {'custom%d' % index: ('dis/d02.pix', index) for index in (
     80, 82)}
 
 # The stage part of the Versus panel (0x4AA1A8, 0x2C6F90, 0x37C7C0).
+# What is written on those pictures; 10 and 11 have none.
+STAGE_TITLES = {
+    0: 'Test ground', 1: 'Wasteland', 2: 'Eastern Capital',
+    3: "Kami's Lookout", 4: "Enma's Palace", 5: 'Planet Namek',
+    6: 'World Tournament', 7: 'Cell Ring', 8: 'Wasteland at night',
+    9: 'Eastern Capital at night', 10: 'Training room',
+    11: 'Dragon Summoning', 12: "King Kai's Planet"}
 STAGE_NAMES = {0: 60, 1: 0, 2: 20, 3: 40, 4: 60, 5: 80, 6: 100, 7: 0, 8: 20,
                9: 40, 12: 80}
 STAGE_PICTURES = {0: 'custom71', 6: 'custom77', 3: 'custom74', 2: 'custom73',
