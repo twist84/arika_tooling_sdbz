@@ -28,6 +28,7 @@ from arika_limbs import CHICHI, STAFF, TAIL, staff
 from arika_fighter_specials import GLOWS
 from arika_models import build_gltf, parse_model
 from arika_outline import c_outline
+from arika_shade import AHEAD, follow
 from arika_planet import part_of
 from arika_stage_background import STAGE_CLASS_RGB
 from arika_stage_break_preview import c_stage_break_preview
@@ -67,7 +68,7 @@ class c_body:
             path.write_bytes(files[name + '.pix'])
             document = build_gltf(model, texture_path=path,
                                   clamp_skin_weights=True)
-        self.m_actor = c_actor(renderer, document.to_document())
+        self.m_actor = c_actor(renderer, document.to_document(), lit=True)
         self.m_outline = c_outline(renderer, self.m_actor)
         self.m_skeleton = skeleton
         self.m_motions = skeleton.m_motions
@@ -115,8 +116,11 @@ class c_body:
                 if 'morph' in batch:
                     batch['bent'] = batch['positions'] + (
                         blend * batch['morph'])
+                    batch['turned'] = batch['colors'][:, :3] + (
+                        blend * batch['turns'])
                     if 'bones' not in batch:
-                        self.m_renderer.write(batch, batch['bent'])
+                        self.m_renderer.write(
+                            batch, batch['bent'], batch['turned'])
 
     def restart(self):
         self.m_open, self.m_golden, self.m_swords = (0, 0), False, None
@@ -218,6 +222,20 @@ class c_body:
             return shown.difference(ON_HEAD)
         return shown | {self.m_face}
 
+    def draw(self, shown, matrix, light):
+        """All of `shown`; `light` is where that goes in the world."""
+        actor = self.m_actor
+        actor.bend(shown)
+        for batch in actor.m_batches:
+            if batch['name'] in shown:
+                world = self.m_world
+                if 'bones' not in batch:
+                    world = world @ actor.m_worlds[batch['node']]
+                falls = np.dot(light, world[:3, :3])
+                self.m_renderer.draw(
+                    batch, matrix @ world, self.m_tint, 'lit', 0.5,
+                    light=falls / (np.linalg.norm(falls) or 1.0))
+
 
 class c_breaks:
     """What breaks on the stage: the old half goes, and its pieces fly.
@@ -302,7 +320,7 @@ class c_fight_view:
     """The models of a match; `picture` draws it as it is now."""
 
     def __init__(self, files, fight, colors='ab', scale=1):
-        self.m_fight = fight
+        self.m_fight, self.m_falls = fight, AHEAD   # the match, and its light
         self.m_renderer = render = c_renderer(scale)
         self.m_grounds = [self._ground(files, area) for area in range(
             len(fight.m_grounds))]
@@ -684,6 +702,7 @@ class c_fight_view:
         """After each frame of the match: the poses flow along."""
         if self.m_fight.m_area != self.m_area:
             self._show(self.m_fight.m_area)
+        self.m_falls = follow(self.m_falls, *self.m_fight.camera()[:2])
         for body, fighter in zip(self.m_bodies, self.m_fight.m_fighters):
             body.step(fighter)
         self.m_flashes.step(
@@ -763,13 +782,7 @@ class c_fight_view:
             body.express(None if body.m_golden else (
                 fight.m_faces[index].m_shows))
             shown = body.parts(index == eyes)
-            body.m_actor.bend(shown)
-            for batch in body.m_actor.m_batches:
-                if batch['name'] in shown:
-                    place = matrix @ body.m_world
-                    if 'bones' not in batch:
-                        place = place @ body.m_actor.m_worlds[batch['node']]
-                    render.draw(batch, place, body.m_tint, limit=0.5)
+            body.draw(shown, matrix, self.m_falls)
             if index != eyes:
                 one = fight.m_fighters[index]
                 body.m_outline.draw(

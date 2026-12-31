@@ -13,6 +13,7 @@ from arika_fight import c_motions, fighter_file
 from arika_fight_body import c_skeleton
 from arika_fight_view import c_body
 from arika_fighter import c_fight_action, c_moves
+from arika_shade import AHEAD
 from arika_wish_view import c_renderer, camera_matrix
 
 CAMERA = (0.0, 8.0, 60.0), (0.0, 10.0, 0.0), 0.0, 30.0      # 0x2B0780
@@ -107,13 +108,7 @@ class _c_figure:
         body.place(poser)
         body.express(None)
         shown = body.parts()
-        body.m_actor.bend(shown)
-        for batch in body.m_actor.m_batches:
-            if batch['name'] in shown:
-                place = matrix @ body.m_world
-                if 'bones' not in batch:
-                    place = place @ body.m_actor.m_worlds[batch['node']]
-                renderer.draw(batch, place, body.m_tint, limit=0.5)
+        body.draw(shown, matrix, AHEAD)
         body.m_outline.draw(shown, matrix, body.m_world, CAMERA[0],
                             poser.m_position, poser.m_moves.m_size,
                             body.m_line)
