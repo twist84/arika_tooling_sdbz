@@ -18,7 +18,7 @@ from arika_face_bake import resolve_faces
 from arika_beams import JOINTS, LOOK, c_beam
 from arika_blasts import OWN_SPIN, SPIN, SWELL, SWELLS, THROWERS, look
 from arika_dat import container, tim2_rgba
-from arika_effects import ADDS, CLEAR, DARKENS
+from arika_effects import ADDS, CLEAR, DARKENS, SOLID
 from arika_fight_body import MIDDLE
 from arika_fight import c_eyes, fighter_file, stage_files
 from arika_fight_flashes import MODEL, c_flashes
@@ -47,7 +47,8 @@ ON_HEAD = ('MeshHair', GOLDEN, 'LMeshTentacle', 'RMeshTentacle',
 # How the light of effects is mixed in.
 MIXED = {(CLEAR, True): 'clear', (ADDS, True): 'light',
          (DARKENS, True): 'dark', (CLEAR, False): 'clear over',
-         (ADDS, False): 'over', (DARKENS, False): 'dark over'}
+         (ADDS, False): 'over', (DARKENS, False): 'dark over',
+         (SOLID, True): 'solid', (SOLID, False): 'solid'}
 
 
 class c_body:

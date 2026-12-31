@@ -126,6 +126,10 @@ for _slot in (169, 170, 469, 470, 769, 770):
     ACTIONS[_slot] = (
         (_motion, 0, 0.0, -1.0, NEXT), (_motion, 1, 0.0, -1.0, LOOP),
         (_motion, 2, 0.0, -1.0, HOLD), (_motion, 3, 0.0, -1.0, HOLD))
+for _slot in (171, 471):                    # shut in: on and on, and free
+    ACTIONS[_slot] = (
+        (_slot, 0, 0.0, -1.0, LOOP), (_slot, 1, 0.0, -1.0, NEXT),
+        (_slot, 2, 0.0, -1.0, LOOP), (_slot, 3, 0.0, -1.0, HOLD))
 # Grabbing, and what one plays who was thrown.
 for _slot in (175, 225, 525):
     ACTIONS[_slot] = ((_slot, 0, 0.0, -1.0, HOLD),)
