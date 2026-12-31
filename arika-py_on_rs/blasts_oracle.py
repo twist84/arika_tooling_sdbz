@@ -17,8 +17,8 @@ from arika_beams import (
     ENDS, FLIES as BEAMS, HITS, c_beam, c_beam_kind)
 from arika_shots import (
     ENDS as SHOT_ENDS, FADES as SHOT_FADES, FLIES as SHOT_FLIES,
-    GONE as SHOT_GONE, HITS as SHOT_HITS, c_bomb, c_called, c_dashes,
-    c_seeker, c_shot, c_shot_kind)
+    GONE as SHOT_GONE, HITS as SHOT_HITS, c_bomb, c_called, c_charged,
+    c_dashes, c_seeker, c_shot, c_shot_kind)
 from arika_fighter import c_moves, flat_floor
 from fighter_oracle import STARTS_OF_SHOTS, THROWN_BLASTS, c_native_match
 from stage_break_oracle import STACK, c_break_oracle
@@ -294,7 +294,13 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
         place = native.m_pieces = native.m_ee.allocate(32)
         native.m_ee.write_int(place, place + 16, 4)
         native.m_ee.write_int(place + 4, more['index'], 4)
-    if 'power' in more:                             # of 120 frames
+    if 'bend' in more or 'burst' in more and 'power' in more:
+        place = native.m_pieces = native.m_ee.allocate(64)
+        native.m_ee.write(place, struct.pack(
+            '<2I2f4f', place + 8, place + 16, more['bend'], 0,
+            *more['goal'], 1) if 'bend' in more else struct.pack(
+                '<2If', place + 16, 1, more['power']))
+    elif 'power' in more:                           # of 120 frames
         native.m_pieces = int(more['power'] * 120)
     if 'back' in more:
         native.m_pieces = more['back'].m_at
@@ -308,6 +314,8 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
     pad = ee.allocate(0x40)
     for place in turn_at[1] if turn_at else ():
         ee.m_stubs.pop(place, None)
+    if shot is c_charged:                           # no room for another
+        ee.m_stubs[0x1CD6D0] = lambda *_: 0
     if shot is c_called:                            # 0x1CD7F0
         ee.m_stubs[0x1CD7F0] = lambda *_: pad + 0x20
     if 'button' in more:                            # 0x1CB9E0

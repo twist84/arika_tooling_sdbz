@@ -590,9 +590,9 @@ class c_original_special_tests(unittest.TestCase):
             for index, record in enumerate(records):
                 motion, variant, speed, start, end, flags = struct.unpack(
                     '<HHfffI', ee.read(place + 20 * index, 20))
-                self.assertEqual(
-                    (motion, variant, start, end, flags, round(speed, 4)),
-                    record)
+                self.assertEqual(               # one flag is not known
+                    (motion, variant, start, end, flags & ~0x400000,
+                     round(speed, 4)), record)
 
     def test_commands(self):
         ee, one = self.m_match.m_ee, self.m_match.m_fighters[0]

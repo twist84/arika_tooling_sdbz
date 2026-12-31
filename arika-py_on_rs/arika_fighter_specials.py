@@ -24,13 +24,13 @@ from arika_native_special_data import (
     CARD_MOVES, OWN_SPECIAL_ACTIONS, RANKS, SHARED, SPECIAL_ACTIONS, SPECIALS)
 from arika_nimbus import mount
 from arika_shots import (
-    c_barrier, c_beamlet, c_big_bang, c_blade, c_bomb, c_breath, c_bursts,
-    c_called, c_circler, c_comet, c_corner, c_cross, c_dashes, c_disc,
-    c_drill, c_fire, c_first, c_flash_down, c_gale, c_globe, c_grows,
-    c_guided, c_gust, c_howl, c_kiai, c_left_behind, c_lengthens, c_lob,
-    c_lump, c_mine, c_past, c_print, c_pulses, c_ray, c_returns, c_rises,
-    c_seeker, c_shot, c_shout, c_shouted, c_spat, c_spirit, c_spit, c_stalks,
-    c_under, c_wave, c_worn, model)
+    c_barrier, c_beamlet, c_bent, c_big_bang, c_blade, c_bomb, c_breath,
+    c_bursts, c_called, c_charged, c_circler, c_comet, c_corner, c_cross,
+    c_dashes, c_disc, c_drill, c_fire, c_first, c_flash_down, c_gale, c_globe,
+    c_grows, c_guided, c_gust, c_howl, c_kiai, c_left_behind, c_lengthens,
+    c_lob, c_lump, c_mine, c_past, c_print, c_pulses, c_ray, c_returns,
+    c_rises, c_seeker, c_shot, c_shout, c_shouted, c_spat, c_spirit, c_spit,
+    c_stalks, c_under, c_wave, c_worn, model)
 from arika_sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8
@@ -5125,6 +5125,116 @@ def swoop(fighter, _heavy):
 
 
 
+
+def charged_ball(fighter, heavy):
+    """0x1FFFE0, 0x200150: faster the longer it is held; may be set off."""
+    slot, button = slot_of(fighter, 19), HEAVY if heavy else LIGHT
+    first, phase, power, ball = 4 * heavy, 0, 0, None
+    voices = (17, 9) if fighter.m_moves.m_number == 5 else (None, 22)
+    fighter.face()
+    fighter.play(slot, first, 0.02)
+    fighter.gain(4)
+    if voices[0] is not None:
+        fighter.sound(voices[0], VOICE)
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        over = fighter.m_action.m_finished
+        if phase == 0:
+            if over:
+                phase = 1
+                fighter.sound(57)
+                fighter.play(slot, first + 1, 0.02)
+        elif phase == 1:
+            if fighter.m_seen[0][0] & button and not over:
+                power += 1
+            else:
+                phase = 10
+                fighter.face()
+                fighter.sound(voices[1], VOICE)
+                fighter.play(slot, first + 2, 0.02)
+        elif phase == 10:
+            if fighter.m_action.frame >= 9:
+                phase, golden = 30, fighter.m_super_form
+                ball = shoot(
+                    fighter, c_charged, 0x4AE2A0 + 72 * (heavy + 2 * golden),
+                    LEFT_HAND, level=1 + 2 * golden, look='e05256', spin=(
+                        10.0, 0.0, 0.0), power=power, burst=RECORDS[
+                            0x4ABEF0 + 72 * heavy])
+                fighter.sound(40)
+        else:
+            if fighter._pressed(LIGHT | HEAVY):
+                ball.m_told = True
+            if over:
+                fighter.come_to_rest()
+
+
+# How each ball of a volley bends (0x481400), and where it leaves.
+BOWS = 0.0698, -0.0698, 0.0611, -0.0611, 0.0541, -0.0541, 0.0489, -0.0489
+BOW_SIDES = ((-8.0, 0.0, 5.0), -15), ((8.0, 0.0, 5.0), 15)
+
+
+def bowed_volley(fighter, heavy):
+    """0x214870, 0x214A30: six from both sides, or eight."""
+    slot, golden = slot_of(fighter, 72), fighter.m_super_form
+    most, phase, thrown, waits = 8 if golden else 6, 0, 0, 4
+    hits = None                                     # those of the first
+    fighter.face()
+    fighter.play(slot, int(heavy), 0.02)
+    fighter.gain(3)
+    x, y, z = fighter.m_other.m_last
+    goal = x, y - fighter.m_other.m_moves.m_height + 10, z
+
+    def throws():
+        """0x214D60"""
+        nonlocal thrown, hits
+        hits = fighter.hits() if hits is None else hits
+        place, turn = BOW_SIDES[thrown & 1]
+        faster = 1.4 if fighter.holds(AHEAD) else 0.6 if (
+            fighter.holds(BACK)) else 1.0
+        level = (3 if golden else 1) if thrown < 2 else 5 if golden else 2
+        shoot(fighter, c_bent, 0x4AF6F0 + 72 * (heavy + 2 * golden), MIDDLE,
+              place, level, hits, turn=math.radians(turn), look='e05309',
+              bend=BOWS[thrown], goal=goal, faster=faster)
+        fighter.sound(31)
+        thrown += 1
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        action = fighter.m_action
+        if phase == 0:
+            if action.frame >= 14:
+                phase = 1
+                throws()
+                fighter.sound(16, VOICE)
+        elif phase == 1:
+            if action.m_finished:
+                phase = 50
+                fighter.play(slot, 4 if golden else 2, 0.02)
+        elif phase in (50, 51):
+            if action.frame >= waits:
+                throws()
+                phase, waits = phase + 1, 13 if phase == 50 else 4
+                if phase == 52 and thrown >= most - 1:
+                    phase = 10
+        elif phase == 52:
+            if action.frame < waits:
+                phase = 50
+        elif phase == 10:
+            if action.m_changed:
+                phase = 30
+                fighter.play(slot, 6 + 2 * heavy, 0.02)
+        elif phase == 30:
+            if action.frame >= 4:
+                phase = 31
+                throws()
+        elif action.m_finished:
+            fighter.come_to_rest()
+
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -5156,6 +5266,8 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            137: giant,
            141: solar_flare,
            78: swoop,
+           19: charged_ball,
+           72: bowed_volley,
            147: blast_flurry,
            210: parry}                          # 10, as a card teaches it
 ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC

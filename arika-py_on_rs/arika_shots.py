@@ -62,11 +62,11 @@ def model(name):
 
 # The same for the moves that a card teaches.
 TAUGHT_MODELS = {
-    8: 'e02245', 14: 'e09251', 17: 'e03254', 22: 'e10346', 31: 'e04268',
-    35: 'e11272', 40: 'e22276', 63: 'e01300', 64: 'e01301', 65: 'e02302',
-    67: 'e09304', 69: 'e03306', 70: 'e03307', 71: 'e05308', 82: 'e12319',
-    90: 'e11379', 133: 'e01370', 135: 'e02372', 137: 'e03253', 145: 'e02340',
-    (2, 66): 'e02303', (4, 66): 'e04314'}
+    8: 'e02245', 14: 'e09251', 17: 'e03254', 19: 'e05256', 22: 'e10346',
+    31: 'e04268', 35: 'e11272', 40: 'e22276', 63: 'e01300', 64: 'e01301',
+    65: 'e02302', 67: 'e09304', 69: 'e03306', 70: 'e03307', 71: 'e05308',
+    72: 'e05309', 82: 'e12319', 90: 'e11379', 133: 'e01370', 135: 'e02372',
+    137: 'e03253', 145: 'e02340', (2, 66): 'e02303', (4, 66): 'e04314'}
 TAUGHT_FLARES = {
     57: 'eff/e27/e27294', 78: 'eff/e04/e04315', 86: 'eff/e01/e01323',
     89: 'eff/e00/e00326', 133: 'eff/e01/e01370', 141: 'eff/e04/e04378',
@@ -1772,6 +1772,92 @@ class c_shouted(c_shot):
             0.005 * late * late))
         return 0.0, (wide, wide, 1 + 0.05 * late), max(
             0.0, 0.502 - 0.034 * late)
+
+
+class c_bent(c_shot):
+    """0x3C3DC0, 0x3C3F90: in a bow to where the opponent was."""
+    LESS = 0.0013962634                     # 0x4FC728, in a frame
+
+    def __init__(self, *arguments, bend, goal, faster=1.0, **more):
+        super().__init__(*arguments, **more)
+        self.m_bend, self.m_faster, self.m_goal = bend, faster, goal
+
+    def _there(self):
+        return self.m_goal
+
+    def _goal(self):
+        return np.array(self.m_goal, float)
+
+    def _pace(self):
+        return self.m_data.m_speed * self.m_faster
+
+    def rise(self):
+        return self.m_level + (not self.m_hit_before)
+
+    def fly(self):
+        self.m_yaw += self.m_bend
+        self.m_bend = math.copysign(
+            max(0.0, abs(self.m_bend) - self.LESS), self.m_bend)
+        super().fly()
+
+
+class c_set_off(c_shot):
+    """0x3A68C0, 0x3A6E80: what is left of a charged ball."""
+    LASTS, m_rises = 30, None
+
+    def __init__(self, *arguments, power=0, **more):
+        super().__init__(*arguments, **more)
+        size = self.m_data.m_looks + power / 2
+        self.m_data = data = copy.copy(self.m_data)
+        data.m_radius, data.m_wide, data.m_stage = (
+            part * size for part in (
+                data.m_radius, data.m_wide, data.m_stage))
+        self.m_most, self.m_size = size, (0.0,) * 3
+
+    def rise(self):
+        return self.m_level
+
+    def fly(self):
+        self.m_from = self.m_place
+        grown = min(1.0, self.m_age / 5)
+        self.m_size = (self.m_most * grown,) * 3
+        self.m_shown = max(0.0, 0.5 * (1 - self.m_age / self.LASTS))
+        if self.m_age >= self.LASTS:
+            self.m_state = GONE
+
+
+class c_charged(c_shot):
+    """0x3BB180: goes off wherever it ends, or when it is told to."""
+
+    def __init__(self, *arguments, power, burst, **more):
+        super().__init__(*arguments, **more)
+        self.m_power, self.m_burst = int(power / 105), burst
+        self.m_told = False
+
+    def _pace(self):
+        return self.m_data.m_speed * (1 + self.m_power)
+
+    def fly(self):
+        """0x3BB370"""
+        if self.m_told:
+            self._goes_off()
+            return
+        super().fly()
+        if self.m_state == FADES:
+            self._goes_off()
+
+    def meet(self, stage=False, body=False):
+        super().meet(stage, body)
+        self._goes_off()
+
+    def _goes_off(self):
+        """0x3BB4A0"""
+        self.m_state, self.m_solid = ENDS, False
+        self.m_after.append(c_set_off(
+            self.m_owner, self.m_burst, self.m_hits, self.m_bone,
+            level=self.m_began + 1, look='e03254', pitch=0.0,
+            power=self.m_power))
+        self.m_owner.sound_far(58)
 
 
 class c_left_behind(c_shot):

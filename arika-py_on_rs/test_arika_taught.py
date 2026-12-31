@@ -14,8 +14,8 @@ from arika_native_skill_data import OWN_SKILLS
 from arika_native_special_data import (
     CARD_MOVES, RANKS, SHARED, SPECIALS)
 from arika_shots import (
-    GONE, c_big_bang, c_big_burst, c_called, c_fire, c_guided, c_kiai, c_shot,
-    c_spirit, c_stalks, flares, models)
+    GONE, c_bent, c_big_bang, c_big_burst, c_called, c_charged, c_fire,
+    c_guided, c_kiai, c_shot, c_spirit, c_stalks, flares, models)
 from arika_skills import c_skills
 from test_arika_fighter import c_lengths
 from test_arika_hits import a_hit
@@ -24,8 +24,8 @@ from test_arika_specials import (
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
-NOT_YET = {19, 38, 68, 72, 73, 74, 79, 80, 81, 83, 85, 87, 88, 136, 139, 142,
-           143, 144, 146, 148, 149, 150, 151, 152, 153}
+NOT_YET = {38, 68, 73, 74, 79, 80, 81, 83, 85, 87, 88, 136, 139, 142, 143,
+           144, 146, 148, 149, 150, 151, 152, 153}
 BOTH = 0x240                            # light and heavy together
 
 
@@ -347,6 +347,14 @@ class c_original_tests(unittest.TestCase):
     def test_nobody_grabs_who_blocks(self):
         self.assertNotIn(51, self._giant(3, [0], guards=True))
 
+    def test_the_moves_of_gohan(self):
+        self._own(5, 19)
+        self._own(27, 19)
+        self._own(5, 72)
+
+    def test_he_sets_the_ball_off(self):
+        self._own(5, 19, taps=True)
+
     def test_the_spiral(self):
         self._own(3, 70)
 
@@ -391,6 +399,10 @@ class c_original_tests(unittest.TestCase):
                 (0x3C0D60, 0x4AF068, dict(
                     shot=c_stalks, heavy=True, level=2)),
                 (0x3C2F80, 0x4AF698, dict(shot=c_shot)),
+                (0x3BB0B0, 0x4AE2E8, dict(
+                    shot=c_charged, power=110, burst=RECORDS[0x4ABEF0])),
+                (0x3C3CF0, 0x4AF6F0, dict(
+                    shot=c_bent, bend=0.0698, goal=(20.0, 14.0, -30.0))),
                 (0x3A8520, 0x4AC2A0, dict(shot=c_kiai)),
                 (0x3A8520, 0x4AC2E8, dict(shot=c_kiai, heavy=True)),
                 (0x3DF4A0, 0x4B1F60, dict(shot=c_here, scale=0.7))):
