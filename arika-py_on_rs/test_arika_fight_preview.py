@@ -20,6 +20,7 @@ else:
     from arika_fight import CHANGE, GIVE_UP, NEXT, SAME
     from arika_game import c_run
     from arika_native_loading import ORIGINAL, TRAINING, VERSUS
+    from arika_skills import c_skills
 
 
 class c_nothing:
@@ -99,12 +100,13 @@ class c_bar_tests(unittest.TestCase):
     def test_scenes_and_who_plays(self):
         for on, mode, versus in ((True, VERSUS, True), (False, 1, False)):
             self.m_bar.m_scenes.setChecked(on)
-            self.m_bar.open(3, (4, 26), 'ab', mode)
+            skills = [c_skills(('attack',)), c_skills()] if on else None
+            self.m_bar.open(3, (4, 26), 'ab', mode, skills=skills)
             self.m_bar.m_timer.stop()
             self.assertEqual(self.m_bar.m_fight.m_more, {
                 'scenes': on, 'versus': versus or None,
                 'computers': [None, None if versus else 0], 'run': None,
-                'training': None})
+                'training': None, 'skills': skills})
 
     def test_the_computer_plays_as_one_of_ten(self):
         first, second = self.m_bar.m_plays
