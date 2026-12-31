@@ -14,7 +14,7 @@ closed. The rows (`0x338CD0`, `0x339020`):
   in a match yet.
 - **Key Config** (`0x334D10`): the page of the options, without its title.
 - **Character Select**, **Main Menu**: a question first, which begins at No
-  (`0x3598C0`). Z Survivor has other words for it; they are not here yet.
+  (`0x3598C0`). Z Survivor says that the progress will be lost.
 - **Return to Game**, as do Start and cancel.
 
 Either player can pause, unless a computer plays it. The menu is in their color

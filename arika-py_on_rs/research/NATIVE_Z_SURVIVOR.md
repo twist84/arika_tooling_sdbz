@@ -1,34 +1,53 @@
 # Z Survivor
 
-Read from the code, but not built yet: here it still ends after one match.
+`arika_survivor.py` does this, with the numbers of
+`arika_native_survivor_data.py`. `test_arika_survivor.py` runs the original points,
+ranks and prizes beside it.
 
 ## The opponents (`0x3EC9E0`)
 
-- Ten, drawn without repeats from 1, 2, 3, 4, 5, 9, 10, 12, 22, 23, 24 and 25
+- Nine, drawn without repeats from 1, 2, 3, 4, 5, 9, 10, 12, 22, 23, 24 and 25
   (`0x4B24E8`), never the player's own fighter. The third, sixth and ninth are
   marked as stronger (`0x4B24C0`).
-- After them one more from 11, 26, 27, 28, 29 and 30 (`0x4FC7D8`), also not
-  one's own. `0x3E7728` decides whether it is met; that was not read further.
-- The byte beside each of the ten that `0x3EC330` reads as the stage is 6.
-- How skilled the computer is by opponent is in `NATIVE_FIGHT_COMPUTER.md`. The
-  rating of the player begins at 0 and may reach 290 (`0x1C97F0`).
+- The tenth is one of 11, 26, 27, 28, 29 and 30 (`0x4FC7D8`). Only who had the best
+  rank when the ninth match began meets it (`0x22D2D0`); for others it is over
+  after nine.
+- All matches are in stage 6. How skilled the computer is only depends on the place
+  (`NATIVE_FIGHT_COMPUTER.md`), not on how one plays (`0x1C9960`).
 
 ## A match
 
-- One round. The seconds are a setting: 45, 60, 80 or 99 (`0x3E81A0`,
-  `0x48ECA0`).
-- An opponent brings a card made for it, by its place (`0x3E8300`, `0x4B2470`),
-  as those of Original do. Skills from cards are not there yet in either.
+One round. The player begins with the health and super gauge of the last one
+(`0x1CB260`), and with what was won for attack and defence (`0x1CE584`). Who loses
+has no other try.
 
-## Between two of them
+## Points and rank
 
-- Three results screens: `CAppFightResultSurvNorm`, `SurvBoss` and `SurvRoul`,
-  a roulette, all in `0x40E000` to `0x412450`. They were not read.
-- `CAppFightSurvivalNext` (app 18, `0x415B20`) loads the next opponent and
-  repairs the stage (`0x415F30`).
-- The question before leaving by the pause menu has words of its own
-  (`0x3390AC`).
+The game keeps a record for each player (`0x5B12D0`, 0x6C bytes). A victory adds
+(`0x22D450`): 15, and 50 less the seconds that it took, less 3 for each hit, 3 and 2
+for each move of two kinds. The sum stays within 0 and 499. Each hundred is a rank,
+of five (`0x483D50`).
 
-## To find out
+## The wheel (app 37)
 
-What the roulette gives, whether health carries over, and what the card earns.
+Each of its seven balls draws one of two or three prizes, with better chances by rank
+(`0x22CC10`); after a stronger opponent as if the rank were one higher
+(`0x354E30`). It moves on every 5 to 2 frames, faster after each victory
+(`0x4CBEB0`), until a button stops it or 1800 frames are over.
+
+| Ball | Prize |
+| --- | --- |
+| 1 | one, two or three dragon balls |
+| 2, 5 | 10, 15 or 20 percent more attack, or defence, for the rest of the run |
+| 3, 7 | experience and points for the card |
+| 4 | a third, two thirds or all of the super gauge |
+| 6 | 20, 50 or 100 percent of the health |
+
+## Open
+
+- Cards: what is earned for one (app 36), the prizes for it, the dragon balls, and
+  the cards that the opponents bring (`0x3E8300`). These prizes do nothing yet.
+- Which moves count 3 and which 2 is a guess: here the supers count 3.
+- How long the shadow of the last one is shown, where the first stamp of the rank is,
+  and what is behind these screens; here it is black.
+- The third line of the question in the pause menu, if there is one.
