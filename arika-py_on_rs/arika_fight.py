@@ -151,7 +151,7 @@ class c_fight:
         if training is not None:
             scenes, computers, versus = False, (None, None), True
         if run is not None:
-            computers, versus = (None, run.m_place), False
+            computers, versus, wins = (None, run.m_place), False, run.m_wins
         self.m_computers = tuple(computers)
         if versus is None:
             versus = computers[0] is not None or computers[1] is None
@@ -285,6 +285,8 @@ class c_fight:
             if rated:
                 self.m_run.m_rating.begin_round()
             self.m_fighters[0].m_rating = self.m_run.m_rating
+            if hasattr(self.m_run, 'enters'):
+                self.m_run.enters(self.m_fighters[0])
 
     def _set_up(self, places):
         self.m_walls.move({})
@@ -385,7 +387,8 @@ class c_fight:
             if rank is not None:
                 fighter.m_computer = c_computer(
                     fighter, rank, self.m_rules[0], rating=(
-                        self.m_run and self.m_run.m_rating))
+                        self.m_run.m_rating if self.m_run is not None and (
+                            self.m_run.m_rated) else None))
                 fighter.m_sees = lambda other=fighter.m_other: (
                     self.m_rounds.m_left, self.m_blasts.of(other))
 
@@ -502,6 +505,8 @@ class c_fight:
         if self.m_run is not None:
             if moved and not self.m_rounds.elsewhere():
                 self.m_run.m_rating.step()
+                if hasattr(self.m_run, 'watch'):
+                    self.m_run.watch(self.m_fighters[0])
             if self._leaves():
                 return moved
         if self.m_rounds.m_next:
@@ -518,9 +523,14 @@ class c_fight:
         if self.m_run is None or self.m_rounds.m_phase != LEAVE:
             return False
         won = self.m_rounds.m_ended
-        if won == 1:
+        if won == 1 and not self.m_run.m_rated:     # 0x3E7774
+            self.m_result = GIVE_UP
+        elif won == 1:
             self.m_asks = c_continue()
         elif won == 0 and self.m_rounds.m_next:
+            if hasattr(self.m_run, 'leaves'):
+                self.m_run.leaves(self.m_fighters[0], self.m_rounds.m_left,
+                                  self.m_rules[0])
             self.m_run.won()
             if self.m_run.over() and self.m_scenes and (
                     self.m_stage == RING and self.m_numbers[1] == CELL):

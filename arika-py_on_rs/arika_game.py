@@ -8,6 +8,7 @@ defeat (app 27), `c_credits` what rolls after the last victory (0x3E2AF0) and
 import random
 
 from arika_fight_screen import OVER_WORDS, sprite
+from arika_rounds import WINS
 from arika_native_credits_data import HEADING, ROWS as CREDITS
 from arika_native_game_data import OPPONENTS, RUNS, STRONGER
 from arika_native_options_menu import (
@@ -92,6 +93,8 @@ class c_rating:
 
 class c_run:
     """The way of one player through the game."""
+
+    m_wins, m_rated = WINS, True        # rounds; does the computer adapt?
 
     def __init__(self, number, costume=0, level=LEVELS[1], chooser=random):
         self.m_number, self.m_costume = number, costume

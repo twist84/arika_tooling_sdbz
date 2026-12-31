@@ -478,6 +478,7 @@ class c_fighter:
         self.m_clouds = []                  # under her feet
         self.m_unbeaten = False             # in training
         self.m_endless_ki = self.m_endless_super = False
+        self.m_power = self.m_tougher = 0.0     # won in Z Survivor
         self.m_clutch = None                # what its hand does in a move
         self.m_reaction, self.m_once = None, False  # done in this round
         self.m_met = False                  # a blow, in this frame
@@ -1430,10 +1431,11 @@ class c_fighter:
         """
         if guarded and not (hit.m_flags & 1 and hit.m_flags & 0x1E):
             return 0
-        damage = (one or self.m_other).hurts(hit) * min(
-            1.75, 1 + more + (0.05 if stronger else 0))
+        one = one or self.m_other
+        damage = one.hurts(hit) * min(
+            1.75, 1 + more + (0.05 if stronger else 0) + one.m_power)
         return max(1, self._less(
-            damage, self._tough(),
+            damage, self._tough() + self.m_tougher,
             (0.7 if hit.m_flags & 0xA else 0.75) if guarded else 0.0,
             self._combo_less()))
 
