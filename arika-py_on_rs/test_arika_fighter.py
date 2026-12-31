@@ -185,6 +185,13 @@ class c_fighter_tests(unittest.TestCase):
         play(fighters, (0, 0), 60)
         self.assertEqual(one.m_ki, one.m_most_ki)
 
+    def test_a_corner_twice_does_not_dash(self):
+        fighters, corner = pair(), DOWN | AHEAD
+        for held in (AHEAD, 0, corner, 0, corner, corner, 0, 0):
+            play(fighters, (held, 0))
+            self.assertNotIn(fighters[0].m_state, (18, 19, 20, 21))
+        self.assertEqual(fighters[0].m_ki, fighters[0].m_most_ki)
+
     def test_slow_taps_and_empty_ki_do_not_dash(self):
         one, _two = fighters = pair()
         for held, frames in ((AHEAD, 2), (0, 16), (AHEAD, 2)):
