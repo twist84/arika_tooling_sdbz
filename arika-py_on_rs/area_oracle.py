@@ -132,14 +132,14 @@ class c_native_way(c_native_last):
         return (self._floats(camera + 0x150, 3),
                 self._floats(camera + 0x160, 3))
 
-    def asks(self, stage, hit, angle, stance, flags, floors):
+    def asks(self, stage, hit, angle, combo, flags, floors):
         """Does this hit lead there? `hit` are the bytes of its data."""
         ee, two = self.m_ee, self.m_people[1]
         data = ee.allocate(64)
         ee.write(data, hit)
         ee.write_int(two + 0x3B4, data, 4)
         ee.write(two + 0x3C4, struct.pack('<f', angle))
-        ee.write_int(two + 0x1854, stance, 4)
+        ee.write_int(two + 0x1854, combo, 4)
         ee.write_int(ee.word(two + 0x1888) + 4, flags, 4)
         for who, floor in zip(self.m_people, floors):
             touched, thing = ee.allocate(0x100), ee.allocate(16)

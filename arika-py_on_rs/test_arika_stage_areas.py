@@ -25,7 +25,7 @@ class c_body:
         self.m_stance, self.m_state, self.m_attack = AIR, areas.ATTACK, None
         self.m_lasts, self.m_log, self.m_sparks = lasts, [], []
         self.m_carried = self.m_slammed = self.m_mirrored = False
-        self.m_turn, self.m_clouds = None, []
+        self.m_turn, self.m_clouds, self.m_combo = None, [], 1
         self.m_standing, self.m_moves = 0.0, SimpleNamespace(
             m_height=6.0, m_number=1)
         self.m_action = SimpleNamespace(frame=0, m_finished=False)
@@ -99,8 +99,9 @@ class c_rule_tests(unittest.TestCase):
         self.assertFalse(self._asks(1, hit(6, 44)))
         self.assertFalse(self._asks(1, hit()))
 
-    def test_only_in_the_air_and_once(self):
-        self.assertFalse(self._asks(0, hit(), m_stance=GROUND))
+    def test_only_a_first_hit_and_once(self):
+        self.assertTrue(self._asks(0, hit(), m_stance=GROUND))
+        self.assertFalse(self._asks(0, hit(), m_combo=2))
         self.assertFalse(self._asks(0, hit(), m_carried=True))
         self.assertFalse(self._asks(0, hit(), m_slammed=True))
         self.assertFalse(self._asks(0, hit(), stage=1))
@@ -191,7 +192,7 @@ class c_original_code_tests(unittest.TestCase):
                 blow = hit(chooser.choice((5, 6, 6, 7, 12)),
                            chooser.choice((-70, -45, -44, 0, 44, 45, 70)),
                            chooser.choice((0, 0, 90, 180, -45)))
-                two.m_stance = chooser.choice((0, 1, 1, 1, 2))
+                two.m_combo = chooser.choice((1, 1, 1, 2, 5))
                 flags = chooser.choice((0, 0, 0, 0, 4, 0x20, 0x18))
                 two.m_slammed = bool(flags & 4)
                 two.m_carried = bool(flags & 0x20)
@@ -204,9 +205,9 @@ class c_original_code_tests(unittest.TestCase):
                     stage, area, blow, one, two,
                     lambda who, floors=floors, two=two: floors[who is two])
                 self.assertEqual(ours, bool(native.asks(
-                    stage, bytes(data), one.m_angle, two.m_stance, flags,
+                    stage, bytes(data), one.m_angle, two.m_combo, flags,
                     floors)), (stage, area, vars(blow), place, one.m_angle,
-                               two.m_stance, flags, floors))
+                               two.m_combo, flags, floors))
                 seen.setdefault((stage, area), set()).add(ours)
         self.assertEqual(seen, {(4, 0): {False, True}, (4, 1): {False, True},
                                 (3, 0): {False, True}, (3, 1): {False}})
@@ -323,10 +324,49 @@ class c_match_tests(unittest.TestCase):
                     data.seek(entry.offset)
                     files[entry.name] = data.read(entry.size)
         match = c_fight(files, stage, (1, 2))
+        self._fights(match)
+        return match
+
+    @staticmethod
+    def _fights(match):
         while match.m_rounds.m_phase != 'fight' or (
                 match.m_fighters[0].m_held):
             match.step()
-        return match
+
+    def _plays(self, match, places, buttons):
+        """Both stand there; who presses what gets which area?"""
+        for fighter, (x, z) in zip(match.m_fighters, places):
+            fighter.m_position = [x, fighter.m_position[1], z]
+            fighter.m_last = list(fighter.m_position)
+        for frame in range(400):
+            match.step((buttons[frame] if frame < len(buttons) else 0, 0))
+            if frame > 60 and match.m_leaves is None:
+                break
+        return match.m_area
+
+    def test_with_the_buttons_of_a_player(self):
+        """Who is thrown out stands on the ground before."""
+        from arika_fighter import GUARD, HEAVY, LIGHT
+        match = self._match(3)
+        homes = [0] * 4 + [GUARD | HEAVY] * 3
+        for far, area in ((280.0, 0), (320.0, 1)):
+            match.restart()
+            self._fights(match)
+            self.assertEqual(self._plays(
+                match, ((0.0, far - 45), (0.0, far)), homes), area)
+        match = self._match(4)
+        for button, first, area in ((HEAVY, 0, 1), (LIGHT, 0, 0),
+                                    (LIGHT, 1, 0), (HEAVY, 1, 1)):
+            match.restart()
+            match.m_area = first
+            match.m_walls, match.m_things = match.m_grounds[first]
+            match._begin()
+            self._fights(match)
+            way = 4 if match.m_fighters[0].m_mirrored else 8
+            dash = [0] * 3 + [way] * 3 + [0] * 3 + [way] * 6 + [
+                way | button] * 3
+            self.assertEqual(self._plays(
+                match, ((80.0, 60.0), (120.0, 60.0)), dash), area)
 
     def test_over_the_edge_of_a_match(self):
         from arika_fighter import HEAVY
