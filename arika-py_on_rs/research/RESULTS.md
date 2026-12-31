@@ -36,3 +36,24 @@ that code; ours went round until now.
 
 Not here yet: what a fighter with a card has gained (`0x38AD40`, `0x38B920`)
 comes between the signs and the window.
+
+## What a card gains
+
+`arika_rewards.py` follows `0x3E9B10`; `rewards_oracle.py` runs it beside the
+original with random cards and dice. Both cards learn, whoever wins.
+
+* Experience: 150 for the match, more for wins in a row (alone) or wins
+  against the other player, 12 each for a round won unhurt, for the first hit,
+  for a round won with next to no health and for a combo of 126 hits, and a
+  bit of luck. All of it counts 0.4 alone and 0.6 with two players. The
+  original reads a fifth reason for which no code was found that sets it.
+* Battle points: by the level of the card, more against a higher level and
+  against somebody who won more or fought more. A level has a least number
+  that is never fallen below.
+* Dragon Balls: every opponent of the original game brings one, and the winner
+  takes it. Two players keep theirs.
+* The bonus roulette turns after a win over a *strong* third or sixth opponent
+  and gives 1.5 to 3 times the experience, 2 to 4 times the points on top, or
+  1 to 3 balls.
+
+These rules are not connected to the matches yet.
