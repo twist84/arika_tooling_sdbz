@@ -3,6 +3,7 @@ import contextlib
 import io
 import os
 import random
+from types import SimpleNamespace
 import unittest
 
 import numpy as np
@@ -175,6 +176,27 @@ class c_bar_tests(unittest.TestCase):
             QTest.keyClick(self.m_canvas, getattr(C.Qt.Key, 'Key_' + key))
             for _frame in range(frames):
                 self.m_bar.step()
+
+    def test_a_slow_computer_draws_less_but_plays_as_fast(self):
+        bar, seen = self.m_bar, []
+        bar.m_timer.stop()
+        bar.m_timer = SimpleNamespace(isActive=lambda: True, stop=int)
+        bar.step = lambda: seen.append(bar.m_behind)
+        bar.m_clock, bar.m_due = None, 0.0
+        bar._tick(10.0)
+        self.assertEqual(seen, [False])
+        for index in range(1, 21):              # twenty pictures in a second
+            bar._tick(10.0 + index / 20)
+        self.assertAlmostEqual(len(seen), 61, delta=1)
+        self.assertEqual(seen.count(False), 21)
+        del seen[:]
+        for index in range(1, 121):             # a timer that is too fast
+            bar._tick(11.0 + index / 120)
+        self.assertAlmostEqual(len(seen), 60, delta=1)
+        self.assertNotIn(True, seen)
+        del seen[:]
+        bar._tick(60.0)                         # it stood still for a while
+        self.assertEqual(seen, [True, True, True, False])
 
     def test_the_pictures_of_the_menus_are_kept(self):
         wanted = {path for path, _index in preview.TEXTURES.values()}

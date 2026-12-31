@@ -3,6 +3,7 @@
 `c_fight_bar` runs `arika_fight.py` at 60 frames a second and draws it with one
 of three kinds of camera. What the camera does never changes the match.
 """
+import time
 import traceback
 
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
@@ -86,6 +87,9 @@ LOADING = 'Loading. A button goes on as soon as it is done, Escape leaves.'
 def stage_name(stage):
     return STAGE_TITLES.get(stage, 'Stage %d' % stage)
 
+# Game frames in a second, and how many follow each other without a picture.
+RATE, MOST_AT_ONCE = 60, 4
+
 
 class c_fight_bar(W.QWidget):
     """The controls of the match and its frames."""
@@ -115,7 +119,8 @@ class c_fight_bar(W.QWidget):
         self.m_timer = C.QTimer(self)
         self.m_timer.setTimerType(C.Qt.TimerType.PreciseTimer)
         self.m_timer.setInterval(1000 // 60)
-        self.m_timer.timeout.connect(self.step)
+        self.m_timer.timeout.connect(self._tick)
+        self.m_clock, self.m_due, self.m_behind = None, 0.0, False
         rows = W.QVBoxLayout(self)
         rows.setContentsMargins(0, 0, 0, 0)
         rows.setSpacing(5)
@@ -622,6 +627,26 @@ class c_fight_bar(W.QWidget):
                         self.m_pads[player], settings, player) | start
                 for player, (keys, start) in enumerate(zip(KEYS, starts))]
 
+    def _tick(self, now=None):
+        """As many game frames as are due, and one picture of the last.
+
+        A match keeps its speed where pictures take longer than a frame.
+        """
+        now = time.perf_counter() if now is None else now
+        self.m_due += 1.0 if self.m_clock is None else (
+            now - self.m_clock) * RATE
+        self.m_clock = now
+        frames = min(int(self.m_due + 0.01), MOST_AT_ONCE)
+        self.m_due = min(self.m_due - frames, 1.0)
+        for left in reversed(range(frames)):
+            self.m_behind = left > 0
+            try:
+                self.step()
+            finally:
+                self.m_behind = False
+            if not self.m_timer.isActive():
+                break
+
     def step(self):
         """One game frame."""
         if not self.active() or self.m_busy:
@@ -662,7 +687,8 @@ class c_fight_bar(W.QWidget):
             speed = max(0.4, self.m_free.m_distance / 60)
             for key in self.m_held.intersection(FLY):
                 self.m_free.fly(*(speed * way for way in FLY[key]))
-        self._draw()
+        if not self.m_behind:
+            self._draw()
 
     def _after_step(self):
         if self.m_fight.m_result is not None:
