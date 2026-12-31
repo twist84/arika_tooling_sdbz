@@ -1,4 +1,6 @@
 """The match inside the Main menu tab: keys, mouse and cameras."""
+import contextlib
+import io
 import os
 import random
 import unittest
@@ -352,6 +354,20 @@ class c_bar_tests(unittest.TestCase):
         QTest.keyClick(self.m_canvas, C.Qt.Key.Key_Escape)
         self.assertIsNone(self.m_editor.submenu())
         self.assertIn('app 42', self.m_editor.m_navigation_status.text())
+
+    def test_an_error_ends_the_match_at_once(self):
+        def fails(_buttons):
+            raise ValueError('no such wall')
+        closed, told = [], io.StringIO()
+        self.m_bar.closed.connect(lambda: closed.append(True))
+        self.m_bar.m_fight.step = fails
+        with contextlib.redirect_stderr(told):
+            for _frame in range(3):
+                self.m_bar.step()
+        self.assertEqual(told.getvalue().count('Traceback'), 1)
+        self.assertEqual(closed, [True])
+        self.assertFalse(self.m_bar.active())
+        self.assertIn('ValueError: no such wall', self.m_bar.m_failed)
 
     def test_the_menu_leads_to_the_match(self):
         self.m_bar.stop()

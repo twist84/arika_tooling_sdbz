@@ -308,8 +308,9 @@ def on_wall(fighter):
     slot = {GROUND: 163, AIR: 763, HOVERING: 463}[fighter.m_stance]
     fighter.halt()
     fighter.play(slot, blend=0.02)
-    normal, _flags = side_of(fighter.m_side)
-    fighter.m_angle = math.atan2(normal[0], normal[2])
+    side = side_of(fighter.m_side)
+    if side:            # who has not moved since touches none (0x2FFD78)
+        fighter.m_angle = math.atan2(side[0][0], side[0][2])
     fighter.m_slammed, fighter.m_mashed = True, 0
     fighter.cry(BLOWN_UP)
     phase, frames = 0, 0

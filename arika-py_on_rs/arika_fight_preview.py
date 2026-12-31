@@ -3,6 +3,8 @@
 `c_fight_bar` runs `arika_fight.py` at 60 frames a second and draws it with one
 of three kinds of camera. What the camera does never changes the match.
 """
+import traceback
+
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
 from arika_fight import (
@@ -315,7 +317,8 @@ class c_fight_bar(W.QWidget):
         return self._begin(*made)
 
     def _fail(self, error):
-        self.m_failed = 'The match cannot be shown: %s' % error
+        self.m_failed = 'The match cannot be shown: %s: %s' % (
+            type(error).__name__, error)
         self._say(self.m_failed)
         self.stop()
         return False
@@ -576,22 +579,34 @@ class c_fight_bar(W.QWidget):
             return
         self.m_busy = True
         try:
-            if not self.m_pause.isChecked():
-                before = self.m_fight.m_fighters
-                moved = self.m_fight.step(
-                    self.buttons() if self.m_results is None else (0, 0))
-                self.m_sound.step(self.m_fight, self.m_fight.camera(), moved)
-                if self.m_fight.m_fighters is not before:
-                    self.m_view.restart()       # another round
-                elif moved:
-                    self.m_view.step()
-            if self.m_camera.currentData()[0] == FREE:
-                speed = max(0.4, self.m_free.m_distance / 60)
-                for key in self.m_held.intersection(FLY):
-                    self.m_free.fly(*(speed * way for way in FLY[key]))
-            self._draw()
+            self._step_match()
+        except Exception as error:
+            # What failed once fails in every frame: tell it once, and leave.
+            traceback.print_exc()
+            self._fail(error)
+            self.closed.emit()
+            return
         finally:
             self.m_busy = False
+        self._after_step()
+
+    def _step_match(self):
+        if not self.m_pause.isChecked():
+            before = self.m_fight.m_fighters
+            moved = self.m_fight.step(
+                self.buttons() if self.m_results is None else (0, 0))
+            self.m_sound.step(self.m_fight, self.m_fight.camera(), moved)
+            if self.m_fight.m_fighters is not before:
+                self.m_view.restart()       # another round
+            elif moved:
+                self.m_view.step()
+        if self.m_camera.currentData()[0] == FREE:
+            speed = max(0.4, self.m_free.m_distance / 60)
+            for key in self.m_held.intersection(FLY):
+                self.m_free.fly(*(speed * way for way in FLY[key]))
+        self._draw()
+
+    def _after_step(self):
         if self.m_fight.m_result is not None:
             self._follow(self.m_fight.m_result)
         elif self.m_results is not None:
