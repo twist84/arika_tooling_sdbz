@@ -409,6 +409,7 @@ class c_native_match:
                 ee.write_int(place, kind, 4)
         ee.call(0x4DA8D0)               # start-up: the numbers of a side dash
         ee.call(0x4E0848)               # and of steep hits
+        ee.call(0x4DA9D0)               # and how long the sword spins
         for function in ROWS_BEGIN:
             ee.call(function)
         for address in (0x1110C0, 0x1DA010):

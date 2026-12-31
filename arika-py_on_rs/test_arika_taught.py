@@ -27,7 +27,7 @@ from test_arika_specials import (
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
-NOT_YET = {38, 136, 139, 151, 153}
+NOT_YET = {38, 136, 139, 151}
 BOTH = 0x240                            # light and heavy together
 BOTH_TOGETHER = LIGHT | HEAVY
 
@@ -490,6 +490,16 @@ class c_original_tests(unittest.TestCase):
     def test_a_pile_driver(self):
         self._caught(23, 150)
         self._caught(23, 150, True)
+
+    def test_a_whirl(self):
+        """Led by a direction, and with none."""
+        place, row = next((place, row[2][0]) for place, row in enumerate(
+            CARD_MOVES[27]) if row[0] == 153)
+        ways = [way & ~0x20 for way in row[2:-1]]
+        for then in ([AHEAD] * 60 + [UP] * 60, [BACK | DOWN] * 60, []):
+            seen = self._compare(None, 27, enter(ways, LIGHT) + (
+                [0] * 30 + then + [0] * 260)[:300], own=1 << place)
+            self.assertIn(SPECIAL, seen)
 
     def test_a_loaded_shot(self):
         self._own(12, 81)

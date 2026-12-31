@@ -6206,6 +6206,98 @@ def loaded(fighter, heavy):
 
 
 
+
+# What a direction adds to the way to the opponent; how fast he goes, how
+# far that turns in a frame, and how long he spins (0x4F8544, 0x4FCCE4).
+STEERS = {AHEAD: 0, AHEAD | UP: 1, UP: 2, BACK | UP: 3, BACK: 4,
+          BACK | DOWN: 5, DOWN: 6, AHEAD | DOWN: 7}
+WHIRL_SPEED, WHIRL_TURNS, WHIRLS_FOR = 1.5, math.radians(4), 116
+WHIRL_SPINS = 0.5009132                             # 0x4F8550
+
+
+def _around(angle):
+    return math.remainder(angle, 2 * math.pi)
+
+
+def _steer(fighter):
+    """0x237930: the held direction leads him; without one he slows down."""
+    way = AHEAD if fighter.m_computer else fighter.m_seen[0][1] & 0xF
+    if way not in STEERS:
+        return
+    goal = _around(aim(fighter)[1] + math.pi / 4 * STEERS[way])
+    if any(abs(part) > 1e-5 for part in fighter.m_speed):
+        now = math.atan2(fighter.m_speed[0], fighter.m_speed[2])
+        off = _around(goal - now)
+        if abs(off) > WHIRL_TURNS:
+            goal = _around(now + math.copysign(WHIRL_TURNS, off))
+    x, z = math.sin(goal), math.cos(goal)
+    fighter.m_speed = [WHIRL_SPEED * x, 0.0, WHIRL_SPEED * z]
+    fighter.m_drag = [-WHIRL_SPEED / 60 * x, 0.0, -WHIRL_SPEED / 60 * z]
+
+
+def whirl(fighter, _heavy):
+    """0x2371F0, 0x237310: spins with the sword, a blow in each 9 frames."""
+    fighter.halt()
+    fighter.face()
+    fighter.play(slot_of(fighter, 153), 0, 0.02)
+    fighter.keep_safe(13)
+    fighter.sword(DRAWN)
+    phase = since = spun = age = 0
+
+    def flare(group):
+        fighter.m_flares.append(('eff/e27/e27390', list(
+            fighter.reach(fighter, 'Ground', (0.0, 15.0, 0.0))), group))
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        action = fighter.m_action
+        age += 1
+        fighter.m_glow = (
+            'eff/e27/e27390', 'Ground', (0.0, 15.0, 0.0), 1) if (
+                phase == 3 and age >= 25) else None
+        if phase == 0:
+            if action.frame >= 5:
+                phase = 1
+                fighter.spend(FOR_SUPERS)
+                fighter.stop_time('Head')
+                fighter.sound(25, VOICE)
+        elif phase in (1, 2):
+            if phase == 1:
+                phase = 2
+                flare(0)
+                fighter.sound(3, OWN)
+            if action.m_changed:
+                phase = 3
+                fighter.sound(16, VOICE)
+                fighter.sound(22)
+        elif phase == 3:
+            spun += 1
+            fighter.m_angle = _around(fighter.m_angle + WHIRL_SPINS)
+            _steer(fighter)
+            since += 1
+            if since >= 9:
+                since = 0
+                fighter.m_hit, fighter.m_struck = 0, False
+                fighter.sound(22)
+            if spun >= WHIRLS_FOR:
+                phase = 4
+                fighter.play(slot_of(fighter, 153), 2, 0.02)
+                fighter.m_drag = [10 * part for part in fighter.m_drag]
+                flare(2)
+        elif phase == 4:
+            if action.frame >= 1:
+                phase = 5
+                fighter.sound(15, VOICE)
+        elif phase == 5:
+            if action.frame >= 28:
+                phase = 6
+                fighter.sword(SHEATHED)
+        elif action.m_finished:
+            fighter.come_to_rest()
+
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -6257,12 +6349,13 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            85: lunge,
            150: pile_driver,
            81: loaded,
+           153: whirl,
            147: blast_flurry,
            210: parry}                          # 10, as a card teaches it
 ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 118,
-          119, 120, 134, 135, 141, 142, 146, 147, 148, 149, 150, 152}
+          119, 120, 134, 135, 141, 142, 146, 147, 148, 149, 150, 152, 153}
 ALL_OF_IT = {117, 133, 137, 144, 145, (5, 104)}   # an ultimate one takes 240
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES

@@ -173,6 +173,8 @@ More of them:
   each frame and down. That slam makes no sound of its own.
 - Kind 81 of 12 (`0x216420`, shot `0x3C82E0`): charged for up to 64 frames, which makes
   the burst larger (`0x3A98C0`); up or down held turn it by 30 degrees.
+- Kind 153 of 27 (`0x2371F0`, `0x237310`): spins for 116 frames with a blow in each 9;
+  the held direction, seen from the way to the opponent, leads him (`0x237930`).
 
 What bears blows is a list of six (`0x1F0B70`): kinds of hits, 1 for shots and 2 for
 the rest, and how many, or -1. Each one shakes the picture (`0x1F0D80`) and is counted
