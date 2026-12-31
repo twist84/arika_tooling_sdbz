@@ -76,7 +76,7 @@ for _slot, _count in ((215, 2), (216, 5)):
         ACTIONS[_slot + _add] = tuple((_slot, _part, 0.0, -1.0, HOLD)
                                       for _part in range(_count))
 # Being hit, guarding against it, and getting up again.
-for _slot in (140, 142, *range(150, 156), 176):
+for _slot in (140, 142, *range(150, 157), 176):
     for _add in (0, 300)[:1 if _slot == 176 else 2]:
         ACTIONS[_slot + _add] = ((_slot + _add, 0, 0.0, -1.0, HOLD),)
 # Batting blasts back.
@@ -120,6 +120,12 @@ ACTIONS.update({
                (_slot, 1, 0.0, -1.0, LOOP), (_slot, 2, 0.0, -1.0, HOLD))
        for _slot in (736, 737)}})
 ACTIONS[121] += (121, 3, 0.0, -1.0, HOLD), (121, 4, 0.0, -1.0, LOOP)
+# Dazed: down into it, on and on, and out of it, on the ground or not.
+for _slot in (169, 170, 469, 470, 769, 770):
+    _motion = _slot - 300 * (_slot > 700)
+    ACTIONS[_slot] = (
+        (_motion, 0, 0.0, -1.0, NEXT), (_motion, 1, 0.0, -1.0, LOOP),
+        (_motion, 2, 0.0, -1.0, HOLD), (_motion, 3, 0.0, -1.0, HOLD))
 # Grabbing, and what one plays who was thrown.
 for _slot in (175, 225, 525):
     ACTIONS[_slot] = ((_slot, 0, 0.0, -1.0, HOLD),)

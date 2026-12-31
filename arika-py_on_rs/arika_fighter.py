@@ -18,8 +18,8 @@ from arika_fighter_homing import (
     BREAKS_OFF, HOMES, HOMES_HARD, HOMING, KI as HOMING_KI, NOT_FROM,
     THROWN_OFF, script as home)
 from arika_fighter_reactions import (
-    CATCHES, EATS, ENDS, ESCAPES, FLINCHES, GUARDED, HIT, KEEPS, LAUNCHED,
-    LAUNCHED_HIGH, BLOWN, LIE, LIE_FACE, RISES, react)
+    CATCHES, DAZES, EATS, ENDS, ESCAPES, FLINCHES, GUARDED, HIT, KEEPS,
+    LAUNCHED, LAUNCHED_HIGH, BLOWN, LIE, LIE_FACE, RISES, react)
 from arika_fighter_throws import (
     FLYING, GRABBED, GRABS, HELD, MAY_GRAB, THROWS, grab, throw)
 from arika_fighter_specials import SPECIAL, actions, c_specials, special
@@ -512,6 +512,7 @@ class c_fighter:
         self.m_next = None                          # what follows a reaction
         self.m_after = 0                            # and how long none grabs
         self.m_blown = False                        # up twice in a row
+        self.m_dazed = False                        # not again until later
         # 0x1F5440: may a wall, the floor throw it back, and did one?
         self.m_slams, self.m_slammed, self.m_mashed = [False, False], False, 0
         self.m_side = self.m_ground = None          # what stopped it last
@@ -894,9 +895,9 @@ class c_fighter:
         self.m_fan = False
         self.m_parried = False
         if state in (RECOVER, LIE, *ESCAPES):
-            self.m_blown = self.m_slammed = False
+            self.m_blown = self.m_slammed = self.m_dazed = False
         if before == HIT:                           # 0x1CD410
-            self.m_slams = [False, False]
+            self.m_slams, self.m_glow = [False, False], None
         if state == SPECIAL:
             self.m_attack = special(self, argument, before == GUARDED)
             return
@@ -1345,6 +1346,9 @@ class c_fighter:
             if kind in FLINCHES and (
                     self.m_stance == AIR or not self.m_health):
                 kind = LAUNCHED
+            elif kind in DAZES:                     # 0x47B910
+                if self.m_dazed or not self.m_health:
+                    kind = LAUNCHED
             elif kind == LAUNCHED_HIGH:
                 if self.m_blown:
                     kind = BLOWN
@@ -1356,6 +1360,7 @@ class c_fighter:
                 self.enter(HIT, (kind, hit, angle))
                 if kind == LAUNCHED_HIGH:
                     self.m_blown = True
+                self.m_dazed = self.m_dazed or kind in DAZES
                 if not hit.m_flags & 0x10000000 and (
                         hit.m_flags & 0x80000 or one.m_skills.knows(
                             'wall smash')):

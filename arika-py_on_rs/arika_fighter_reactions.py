@@ -21,8 +21,15 @@ GUARD, UP, DOWN, BACK, AHEAD = 0x80, 1, 2, 4, 8
 GROUND, AIR, HOVERING, LYING = 0, 1, 2, 3
 STAND, HOVER, FALL, HIT, LIE, GUARDED, RECOVER, LIE_FACE = (
     0, 32, 35, 36, 37, 44, 55, 60)
-FLINCHES, LAUNCHED, BLOWN, LAUNCHED_HIGH, LANDED = range(6), 6, 7, 12, 17
+LAUNCHED, BLOWN, LAUNCHED_HIGH, SHORT, LANDED = 6, 7, 12, 14, 17
+FLINCHES = *range(6), SHORT             # 0x47B900
+SHORT_FOR = 43                          # frames (0x4FA8E4)
 ON_WALL, OFF_FLOOR = 18, 19
+# 0x316F20: how long, and what every three presses add to that; the motion on
+# the ground, the effect with its bone and how far above it is, and the cry.
+DAZED_FOR, SHAKES_OFF = 120, 2
+DAZES = {10: (170, 'eff/e00/e00018', 'Ground', 12.0, 4),
+         11: (169, 'eff/e00/e00016', 'Chest', 0.0, 5)}
 # How to get up: at once, forward, back, to the sides (0x4C11B0).
 RISES = ((GUARD, 38), (AHEAD, 39), (BACK, 40), (UP, 41), (DOWN, 42))
 ASIDE_FASTER = 1.8
@@ -78,6 +85,8 @@ def react(fighter, state, argument):
             return sent_down(fighter, hit)
         if kind == FLOORED:
             return floored(fighter)
+        if kind in DAZES:
+            return dazed(fighter, kind, hit, angle)
         if kind in FLINCHES:
             return flinch(fighter, kind, hit, angle)
         return fly(fighter, kind, hit, angle)
@@ -118,8 +127,8 @@ def flinch(fighter, kind, hit, angle):
     """0x318890, 0x318470: still for a while, then a push."""
     pushed(fighter, angle, *PUSHES[hit.m_push])
     still = STUNS[hit.m_stun]
-    fighter.play((150 if fighter.m_stance == GROUND else 450) + kind,
-                 blend=0.02)
+    fighter.play((150 if fighter.m_stance == GROUND else 450) + (
+        6 if kind == SHORT else kind), blend=0.02)
     fighter.cry(HURT if kind < 3 else HURT_MORE)
     walled = False
     while True:
@@ -128,9 +137,42 @@ def flinch(fighter, kind, hit, angle):
         fighter.advance()
         if still <= 0:
             yield_to(fighter, hit, walled)
-        if fighter.m_action.m_finished:
+        if fighter.m_action.m_finished or kind == SHORT and (
+                fighter.m_action.frame >= SHORT_FOR):
             fighter.m_next, fighter.m_after = RECOVER, FLINCH_SAFE
         elif still > 0:
+            still -= 1
+
+
+def dazed(fighter, kind, hit, angle):
+    """0x316F20, 0x317360: stays there until it comes to, or is hit."""
+    slot, effect, bone, above, cry = DAZES[kind]
+    slot += {GROUND: 0, HOVERING: 300, AIR: 600}[fighter.m_stance]
+    pushed(fighter, angle, *PUSHES[hit.m_push])
+    still, phase, time = STUNS[hit.m_stun], 0, 0
+    fighter.play(slot, blend=0.02)
+    fighter.m_glow = effect, bone, (0.0, above, 0.0), 0
+    fighter.m_news.append(('dazed', 19 - kind))     # which effect
+    presses, = fighter.expect((0x3C0,) * 9)         # 0x4F9838
+    fighter.cry(cry)
+    while True:
+        yield
+        speed = 1.0
+        if phase == 0 and presses.m_count >= PRESSES:
+            presses.m_count -= PRESSES
+            time, speed = time + SHAKES_OFF, 2.0
+        fighter.advance(speed)
+        if still <= 0:
+            fighter.drift()
+        if phase == 0:
+            time += 1
+            if time >= DAZED_FOR:
+                phase = 1
+                fighter.play(slot, 2 if fighter.m_grounded else 3, 0.17)
+                fighter.m_glow = None
+        elif fighter.m_action.m_finished:
+            fighter.m_next, fighter.m_after = RECOVER, RISE_SAFE
+        if still > 0:
             still -= 1
 
 

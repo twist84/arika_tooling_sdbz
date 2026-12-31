@@ -87,7 +87,7 @@ And those of Piccolo:
   the opponent is then, 14 degrees a frame and for 20 frames at most, and gives it
   its speed and life again (`0x3C1FB0`); that of King Piccolo gets 1.4 times as
   fast. There is one at a time, and it cannot be called while it still turns.
-- Kind 70 (`0x2139B0`): a straight shot from the head.
+- Kind 70 (`0x2139B0`): a straight shot from the head, which dazes (hit kind 11).
 - Kind 137 (`0x223560`, also King Piccolo): flies at the opponent for up to 60
   frames (`0x223BF0`). A blow that is not blocked takes hold (`0x223920`). Then he
   punches for 85 frames (`0x223EA0`); each press makes the punches faster by 0.15,
@@ -99,7 +99,7 @@ And those of Piccolo:
 And two of Krillin, besides the Homing Blast:
 
 - Solar Flare (kind 141, `0x226C70`, also Cell): a blow of the light, by the spheres
-  of the motion. The light that it throws on the stage (`0x2F2F50`) is not there.
+  of the motion, which dazes (hit kind 10). The light that it throws on the stage (`0x2F2F50`) is not there.
 - Kind 78 (`0x215960`): waits for a blow for 39 frames, like a parry. After one he is
   not to be seen for 9 frames, and then falls on the opponent from 35 above, at 7 a
   frame. If that hits, he jumps off again. With real motions it was never seen to

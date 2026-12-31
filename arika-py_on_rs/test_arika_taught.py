@@ -33,6 +33,20 @@ class c_longer(c_long):
     FRAMES = {**c_long.FRAMES, 326: 60, 626: 60, 374: 90, 674: 90}
 
 
+class c_flare_hits(c_shot_hits):
+    """What dazzles is of one kind, and nothing else hits."""
+
+    def __init__(self, kind):
+        super().__init__()
+        self.m_kind = kind
+
+    def __missing__(self, key):
+        self[key] = [a_hit(
+            first=14, last=26, kind=self.m_kind, damage=3,
+            flags=0x24010011)] if key[0] % 300 == 78 else []
+        return self[key]
+
+
 class c_swoop_hits(c_shot_hits):
     """He waits for a blow in two motions, and then drops on somebody."""
 
@@ -130,6 +144,21 @@ class c_taught_tests(unittest.TestCase):
         self.assertEqual(models(1), set())
         self.assertEqual(models(1, bits(31)), {'e04268'})
         self.assertEqual(flares(1, bits(89)), {'eff/e00/e00326'})
+
+    def test_dazed_only_once(self):
+        """And not at all without health left."""
+        from test_arika_fighter import pair
+        blow = a_hit(kind=10, damage=3)
+        one, two = pair()
+        two.take(blow, one, 0.0)
+        self.assertEqual((two.m_reaction, two.m_glow[0]), (
+            10, 'eff/e00/e00018'))
+        two.take(blow, one, 0.0)
+        self.assertEqual((two.m_reaction, two.m_glow), (6, None))
+        one, two = pair()
+        two.m_health = 1
+        two.take(blow, one, 0.0)
+        self.assertEqual(two.m_reaction, 6)
 
     def test_the_flash_stays_at_the_hand(self):
         from types import SimpleNamespace
@@ -241,6 +270,35 @@ class c_original_tests(unittest.TestCase):
     def test_the_solar_flare(self):
         self._own(4, 141)
         self._own(22, 141)
+
+    def _flare(self, kind, taps, hovers=False):
+        """Who is dazed comes to sooner by pressing buttons."""
+        from fighter_oracle import compare
+        place, row = next((place, row[2][0]) for place, row in enumerate(
+            CARD_MOVES[4]) if row[0] == 141)
+        script = ([JUMP] * 3 + [0] * 14 if hovers else []) + enter(
+            [way & ~0x20 for way in row[2:-1]], LIGHT, after=0) + [0] * 230
+
+        def other(frame):
+            if hovers:
+                return JUMP * (frame < 3 or 17 <= frame < 19)
+            return LIGHT * bool(taps and frame % taps == 0)
+        self.assertIn(36, compare(
+            self.m_elf, (4, 1), frames=len(script), lengths=c_long(),
+            positions=((-6, 0, 0), (6, 0, 0)), hits=c_flare_hits(kind),
+            script=lambda index, frame: other(frame) if index else (
+                script[frame]), meets=near, blasts=shots, gauge=240,
+            own=1 << place))
+
+    def test_who_is_dazed(self):
+        self._flare(10, 0)
+        self._flare(10, 5)
+        self._flare(11, 6)
+
+    def test_who_is_dazed_in_the_air_or_flinches(self):
+        self._flare(10, 0, True)
+        self._flare(14, 0)
+        self._flare(14, 0, True)
 
     def test_who_hits_him_finds_him_gone(self):
         """Low or in the air; blows soon, late, or none."""

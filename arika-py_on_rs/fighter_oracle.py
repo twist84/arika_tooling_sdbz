@@ -1152,7 +1152,10 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
             raise AssertionError('frame %d: trembles %r, not %r (%r)' % (
                 frame, native.m_shakes, ours, [
                     one.m_state for one in fighters]))
-        ours = flashed(one for right in fighters for one in right.m_sparks)
+        ours = flashed([
+            one for right in fighters for one in right.m_sparks] + [
+                (EFFECT, news[1], 0, None, 1.0) for right in fighters
+                for news in right.m_news if news[0] == 'dazed'])
         if theirs != ours:
             raise AssertionError('frame %d: flashes %r, not %r (%r)' % (
                 frame, theirs, ours, [one.m_state for one in fighters]))
