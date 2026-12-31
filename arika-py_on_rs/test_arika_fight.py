@@ -195,12 +195,12 @@ class c_match_tests(unittest.TestCase):
 
     def test_the_last_match_has_its_own_scenes(self):
         numbers, stage = (5, CELL), RING
-        files = read_files(fight.needed(stage, numbers) + [
+        run = c_run(5, chooser=random.Random(1))
+        run.m_place = 6
+        files = read_files(fight.needed(stage, numbers, run.skills()) + [
             stage_script(stage), LOSER, ENTER + '.ase', ENDING + '.ase', *(
                 script(number) for number in numbers
                 for script in (entrance_script, winner_script))])
-        run = c_run(5, chooser=random.Random(1))
-        run.m_place = 6
         match = fight.c_fight(files, stage, numbers, scenes=True, run=run)
         self.assertIsInstance(match.last_scene(), c_cell_arrives)
         self.assertFalse(match.pauses())
