@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import math
 import traceback
 
+from arika_background import c_unswept
 from arika_fight import c_motions, fighter_file
 from arika_fight_body import c_skeleton
 from arika_fight_view import c_body
@@ -123,8 +124,9 @@ class c_stands_view:
 
     def __init__(self, files, scale=1):
         self.m_files, self.m_scale = files, scale
-        self.m_renderer = None          # the first model brings it along
+        self.m_renderer, self.m_drawn = None, False     # by the worker
         self.m_worker = ThreadPoolExecutor(1)
+        self.m_worker.submit(self._prepare)     # it takes a while, too
         self.m_figures = {}             # by player, number and costume
         self.m_there = [None, None]
         self.m_stands, self.m_failed = None, set()
@@ -165,9 +167,21 @@ class c_stands_view:
     def _read(self, number, color):
         if any(name not in self.m_files for name in needed(number, color)):
             return None                 # an archive without this costume
+        with c_unswept():
+            self._prepare()
+            figure = _c_figure(self.m_renderer, self.m_files, number, color)
+            if not self.m_drawn:
+                # The first picture of all takes long. Nobody else draws yet.
+                self.m_drawn = True
+                figure.begin(0)
+                figure.draw(self.m_renderer, camera_matrix(*CAMERA))
+                self.m_renderer.finish((0.0, 0.0, 0.0, 0.0))
+            return figure
+
+    def _prepare(self):
         if self.m_renderer is None:
-            self.m_renderer = c_renderer(self.m_scale)
-        return _c_figure(self.m_renderer, self.m_files, number, color)
+            with c_unswept():
+                self.m_renderer = c_renderer(self.m_scale)
 
     def _figure(self, key):
         """The model, or None where it cannot be read; that is told once.
