@@ -178,6 +178,13 @@ More of them:
 - Kind 139 of 10 (`0x225C70`, `0x225F10`): turns the staff for 30 frames, and up to
   five times more. No press in one ends it, up to 3 let it sink and 4 to 6 keep it as it
   is; with more she rises, and is led from then on (`0x226960`).
+- Kind 136 of 9 (`0x222CC0`, shot `0x3CEA70`): a whip of five pieces on the right hand,
+  as wide and long as it was charged, for up to 60 frames. The outer three pieces have
+  another hit than the inner two (`0x4FC778`). What gathers at the hand is not shown.
+- Kind 38 of 12 and 27 (`0x204A10`, `0x204C70`): a cut that leaps; a button around frame
+  24 (heavy 30) makes it a dive, 60 degrees steep with light and 35 with heavy, rolling
+  for 44 frames with up to two more hits. Flag `0x100000` ends it too; what sets that is
+  not known. The light around 12 (`0x3CE740`) is not shown.
 
 What bears blows is a list of six (`0x1F0B70`): kinds of hits, 1 for shots and 2 for
 the rest, and how many, or -1. Each one shakes the picture (`0x1F0D80`) and is counted

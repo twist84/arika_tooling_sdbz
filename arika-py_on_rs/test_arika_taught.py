@@ -3,6 +3,7 @@ import math
 import os
 from pathlib import Path
 import struct
+from types import SimpleNamespace
 import unittest
 
 from arika_fighter import (
@@ -18,8 +19,9 @@ from arika_shots import (
     GONE, c_bent, c_big_bang, c_big_burst, c_called, c_charged, c_column,
     c_eye, c_fire, c_guided, c_gust, c_kiai, c_lance, c_outburst, c_ring,
     c_shell, c_shot, c_sphere, c_spirit, c_splinter, c_splits, c_stalks,
-    c_strewn, c_tall_burst, c_twister, flares, models)
+    c_strewn, c_tall_burst, c_twister, c_whip, flares, models)
 from arika_skills import c_skills
+from stage_break_oracle import c_break_oracle
 from test_arika_fighter import c_lengths
 from test_arika_hits import a_hit
 from test_arika_specials import (
@@ -27,7 +29,7 @@ from test_arika_specials import (
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
-NOT_YET = {38, 136, 151}
+NOT_YET = {151}
 BOTH = 0x240                            # light and heavy together
 BOTH_TOGETHER = LIGHT | HEAVY
 
@@ -511,6 +513,81 @@ class c_original_tests(unittest.TestCase):
             script = enter(ways, LIGHT) + [0] * 30 + [
                 one | AHEAD for one in then] + [0] * 260
             seen = self._compare(None, 10, script[:400], own=1 << place)
+            self.assertIn(SPECIAL, seen)
+
+    def test_a_whip(self):
+        self._own(9, 136)
+
+    def test_how_a_whip_swings(self):
+        """0x3CF100: how wide it is, how it bends and when it hurts."""
+        ee, whip = c_break_oracle(self.m_elf), c_whip(
+            *self._thrower(), RECORDS[0x4B0AB0], [None] * 16, 4, level=2)
+        at, owner, cell, model = (ee.allocate(size) for size in (
+            0x700, 0x2000, 16, 0x400))
+        solid, nodes = [False], [ee.allocate(0x100) for _each in range(7)]
+        for place, value in ((0x4F8, owner), (0x594, model), (0x5DC, cell)):
+            ee.write_int(at + place, value, 4)
+        for index, node in enumerate(nodes):
+            ee.write_int(at + 0x5C0 + 4 * index, node, 4)
+        ee.write_int(at, 0xF80000, 4)               # a class of nothing
+        ee.m_stubs.update({0xF80100 + offset: lambda *_: 0
+                           for offset in (0x40, 0x54)})
+        for offset in (0x40, 0x54):
+            ee.write_int(0xF80000 + offset, 0xF80100 + offset, 4)
+        ee.write_float(at + 0x5F4, whip.BENDS)
+        ee.write_float(at + 0x5F8, whip.BENDS)
+        gone = []
+
+        def turns(value):
+            solid[0] = value
+            return 0
+        ee.m_stubs.update({
+            0x1D07E0: lambda *_: self._one(ee), 0x3CF460: lambda *_: 0,
+            0x3D0FD0: lambda *_: turns(True),
+            0x3D1020: lambda *_: turns(False),
+            0x3CF980: lambda *_: gone.append(True) or 0})
+        ee.write_int(cell + 4, 1, 4)
+        for frame in range(60):
+            if frame == 7:
+                whip.let_go(0.5)
+                ee.write_float(cell, 0.5)
+                ee.write_int(cell + 4, 0, 4)
+            whip.step()
+            ee.call(0x3CF100, at, at)
+            self.assertEqual(bool(gone), whip.m_state == 'gone')
+            if gone:
+                break
+            self.assertEqual(solid[0], whip.m_solid)
+            for offset, mine in ((0x5E8, whip.m_wide), (0x5F8, whip.m_bend)):
+                if whip.m_most is not None:
+                    self.assertAlmostEqual(
+                        ee.read_float(at + offset), mine, 4)
+        self.assertEqual(frame, 7 + 8 + 15 + 14)
+
+    @staticmethod
+    def _one(ee):
+        ee.m_floats[0] = 0x3F800000
+        return 0
+
+    @staticmethod
+    def _thrower():
+        one = SimpleNamespace(m_angle=0.0, m_state=54, m_moves=(
+            SimpleNamespace(m_number=9)))
+        one.m_other = one
+        return (one,)
+
+    def test_a_leap_and_a_dive(self):
+        """From the floor and the air, with each button and with none."""
+        for number, button, leap in (
+                (12, LIGHT, 0), (12, HEAVY, 1), (12, 0, 1),
+                (27, LIGHT, 1), (27, HEAVY, 0)):
+            place, row = next((place, row[2][0]) for place, row in enumerate(
+                CARD_MOVES[number]) if row[0] == 38)
+            ways = [way & ~0x20 for way in row[2:-1]]
+            script = ([JUMP] * 3 + [0] * 14) * leap + enter(
+                ways, HEAVY if leap else LIGHT, after=0) + [0] * 4 + [
+                    button, 0, 0, 0] * 12 + [0] * 200
+            seen = self._compare(None, number, script[:260], own=1 << place)
             self.assertIn(SPECIAL, seen)
 
     def test_a_loaded_shot(self):

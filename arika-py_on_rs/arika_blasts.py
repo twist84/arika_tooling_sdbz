@@ -368,7 +368,18 @@ class c_blasts:
         for beam in {id(one): one for one in met}.values():
             beam.meet()
 
+    def _which_piece(self, beam):
+        """0x3CEEB0: each piece of a whip has its own hit."""
+        for level, ((start, end), own) in zip(beam.LEVELS, self._wide(
+                beam, beam.m_data.m_radius)):
+            if any(apart(start, end, middle, middle) < own + wide
+                   for middle, wide in self.m_body(beam.m_target)):
+                beam.m_level = level
+                return
+
     def _beam_meets(self, beam):
+        if getattr(beam, 'LEVELS', None):
+            self._which_piece(beam)
         fighter, hit = beam.m_target, beam.hit()
         point = None if hit is None or fighter.m_safe else self._crosses(
             beam, self.m_body(fighter), beam.m_data.m_radius)

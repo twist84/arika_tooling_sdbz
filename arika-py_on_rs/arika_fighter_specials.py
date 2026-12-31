@@ -32,7 +32,7 @@ from arika_shots import (
     c_lob, c_lump, c_mine, c_outburst, c_past, c_print, c_pulses, c_ray,
     c_returns, c_ring, c_rises, c_seeker, c_shell, c_shot, c_shout, c_shouted,
     c_spat, c_spirit, c_spit, c_splits, c_stalks, c_strewn, c_under, c_wave,
-    c_wheel, c_worn, model)
+    c_wheel, c_whip, c_worn, model)
 from arika_skills import ALL_HITS
 from arika_sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
@@ -6242,6 +6242,7 @@ def whirl(fighter, _heavy):
     fighter.play(slot_of(fighter, 153), 0, 0.02)
     fighter.keep_safe(13)
     fighter.sword(DRAWN)
+    fighter.m_sword.m_both = True
     phase = since = spun = age = 0
 
     def flare(group):
@@ -6415,6 +6416,202 @@ def wheel(fighter, _heavy):
 
 
 
+
+WHIP_CHARGES, WHIP_ENDS = 60, (3, 1)                # in the air, on the floor
+
+
+def whip(fighter, heavy):
+    """0x222CC0, 0x222EE0: longer the longer it is held, up to a second."""
+    slot, index = slot_of(fighter, 136), 2 * heavy
+    fighter.face()
+    fighter.play(slot, index, 0.02)
+    fighter.keep_safe(15)
+    phase = time = 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        action = fighter.m_action
+        if phase == 0:
+            if action.frame >= 5:
+                phase = 1
+                fighter.stop_time('Head')
+                fighter.spend(FOR_SUPERS)
+                says(fighter, 17)
+                shot = shoot(fighter, c_whip, 0x4B0AB0 + 72 * heavy, AT_FEET,
+                             (0.0, 10.0, 8.0), 2, look='e09373')
+        elif phase in (1, 2):
+            if phase == 1:
+                phase = 2
+                fighter.sound(68)
+            time += 1
+            if time > 8:
+                phase, time = 3, 0
+        elif phase == 3:
+            held = fighter.m_seen[0][0] & (LIGHT | HEAVY)
+            if held:
+                time = min(WHIP_CHARGES, time + 1)
+            if not held or time >= WHIP_CHARGES:
+                phase = 4
+                shot.let_go(0.28 + 0.3 * time / WHIP_CHARGES)
+                fighter.sound(4, OWN)
+                says(fighter, 18)
+                fighter.play(slot, index + 1, 0.02)
+                fighter.advance()
+                ends = fighter.m_action.length - WHIP_ENDS[
+                    fighter.m_grounded]
+        elif action.frame >= ends or action.m_finished:
+            fighter.come_to_rest()
+
+
+
+
+# Of the leap (0x4F8200 and on), light and heavy: how fast it rises, when the
+# button may be pressed for the dive, when it would fall slower; how steep a
+# dive is by the button. In it he turns so far each frame, for so long.
+RISES_BY, DIVES_AT, HANGS_AT = (2.7, 3.2), (24, 30), (25, 29)
+STEEP, ROLLS, ROLLS_FOR = (math.pi / 3, math.radians(35)), math.pi / 5, 43
+ROLL_WHIRS, ROLL_BLOWS, LOWER = 5, 2, -20.0
+
+
+def rolls(fighter, heavy):
+    """0x204A10, 0x204C70: leaps, and with a button dives, rolling."""
+    slot, own = slot_of(fighter, 38), fighter.m_moves.m_number == 12
+    other = 0 if own else int(fighter.m_sword.m_other)
+    hovers = fighter.m_stance == HOVERING
+    fighter.halt()
+    fighter.face()
+    fighter.m_careful = fighter.m_still = True
+    fighter.play(slot, other, 0.02)
+    way, high = fighter.m_angle, fighter.m_position[1] - LOWER
+    fighter.sword(DRAWN)
+    fighter.gain(4)
+    fighter.sound(23 if own else 13, VOICE)
+    phase = rolled = since = blows = 0
+    whirred, risen = [], 0.0
+
+    def whir(which=None):
+        """0x205BE0"""
+        if which is not None:
+            if which in whirred or fighter.m_action.frame < (8, 4)[which]:
+                return
+            whirred.append(which)
+        if own:
+            fighter.sound(1, OWN)
+        else:
+            fighter.sound(22)
+
+    def down():
+        return fighter.m_grounded or (
+            hovers and fighter.m_position[1] < high)
+
+    def lands():
+        """0x205914: one who hovered goes on to do so."""
+        nonlocal phase
+        fighter.play(slot, 8, 0.02)
+        fighter.halt()
+        phase = 6
+
+    def ends():
+        fighter.m_tumble = 0.0
+        fighter.m_careful = fighter.m_still = False
+        fighter.sword(SHEATHED)
+        fighter.come_to_rest()
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        action = fighter.m_action
+        frame = action.frame
+        if phase == 0:
+            fighter.face()
+            fighter.sword(SHINES, 2)
+            whir(0)
+            if frame >= 11:
+                phase, risen = 1, fighter.m_position[1]
+                if heavy:
+                    along(fighter, 0.0, 1.5, 0.0)
+                else:
+                    fighter.halt()
+                fighter.m_speed[1] = RISES_BY[heavy]
+                x, _y, z = fighter.ahead()
+                fighter.m_drag = [-0.1 * x, 0.0, -0.1 * z]
+                fighter.m_pull = [0.0, -0.18, 0.0]
+        elif phase == 1:
+            fighter.sword(FADES, 22)
+            if frame >= 24:
+                fighter.m_careful = False
+            if frame >= HANGS_AT[heavy]:
+                fighter.m_pull = [0.0, -0.07, 0.0]
+            if fighter.m_grounded or (
+                    hovers and fighter.m_position[1] <= risen):
+                if fighter.m_grounded:
+                    fighter.sound(12)
+                fighter.halt()
+                fighter.play(slot, 3, 0.02)
+                phase = 2
+            elif abs(frame - DIVES_AT[heavy]) <= 5:
+                button = random.choice((LIGHT, HEAVY)) if (
+                    fighter.m_computer) else fighter._pressed(HEAVY) or (
+                        fighter._pressed(LIGHT))
+                if button:
+                    phase = 3
+                    fighter.m_angle = way
+                    fighter.play(slot, 4 + other, 0.02)
+                    along(fighter, STEEP[button == HEAVY], 4 / 3, 0.0)
+                    fighter.m_pull = [0.0] * 3
+                    fighter.sound(19 if own else 21, VOICE)
+        elif phase == 2:
+            fighter.sword(SHEATHED, 25)
+            if action.m_finished:
+                ends()
+        elif phase == 3:
+            whir(1)
+            if action.m_finished:
+                phase = 4
+                fighter.sword(SHINES)
+                fighter.m_careful = False
+        elif phase == 4:
+            fighter.m_tumble = _around(fighter.m_tumble + ROLLS)
+            if rolled % ROLL_WHIRS == 0:
+                whir()
+            if fighter.m_landed:
+                since += 1
+                if blows < ROLL_BLOWS and since >= 5:
+                    blows, since = blows + 1, 0
+                    fighter.m_hit, fighter.m_struck = 0, False
+                    fighter.m_landed = False
+            rolled += 1
+            if fighter.m_grounded or rolled > ROLLS_FOR + 1:
+                fighter.m_tumble = 0.0
+                if down():
+                    lands()
+                    fighter.sword(SHEATHED)
+                    if hovers:
+                        phase, since = 20, 20
+                        fighter.play(401, 0, 0.8333334)
+                else:
+                    phase = 5
+                    fighter.halt()
+                    fighter.m_pull = [0.0, -0.18, 0.0]
+                    fighter.play(slot, 7, 0.02)
+                    fighter.sword(SHEATHED if slot == 275 else FADES)
+        elif phase == 5:
+            if down() and action.m_finished:
+                lands()
+                if hovers:
+                    fighter.sword(SHEATHED)
+        elif phase == 6:
+            fighter.sword(SHEATHED, 2)
+            if action.m_finished:
+                ends()
+        else:
+            since -= 1
+            if since <= 0:
+                ends()
+
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -6468,13 +6665,15 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            81: loaded,
            153: whirl,
            139: wheel,
+           136: whip,
+           38: rolls,
            147: blast_flurry,
            210: parry}                          # 10, as a card teaches it
 ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 118,
-          119, 120, 134, 135, 139, 141, 142, 146, 147, 148, 149, 150, 152,
-          153}
+          119, 120, 134, 135, 136, 139, 141, 142, 146, 147, 148, 149, 150,
+          152, 153}
 ALL_OF_IT = {117, 133, 137, 144, 145, (5, 104)}   # an ultimate one takes 240
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES

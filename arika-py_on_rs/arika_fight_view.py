@@ -32,8 +32,8 @@ from arika_stage_break_preview import c_stage_break_preview
 from arika_stages import build_stage_gltf, parse_stg
 from arika_sight import c_sight
 from arika_shots import (
-    flares, model as shot_model, models as shot_models)
-from arika_sword import FULL, HAND, OTHER, PIECES, STREAK, SWORDS
+    c_whip, flares, model as shot_model, models as shot_models)
+from arika_sword import FULL, HAND, LEFT, OTHER, PIECES, STREAK, SWORDS
 from arika_wish_view import (
     c_actor, c_renderer, camera_matrix, place_matrix, shown_parts)
 
@@ -129,7 +129,8 @@ class c_body:
         self.m_open = hands['left'], hands['right']
         self.m_golden = fighter.m_super_form
         self.m_swords = set() if fighter.m_sword is None else {
-            fighter.m_sword.m_blade}
+            fighter.m_sword.m_blade} | (
+                {SWORDS[27][0], OTHER[0]} if fighter.m_sword.m_both else set())
 
     def place(self, fighter):
         """Where the bones are in the world; returns the matrix of the head."""
@@ -174,6 +175,10 @@ class c_body:
                 (fighter.m_moves.m_size,) * 3) @ place_matrix(
                     (0, 0, 0), (-up, 0, 0, up))
         else:
+            return
+        if sword.m_both:
+            self._hang(worlds, SWORDS[27][0], place)
+            self._hang(worlds, OTHER[0], worlds[self.m_names[LEFT]])
             return
         for batch in self.m_actor.m_batches:
             if batch['name'] == sword.m_blade:
@@ -485,7 +490,9 @@ class c_fight_view:
         """0x3B2CB0: the head, and a body that bends with the joints."""
         flying = self.m_fight.m_blasts.m_beams
         for shot in flying:
-            if not isinstance(shot, c_beam):
+            if isinstance(shot, c_whip):
+                self._draw_whip(matrix, shot)
+            elif not isinstance(shot, c_beam):
                 self._draw_shot(matrix, shot)
         for beam, actor in zip((one for one in flying if isinstance(
                 one, c_beam)), self.m_beams):
@@ -504,6 +511,22 @@ class c_fight_view:
                     continue
                 place = matrix if 'bones' in batch else matrix @ head
                 self.m_renderer.draw(batch, place, (1, 1, 1, 1), 'light', 0.0)
+
+    def _draw_whip(self, matrix, whip):
+        """0x3CF100: bent along its joints."""
+        if whip.m_most is None or whip.m_wide <= 1e-3:
+            return
+        actor, bones = self.m_shots[whip.m_look], whip.bones()
+        for index, node in enumerate(actor.m_document['nodes']):
+            if node.get('name') in bones:
+                actor.m_worlds[index] = bones[node['name']]
+        actor.bend(None)
+        for batch in actor.m_batches:
+            if not batch['name'].startswith('Fi'):
+                self.m_renderer.draw(
+                    batch, matrix if 'bones' in batch else matrix @ (
+                        actor.m_worlds[batch['node']]),
+                    (1, 1, 1, 1), 'light', 0.0)
 
     def _draw_shot(self, matrix, shot):
         if shot.m_place is None or shot.m_look is None:

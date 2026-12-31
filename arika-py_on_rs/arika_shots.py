@@ -67,9 +67,9 @@ TAUGHT_MODELS = {
     65: 'e02302', 67: 'e09304', 68: 'e09305', 69: 'e03306', 70: 'e03307',
     71: 'e05308', 72: 'e05309', 73: 'e10310', 74: 'e10311', 79: 'e11316',
     80: 'e11317', 81: 'e12318', 82: 'e12319', 85: 'e25322', 88: 'e26325',
-    90: 'e11379', 133: 'e01370', 135: 'e02372', 137: 'e03253', 139: 'e10376',
-    142: 'e11379', 143: 'e12349', 144: 'e22381', 145: 'e02340',
-    152: 'e29389', (2, 66): 'e02303', (4, 66): 'e04314'}
+    90: 'e11379', 133: 'e01370', 135: 'e02372', 136: 'e09373', 137: 'e03253',
+    139: 'e10376', 142: 'e11379', 143: 'e12349', 144: 'e22381',
+    145: 'e02340', 152: 'e29389', (2, 66): 'e02303', (4, 66): 'e04314'}
 TAUGHT_FLARES = {
     57: 'eff/e27/e27294', 78: 'eff/e04/e04315', 79: 'eff/e11/e11316',
     85: 'eff/e25/e25322', 86: 'eff/e01/e01323', 87: 'eff/e26/e26324',
@@ -1749,6 +1749,113 @@ class c_lance(c_shot):
         """0x3DD9A0"""
         return [(self.m_place + self.ahead() * 10 * self.m_size[2],
                  self.m_place)]
+
+
+class c_whip(c_shot):
+    """0x3CEA70, 0x3CF100: five pieces that hang on the hand and swing."""
+    STAYS, m_rises, LOST = True, None, 36
+    PART, GROWS, LASTS, SHRINKS = 38.18076, 8, 15, 15
+    BENDS, CALMS = math.radians(40), math.radians(40) / 60
+    SWINGS, LEVELS = 2 * math.pi / 100, (2, 2, 3, 3, 3)     # 0x4FC778
+
+    def __init__(self, *arguments, **more):
+        super().__init__(*arguments, **more)
+        self.m_most, self.m_wide, self.m_time = None, 0.0, 0
+        self.m_phase, self.m_solid = 'waits', False
+        self.m_swung, self.m_bends, self.m_bend = 0, self.BENDS, self.BENDS
+
+    def let_go(self, width):
+        self.m_most = width
+
+    def rise(self):
+        return self.m_level
+
+    def step(self):
+        self.m_age += 1
+        self.m_from = self.m_place
+        if self.m_state == GONE:
+            return
+        if self.m_owner.m_state == self.LOST:
+            self.m_state, self.m_solid = GONE, False
+        elif self.m_most is None:
+            self.m_solid = False
+        else:
+            self._swing()
+
+    def _swing(self):
+        if self.m_phase == 'waits':
+            self.m_phase, self.m_solid = 'grows', True
+        if self.m_phase == 'grows':
+            self.m_time += 1
+            self.m_wide = self.m_most * math.sin(
+                math.pi / 2 * self.m_time / self.GROWS)
+            if self.m_time >= self.GROWS:
+                self.m_phase, self.m_time = 'lasts', 0
+        elif self.m_phase == 'lasts':
+            self.m_time += 1
+            if self.m_time >= self.LASTS:
+                self.m_phase, self.m_time = 'shrinks', 0
+                self.m_solid = False
+        else:
+            self.m_time += 1
+            if self.m_time >= self.SHRINKS:
+                self.m_state = GONE
+                return
+            self.m_wide = self.m_most * (1 - math.sin(
+                math.pi / 2 * self.m_time / self.SHRINKS))
+        self.m_swung += 1
+        self.m_bends = max(0.0, self.m_bends - self.CALMS)
+        self.m_bend = self.m_bends * math.cos(self.SWINGS * self.m_swung)
+
+    def joints(self):
+        """Where they are, by the hand: along it, and to the side."""
+        far = side = 0.0
+        out = [(far, side)]
+        for index in range(len(self.LEVELS)):
+            far += self.PART * math.cos(index * self.m_bend)
+            side += self.PART * math.sin(index * self.m_bend)
+            out.append((far, side))
+        return [np.array(self.m_owner.reach(self.m_owner, 'RHand', (
+            self.m_wide * far, 0.0, 2 + self.m_wide * side)))
+                for far, side in out]
+
+    def bones(self):
+        """0x3CF460: the places of its joints, for the picture."""
+        def turn(axis, angle):
+            out, (one, two) = np.eye(4), [(1, 2), (2, 0), (0, 1)][axis]
+            out[one, one] = out[two, two] = math.cos(angle)
+            out[two, one] = math.sin(angle)
+            out[one, two] = -out[two, one]
+            return out
+
+        def ahead(x, z=0.0):
+            out = np.eye(4)
+            out[0, 3], out[2, 3] = x, z
+            return out
+        hand, middle = np.eye(4), np.array(self.m_owner.reach(
+            self.m_owner, 'RHand', (0.0, 0.0, 0.0)))
+        for axis in range(3):
+            hand[:3, axis] = self.m_owner.reach(
+                self.m_owner, 'RHand', np.eye(3)[axis]) - middle
+        hand[:3, 3], quarter = middle, math.pi / 2
+        out = {'BdBA': hand @ ahead(0.0, 2.0) @ turn(1, quarter) @ turn(
+            2, quarter) @ np.diag((1.0, self.m_wide, self.m_wide, 1.0))}
+        out['SkRoot'] = out['SkBA'] = last = out['BdBA'] @ turn(1, -quarter)
+        for letter in 'BCDEF':
+            last = out['SkB' + letter] = last @ ahead(self.PART) @ turn(
+                2, self.m_bend)
+        out['SkBG'] = last @ ahead(self.PART)
+        return out
+
+    def pieces(self):
+        """0x3CED20"""
+        if self.m_most is None or self.m_state == GONE:
+            return []
+        joints = self.joints()
+        return list(zip(joints, joints[1:]))
+
+    def shows(self, _name):
+        return False                                # `_draw_whip` does
 
 
 class c_ring(c_shot):
