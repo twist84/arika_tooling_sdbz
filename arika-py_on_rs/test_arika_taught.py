@@ -14,8 +14,8 @@ from arika_native_skill_data import OWN_SKILLS
 from arika_native_special_data import (
     CARD_MOVES, RANKS, SHARED, SPECIALS)
 from arika_shots import (
-    GONE, c_big_bang, c_big_burst, c_called, c_fire, c_guided, c_kiai, c_shot,
-    c_spirit, c_stalks, flares, models)
+    GONE, c_bent, c_big_bang, c_big_burst, c_called, c_charged, c_column,
+    c_fire, c_guided, c_kiai, c_shot, c_spirit, c_stalks, flares, models)
 from arika_skills import c_skills
 from test_arika_fighter import c_lengths
 from test_arika_hits import a_hit
@@ -24,8 +24,8 @@ from test_arika_specials import (
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
-NOT_YET = {19, 38, 68, 72, 73, 74, 79, 80, 81, 83, 85, 87, 88, 136, 139, 142,
-           143, 144, 146, 148, 149, 150, 151, 152, 153}
+NOT_YET = {38, 73, 74, 79, 80, 81, 85, 87, 88, 136, 139, 142, 144, 146, 148,
+           149, 150, 151, 152, 153}
 BOTH = 0x240                            # light and heavy together
 
 
@@ -185,17 +185,20 @@ class c_original_tests(unittest.TestCase):
         return struct.unpack_from(form, self.m_elf, place - 0xFFF80)
 
     def _compare(self, kind, number, script, lengths=None, hits=None,
-                 **more):
+                 other=lambda _frame: 0, **more):
         from fighter_oracle import compare
         hits = hits or {210: c_parry_hits, 44: c_grip_hits}.get(
             kind, c_shot_hits)
         shared = 0 if kind is None else bits(kind)
-        self.assertIn(SPECIAL, compare(
+        seen = compare(
             self.m_elf, (number, 1), frames=len(script),
             lengths=lengths or c_long(),
             positions=((-12, 0, 0), (12, 0, 0)), hits=hits(), meets=near,
-            script=lambda index, frame: 0 if index else script[frame],
-            blasts=shots, gauge=240, shared=shared, **more))
+            script=(lambda index, frame: other(frame) if index else (
+                script[frame])),
+            blasts=shots, gauge=240, shared=shared, **more)
+        self.assertIn(SPECIAL, seen)
+        return seen
 
     def test_the_tables(self):
         for place, (kind, rank, commands) in enumerate(SHARED):
@@ -347,6 +350,47 @@ class c_original_tests(unittest.TestCase):
     def test_nobody_grabs_who_blocks(self):
         self.assertNotIn(51, self._giant(3, [0], guards=True))
 
+    def _caught(self, number, kind, leaps=False, then=()):
+        """One that takes the opponent; both are as high. What was heard."""
+        place, row = next((place, row[2][0]) for place, row in enumerate(
+            CARD_MOVES[number]) if row[0] == kind)
+        ways = [way & ~0x20 for way in row[2:-1]]
+        if row[0] == 3:                             # all the way round
+            ways = [(1, 8, 2, 4)[step % 4] for step in range(len(ways))]
+        up = [JUMP] * 3 + [0] * 14 if leaps else []
+        script = up + enter(ways, row[-1] if row[1] & 1 else LIGHT) + [
+            0] * 8 + list(then) + [0] * 270
+        seen = self._compare(
+            None, number, script, hits=c_grip_hits, own=1 << place,
+            other=lambda frame: JUMP if leaps and frame < 3 else 0)
+        self.assertIn(51, seen, (number, kind))
+
+    def test_the_ball_that_catches(self):           # and is turned
+        self._caught(9, 68, then=[0] * 24 + [DOWN] * 40 + [UP] * 30)
+        self._caught(9, 68, True)
+
+    def test_a_juggle_ends_harder(self):
+        self._caught(22, 83)
+        self._caught(22, 83, True, [
+            0, 0, UP, UP, DOWN, DOWN, *[DOWN | LIGHT | HEAVY] * 2, 0, 0,
+            0, 0] * 3)
+
+    def test_a_blast_from_below(self):
+        self._caught(12, 143)
+        self._caught(12, 143, True)
+
+    def test_who_is_missed_by_those(self):
+        self._own(9, 68)
+        self._own(22, 83)
+
+    def test_the_moves_of_gohan(self):
+        self._own(5, 19)
+        self._own(27, 19)
+        self._own(5, 72)
+
+    def test_he_sets_the_ball_off(self):
+        self._own(5, 19, taps=True)
+
     def test_the_spiral(self):
         self._own(3, 70)
 
@@ -391,6 +435,12 @@ class c_original_tests(unittest.TestCase):
                 (0x3C0D60, 0x4AF068, dict(
                     shot=c_stalks, heavy=True, level=2)),
                 (0x3C2F80, 0x4AF698, dict(shot=c_shot)),
+                (0x3AEA60, 0x4ACEF0, dict(shot=c_column)),
+                (0x3AEA60, 0x4ACFC8, dict(shot=c_column, level=3)),
+                (0x3BB0B0, 0x4AE2E8, dict(
+                    shot=c_charged, power=110, burst=RECORDS[0x4ABEF0])),
+                (0x3C3CF0, 0x4AF6F0, dict(
+                    shot=c_bent, bend=0.0698, goal=(20.0, 14.0, -30.0))),
                 (0x3A8520, 0x4AC2A0, dict(shot=c_kiai)),
                 (0x3A8520, 0x4AC2E8, dict(shot=c_kiai, heavy=True)),
                 (0x3DF4A0, 0x4B1F60, dict(shot=c_here, scale=0.7))):

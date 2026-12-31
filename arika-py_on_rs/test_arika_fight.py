@@ -9,13 +9,16 @@ import unittest
 import numpy as np
 
 import arika_fight as fight
+from arika_fight_camera import c_fight_camera
 from arika_fighter import DOWN, JUMP, LIGHT
+from arika_fighter_throws import GRABS
 from arika_game import c_run
 from arika_last_fight import CELL, ENDING, ENTER, RING, c_cell_arrives
 from arika_native_fight_data import STARTS
 from arika_native_select_flow import c_native_select_flow
 from arika_rounds import FIGHT, LEAVE
-from arika_scenes import LOSER, entrance_script, stage_script, winner_script
+from arika_scenes import (
+    LOSER, entrance_script, film_script, stage_script, winner_script)
 
 ARCHIVE = os.environ.get('SDBZ_EU_BETA_DATA')       # folder of INFO.DAT
 HAS_WGPU = importlib.util.find_spec('wgpu') is not None
@@ -86,6 +89,24 @@ class c_camera_tests(unittest.TestCase):
         self.same(np.subtract(steady[1], steady[0]), (0, 0, 1))
 
 
+class c_hand_over_tests(unittest.TestCase):
+    def test_the_match_goes_on_from_another_camera(self):
+        """0x2B3130"""
+        from types import SimpleNamespace
+        two = [SimpleNamespace(
+            m_position=[side * 20.0, 6.0, 0.0], m_standing=6.0,
+            m_mirrored=False) for side in (-1, 1)]
+        camera = c_fight_camera(two)
+        steady = camera.camera()
+        other = (-12.0, 14.0, 33.0), (1.0, 9.0, 5.0), 4.0, 25.0
+        camera.take_over(other)
+        for one, two_ in zip(camera.camera(), (*other[:3], steady[3])):
+            np.testing.assert_allclose(one, two_, atol=1e-6)
+        for _frame in range(200):
+            camera.step()
+        np.testing.assert_allclose(camera.camera()[0], steady[0], atol=0.1)
+
+
 class c_choice_tests(unittest.TestCase):
     def test_the_menu_tells_who_fights_and_where(self):
         for mode in (1, 2, 3, 4):
@@ -139,6 +160,72 @@ class c_match_tests(unittest.TestCase):
         match.step()
         self.assertEqual(match.camera(), steady())
         self.assertTrue(match.m_trembles.m_running)
+
+    def test_a_super_has_its_own_camera(self):
+        """From where it is to beside the fighter, and back again."""
+        name = film_script(5)
+        files = {**self.m_files, **read_files([name])}
+        match = fight.c_fight(files, 3, (5, 23))
+        while match.m_rounds.m_phase != FIGHT:
+            match.step()
+        one, before = match.m_fighters[0], match.camera()
+        step, news = one.step, [('still',)]
+
+        def stops(held):
+            step(held)
+            one.m_news += news
+            news.clear()
+        one.step = stops
+        match.step()
+        seen, dark = [], 0
+        for _frame in range(90):
+            match.step()
+            dark += match.light() == fight.DARK
+            seen.append(match.camera())
+        self.assertEqual((dark, match.light()), (fight.STILL - 1, 1.0))
+        self.assertIsNone(match.m_film)
+        self.assertLess(math.dist(seen[30][0], one.m_position), 60)
+        self.assertGreater(math.dist(before[0], seen[30][0]), 10)
+        self.assertEqual(seen[30], seen[20])
+        for old, new in zip(seen, seen[1:]):            # it never jumps
+            self.assertLess(math.dist(old[0], new[0]), 12)
+
+    def test_a_throw_has_its_own_camera(self):
+        """0x31AB30: one for each throw, from both sides; it ends with it."""
+        name = film_script(23)
+        files = {**self.m_files, **read_files([name])}
+        for back in (False, True):
+            match = fight.c_fight(files, 3, (5, 23))
+            while match.m_rounds.m_phase != FIGHT:
+                match.step()
+            one, two = match.m_fighters
+            two.m_position[:] = [place + far for place, far in zip(
+                one.m_position, (6.0, 0.0, 0.0))]
+            asked, film = [], match.film
+            match.film = lambda index, which: (
+                asked.append((index, which)), film(index, which))
+            match.step()
+            two.enter(GRABS)
+            two.m_backward = back
+            on = 0
+            for _frame in range(200):
+                match.step()
+                on += match.m_film is not None
+            self.assertEqual(asked, [(1, 2 + 2 * two.m_mirrored + back)])
+            self.assertGreater(on, 80)
+            self.assertIsNone(match.m_film)
+
+    def test_a_throw_that_breaks_off_gives_the_camera_back(self):
+        files = {**self.m_files, **read_files([film_script(5)])}
+        match = fight.c_fight(files, 3, (5, 23))
+        while match.m_rounds.m_phase != FIGHT:
+            match.step()
+        match.film(0, 2)
+        match.step()
+        match._cut(1)                               # not his to end
+        self.assertIsNotNone(match.m_film)
+        match._cut(0)
+        self.assertIsNone(match.m_film)
 
     def test_a_knockout_shakes_most(self):
         match = fight.c_fight(self.m_files, 12, (1, 30))

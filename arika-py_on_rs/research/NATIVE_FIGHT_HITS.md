@@ -53,11 +53,12 @@ row on less by 5 % for each, up to 65 %, later 80 %.
 | 7 | is blown away, spinning; cannot be hit after 12 frames |
 | 10, 11 | is dazed (`0x316F20`): stays there for 120 frames, 2 less for every three presses; 6 instead when it was dazed before in the same combo, or without health |
 | 12 | like 6, but like 7 the second time before one is down |
-| 13 | not played yet; only move 88 of Buu has it (motion 171) |
+| 13 | not played yet; only move 88 of Buu has it (motion 171, `0x371940`) |
 | 14 | a flinch of 43 frames (`0x381600`, motion 156) |
 | 17 | lands, once more up with half the speed, and slides |
 | 18 | is stuck on a wall, then falls down |
 | 19 | is thrown up by the floor, then 17 |
+| 21 | in a ball until the floor, then 27 (`0x3155D0`) |
 
 Then one lies (37) for at least 30 frames of floor. Guard or nothing gets up at
 once (38), a direction rolls ahead, back or aside (39 to 42). With a direction,

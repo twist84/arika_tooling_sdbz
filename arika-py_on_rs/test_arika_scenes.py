@@ -7,6 +7,8 @@ from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
+
 import arika_native_fight_data as data
 from arika_audio import HEADER
 from arika_audio_import import encode_adpcm
@@ -18,8 +20,8 @@ from arika_scene_script import (
     STRING, UPDATE, VARIABLE, c_machine, c_program, scripts)
 from arika_scenes import (
     LASTS, LOSER, SAME, c_after_a_match, c_before_a_match, c_curve,
-    c_glide, c_scene, c_scene_camera, c_veil, entrance_script, stage_script,
-    winner_script)
+    c_glide, c_scene, c_scene_camera, c_veil, entrance_script, film_script,
+    stage_script, winner_script)
 from arika_speech import BEGINS
 
 ELF, DATA = (os.environ.get(name) for name in (
@@ -176,6 +178,16 @@ class c_camera_tests(unittest.TestCase):
         scene.step()
         for value, wanted in zip(scene.m_camera.camera()[0], (13, 7, -1)):
             self.assertAlmostEqual(value, wanted)
+
+    def test_beside_the_camera(self):
+        """Along its own axes, which its roll tilts; more is further back."""
+        for roll in (0.0, 90.0):
+            camera = c_scene_camera(((0, 0, 40), (0, 0, 0), roll, 30.0))
+            scene = c_scene(scripts(compiled(lasting(3)))[0], camera, c_veil())
+            place = scene._place('C')
+            np.testing.assert_allclose(place((0, 0, 10)), (0, 0, 50))
+            np.testing.assert_allclose(place((5, 0, 0)), (
+                (0, 5, 40) if roll else (5, 0, 40)), atol=1e-9)
 
     def test_the_veil(self):
         veil = c_veil()
@@ -375,9 +387,9 @@ class c_original_scene_tests(unittest.TestCase):
             file.seek(entry.offset)
             return file.read(entry.size)
 
-    def compare(self, name, mine=0, flags=(), frames=600):
+    def compare(self, name, mine=0, flags=(), frames=600, which=0):
         from scenes_oracle import c_native_scene
-        script, age, veil = scripts(self.read(name))[0], [0], c_veil()
+        script, age, veil = scripts(self.read(name))[which], [0], c_veil()
         two = [c_somebody(1, *one) for one in PEOPLE]
         ours = c_scene(script, c_scene_camera(CAMERA), veil, two, mine,
                        lambda fighter: fighter.m_head, flags)
@@ -450,6 +462,46 @@ class c_original_scene_tests(unittest.TestCase):
     def test_losers(self):
         self.compare(LOSER, 0, (), 280)
         self.compare(winner_script(28), 0, (2,), 280)
+
+    def films(self, numbers):
+        """Those of a super, for either side of the picture."""
+        for number in numbers:
+            for which in (0, 1):
+                with self.subTest(number=number, which=which):
+                    self.assertLess(self.compare(
+                        film_script(number), which, which=which), 50)
+
+    def test_the_match_takes_the_camera_back(self):
+        from fighter_oracle import compare_hand_over
+        from test_arika_fighter import c_lengths
+        for apart in (24, 90):
+            for side in (1, -1):
+                compare_hand_over(self.m_elf, c_lengths(), apart, (
+                    (26.4 * side - apart / 2, 9.4, 29.8 * side),
+                    (4.9 - apart / 2, 11.9, -0.3 * side), 0.0, 30.0))
+
+    def throws(self, numbers):
+        """Both throws, from both sides; the giant has seven more."""
+        for number in numbers:
+            for which in range(2, 13 if number in (3, 30) else 6):
+                with self.subTest(number=number, which=which):
+                    self.assertGreater(self.compare(
+                        film_script(number), which % 2, which=which), 60)
+
+    def test_throws_1(self):
+        self.throws(NUMBERS[::3])
+
+    def test_throws_2(self):
+        self.throws(NUMBERS[1::3])
+
+    def test_throws_3(self):
+        self.throws(NUMBERS[2::3])
+
+    def test_supers_1(self):
+        self.films(NUMBERS[::2])
+
+    def test_supers_2(self):
+        self.films(NUMBERS[1::2])
 
     def test_same_scripts(self):
         self.assertEqual(set(SAME) & {1, 2, 3, 4, 5, 6, 7, 10, 12}, set())

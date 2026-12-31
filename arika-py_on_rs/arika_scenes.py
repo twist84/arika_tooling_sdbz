@@ -7,6 +7,8 @@ EU beta (0x3F8D00, 0x3E42D0), and of the one after a match (0x3E5160).
 import math
 import random
 
+import numpy as np
+
 from arika_native_loading import SKIP, c_letters
 from arika_scene_script import c_machine, c_program, scripts
 from arika_speech import c_speech
@@ -29,6 +31,11 @@ def stage_script(stage):
 
 def entrance_script(number):
     return 'spt/fgt/def%02d.spt' % number
+
+
+def film_script(number):
+    """The camera of its throws and special moves."""
+    return 'spt/ply/pl%02d.spt' % number
 
 
 def winner_script(number):
@@ -235,7 +242,8 @@ class c_scene:
             0x3C: lambda: float(not self.m_veil.busy()),
             0x4A: lambda _sound: float(             # 0x2E22E0
                 self.m_speech is None or not self.m_speech.speaks()),
-            0x4B: self.m_camera.m_trembles.start}
+            0x4B: self.m_camera.m_trembles.start,
+            0x4C: self.m_camera.m_trembles.stop}
 
     def _call(self, function, values):
         if function not in self.m_does:
@@ -246,12 +254,25 @@ class c_scene:
         return self.m_mine if mine else 1 - self.m_mine
 
     def _fighter(self, name):
-        return self.m_fighters[int(name[0]) - 1]
+        """0x2E1F50: me, the enemy, or by the number."""
+        return self.m_fighters[{
+            'M': self.m_mine, 'E': 1 - self.m_mine}.get(name[0]) if (
+                name[0] in 'ME') else int(name[0]) - 1]
 
     def _place(self, name):
         """0x2E0BD0: what turns a point beside somebody into the world."""
         if name == 'W':
             return list
+        if name == 'C':                             # in its own axes
+            eye, target = (np.array(glide.m_values, float) for glide in (
+                self.m_camera.m_eye, self.m_camera.m_target))
+            back = (eye - target) / np.linalg.norm(eye - target)
+            right = np.cross((0.0, 1.0, 0.0), back)
+            right /= np.linalg.norm(right)
+            up, roll = np.cross(back, right), self.m_camera.m_roll.m_values[0]
+            c, s = math.cos(roll), math.sin(roll)
+            axes = np.array([c * right + s * up, c * up - s * right, back])
+            return lambda point: list(eye + np.array(point) @ axes)
         fighter = self._fighter(name)
         x, y, z = (fighter.m_position if name.endswith('F')
                    else self.m_head(fighter))
@@ -317,6 +338,26 @@ class c_scene:
         self._carried()
         self.m_camera.step()
         return over
+
+
+class c_film:
+    """0x1D9730: one script of a fighter shows a part of the match."""
+
+    def __init__(self, script, camera, fighters, mine, head=None):
+        self.m_mine, self.m_camera = mine, c_scene_camera(camera)
+        self.m_scene = c_scene(script, self.m_camera, c_veil(), fighters,
+                               mine, head)
+
+    def step(self):
+        """True once it is over."""
+        return self.m_scene.step()
+
+    def camera(self):
+        return self.m_camera.camera()
+
+    def stop(self):
+        """0x1D9800"""
+        self.m_scene.m_machine.stop()
 
 
 def move(fighters, pose):

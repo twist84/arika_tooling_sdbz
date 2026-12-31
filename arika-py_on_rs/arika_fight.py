@@ -27,9 +27,10 @@ from arika_native_hit_data import PUSHES
 from arika_native_sound_data import SPARK
 from arika_nimbus import ride
 from arika_rounds import CHEER, LEAVE, SECONDS, WINS, c_rounds
+from arika_scene_script import scripts as scene_scripts
 from arika_scenes import (
-    LOSER, c_after_a_match, c_before_a_match, entrance_script, stage_script,
-    winner_script)
+    LOSER, c_after_a_match, c_before_a_match, c_film, entrance_script,
+    film_script, stage_script, winner_script)
 from arika_planet import STAGE as PLANET, c_planet
 from arika_shots import flares, model, models
 from arika_skills import c_skills
@@ -82,7 +83,7 @@ def needed(stage, numbers, skills=None):
             names += [flare + '.ebz', flare + 'z.mdl', flare + 'z.pix']
     return names + puff_files(stage)
 # How many frames all stand still when a super begins.
-STILL = 50
+STILL, DARK = 50, 0.35                  # and how bright the stage is then
 
 
 class c_motions:
@@ -188,6 +189,8 @@ class c_fight:
                 name: data for name, data in files.items()
                 if name.startswith(tuple(
                     line_file(number, '') for number in numbers))})
+        self.m_films = [scene_scripts(files[film_script(number)]) if (
+            film_script(number) in files) else [] for number in numbers]
         self.m_talks = [face_programs(files[name]) if name in files else None
                         for name in (fighter_file(number) + '.ani'
                                      for number in numbers)]
@@ -284,7 +287,7 @@ class c_fight:
 
     def _begin(self, rated=True):
         """A round: both back to where they began."""
-        self.m_after, self.m_still = None, 0
+        self.m_after, self.m_still, self.m_film = None, 0, None
         self._set_up(self.m_places)
         self.m_camera, self.m_trembles = (
             c_fight_camera(self.m_fighters), c_trembles())
@@ -480,6 +483,7 @@ class c_fight:
             return True
         if self.m_still:                        # 0x2D54B0: during a super
             self.m_still -= 1
+            self._roll_film()
             for fighter in self.m_fighters:
                 fighter.m_sparks, fighter.m_heard, fighter.m_news = [], [], []
             self.m_blasts.quiet()
@@ -498,9 +502,18 @@ class c_fight:
                 ride(fighter)
                 for shake in fighter.m_shakes:
                     self.m_trembles.start(*shake)
-            if any(news[0] == 'still' for fighter in self.m_fighters
-                   for news in fighter.m_news):
-                self.m_still = STILL
+            self._roll_film()
+            for index, fighter in enumerate(self.m_fighters):
+                for what, *rest in fighter.m_news:
+                    if what == 'still':
+                        self.m_still = STILL                    # 0x2D51A8
+                        self.film(index, int(fighter.m_mirrored))
+                    elif what == 'film':
+                        self.film(index, *rest)
+                    elif what == 'cut':
+                        self._cut(index)
+                    elif what == 'slow':
+                        self.m_rounds.slows(*rest, 3)
             if self.m_planet is not None:
                 self.m_planet.step(self.m_camera.m_target)
                 self.m_walls.move(self.m_planet.parts())
@@ -584,7 +597,31 @@ class c_fight:
         """The game's, whichever is on."""
         scene = self.m_before or self.m_finale or self.m_after
         return scene.camera() if scene is not None else (
-            self.m_trembles.shaken(self.m_camera.camera()))
+            self.m_trembles.shaken((self.m_film or self.m_camera).camera()))
+
+    def film(self, index, which):
+        """0x1D9730: a camera of one's own, from where it is now."""
+        if which < len(self.m_films[index]):
+            self.m_film = c_film(
+                self.m_films[index][which],
+                (self.m_film or self.m_camera).camera(), self.m_fighters,
+                index, self._head)
+
+    def _roll_film(self):
+        if self.m_film is not None and self.m_film.step():
+            self._cut()
+
+    def _cut(self, index=None):
+        """0x1D9800: the match goes on from there; only one's own."""
+        if self.m_film is None or index not in (None, self.m_film.m_mine):
+            return
+        self.m_film.stop()
+        self.m_camera.take_over(self.m_film.m_camera.steady())
+        self.m_film = None
+
+    def light(self):
+        """0x23A6C0: how bright the stage is."""
+        return DARK if self.m_still and self.scene() is None else 1.0
 
     def sprites(self, bars=True):
         """What is written over the picture: nothing over a scene but words."""

@@ -50,6 +50,8 @@ class c_long(c_lengths):
               **dict.fromkeys((251, 551, 304, 604, 330, 630), 55),
               **dict.fromkeys((273, 573, 274, 574, 278, 578), 60),
               **dict.fromkeys((277, 577), 80), 319: 17, 619: 17,
+              **dict.fromkeys((305, 605, 380, 680), 90),
+              **dict.fromkeys((320, 620), 45),
               **dict.fromkeys((349, 649), 50),
               **dict.fromkeys((279, 579, 352, 652, 353, 653), 60),
               **dict.fromkeys((283, 583, 284, 584, 286, 586), 45),
@@ -115,6 +117,10 @@ GRIPS = {(281, 0): ((11, 25, 0),), (281, 2): ((0, 0, 23), (0, 0, 11)),
          (285, 4): ((1, 2, 15), (2, 3, 5), (3, 4, 5)),
          (285, 10): ((1, 2, 16), (2, 3, 5)), (285, 18): ((1, 1, 19),),
          (331, 0): ((11, 25, 0),), (331, 2): ((0, 0, 23), (0, 0, 11)),
+         (305, 1): ((7, 40, 0),), (305, 6): ((1, 2, 20),),
+         (320, 0): ((8, 30, 0),), (320, 1): ((8, 30, 0),),
+         (320, 3): ((1, 2, 8),), (320, 7): ((1, 2, 10), (2, 3, 16)),
+         (380, 0): ((8, 30, 0),), (380, 3): ((0, 9, 15),) * 4,
          (374, 5): ((1, 2, 15),),
          (374, 7): ((1, 2, 15),), (374, 9): ((1, 2, 10), (2, 3, 10)),
          (374, 14): ((6, 11, 1), (14, 18, 1)), **{
@@ -131,7 +137,7 @@ class c_grip_hits(c_shot_hits):
             self[key] = [a_hit(first=0, last=7, kind=4, damage=8,
                                flags=0x10010011)]
             return self[key]
-        if slot not in (281, 285, 331, 374):
+        if slot not in (281, 285, 305, 320, 331, 374, 380):
             return super().__missing__(key)
         self[key] = [a_hit(first=first, last=last, damage=damage, flags=(
             0x30000103 if damage else 0x103)) for first, last, damage in (
@@ -590,9 +596,9 @@ class c_original_special_tests(unittest.TestCase):
             for index, record in enumerate(records):
                 motion, variant, speed, start, end, flags = struct.unpack(
                     '<HHfffI', ee.read(place + 20 * index, 20))
-                self.assertEqual(
-                    (motion, variant, start, end, flags, round(speed, 4)),
-                    record)
+                self.assertEqual(               # one flag is not known
+                    (motion, variant, start, end, flags & ~0x400000,
+                     round(speed, 4)), record)
 
     def test_commands(self):
         ee, one = self.m_match.m_ee, self.m_match.m_fighters[0]

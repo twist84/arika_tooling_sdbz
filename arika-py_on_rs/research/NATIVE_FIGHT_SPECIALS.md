@@ -231,6 +231,13 @@ They cost 80 of the super gauge. All stand still for 50 frames
 (`0x2D4C30`, `0x2D54B0`), and commands begun before are forgotten. A Super
 Saiyan does 5 percent more with blows, and beams grow thicker.
 
+While they stand still the stage and the sky are at 0.35 of their light
+(`0x23A6C0`); it comes back at once. The camera is a script of
+`spt/ply/plNN.spt` (`0x1D9730`), the first for who is on the left of the picture
+and the second for who is on the right: 8 frames to beside the fighter, and 46 in
+all. Then the camera of the match goes on from there (`0x2B3130`). The names `M`
+and `E` in it are the fighter and the enemy (`0x2E1F50`).
+
 ## Checked
 
 `test_arika_specials.py` compares with the ELF: the table of moves and
@@ -245,6 +252,6 @@ the shots look was only judged by eye.
 - The ring that 16 leaves on the floor (`0x3CD0D0`), the light around the leg
   of 17 as he kicks, and that 16 is without hands while they are off.
 - The one with a bomb on the back does not flash yet.
-- The own moves from cards (`NATIVE_FIGHT_SKILLS.md`), the camera and the darker stage of supers, the
+- The own moves from cards (`NATIVE_FIGHT_SKILLS.md`), the
   messages for a move just in time, and going on from one move into the next.
 - The golden light on a Super Saiyan's body; only the hair changes.

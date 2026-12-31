@@ -121,7 +121,8 @@ CUES[30] = {part: ((0, VOICE, 12),) for part in CUES[3]}
 IN_TIME = {5: 9, 12: 19, 27: 15}        # for the last blow, just in time
 # Whose strings do not whistle before each hit (0x30D020).
 QUIET = {(5, True), (12, True), (27, True)}
-STILL = {(9, 215, 2), (11, 215, 2), (12, 216, 2)}
+STILL = {(9, 215, 2), (11, 215, 2), (12, 216, 2),
+         (22, 216, 1), (29, 217, 1)}            # 0x2EE9F4
 WHISTLE, WHISTLE_BEFORE = 14, 2
 # What each fighter shouts in these moves, first and later (0x47CBC0).
 SHOUTS = {

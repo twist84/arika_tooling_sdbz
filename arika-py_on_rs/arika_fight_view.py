@@ -513,6 +513,9 @@ class c_fight_view:
         place = self._aimed(matrix, shot) @ place_matrix(
             (0, 0, 0), (*(axis * math.sin(half)), math.cos(half)),
             shot.m_size)
+        if getattr(shot, 'UPRIGHT', False):         # ahead becomes up
+            place = place @ place_matrix((0, 0, 0), (
+                -math.sqrt(0.5), 0, 0, math.sqrt(0.5)))
         facing = self._facing()
         for batch in actor.m_batches:
             if not shot.shows(batch['name']):
@@ -635,7 +638,8 @@ class c_fight_view:
                 last.m_broken if hasattr(last, 'm_broken') else (
                     fight.m_broken), fight.m_walls.m_crates)
             parts = self.m_breaks.shifts()
-        faint = []
+        faint, light = [], fight.light()
+        tint = light, light, light, 1.0
         seen = {} if camera is not None else self.m_sight.m_seen
         much = {group: min((seen[one] for one in above if one in seen),
                            default=1.0)
@@ -650,13 +654,13 @@ class c_fight_view:
             apart = self.m_apart[batch['name'], batch['picture'], piece] if (
                 fading) else {}
             if fading.isdisjoint(apart):
-                render.draw(batch, place, how='front', limit=0.5)
+                render.draw(batch, place, tint, 'front', 0.5)
                 continue
             for group, one in apart.items():
                 if group in fading:
                     faint.append((one, place, much[group]))
                 else:
-                    render.draw(one, place, how='front', limit=0.5)
+                    render.draw(one, place, tint, 'front', 0.5)
         if self.m_breaks is not None:
             self.m_breaks.draw(self.m_stage, matrix)
         for index, body in enumerate(self.m_bodies):
@@ -685,6 +689,6 @@ class c_fight_view:
         self._draw_flashes(matrix)
         for batch, place, part in faint:
             if part > 0:
-                render.draw(batch, place, (1, 1, 1, part), 'clear front',
+                render.draw(batch, place, (*tint[:3], part), 'clear front',
                             0.0)
-        return render.finish(self.m_sky)
+        return render.finish([light * part for part in self.m_sky])

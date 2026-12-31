@@ -211,7 +211,7 @@ class c_fight_bar(W.QWidget):
             if name.startswith((
                 *(path for path, _index in TEXTURES.values()),
                 'ply/p', 'stg/s', 'dis/d01/', 'dis/d03/', 'eff/e', 'eff/se00/',
-                'font/', 'spt/stg/', 'spt/fgt/'))}
+                'font/', 'spt/stg/', 'spt/fgt/', 'spt/ply/'))}
         self.m_overlay = None
         self.m_letters.load_archive_assets(self.m_files)
 

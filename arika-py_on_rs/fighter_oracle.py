@@ -84,7 +84,8 @@ STARTS_OF_SHOTS = (
     0x3C1330, 0x3D3BE0, 0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130, 0x3BF410,
     0x3ADE30, 0x3AAE40, 0x3BB6A0, 0x3BC3D0, 0x3D8960, 0x3D9BA0, 0x3DA730,
     0x3DB300, 0x3DC090, 0x3DD420, 0x3DF580, 0x3C04A0, 0x3A85F0, 0x3C0AD0,
-    0x3C0E30, 0x3CBD90, 0x3C1780, 0x3C3050, 0x3AE0B0, 0x3C7C70)
+    0x3C0E30, 0x3CBD90, 0x3C1780, 0x3C3050, 0x3AE0B0, 0x3C7C70, 0x3BB180,
+    0x3C3DC0, 0x3AEB30)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -918,6 +919,37 @@ class c_native_camera:
     def step(self):
         self._feet()
         self.m_ee.call(0x2B2EC0, self.m_at, self.m_scene)
+
+
+def compare_hand_over(elf, lengths, apart, other, frames=80):
+    """0x2B3130: the match goes on from the camera of a script."""
+    places = (-apart / 2, 0, 0), (apart / 2, 0, 0)
+    moves = [c_moves(number, lengths) for number in (1, 2)]
+    match = c_native_match(elf, moves, places, flat_floor, None)
+    fighters = [c_fighter(*pair) for pair in zip(moves, places)]
+    fighters[0].m_other, fighters[1].m_other = fighters[::-1]
+    camera, native = c_fight_camera(fighters), c_native_camera(match)
+    ee = match.m_ee
+    scene, (eye, target, roll, view) = ee.allocate(0x400), other
+    way = [(b - a) / math.dist(eye, target) for a, b in zip(eye, target)]
+    for offset, values in ((0x150, (*eye, 1)), (0x160, (*target, 1)),
+                           (0x180, (*way, 0)),
+                           (0x1A4, (math.radians(roll),)),
+                           (0x1C8, (math.radians(view),))):
+        ee.write(scene + offset, struct.pack('<%df' % len(values), *values))
+    ee.call(0x2B3130, native.m_at, scene)
+    camera.take_over(other)
+    seen = []
+    for frame in range(frames):
+        eye, target, roll, view = camera.camera()
+        left, right = native.state(), (*eye, *target, roll, view)
+        if max(abs(a - b) for a, b in zip(left, right)) > 0.02:
+            raise AssertionError('frame %d: camera %r, not %r' % (
+                frame, left, right))
+        seen.append(right)
+        camera.step()
+        native.step()
+    return seen
 
 
 def of_model(fighter):

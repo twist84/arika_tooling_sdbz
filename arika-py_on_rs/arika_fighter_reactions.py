@@ -13,8 +13,8 @@ from arika_native_sound_data import (
     BATS, BLOWN as BLOWN_UP, CRY, ESCAPES as ESCAPING, HURT, HURT_MORE,
     LAUNCHED as UPWARDS, LIES)
 from arika_fighter_throws import (
-    BOUNCES as BOUNCED, FLOORED, HELD, SENT_DOWN, SKIPS, SLAMMED, THROWN,
-    held)
+    BOUNCES as BOUNCED, CAGED, FLOORED, HELD, SENT_DOWN, SKIPS, SLAMMED,
+    THROWN, held)
 from arika_stage_walls import SOFT, side_of
 
 GUARD, UP, DOWN, BACK, AHEAD = 0x80, 1, 2, 4, 8
@@ -79,6 +79,8 @@ def react(fighter, state, argument):
             return off_floor(fighter)
         if kind == THROWN:
             return thrown(fighter, hit, angle)
+        if kind == CAGED:
+            return caged(fighter)
         if kind in (BOUNCED, SLAMMED):
             return bounce(fighter, hit, angle)
         if kind == SENT_DOWN:
@@ -351,6 +353,18 @@ def thrown(fighter, then, damage):
             fighter.lose(damage)
             fighter.m_next = HIT, (
                 (then, 3, 0) if then == BOUNCED else (then, None, 0.0))
+
+
+def caged(fighter):
+    """0x3155D0, 0x315640, 0x315780: in a ball that bursts on the floor."""
+    fighter.m_stance = AIR
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        if fighter.m_grounded:
+            fighter.sound(39)
+            fighter.m_next = HIT, (BOUNCED, 3, 0)
 
 
 def bounce(fighter, which, damage):
