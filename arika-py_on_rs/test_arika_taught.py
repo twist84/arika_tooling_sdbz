@@ -18,19 +18,34 @@ from arika_shots import (
     c_spirit, c_stalks, flares, models)
 from arika_skills import c_skills
 from test_arika_fighter import c_lengths
+from test_arika_hits import a_hit
 from test_arika_specials import (
     c_grip_hits, c_long, c_parry_hits, c_shot_hits, enter, near, shots)
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
-NOT_YET = {19, 38, 68, 72, 73, 74, 78, 79, 80, 81, 83, 85, 87, 88,
-           136, 139, 141, 142, 143, 144, 146, 148, 149, 150, 151,
-           152, 153}
+NOT_YET = {19, 38, 68, 72, 73, 74, 79, 80, 81, 83, 85, 87, 88, 136, 139, 142,
+           143, 144, 146, 148, 149, 150, 151, 152, 153}
 BOTH = 0x240                            # light and heavy together
 
 
 class c_longer(c_long):
     FRAMES = {**c_long.FRAMES, 326: 60, 626: 60, 374: 90, 674: 90}
+
+
+class c_swoop_hits(c_shot_hits):
+    """He waits for a blow in two motions, and then drops on somebody."""
+
+    def __missing__(self, key):
+        slot, part = key[0] % 300, key[1]
+        if slot != 15:
+            return super().__missing__(key)
+        first, last = (2, 10) if part == 0 else (0, 39)
+        self[key] = [] if part == 2 else [a_hit(
+            first=first, last=last, damage=0, flags=0x408)] if part < 2 else [
+                a_hit(first=3, last=5, kind=6, damage=15, launch=12,
+                      flags=0x40000009)]
+        return self[key]
 
 
 def bits(kind):
@@ -222,6 +237,30 @@ class c_original_tests(unittest.TestCase):
                 [0] * 60 + move + [0] * 8 + move + [0] * 120)
             with self.subTest(number=number, heavy=heavy):
                 self._compare(None, number, script, own=1 << place)
+
+    def test_the_solar_flare(self):
+        self._own(4, 141)
+        self._own(22, 141)
+
+    def test_who_hits_him_finds_him_gone(self):
+        """Low or in the air; blows soon, late, or none."""
+        from fighter_oracle import compare
+        place, row = next((place, row[2][0]) for place, row in enumerate(
+            CARD_MOVES[4]) if row[0] == 78)
+        for leaps, waits in (
+                (False, 0), (False, 18), (False, 30), (True, None)):
+            before = ([JUMP] * 3 + [0] * 14 if leaps else []) + enter(
+                [way & ~0x20 for way in row[2:-1]], row[-1], after=0)
+            blows = [0] * 900 if waits is None else [0] * (
+                len(before) + waits) + ([LIGHT] * 2 + [0] * 40) * 20
+            script = before + [0] * 220
+            with self.subTest(leaps=leaps, waits=waits):
+                self.assertIn(SPECIAL, compare(
+                    self.m_elf, (4, 1), frames=len(script), lengths=c_long(),
+                    positions=((-4, 0, 0), (4, 0, 0)), hits=c_swoop_hits(),
+                    script=lambda index, frame: (
+                        blows if index else script)[frame],
+                    meets=near, blasts=shots, gauge=240, own=1 << place))
 
     def _giant(self, number, taps, leaps=False, guards=False):
         """How often the button is pressed makes him larger."""

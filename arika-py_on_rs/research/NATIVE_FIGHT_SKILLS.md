@@ -96,6 +96,17 @@ And those of Piccolo:
   breathes three times (`0x224E20`). The computer presses by how well its opponent
   has played.
 
+And two of Krillin, besides the Homing Blast:
+
+- Solar Flare (kind 141, `0x226C70`, also Cell): a blow of the light, by the spheres
+  of the motion. The light that it throws on the stage (`0x2F2F50`) is not there.
+- Kind 78 (`0x215960`): waits for a blow for 39 frames, like a parry. After one he is
+  not to be seen for 9 frames, and then falls on the opponent from 35 above, at 7 a
+  frame. If that hits, he jumps off again. With real motions it was never seen to
+  hit: the two are pushed apart (`0x2AC440`, closer than 15 in height) one frame
+  before his knees are low enough. The places agree with the original in each frame,
+  so either that is how it is, or something keeps them from being pushed there.
+
 ## Moves for everybody (`0x49F720`)
 
 A card can teach 20 moves to any fighter. 17 of them are special moves that another

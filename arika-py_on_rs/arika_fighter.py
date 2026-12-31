@@ -485,6 +485,7 @@ class c_fighter:
         self.m_worn = None                  # a light that it dashes in
         self.m_ball = None                  # one that it may call back
         self.m_grown = 1.0                  # how much larger it is now
+        self.m_unseen = False               # flag 0x100, in a move
         self.m_unbeaten = False             # in training
         self.m_endless_ki = self.m_endless_super = False
         self.m_power = self.m_tougher = 0.0     # won in Z Survivor
@@ -846,6 +847,7 @@ class c_fighter:
             self.m_careful = self.m_landed = False
             self.m_presses, self.m_glow, self.m_next = [], None, None
             self.m_worn, self.m_grown = None, 1.0
+            self.m_unseen = False
             if self.m_ball is not None:             # 0x2133C0
                 self.m_ball.m_steered = False
             self.m_open = False

@@ -68,9 +68,9 @@ TAUGHT_MODELS = {
     90: 'e11379', 133: 'e01370', 135: 'e02372', 137: 'e03253', 145: 'e02340',
     (2, 66): 'e02303', (4, 66): 'e04314'}
 TAUGHT_FLARES = {
-    57: 'eff/e27/e27294', 86: 'eff/e01/e01323', 89: 'eff/e00/e00326',
-    133: 'eff/e01/e01370', (2, 66): 'eff/e02/e02303',
-    (4, 66): 'eff/e04/e04314'}
+    57: 'eff/e27/e27294', 78: 'eff/e04/e04315', 86: 'eff/e01/e01323',
+    89: 'eff/e00/e00326', 133: 'eff/e01/e01370', 141: 'eff/e04/e04378',
+    (2, 66): 'eff/e02/e02303', (4, 66): 'eff/e04/e04314'}
 
 
 def _taught(table, number, shared, own):
@@ -1772,6 +1772,21 @@ class c_shouted(c_shot):
             0.005 * late * late))
         return 0.0, (wide, wide, 1 + 0.05 * late), max(
             0.0, 0.502 - 0.034 * late)
+
+
+class c_left_behind(c_shot):
+    """0x3C7C70: only an effect, where somebody was."""
+    LASTS, SEEN = 30, 'eff/e04/e04315'
+
+    def start(self, place):
+        super().start(place)
+        self.m_solid = False
+        self.flare(self.SEEN)
+
+    def fly(self):
+        self.m_from = self.m_place
+        if self.m_age >= self.LASTS:
+            self.m_state = GONE
 
 
 class c_called(c_shot):

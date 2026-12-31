@@ -435,7 +435,8 @@ class c_fight_view:
         """Its light adds to what is behind it: mode 2 at `+0x1CC`."""
         for batch, fighter in zip(self.m_streaks, self.m_fight.m_fighters):
             streak = batch and fighter.m_sword.m_streak
-            if streak and streak.seen() and not fighter.m_hidden:
+            if streak and streak.seen() and not (
+                    fighter.m_hidden or fighter.m_unseen):
                 self.m_renderer.write(batch, np.array(
                     streak.edges()).reshape(-1, 3))
                 self.m_renderer.draw(batch, matrix, (
@@ -659,7 +660,8 @@ class c_fight_view:
         if self.m_breaks is not None:
             self.m_breaks.draw(self.m_stage, matrix)
         for index, body in enumerate(self.m_bodies):
-            if fight.m_fighters[index].m_hidden:
+            if fight.m_fighters[index].m_hidden or (
+                    fight.m_fighters[index].m_unseen):
                 continue
             body.express(None if body.m_golden else (
                 fight.m_faces[index].m_shows))

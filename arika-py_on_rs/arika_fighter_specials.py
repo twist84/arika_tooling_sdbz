@@ -27,10 +27,10 @@ from arika_shots import (
     c_barrier, c_beamlet, c_big_bang, c_blade, c_bomb, c_breath, c_bursts,
     c_called, c_circler, c_comet, c_corner, c_cross, c_dashes, c_disc,
     c_drill, c_fire, c_first, c_flash_down, c_gale, c_globe, c_grows,
-    c_guided, c_gust, c_howl, c_kiai, c_lengthens, c_lob, c_lump, c_mine,
-    c_past, c_print, c_pulses, c_ray, c_returns, c_rises, c_seeker, c_shot,
-    c_shout, c_shouted, c_spat, c_spirit, c_spit, c_stalks, c_under, c_wave,
-    c_worn, model)
+    c_guided, c_gust, c_howl, c_kiai, c_left_behind, c_lengthens, c_lob,
+    c_lump, c_mine, c_past, c_print, c_pulses, c_ray, c_returns, c_rises,
+    c_seeker, c_shot, c_shout, c_shouted, c_spat, c_spirit, c_spit, c_stalks,
+    c_under, c_wave, c_worn, model)
 from arika_sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8
@@ -5017,6 +5017,114 @@ def _begun(script):
 
 
 
+
+def solar_flare(fighter, _heavy):
+    """0x226C70, 0x226D90: a light that dazzles."""
+    slot, phase = slot_of(fighter, 141), 0
+    cell = fighter.m_moves.m_number == 22
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.keep_safe(17)
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0:
+            if frame >= 5:
+                phase = 1
+                fighter.sound(13 if cell else 27, VOICE)
+                fighter.stop_time('Head')
+                fighter.spend(80)
+        elif phase == 1:
+            if frame >= 13:
+                phase = 2
+                fighter.m_flares.append(('eff/e04/e04378', fighter.reach(
+                    fighter, 'Head', (0.0, 5.0, -3.5)), 0))
+                fighter.sound(28 if cell else 34, OWN)
+                if not cell:
+                    fighter.sound(28, VOICE)
+        elif phase == 2:
+            if frame >= 27:
+                phase = 20
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+WAITS_FOR = 39                          # frames, for a blow
+COMES_DOWN, FALLING = 11, 35            # states
+
+
+def swoop(fighter, _heavy):
+    """0x215960, 0x215A70: who hits him finds him gone, and above."""
+    slot, phase, time = slot_of(fighter, 78), 0, 0
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.gain(1)
+
+    def above(up):
+        two = fighter.m_other
+        x, y, z = two.m_position
+        ahead, _up, side = two.ahead()
+        fighter.m_position = [x + 0.2 * ahead, y + up, z + 0.2 * side]
+        fighter.settle()
+    while True:
+        yield
+        if phase == 30 and fighter.m_landed:        # it hit: off again
+            phase = 40
+            fighter.play(slot, 4, 0.0)
+            x, _y, z = fighter.ahead()
+            fighter.m_speed = [-0.7 * x, 1.2, -0.7 * z]
+            fighter.m_pull = [0.0, -0.07, 0.0]
+            fighter.m_drag = [0.005 * x, 0.0, 0.005 * z]
+            fighter.m_careful = True
+        fighter.advance()
+        fighter.drift()
+        if phase == 0:
+            if fighter.m_action.frame >= 5:
+                phase = 10
+        elif phase in (10, 11):
+            if phase == 10 and fighter.m_action.m_finished:
+                phase = 11
+                fighter.play(slot, 1, 0.02)
+                fighter.advance()
+                fighter.sound(24, VOICE)
+            if fighter.m_parried:                   # 0x216130
+                phase, time, fighter.m_parried = 20, 0, False
+                fighter.keep_safe(11)
+                shoot(fighter, c_left_behind, 0x4B0010, AT_FEET)
+                fighter.sound(29, OWN)
+            elif phase == 11 and fighter.m_action.frame >= WAITS_FOR:
+                phase = 15
+                fighter.play(slot, 2, 0.02)
+                fighter.advance()
+        elif phase == 15:
+            if fighter.m_action.m_finished:
+                fighter.come_to_rest()
+        elif phase in (20, 22):
+            time += 1
+            fighter.m_unseen = True
+            if phase == 20 and time >= 2:
+                phase = 22
+                above(40)
+            elif phase == 22 and time >= 9:
+                phase, fighter.m_unseen = 30, False
+                fighter.m_landed = False
+                above(35)
+                fighter.m_speed = [0.0, -7.0, 0.0]
+                fighter.play(slot, 3, 0.02)
+                fighter.advance()
+                fighter.sound(25, VOICE)
+                fighter.m_careful = False
+        elif phase == 30:
+            if fighter.m_grounded:
+                fighter.enter(COMES_DOWN)
+        elif fighter.m_action.m_finished:
+            fighter.m_careful = False
+            fighter.enter(FALLING)
+
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -5046,12 +5154,14 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            69: called_ball,
            70: spiral,
            137: giant,
+           141: solar_flare,
+           78: swoop,
            147: blast_flurry,
            210: parry}                          # 10, as a card teaches it
 ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 118,
-          119, 120, 134, 135, 147}
+          119, 120, 134, 135, 141, 147}
 ALL_OF_IT = {117, 133, 137, 145, (5, 104)}        # an ultimate one takes 240
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES
