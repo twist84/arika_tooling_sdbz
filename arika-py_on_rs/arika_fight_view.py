@@ -23,6 +23,7 @@ from arika_fight_body import MIDDLE
 from arika_fight import c_eyes, fighter_file, stage_files
 from arika_fight_flashes import MODEL, c_flashes
 from arika_last_fight import MODELS as LAST_MODELS, PIECES as COME_AND_GO, RING
+from arika_launch import c_launch
 from arika_limbs import CHICHI, STAFF, TAIL, staff
 from arika_fighter_specials import GLOWS
 from arika_models import build_gltf, local_matrix, parse_model
@@ -491,6 +492,18 @@ class c_fight_view:
                 np.clip(copy.tint, 0, 1), MIXED[
                     copy.mode, copy.hides], 0.0, copy.cell)
 
+    def _draw_launch(self, place, batch, flash):
+        """0x2B7430: one part of the light where a shot began."""
+        pose = flash.seen(batch['name']) if batch['name'].startswith(
+            ('Fi', 'Fl')) else None
+        if pose is None or pose[3] <= 0:
+            return
+        where, (axis, turn), size, clear = pose
+        spin = [0.0, 0.0, 0.0, math.cos(turn / 2)]
+        spin[axis] = math.sin(turn / 2)
+        self.m_renderer.draw(batch, place @ place_matrix(where, spin, size),
+                             (1, 1, 1, clear), 'light', 0.0)
+
     def _draw_beams(self, matrix):
         """0x3B2CB0: the head, and a body that bends with the joints."""
         flying = self.m_fight.m_blasts.m_beams
@@ -600,7 +613,9 @@ class c_fight_view:
                 continue
             place = self._aimed(matrix, flash)
             for batch in ball.m_batches:
-                if batch['name'].startswith('Fi'):
+                if isinstance(flash, c_launch):
+                    self._draw_launch(place, batch, flash)
+                elif batch['name'].startswith('Fi'):
                     ahead, turn, size = flash.part(batch['name'])
                     self.m_renderer.draw(batch, place @ place_matrix(
                         (0, 0, ahead), (0, 0, math.sin(turn / 2),

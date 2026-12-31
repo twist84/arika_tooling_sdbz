@@ -62,6 +62,11 @@ turns 15 degrees a frame. `FiAA` has size 1, then 1.6 and 0.1 more each frame.
 0.6 ahead. From the third frame both fade by a tenth. The classes for this
 (number at `+0x59C`: 0, 1, and 12 for the throw of 3) do the same.
 
+Of the other shots only those have such a light whose move sets that number, about 25
+moves (`arika_launch.py`); it is -1 else (`0x3CF87C`). 14 of its 23 kinds were compared:
+some move only one part, sink, tumble or whirl. 13 was not read. Beams have kinds 2 to
+5, which last as long as the beam and are not here yet: they show the plain one.
+
 All of it adds its light to what is behind it: `0x19D7C0` sets mode 2. That
 field, `+0x1CC` of a model, is a row of three tables at `0x4630F0`: 0 solid,
 1 transparent, 2 adds, 3 takes away. For the blasts of throws of 3 and 22 it
