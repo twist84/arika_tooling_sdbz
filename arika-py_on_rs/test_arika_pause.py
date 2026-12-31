@@ -46,6 +46,15 @@ class c_pause_tests(unittest.TestCase):
             self.assertEqual(self.m_menu.m_result, GOES_ON)
             self.assertEqual(self.m_menu.m_shade, 0.0)
 
+    def test_two_rows_do_not_go_round(self):
+        self.press('down', 'down', 'confirm')
+        page = self.m_menu.m_manager.m_page
+        self.assertEqual((type(page), page.m_row), (_c_ask_page, 1))
+        self.press('down')
+        self.assertEqual(page.m_row, 1)
+        self.press('up', 'up')
+        self.assertEqual(page.m_row, 0)
+
     def test_each_scrolls_a_list_of_their_own(self):
         for player in (0, 1):
             self.m_menu = c_pause((1, 2), player=player)
