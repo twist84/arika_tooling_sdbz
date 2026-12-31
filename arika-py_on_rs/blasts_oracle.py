@@ -17,7 +17,7 @@ from arika_beams import (
     ENDS, FLIES as BEAMS, HITS, c_beam, c_beam_kind)
 from arika_shots import (
     ENDS as SHOT_ENDS, FADES as SHOT_FADES, FLIES as SHOT_FLIES,
-    GONE as SHOT_GONE, HITS as SHOT_HITS, c_bomb, c_dashes,
+    GONE as SHOT_GONE, HITS as SHOT_HITS, c_bomb, c_called, c_dashes,
     c_seeker, c_shot, c_shot_kind)
 from arika_fighter import c_moves, flat_floor
 from fighter_oracle import STARTS_OF_SHOTS, THROWN_BLASTS, c_native_match
@@ -266,9 +266,11 @@ def thrown_up(pitch, speed, pull, brake=0.0):
 
 
 def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
-                 frames=220, weight=None, wide=60,
-                 **more):
-    """One of `arika_shots.py`: it flies, is steered and meets somebody."""
+                 frames=220, weight=None, wide=60, turn_at=None, **more):
+    """One of `arika_shots.py`: it flies, is steered and meets somebody.
+
+    `turn_at` has a frame, what the original calls then, and a method.
+    """
     chance = random.Random(seed)
     angle = chance.uniform(-3, 3)
     hand = [chance.uniform(-3, 3), chance.uniform(3, 20),
@@ -303,6 +305,14 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
     ee.m_stubs.update({address: lambda *_: 0 for address in (
         0x1F5480, 0x1F5440, 0x309310, 0x309330)})
     _models(native)
+    pad = ee.allocate(0x40)
+    for place in turn_at[1] if turn_at else ():
+        ee.m_stubs.pop(place, None)
+    if shot is c_called:                            # 0x1CD7F0
+        ee.m_stubs[0x1CD7F0] = lambda *_: pad + 0x20
+    if 'button' in more:                            # 0x1CB9E0
+        ee.m_stubs.update({0x1CB9E0: lambda *_: pad,
+                           0x1CD7F0: lambda *_: pad + 0x20})
     native.m_control = ee.call(control)
     native.m_init = ee.word(ee.word(native.m_control) + 12)
     kind = native_kind(ee, data)
@@ -336,18 +346,32 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
         more['turn'] = -angle
     ours = shot(pair[0], kind, [None] * 16, 15, (0.0, 0.0, 0.0), level,
                 **more)
+    if shot is c_called:                            # 0x2136F0
+        ee.write_int(pad + 0x24, 2 + 4 * ours.m_eager, 4)
     seen = set()
     for frame in range(frames):
         held = chance.choice((0, 0, 1, 2)) if frame % 9 == 0 else (
             pair[0].m_seen[0][1])
-        pair[0].m_seen = [(held, held)]
+        holds = more.get('button', 0) * (frame < 25 * (seed + 1))
+        pair[0].m_seen = [(held | holds, held)]
         ee.write_int(one.m_pad + 0x38, held, 2)
+        ee.write_int(pad + 0xC, held | holds, 2)
         for index, fighter in enumerate(pair):
             fighter.m_position = [part + chance.uniform(-0.6, 0.6)
                                   for part in fighter.m_position]
             native.put(index, fighter.m_position)
         if not frame:
             ours.start(hand)
+        if turn_at and frame == turn_at[0]:
+            for place in turn_at[1]:
+                if callable(place):
+                    place(ee, pad + 0x20)
+                else:
+                    ee.call(place, native.m_control, native.m_at)
+            for name in turn_at[2]:
+                getattr(ours, name)()
+            ee.write_int(native.m_at + 0x5A0, ee.word(      # steered now?
+                native.m_at + 0x5A0) & ~0x400 | ours.m_flags & 0x400, 4)
         if ours.m_state == SHOT_FLIES and ours.m_solid and frame and (
                 chance.random() < 0.05):
             stage = chance.random() < 0.3

@@ -114,7 +114,11 @@ GRIPS = {(281, 0): ((11, 25, 0),), (281, 2): ((0, 0, 23), (0, 0, 11)),
          (285, 0): ((14, 17, 0),), (285, 23): ((14, 17, 0),),
          (285, 4): ((1, 2, 15), (2, 3, 5), (3, 4, 5)),
          (285, 10): ((1, 2, 16), (2, 3, 5)), (285, 18): ((1, 1, 19),),
-         (331, 0): ((11, 25, 0),), (331, 2): ((0, 0, 23), (0, 0, 11))}
+         (331, 0): ((11, 25, 0),), (331, 2): ((0, 0, 23), (0, 0, 11)),
+         (374, 5): ((1, 2, 15),),
+         (374, 7): ((1, 2, 15),), (374, 9): ((1, 2, 10), (2, 3, 10)),
+         (374, 14): ((6, 11, 1), (14, 18, 1)), **{
+             (374, part): ((5, 9, 1),) for part in (11, 12, 13, 15, 16)}}
 
 
 class c_grip_hits(c_shot_hits):
@@ -123,7 +127,11 @@ class c_grip_hits(c_shot_hits):
     def __missing__(self, key):
         slot, part = key
         slot -= 300 * (slot > 500)
-        if slot not in (281, 285, 331):
+        if (slot, part) == (374, 1):                # a blow, and then hands
+            self[key] = [a_hit(first=0, last=7, kind=4, damage=8,
+                               flags=0x10010011)]
+            return self[key]
+        if slot not in (281, 285, 331, 374):
             return super().__missing__(key)
         self[key] = [a_hit(first=first, last=last, damage=damage, flags=(
             0x30000103 if damage else 0x103)) for first, last, damage in (
@@ -424,12 +432,37 @@ class c_special_tests(unittest.TestCase):
         self.assertLess(sizes[0], 2.5)
         self.assertGreater(sizes[1], 3.0)
 
+    def test_every_name_is_there(self):
+        """Also those of moves that only run with the files of the game."""
+        import builtins
+        import dis
+        import arika_fighter
+        import arika_fighter_specials
+        import arika_shots
+
+        def inside(code):
+            yield code
+            for one in code.co_consts:
+                if hasattr(one, 'co_code'):
+                    yield from inside(one)
+        for module in arika_fighter, arika_fighter_specials, arika_shots:
+            with open(module.__file__, encoding='utf-8') as file:
+                whole = compile(file.read(), module.__name__, 'exec')
+            missing = {
+                step.argval for code in inside(whole)
+                for step in dis.get_instructions(code)
+                if step.opname == 'LOAD_GLOBAL' and not (
+                    hasattr(module, step.argval) or hasattr(
+                        builtins, step.argval))}
+            self.assertEqual(missing, set(), module.__name__)
+
     def test_the_effects_have_their_files(self):
         """Nothing may ask for one that `needed` does not load."""
         import re
         from pathlib import Path
-        from arika_shots import FLARES
+        from arika_shots import FLARES, TAUGHT_FLARES
         known = {flare for flares in FLARES.values() for flare in flares}
+        known |= set(TAUGHT_FLARES.values())
         for name in ('arika_fighter_specials.py', 'arika_shots.py'):
             text = (Path(__file__).parent / name).read_text(encoding='utf-8')
             for flare in re.findall(r"'(eff/e(?!0[01]/)[^']+)'", text):

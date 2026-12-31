@@ -196,10 +196,13 @@ class c_original_tests(unittest.TestCase):
         for number, cards in CARDS.items():
             table = self.m_ee.word(0x475450 + 4 * number)
             self.assertEqual(len(cards), 13)
-            for place, (stats, system) in enumerate(cards):
+            for place, (stats, system, moves, own) in enumerate(
+                    cards):
                 card = self.m_ee.word(table + 4 * place)
                 self.assertEqual(upto(self._at(card + 0x1A, '<4b')), stats)
                 self.assertEqual(upto(self._at(card + 0x1E, '<2b')), system)
+                self.assertEqual(upto(self._at(card + 0x20, '<2b')), moves)
+                self.assertEqual(upto(self._at(card + 0xE, '<6h')), own)
         for row, places in zip((0, 2), PLACES):
             self.assertEqual(self._at(
                 0x4B2470 + 10 * row, '<%db' % len(places)), places)

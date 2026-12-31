@@ -28,7 +28,8 @@ from arika_native_special_data import SPECIALS
 from arika_native_sound_data import (
     COMMON, CRY, EFFECT, LIES, OWN, SPARK, VOICE)
 from arika_native_shot_data import RECORDS
-from arika_shots import c_disc, c_shot
+from arika_shots import c_disc, c_shot, c_spirit
+from arika_skills import c_skills
 from arika_stage_walls import side_of
 from arika_sword import DRAWN, FADES, GLOWS, RISES, SHEATHED
 from stage_break_oracle import STACK, c_break_oracle
@@ -69,16 +70,21 @@ ROWS = {
     24: (0x493890, 5), 25: (0x494150, 4), 26: (0x4A6FC0, 4),
     27: (0x4A9280, 5), 28: (0x4A7C90, 4), 29: (0x4A7FA0, 6),
     30: (0x4A87F0, 4)}
+CARD_ROWS = {
+    1: 0x4A1370, 2: 0x4A1AC0, 3: 0x4A2270, 4: 0x4A2E70, 5: 0x4A3750,
+    9: 0x491E40, 10: 0x492710, 11: 0x4A4320, 12: 0x4957A0, 22: 0x4961F0,
+    23: 0x496A20, 24: 0x493970, 25: 0x494200, 26: 0x4A7070, 27: 0x4A9360,
+    28: 0x4A7D40, 29: 0x4A80B0, 30: 0x4A88A0}
 SWINGS = {26, 27, 53, 54}               # where +0x698 counts
 # 0x3B7920, 0x3B1D70 and so on: what begins each kind of shot.
 STARTS_OF_SHOTS = (
     0x3B7920, 0x3B1D70, 0x3DE460, 0x3C9970, 0x3CA120, 0x3C8E50, 0x3BFF30,
-    0x3B8220, 0x3D3BE0, 0x3A3F70, 0x3A4F30, 0x3B4FB0,
-    0x3B90D0, 0x3B9CF0, 0x3BD070, 0x3BD880, 0x3BAB20, 0x3D1F30, 0x3CB150,
-    0x3B7C80, 0x3B8980, 0x3C1330, 0x3D3BE0,
-    0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130, 0x3BF410, 0x3ADE30, 0x3AAE40,
-    0x3BB6A0, 0x3BC3D0, 0x3D8960, 0x3D9BA0, 0x3DA730, 0x3DB300, 0x3DC090,
-    0x3DD420)
+    0x3B8220, 0x3D3BE0, 0x3A3F70, 0x3A4F30, 0x3B4FB0, 0x3B90D0, 0x3B9CF0,
+    0x3BD070, 0x3BD880, 0x3BAB20, 0x3D1F30, 0x3CB150, 0x3B7C80, 0x3B8980,
+    0x3C1330, 0x3D3BE0, 0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130, 0x3BF410,
+    0x3ADE30, 0x3AAE40, 0x3BB6A0, 0x3BC3D0, 0x3D8960, 0x3D9BA0, 0x3DA730,
+    0x3DB300, 0x3DC090, 0x3DD420, 0x3DF580, 0x3C04A0, 0x3A85F0, 0x3C0AD0,
+    0x3C0E30, 0x3CBD90, 0x3C1780, 0x3C3050, 0x3AE0B0, 0x3C7C70)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -108,8 +114,9 @@ def number_of(value):
 
 
 class c_native_fighter:
-    def __init__(self, ee, moves, position):
+    def __init__(self, ee, moves, position, shared=0, own=0):
         self.m_ee, self.m_moves = ee, moves
+        self.m_shared, self.m_own = shared, own
         self.m_drawn = self.m_glows = False         # the sword
         allocate, write, number = ee.allocate, ee.write_int, moves.m_number
         self.m_at = at = allocate(0x1D00)
@@ -173,7 +180,7 @@ class c_native_fighter:
         self.m_record, self.m_holders = allocate(0x40), {0: ()}
         self.m_hung = None, 0
         nodes = ee.word(at + 0x7B0)
-        for offset in (24, 28, 32, 40, 48, 124):
+        for offset in (24, 28, 32, 40, 44, 48, 60, 72, 84, 92, 96, 124):
             write(nodes + offset, allocate(0x200), 4)
         table, nothing = allocate(0x100), 0xF30000
         write(ee.word(at + 0x1878), table, 4)
@@ -203,9 +210,16 @@ class c_native_fighter:
         ee, number = self.m_ee, self.m_moves.m_number
         mine, (row, count) = ee.word(self.m_at + 0x186C), ROWS[number]
         kinds = [kind for kind, _commands in c_specials(number).m_moves]
+        for place in range(20):
+            if self.m_shared >> place & 1:
+                ee.call(0x1EBA30, mine, self.m_at, 0x49F720 + 44 * place)
         for place in range(row, row + 44 * count, 44):
             if ee.word(place) - 137 in kinds:
                 ee.call(0x1EBA30, mine, self.m_at, place)
+        for place in range(6):
+            if self.m_own >> place & 1:
+                ee.call(0x1EBA30, mine, self.m_at,
+                        CARD_ROWS[number] + 44 * place)
         ee.call(0x1EBAE0, mine)
 
     def _float(self, place):
@@ -372,7 +386,7 @@ class c_native_fighter:
 
 
 class c_native_match:
-    def __init__(self, elf, moves, positions, floor, wall):
+    def __init__(self, elf, moves, positions, floor, wall, shared=0, own=0):
         self.m_ee = ee = c_break_oracle(elf)
         classes = self._constructors()
         for place in [*(ee.word(STATES + 4 * state) for state in range(83)), *(
@@ -415,6 +429,7 @@ class c_native_match:
             0x3621C0: lambda at, blade, *rest: self._glow(blade, at, *rest)})
         ee.m_stubs.update({address: nothing for address in (
             0x3B25A0, 0x1D00F0, 0x38A0C0, 0x1E5850,
+            0x3A8780, 0x19EC00, 0x1BE200, 0x19E2F0,         # rings
             0xF40000, 0xF50000, 0x2E78C0, 0x2E77C0, 0x361FB0,
             0x31D600, 0x31D6E0, 0x35BD00, 0x35BD90,
             0x2D9EA0, 0x2F0660, 0x1D0150, 0x1D0110,
@@ -450,6 +465,8 @@ class c_native_match:
             0x1FCEC0: lambda *_: 0, 0x1FD160: lambda *_: 0,
             0x1FD190: lambda *_: 0,
             0x3BD190: self._aims, 0x3BD270: lambda *_: 0,
+            0x3CC2D0: self._spirit, 0x3CC2E0: self._spirit_aims,
+            0x3CC3A0: lambda *_: 0,
             0x3CFE10: lambda *_: 0,
             0x3BD380: lambda *_: 0, 0x3A3B10: lambda *_: 0,
             0x2D4C30: self._stops_time, 0x1E5570: self._lets_go, 0x1E56F0: self._blow_voice, 0x1E5860: self._hit_sound,
@@ -487,6 +504,7 @@ class c_native_match:
         ee.m_stubs[0x3B1060] = nothing              # how the nimbus looks
         self.m_cloud = ee.allocate(0x700)
         self.m_fired, self.m_owners, self.m_discs = [], {}, ()
+        self.m_kept = None
         self.m_long = bits(1.0)
         for address in STARTS_OF_SHOTS:
             ee.m_stubs[address] = self._fires
@@ -498,8 +516,9 @@ class c_native_match:
         ee.write_int(self.m_blast, 0x4F50A0, 4)
         for offset in (0x594, 0x598):
             ee.write_int(self.m_blast + offset, ee.allocate(0x200), 4)
-        self.m_fighters = [c_native_fighter(ee, *pair)
-                           for pair in zip(moves, positions)]
+        self.m_fighters = [
+            c_native_fighter(ee, *pair, shared, own * (not place))
+            for place, pair in enumerate(zip(moves, positions))]
         one, two = self.m_fighters
         self.m_line, manager = ee.allocate(0x100), ee.allocate(0x100)
         ee.write_int(manager + 0xE8, self.m_line, 4)
@@ -715,6 +734,17 @@ class c_native_match:
                 found[GLOBALS + signed(word)] = registers[target]
         return found
 
+    def _gives(self, value):
+        self.m_ee.m_floats[0], = struct.unpack('<I', struct.pack('<f', value))
+        return 0
+
+    def _spirit(self, *_):
+        """How strong the ball of the model is before this frame."""
+        return self._gives(self.m_spirit.m_power if self.m_spirit else 15.0)
+
+    def _spirit_aims(self, *_):
+        return self._gives(self.m_spirit.aim())
+
     def _leaves(self, at, *_):
         if self.m_ee.m_registers[31] >> 8 == NIMBUS >> 8:
             return self.m_cloud
@@ -764,6 +794,16 @@ class c_native_match:
         self.m_ee.write_int(word(
             word(fighter.m_at + 0x186C) + 8 + 4 * index) + 32, 0, 4)
 
+    def keep(self, fighter, ball):
+        """0x3C1780: the ball of move 69 is there, and maybe called."""
+        ee = self.m_ee
+        if self.m_kept is None:
+            self.m_kept = ee.call(0x1CD7F0, fighter.m_at, ee.call(
+                0x1CC1E0, fighter.m_at))
+        ee.write_int(self.m_kept, ball.m_state != 'gone', 4)
+        ee.write_int(self.m_kept + 4, ee.word(
+            self.m_kept + 4) & ~1 | ball.m_call, 4)
+
     def carried(self, fighter):
         """The hits that new shots of one bring along."""
         return [id(fighter.m_holders[hits] or None)
@@ -786,14 +826,19 @@ class c_native_match:
         ee.write_int(ee.word(met + 184) + 8, flags, 4)
         return met
 
-    def bones(self):
-        """Where 4 leaps from, and to: the middle, and five below a head."""
+    def bones(self, all_of_them=False):
+        """Where 4 leaps from, and to: the middle, and five below a head.
+
+        Move 137 looks for hands and a chest as well.
+        """
         ee = self.m_ee
         for fighter in self.m_fighters:
             x, y, z = fighter._floats(0x30, 3)
             nodes = ee.word(fighter.m_at + 0x7B0)
-            ee.write(ee.word(nodes + 32) + 0x70, struct.pack(
-                '<4f', x, y, z, 1))
+            for offset in (32, 44, 60, 72, 84, 92, 96)[
+                    :None if all_of_them else 1]:
+                ee.write(ee.word(nodes + offset) + 0x70, struct.pack(
+                    '<4f', x, y, z, 1))
             turn, = fighter._floats(0x2C4, 1)
             c, s, ground = math.cos(turn), math.sin(turn), ee.word(
                 nodes + 28)
@@ -988,12 +1033,15 @@ def read_attacks(elf, number, slots):
 def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
         (-15, 0, 0), (15, 0, 0)), lengths=None, script=None, floor=flat_floor,
             wall=None, trails=None, steer=None, hits=None,
-            meets=None, pose=None, blasts=None, moves=None, gauge=0):
+            meets=None, pose=None, blasts=None, moves=None, gauge=0,
+            shared=0, own=0):
     chooser = random.Random(seed)
     if moves is None:
         moves = [c_moves(number, lengths, trails, hits) for number in numbers]
-    native = c_native_match(elf, moves, positions, floor, wall)
-    fighters = [c_fighter(*pair, floor, wall) for pair in zip(moves, positions)]
+    native = c_native_match(elf, moves, positions, floor, wall, shared, own)
+    fighters = [c_fighter(*pair, floor, wall, c_skills(
+        shared=shared, own=own * (not place)))
+        for place, pair in enumerate(zip(moves, positions))]
     fighters[0].m_other, fighters[1].m_other = fighters[1], fighters[0]
     for left, fighter in zip(native.m_fighters, fighters):
         fighter.m_first = True              # replaced in the original
@@ -1028,10 +1076,16 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
                 held[index] = chooser.choice((0, UP, DOWN)) | chooser.choice(
                     (0, AHEAD, BACK)) | chooser.choice(
                         (0, 0, JUMP, GUARD, JUMP | GUARD))
-        native.bones()
+        native.bones(any(
+            getattr(one, 'm_kind', None) == 137 for one in fighters))
         native.m_discs = [
             (fighters.index(shot.m_owner), shot) for shot in getattr(
                 blasts, 'm_beams', ()) if isinstance(shot, c_disc)]
+        native.m_spirit = next((shot for shot in getattr(
+            blasts, 'm_beams', ()) if isinstance(shot, c_spirit)), None)
+        for left, right in zip(native.m_fighters, fighters):
+            if right.m_ball is not None:
+                native.keep(left, right.m_ball)
         native.step(held)
         for two, hit, one, angle in step_match(
                 fighters, held, camera, meets,
@@ -1045,6 +1099,10 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
             pair[0].take(hit, pair[1], angle, True, pitch)
             seen.add('blast')
         for left, right in zip(native.m_fighters, fighters):
+            if right.m_grown != 1 and abs(
+                    left._floats(0x318, 1)[0] - right.m_grown) > 1e-3:
+                raise AssertionError('frame %d: as large as %r' % (
+                    frame, right.m_grown))
             if native.m_thrown.count(left.m_at) != len(right.m_thrown):
                 raise AssertionError('frame %d: throws %d, not %d (%r)' % (
                     frame, native.m_thrown.count(left.m_at),
@@ -1094,7 +1152,10 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
             raise AssertionError('frame %d: trembles %r, not %r (%r)' % (
                 frame, native.m_shakes, ours, [
                     one.m_state for one in fighters]))
-        ours = flashed(one for right in fighters for one in right.m_sparks)
+        ours = flashed([
+            one for right in fighters for one in right.m_sparks] + [
+                (EFFECT, news[1], 0, None, 1.0) for right in fighters
+                for news in right.m_news if news[0] == 'dazed'])
         if theirs != ours:
             raise AssertionError('frame %d: flashes %r, not %r (%r)' % (
                 frame, theirs, ours, [one.m_state for one in fighters]))

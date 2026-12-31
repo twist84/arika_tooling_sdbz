@@ -5,8 +5,8 @@ of the opponents. `test_arika_skills.py` compares the numbers with the original.
 
 A card has six sets of skills (`arika_native_skill_data.py`). Raised stats
 (`0x1EDFB0`), its own system skills (`0x1EDE90`) and inherited ones (`0x1EDF20`) are
-here. Moves of its own (`0x1EDD70`), super moves of others (`0x1EDE00`) and swords
-(`0x1EE040`) are not yet.
+here, and so are the moves for everybody (`0x1EDE00`). Moves of its own (`0x1EDD70`)
+and swords (`0x1EE040`) are not yet.
 
 ## Raised stats (`0x1CE368`)
 
@@ -47,6 +47,83 @@ stands, falls or recovers (`0x1F0580`). They last until the end of the round:
 | Infinite rage | | | | 50 and 50 |
 | Enhanced force | 10 | 10 | 10 | |
 
+## Own moves (`0x1EDD70`)
+
+Each fighter can learn two to six more, with commands like those that it has. Many
+are the same for two or three fighters. The supers among them take the whole super
+gauge when their rank is 460 or 470, and 80 when it is 260 or 270.
+
+There are the six that others have without a card, and all of Goku:
+
+- Blast Flurry Fist (`0x229040`).
+- Instant Transmission (`0x21AA90`, also Cell): to a place above, below, near or far
+  before the opponent, by the command.
+- Kiai Blast (`0x20FD70`): a gust that is there at once, in four balls (`0x3A89F0`).
+- Guided Kamehameha (`0x210270`): light and heavy are the left and the right hand,
+  each with one wave. It waits where it is while the button is held, at least 45
+  frames, and then goes straight to where the opponent is (`0x3C0680`).
+- Spirit Bomb (`0x221350`, its ball `0x3CBD90`): from 15 to 100 while the button is
+  held, 0.225 a frame, twice that in the super form and 1.05 times that in the air.
+  It then flies at the opponent (`0x3CC3A0`), and up and down steer it until the
+  move ends. One hit for each 3 of it. A fighter who is hit, or dashes away, leaves
+  the ball where it is (`0x3CC470`): it shrinks by 0.15 a frame, and starts with less
+  than all of it after a hit. The computer holds it for 180 frames.
+
+And those of Vegeta:
+
+- Final Flash (`0x228330`): a ray every 8 frames, sooner by one for each press; up and
+  down turn the fighter.
+- Endive (`0x222220`, also Cell and 29): three dashes, each 30 frames, where the pad
+  says. With a button held the directions are on the ground, else also up and down.
+  In the last one more presses make more blows.
+- Big Bang Attack (`0x2108E0`): bursts wherever it ends (`0x3C0C60`).
+- Stalk Energy (`0x210F20`): a light one gets up to three times as fast, a heavy one
+  half as fast (`0x3C1170`). Krillin has one with other numbers, the Homing Blast.
+
+And those of Piccolo:
+
+- The ball that is called back (kind 69, `0x213180`, also King Piccolo): it follows
+  the opponent all the time and gets slower. The same move again turns it to where
+  the opponent is then, 14 degrees a frame and for 20 frames at most, and gives it
+  its speed and life again (`0x3C1FB0`); that of King Piccolo gets 1.4 times as
+  fast. There is one at a time, and it cannot be called while it still turns.
+- Kind 70 (`0x2139B0`): a straight shot from the head, which dazes (hit kind 11).
+- Kind 137 (`0x223560`, also King Piccolo): flies at the opponent for up to 60
+  frames (`0x223BF0`). A blow that is not blocked takes hold (`0x223920`). Then he
+  punches for 85 frames (`0x223EA0`); each press makes the punches faster by 0.15,
+  up to 4.2 times. Below 3 he grows to twice his size and throws (`0x224390`),
+  below 4.2 to 2.5 times and breathes once (`0x2248B0`), and else to 3 times and
+  breathes three times (`0x224E20`). The computer presses by how well its opponent
+  has played.
+
+And two of Krillin, besides the Homing Blast:
+
+- Solar Flare (kind 141, `0x226C70`, also Cell): a blow of the light, by the spheres
+  of the motion, which dazes (hit kind 10). The light that it throws on the stage (`0x2F2F50`) is not there.
+- Kind 78 (`0x215960`): waits for a blow for 39 frames, like a parry. After one he is
+  not to be seen for 9 frames, and then falls on the opponent from 35 above, at 7 a
+  frame. If that hits, he jumps off again. With real motions it was never seen to
+  hit: the two are pushed apart (`0x2AC440`, closer than 15 in height) one frame
+  before his knees are low enough. The places agree with the original in each frame,
+  so either that is how it is, or something keeps them from being pushed there.
+
+## Moves for everybody (`0x49F720`)
+
+A card can teach 20 moves to any fighter. 17 of them are special moves that another
+fighter has without a card, and run the same code. They need light and heavy
+together and are always heavy. By their rank (105 to 130) they are asked before the
+own special moves and after the supers. The three others:
+
+- Counter Break is the parry of Vegeta with motions for everybody (328).
+- Wolf's Fang Fist (`0x233CA0`): five blows. The next button, three times light and
+  then heavy, has to come between two frames; pressed too early nothing follows.
+- Flame Pillar (`0x233860`): fire 50 or 80 ahead, by the direction. It hits at three
+  heights in turn for 35 frames (`0x3DF620`). Its model is that of a move of the
+  cyborg (`e11379`).
+
+Each fighter has its own shouts for them (`0x47CBC0`). The command list of the pause
+menu shows them before the supers (`0x33C6D0`).
+
 ## The opponents (`0x3E8300`)
 
 In the original game and in Z Survivor each opponent has a card, one of 13 for every
@@ -55,6 +132,7 @@ card from four others.
 
 ## Open
 
-- The moves of cards. What the computer does to make use of a skill.
+- The other own moves of cards.
+- What the computer does to make use of a skill.
 - The colour of a fighter whose skill began, and the words beside the gauge.
 - The place in the hand of the senzu bean, and the sounds of Krillin with it.

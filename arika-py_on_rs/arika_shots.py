@@ -10,6 +10,7 @@ import math
 import numpy as np
 
 from arika_native_shot_curves import CURVES
+from arika_native_special_data import CARD_MOVES, SHARED
 
 
 STARTS, FLIES, HITS, FADES, ENDS, GONE = (
@@ -57,6 +58,39 @@ THINNER = 1.0, 0.8, 0.5                 # of a row, one after the other
 
 def model(name):
     return 'eff/%s/%s' % (name[:3], name)
+
+
+# The same for the moves that a card teaches.
+TAUGHT_MODELS = {
+    8: 'e02245', 14: 'e09251', 17: 'e03254', 22: 'e10346', 31: 'e04268',
+    35: 'e11272', 40: 'e22276', 63: 'e01300', 64: 'e01301', 65: 'e02302',
+    67: 'e09304', 69: 'e03306', 70: 'e03307', 71: 'e05308', 82: 'e12319',
+    90: 'e11379', 133: 'e01370', 135: 'e02372', 137: 'e03253', 145: 'e02340',
+    (2, 66): 'e02303', (4, 66): 'e04314'}
+TAUGHT_FLARES = {
+    57: 'eff/e27/e27294', 78: 'eff/e04/e04315', 86: 'eff/e01/e01323',
+    89: 'eff/e00/e00326', 133: 'eff/e01/e01370', 141: 'eff/e04/e04378',
+    (2, 66): 'eff/e02/e02303', (4, 66): 'eff/e04/e04314'}
+
+
+def _taught(table, number, shared, own):
+    kinds = [kind for moves, bits in (
+        (SHARED, shared), (CARD_MOVES.get(number, ()), own))
+             for place, (kind, *_rest) in enumerate(moves) if (
+                 bits >> place & 1)]
+    return [table[key] for kind in kinds for key in (kind, (number, kind)) if (
+        key in table)]
+
+
+def models(number, shared=0, own=0):
+    """What its shots look like, and those of the moves that it was taught."""
+    return {*MODELS.get(number, ()), *_taught(
+        TAUGHT_MODELS, number, shared, own)}
+
+
+def flares(number, shared=0, own=0):
+    return {*FLARES.get(number, ()), *_taught(
+        TAUGHT_FLARES, number, shared, own)}
 
 
 class c_shot_kind:
@@ -165,20 +199,24 @@ class c_shot:
             self.m_flags & STEERED) else 0
         if held & 3 and self.m_state != HITS:       # 0x3D1350
             self.m_yaw += self.m_data.m_steers * (1 if held & 1 else -1)
-        elif self.m_flags & FOLLOWS and not held & 3:   # 0x3D1070
-            x, y, z = self._goal() - self.m_place
-            if math.hypot(x, z) >= NEAR:
-                (rises, turns), widest = self._turns(), self.m_data.m_widest
-                self.m_pitch = follow(self.m_pitch, math.atan2(
-                    -y, math.hypot(x, z)), rises, widest)
-                self.m_yaw = follow(
-                    self.m_yaw, math.atan2(x, z), turns, widest)
+        elif self.m_flags & FOLLOWS and not held & 3:
+            self._follow()
         self.m_from = self.m_place if self.m_age > 1 else self.m_from
         self.m_place = self.m_place + self.ahead() * (
             self._pace() * self.m_slower)
         if self.m_life <= 0:
             self.m_state = FADES
             self.m_solid = False
+
+    def _follow(self):
+        """0x3D1070"""
+        x, y, z = self._goal() - self.m_place
+        if math.hypot(x, z) >= NEAR:
+            (rises, turns), widest = self._turns(), self.m_data.m_widest
+            self.m_pitch = follow(self.m_pitch, math.atan2(
+                -y, math.hypot(x, z)), rises, widest)
+            self.m_yaw = follow(
+                self.m_yaw, math.atan2(x, z), turns, widest)
 
     def _pace(self):
         return self.m_data.m_speed
@@ -209,7 +247,7 @@ class c_shot:
 
     def shows(self, name):
         """Whether a part of its model is to be seen now."""
-        if name.startswith('Fi'):                   # at the hand
+        if name.startswith(('Fi', 'Fl')):           # at the hand
             return False
         if self.PARTS is None or not name.startswith(self.PARTS[0]):
             return True
@@ -329,6 +367,101 @@ class c_corner(c_shot):
             self.m_slower = 0.0
         super().fly()
         self.m_slower = slower
+
+
+class c_guided(c_shot):
+    """0x3C0680: waits while the button is held, then goes for the other."""
+    WAITS, FAR, LEFT = 45, 110.0, 300
+    BEATS, SWELLS = 0.05235988, 0.2
+    LOST = 36, 51                           # hit, or thrown
+
+    def __init__(self, *arguments, button=0, **more):
+        super().__init__(*arguments, **more)
+        self.m_button, self.m_held, self.m_let_go = button, True, False
+        self.m_beat = 0.0
+
+    def rise(self):
+        return self.m_level
+
+    def fly(self):
+        owner = self.m_owner
+        if not owner.m_seen[0][0] & self.m_button:
+            self.m_held = False
+        if self.m_let_go:
+            super().fly()
+        elif owner.m_state in self.LOST:
+            self.m_state, self.m_solid = FADES, False
+            return
+        elif self.m_age >= self.WAITS and not self.m_held:
+            self.m_let_go, self.m_life = True, self.LEFT
+            x, y, z = self._there() - self.m_place
+            self.m_yaw = math.atan2(x, z)
+            self.m_pitch = math.atan2(-y, math.hypot(x, z))
+            owner.sound_far(52)
+        elif self.m_life <= 0 or math.dist(
+                self.m_place, owner.m_position) >= self.FAR:
+            self.m_state, self.m_solid = FADES, False
+        self.m_beat = (self.m_beat + self.BEATS) % math.pi
+        self.m_size = (self.m_data.m_looks * (
+            1 + self.SWELLS * math.sin(self.m_beat)),) * 3
+
+
+class c_kiai(c_shot):
+    """0x3A85F0, 0x3A8EF0: a gust that is there at once, in four balls."""
+    STAYS, m_rises, SHOWS, OVER, HIGH = True, None, 4, 15, 13.0
+    # How far ahead each ball is, how large, light, heavy and as a Super
+    # Saiyan (0x4AC1F0, 0x4AC230), and how much larger both are in the world.
+    BALLS = (((10.0, 20.0, 29.0, 50.0), (15.0, 15.0, 19.0, 30.0)),
+             ((12.0, 30.0, 55.0, 90.0), (20.0, 20.0, 25.0, 30.0)),
+             ((13.0, 26.0, 38.0, 62.0), (19.5, 19.5, 24.7, 39.0)),
+             ((15.0, 36.0, 64.0, 102.0), (26.0, 26.0, 32.5, 39.0)))
+    PART = 0.445, 0.39
+    # Of its rings: how far ahead, and how large (0x4AC130, 0x4AC070).
+    RINGS = (
+        ((0.53, (4.0, 4.06, -20.52)), (1.07, (6.2, 9.94, -12.36)),
+         (5.87, (4.33, 5.02, -19.98)), (6.5, (10.74, 11.42, -12.98)),
+         (11.3, (5.7, 6.77, -25.36)), (12.91, (15.18, 12.32, -14.65)),
+         (19.35, (7.1, 7.93, -32.92)), (20.46, (18.11, 13.18, -18.66))),
+        ((7.46, (1.98, 3.98, -29.65)), (8.07, (4.55, 10.18, -21.25)),
+         (18.19, (2.65, 5.05, -31.45)), (19.29, (7.36, 11.93, -21.25)),
+         (29.25, (3.37, 5.75, -32.27)), (30.51, (10.09, 13.06, -21.25)),
+         (41.35, (4.08, 6.33, -33.63)), (40.47, (12.54, 13.23, -29.88))))
+    FURTHER, LARGER = (1.0, 2.0), (1.0, 1.25)       # 0x4FC630
+
+    def __init__(self, *arguments, heavy=False, golden=False, **more):
+        super().__init__(*arguments, **more)
+        self.m_heavy, self.m_golden = heavy, golden
+        self.m_balls = self.BALLS[heavy + 2 * golden]
+
+    def rise(self):
+        return self.m_level
+
+    def fly(self):
+        self.m_from = self.m_place
+        if self.m_age >= self.OVER:
+            self.m_state = ENDS
+
+    def radii(self):
+        return [wide * self.PART[self.m_heavy] for wide in self.m_balls[1]]
+
+    def pieces(self):
+        """0x3A89F0"""
+        part, way = self.PART[self.m_heavy], self.ahead()
+        balls = [self.m_place + way * far * part + (0.0, wide * part, 0.0)
+                 for far, wide in zip(*self.m_balls)]
+        return [(ball, ball) for ball in balls]
+
+    def shows(self, name):
+        return name == 'BdAA'
+
+    def seen(self, _name):
+        shown = 2 * max(1, min(self.SHOWS, self.m_age))
+        clear = 1.0 if self.m_age < self.SHOWS else max(
+            0.0, 1 - (self.m_age - self.SHOWS) / 8)
+        far, large = self.FURTHER[self.m_golden], self.LARGER[self.m_golden]
+        return [((self.HIGH, ahead * far), 0.0, tuple(
+            part * large for part in size), clear)
+                for ahead, size in self.RINGS[self.m_heavy][:shown]]
 
 
 class c_returns(c_first):
@@ -501,6 +634,109 @@ class c_bursts(c_shot):
             self.m_owner, self.m_burst, self.m_hits, self.m_bone, level=2,
             pitch=0.0))
         self.m_owner.sound_far(40)
+
+
+class c_big_burst(c_late):
+    """0x3A9210, 0x3A93E0: the burst of the Big Bang Attack, which grows."""
+    STAYS, m_rises = True, None
+    BEATS, SWELLS = 5, 0.1
+
+    def start(self, place):
+        super().start(place)
+        self.m_size = (0.0,) * 3
+
+    def shows(self, name):
+        return name in ('BlAB', 'BlAC', 'BdCA')
+
+    def part(self, _name):
+        beat = math.sin(math.pi * (self.m_age % self.BEATS) / self.BEATS)
+        return 0.0, (1 + self.SWELLS * beat,) * 3, 1.0
+
+    def rise(self):
+        return self.m_level
+
+    def fly(self):
+        super().fly()
+        self.m_size = (self.m_data.m_looks * min(
+            1.0, self.m_time / self.WAITS),) * 3
+
+
+class c_big_bang(c_shot):
+    """0x3C0AD0: bursts wherever it ends."""
+
+    def shows(self, name):
+        return name in ('BlAA', 'BdAA')
+
+    def fly(self):
+        super().fly()
+        if self.m_state == FADES:
+            self._end()
+
+    def meet(self, stage=False, body=False):
+        super().meet(stage, body)
+        self._end()
+
+    def __init__(self, owner, data, hits, bone, offset, level, burst, **more):
+        super().__init__(owner, data, hits, bone, offset, level, **more)
+        self.m_burst = burst
+
+    def _end(self):
+        """0x3C0C60"""
+        self.m_state = ENDS
+        self.m_after.append(c_big_burst(
+            self.m_owner, self.m_burst, self.m_hits, self.m_bone,
+            level=self.m_level + 1, look=self.m_look, pitch=0.0))
+        self.m_owner.sound_far(40)
+
+
+class c_stalks(c_shot):
+    """0x3C0E30, 0x3C1170: a light one gets faster, a heavy one slower."""
+    CHANGES = (0.01, 3.0), (-0.005, 0.5)            # 0x4FC6EC
+
+    def __init__(self, *arguments, heavy=False, light=None, **more):
+        """`light` is the effect that goes along."""
+        super().__init__(*arguments, **more)
+        self.m_heavy, self.m_pace, self.m_light = heavy, 1.0, light
+
+    def rise(self):
+        return self.m_level
+
+    def start(self, place):
+        super().start(place)
+        if self.m_light:
+            self.flare(self.m_light, 0, True)
+
+    def fly(self):
+        more, most = self.CHANGES[self.m_heavy]
+        self.m_pace = (max if self.m_heavy else min)(
+            most, self.m_pace + more)
+        super().fly()
+
+    def _pace(self):
+        return self.m_data.m_speed * self.m_pace
+
+
+class c_worn:
+    """0x222220: a light around a fighter who dashes in it; it hits nobody."""
+    SPIN = math.radians(5)                  # about the way it goes
+    AHEAD, m_state, m_shown = 5.0, FLIES, 1.0
+    m_spin, m_size = (0.0, 0.0, 0.0), (1.0, 1.0, 1.0)
+
+    def __init__(self, fighter, look):
+        self.m_fighter, self.m_look, self.m_age = fighter, look, 0
+
+    m_place = property(lambda self: tuple(self.m_fighter.m_position))
+    m_yaw = property(lambda self: self.m_fighter.m_angle)
+    m_pitch = property(lambda self: self.m_fighter.m_tumble)
+
+    def step(self):
+        self.m_age += 1
+
+    def shows(self, name):
+        return not name.startswith('Fi')
+
+    def seen(self, _name):
+        return [(self.AHEAD, self.SPIN * self.m_age, (1.0, 1.0, 1.0), 1.0)]
 
 
 class c_curve:
@@ -953,6 +1189,66 @@ class c_pillar(c_shot):
             self.m_top and self.m_life > self.EARLY) else self.LOW
         middle = self.m_place + (0.0, up, 0.0)
         return [(middle, middle)]
+
+
+class c_fire(c_shot):
+    """0x3D70E0, 0x3D79C0, 0x3DF580: fire on the spot, at three heights."""
+    STAYS, m_rises = True, None
+    LOW, TALL, SMALLER, OVER = 15.0, 10.0, 25, 35
+    # From which frame on a part of it is so large and grows (0x4B1700).
+    RINGS = ((0, (3, 0.1, 3), (0, 0.58, 0)), (5, (3, 3, 3), (0.5, 0.2, 0.5)),
+             (15, (8, 5, 8), (0.4, -0.266, 0.4)))
+    FLAMES = ((0, (3, 0.1, 3), (0, 0.326, 0)),
+              (15, (3, 5, 3), (0.36, -0.266, 0.36)))
+    CLEAR, CLEARER, AGAIN = 0.502, 0.01675, 30          # 0x4B1800
+    GROWS = {'BdAB': (RINGS, (0, 5, 10)), 'BdBA': (FLAMES, (5, 10)),
+             'BdBB': (FLAMES, (15, 20))}
+
+    def __init__(self, *arguments, scale=1.0, far=0.0, **more):
+        super().__init__(*arguments, **more)
+        self.m_far = far                            # ahead on the ground
+        self.m_size, self.m_tall = (scale,) * 3, self.TALL * scale
+        self.m_step = -1
+
+    def start(self, _place):
+        owner = self.m_owner
+        x, y, z = owner.m_position
+        ahead, _up, aside = owner.ahead()
+        super().start((x + self.m_far * ahead, y - owner.m_moves.m_height,
+                       z + self.m_far * aside))
+
+    def rise(self):
+        return self.m_level
+
+    def fly(self):
+        self.m_from, self.m_step = self.m_place, (self.m_step + 1) % 3
+        if self.m_age > self.SMALLER:
+            self.m_tall -= 1
+        if self.m_age == self.OVER:                 # 0x3D1020
+            self.m_solid = False
+        if self.m_life <= 0:
+            self.m_state = FADES
+
+    def pieces(self):
+        """0x3DF620"""
+        middle = self.m_place + (0.0, self.LOW + self.m_tall * max(
+            0, self.m_step), 0.0)
+        return [(middle, middle)]
+
+    def seen(self, name):
+        if name not in self.GROWS:
+            return super().seen(name)
+        (steps, begins), out = self.GROWS[name], []
+        for begin in begins:
+            age = self.m_age - begin
+            if age < 0:
+                continue
+            since, size, more = [step for step in steps if step[0] <= age][-1]
+            out.append((0.0, 0.0, tuple(
+                max(0.01, one + (age - since) * two)
+                for one, two in zip(size, more)), max(
+                    0.0, self.CLEAR - self.CLEARER * (age % self.AGAIN))))
+        return out
 
 
 class c_comet(c_shot):
@@ -1457,6 +1753,213 @@ class c_shout(c_barrier):
         """0x3DE1D0"""
         super().start(place)
         self.flare(self.SEEN)
+
+
+class c_shouted(c_shot):
+    """0x3AE0B0, 0x3AE390: out of the mouth of a giant, and stays there."""
+
+    def fly(self):
+        self.m_from = self.m_place
+        if self.m_life <= 0:
+            self.m_state = GONE
+
+    def part(self, name):
+        """0x4ACC60, 0x4ACCE0, 0x4ACD60"""
+        late, inner = self.m_age - 5, name in ('HdAA', 'HdBA')
+        if late < 0:
+            return 0.0, (0.2 * self.m_age,) * 3, 0.502
+        wide = max(0.0, 1 + (0.05 if inner else 0.03) * late - (
+            0.005 * late * late))
+        return 0.0, (wide, wide, 1 + 0.05 * late), max(
+            0.0, 0.502 - 0.034 * late)
+
+
+class c_left_behind(c_shot):
+    """0x3C7C70: only an effect, where somebody was."""
+    LASTS, SEEN = 30, 'eff/e04/e04315'
+
+    def start(self, place):
+        super().start(place)
+        self.m_solid = False
+        self.flare(self.SEEN)
+
+    def fly(self):
+        self.m_from = self.m_place
+        if self.m_age >= self.LASTS:
+            self.m_state = GONE
+
+
+class c_called(c_shot):
+    """0x3C1780, 0x3C1FB0: turns to the opponent when it is called again."""
+    FIRST, LEAST, SLOWER = 1.1, 0.6, 0.0423077
+    TURNS, BY, EAGER = 20, math.radians(14), 1.4    # 0x4FC708
+
+    def __init__(self, *arguments, eager=False, heavy=False, **more):
+        super().__init__(*arguments, **more)
+        self.m_eager, self.m_steered, self.m_fast = eager, True, 13 - heavy
+        self.m_call, self.m_turning, self.m_left = False, False, 0
+        self.m_speed, self.m_to = self.FIRST, None
+
+    def call(self):
+        self.m_call = True
+
+    def shows(self, name):
+        """One of seven sparks for 3 frames, and then none for 3."""
+        beat = self.m_age // 3
+        return super().shows(name) and (not name.startswith('BlB') or bool(
+            beat % 2) and name[-1] == 'ABCDEFG'[beat * 5 % 7])
+
+    def seen(self, name):
+        """Six more of its light stay behind, one after the other."""
+        out = super().seen(name)
+        for late in range(4, 28, 4) if name == 'BlAA' else ():
+            age = (self.m_age - late) % 32 if self.m_age >= late else 0
+            if age:
+                rises, falls = min(age, 4), max(0, age - 4)
+                out.append((
+                    -2 - age * self._pace() / 2, 0.0,
+                    (0.5 + rises / 10 - falls / 50,) * 3,
+                    max(0.0, 0.502 + 0.0941 * rises - 0.029 * falls)))
+        return out
+
+    def _turn(self):
+        x, y, z = self.m_to - self.m_place
+        wanted = [math.atan2(-y, math.hypot(x, z)), math.atan2(x, z)]
+        self.m_left -= 1
+        done, ways = self.m_left < 0, [self.m_pitch, self.m_yaw]
+        if done:
+            ways = wanted
+        else:
+            for axis, way in enumerate(ways):
+                off = math.remainder(wanted[axis] - way, math.tau)
+                done = abs(off) < self.BY           # the last one says so
+                if not done:
+                    off = self.BY if off > 0 else -self.BY
+                ways[axis] = math.remainder(way + off, math.tau)
+        self.m_pitch, self.m_yaw = ways
+        if done:
+            self.m_call = self.m_turning = False
+
+    def fly(self):
+        if self.m_call and not self.m_turning:
+            self.m_turning, self.m_left = True, self.TURNS
+            self.m_to, self.m_life = self._goal(), self.m_data.m_life
+            self.m_speed = self.FIRST * (self.EAGER if self.m_eager else 1)
+        if self.m_turning:
+            self._turn()
+        if self.m_life <= self.m_data.m_life - self.m_fast:
+            self.m_speed = max(self.LEAST, self.m_speed - self.SLOWER)
+        held = self.m_owner.m_seen[0][1] if self.m_steered else 0
+        if held & 3:
+            self.m_yaw += self.m_data.m_steers * (1 if held & 1 else -1)
+        self._follow()
+        self.m_from = self.m_place if self.m_age > 1 else self.m_from
+        self.m_place = self.m_place + self.ahead() * (
+            self._pace() * self.m_slower)
+        if self.m_life <= 0:
+            self.m_state, self.m_solid = FADES, False
+
+    def _pace(self):
+        return self.m_data.m_speed * self.m_speed
+
+
+class c_spirit(c_shot):
+    """0x3CBD90, 0x3CCC10: grows overhead, is thrown, or stays there alone."""
+    LEAST, MOST, MORE, HIGH = 15.0, 100.0, 0.225, 5.0
+    HOVERS, A_HIT, FADES_BY, GONE_AT = 1.05, 3.0, 0.15, 3.0
+    HELD, THROWN, LEFT, SEEN = 0, 1, 2, 'eff/e01/e01370'
+
+    def __init__(self, owner, data, hits, bone, offset, level=2, golden=False,
+                 hovers=False, records=(), index=1, **more):
+        """`records` are those of a thrown one, and of one that is left."""
+        super().__init__(owner, data, hits, bone, offset, level, **more)
+        self.m_first, self.m_records, self.m_grows = data, records, bool(index)
+        self.m_phase, self.m_power = self.HELD, self.LEAST
+        self.m_more = self.MORE * (1 + golden) * (
+            self.HOVERS if hovers else 1)
+        self.m_move, self.m_off = owner.m_attack, None
+        self.m_strong = level                       # which hit it is
+        self._grown()
+
+    def hit(self):
+        """0x3CC870"""
+        return self.m_hits[self.m_strong] if not self.m_spent and (
+            self.m_strong < len(self.m_hits)) else None
+
+    def _grown(self):
+        size = self.m_power / 10
+        self.m_data = data = copy.copy(self.m_first)
+        data.m_radius, data.m_wide = data.m_radius * size, data.m_wide * size
+        data.m_stage = max(5.0, data.m_stage * size)
+        self.m_size = (size,) * 3
+
+    def start(self, place):
+        super().start(place)
+        self.flare(self.SEEN, 0, True)
+
+    def _goes_on(self, phase, level):
+        self.m_phase, self.m_strong = phase, level
+        self.m_first = self.m_records[phase - 1]
+        self.m_life = self.m_first.m_life
+        self.m_count = int(self.m_power / self.A_HIT)
+        self._grown()
+
+    def aim(self):
+        """0x3CC2E0: at the opponent; returns which way that is."""
+        x, y, z = self._there() - self.m_place
+        self.m_pitch = math.atan2(-y, math.hypot(x, z))
+        self.m_yaw = math.atan2(x, z)
+        return self.m_yaw
+
+    def throw(self):
+        """0x3CC3A0: up and down steer it as long as the move goes on."""
+        if self.m_phase == self.HELD:
+            self._goes_on(self.THROWN, 3)
+            self.m_flags |= STEERED
+
+    def _leave(self):
+        """0x3CC470: who held it does something else, or was hit."""
+        if self.m_owner.m_state == HIT:
+            self.m_power = 10 + (self.m_power - 10) / 2
+        self._goes_on(self.LEFT, 4)
+
+    def rise(self):
+        return self.m_level
+
+    def fly(self):
+        owner = self.m_owner
+        if self.m_phase == self.HELD:
+            if self.m_off is None:
+                self.m_off = self.m_place - owner.m_position
+            self.m_from = self.m_place = self.m_off + owner.m_position
+            if owner.m_attack is not self.m_move or owner.m_state != 54:
+                self._leave()
+            elif self.m_grows:
+                self.m_power = min(self.MOST, self.m_power + self.m_more)
+        else:
+            if owner.m_attack is not self.m_move:
+                self.m_flags &= ~STEERED
+            super().fly()
+            if self.m_phase == self.LEFT:
+                self.m_power -= self.FADES_BY
+                self.m_count = int(self.m_power / self.A_HIT)
+                if self.m_power <= self.GONE_AT:
+                    self.m_state = GONE
+        self._grown()
+
+    def meet(self, stage=False, body=False):
+        """0x3CCA60: smaller by each hit."""
+        if self.m_phase != self.HELD:
+            self.m_power -= self.A_HIT
+            self.m_count = int(self.m_power / self.A_HIT)
+            self._grown()
+        super().meet(stage, body)
+
+    def pieces(self):
+        if self.m_place is None:
+            return []
+        up = (0.0, self.HIGH * self.m_size[1], 0.0)
+        return [(self.m_from + up, self.m_place + up)]
 
 
 class c_globe(c_grows):

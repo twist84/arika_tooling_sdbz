@@ -130,12 +130,14 @@ class c_flashes:
             self.m_glows.pop(index, None)
             return
         name, bone, out, group = fighter.m_glow
-        if self.m_glows.get(index, (None,) * 3)[2] != name + 'z':
+        model = MODEL if name.startswith('eff/e00/') else name + 'z'
+        if self.m_glows.get(index, (None,) * 4)[3] != name:
             data = self.m_files.get(name + '.ebz')
             self.m_glows[index] = [None if data is None else c_effect(
-                data, 1 << group, self.m_chooser), None, name + 'z']
+                data, 1 << group, self.m_chooser), None, model, name]
         mine = self.m_glows[index]
-        mine[1] = turned(fighter.reach(fighter, bone, (out, 0.0, 0.0)),
+        mine[1] = turned(fighter.reach(fighter, bone, out if isinstance(
+            out, tuple) else (out, 0.0, 0.0)),
                          fighter.m_angle, fighter.m_tumble)
         if mine[0] is not None and not mine[0].step():
             mine[0] = None
@@ -146,7 +148,7 @@ class c_flashes:
                 *self.m_running, *([effect, turned(*shot.lies()), name]
                                    for effect, shot, name in self.m_along),
                 *self.m_trails.values(),
-                *self.m_glows.values()]:
+                *(glow[:3] for glow in self.m_glows.values())]:
             if effect is not None:
                 for copy in effect.copies():
                     yield place, copy, *(model or (MODEL,))

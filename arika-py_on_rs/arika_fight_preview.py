@@ -500,10 +500,13 @@ class c_fight_bar(W.QWidget):
         self.m_held.clear()
         self.m_pressed.clear()
         self.m_others.clear()
+        taught = [(skills.m_shared, skills.m_own) for skills in getattr(
+            fight, 'm_skills', ())] or ((0, 0),) * 2
         if fight.m_training is not None:
             self.m_menu = c_training_pause(
                 fight.m_numbers, fight.m_training, fight.train,
                 self.m_settings, player)
+            self.m_menu.m_taught = taught
             return True
         # Two computers never meet in the game: then both lists are shown.
         watched = None not in fight.m_computers
@@ -512,6 +515,7 @@ class c_fight_bar(W.QWidget):
             for number, rank in zip(
                 fight.m_numbers, fight.m_computers)], self.m_settings, player,
             isinstance(self.m_run, c_survivor))
+        self.m_menu.m_taught = taught
         return True
 
     def _step_menu(self):

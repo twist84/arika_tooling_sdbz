@@ -32,7 +32,7 @@ from arika_stage_break_preview import c_stage_break_preview
 from arika_stages import build_stage_gltf, parse_stg
 from arika_sight import c_sight
 from arika_shots import (
-    FLARES, MODELS as SHOT_MODELS, model as shot_model)
+    flares, model as shot_model, models as shot_models)
 from arika_sword import FULL, HAND, OTHER, PIECES, STREAK, SWORDS
 from arika_wish_view import (
     c_actor, c_renderer, camera_matrix, place_matrix, shown_parts)
@@ -332,8 +332,10 @@ class c_fight_view:
             for number in fight.m_numbers:
                 self.m_balls[number, 'beam'] = self.m_beams[0]
         self.m_shots = {name: self._model(files, shot_model(name))
-                        for number in set(fight.m_numbers)
-                        for name in SHOT_MODELS.get(number, ())}
+                        for number, skills in zip(
+                            fight.m_numbers, fight.m_skills)
+                        for name in shot_models(
+                            number, skills.m_shared, skills.m_own)}
         self.m_extras = {
             (index, batch['name']): batch
             for index, names in enumerate(LAST_MODELS)
@@ -348,8 +350,10 @@ class c_fight_view:
             (name, batch['name']): batch for name in (MODEL, *{
                 puff_look(one) for one in PUFFS}, *(
                 name + 'z' for name in {*GLOWS, *(
-                    flare for number in fight.m_numbers
-                    for flare in FLARES.get(number, ()))}))
+                    flare for number, skills in zip(
+                        fight.m_numbers, fight.m_skills)
+                    for flare in flares(
+                        number, skills.m_shared, skills.m_own))}))
             if name + '.mdl' in files
             for batch in self._model(files, name).m_batches}
         self.m_eyes, self.m_seen = c_eyes(), fight.camera()
@@ -431,7 +435,8 @@ class c_fight_view:
         """Its light adds to what is behind it: mode 2 at `+0x1CC`."""
         for batch, fighter in zip(self.m_streaks, self.m_fight.m_fighters):
             streak = batch and fighter.m_sword.m_streak
-            if streak and streak.seen() and not fighter.m_hidden:
+            if streak and streak.seen() and not (
+                    fighter.m_hidden or fighter.m_unseen):
                 self.m_renderer.write(batch, np.array(
                     streak.edges()).reshape(-1, 3))
                 self.m_renderer.draw(batch, matrix, (
@@ -513,10 +518,11 @@ class c_fight_view:
             if not shot.shows(batch['name']):
                 continue
             for ahead, turn, size, clear in shot.seen(batch['name']):
+                up, ahead = ahead if isinstance(ahead, tuple) else (0, ahead)
                 part = place_matrix((0, 0, 0), (
                     0, 0, math.sin(turn / 2), math.cos(turn / 2)), size)
                 self._draw_part(matrix, facing, place @ place_matrix(
-                    (0, 0, ahead)) @ actor.m_worlds[batch['node']] @ part,
+                    (0, up, ahead)) @ actor.m_worlds[batch['node']] @ part,
                     batch, max(0.0, shot.m_shown) * clear,
                     getattr(shot, 'm_how', 'light'))
 
@@ -654,7 +660,8 @@ class c_fight_view:
         if self.m_breaks is not None:
             self.m_breaks.draw(self.m_stage, matrix)
         for index, body in enumerate(self.m_bodies):
-            if fight.m_fighters[index].m_hidden:
+            if fight.m_fighters[index].m_hidden or (
+                    fight.m_fighters[index].m_unseen):
                 continue
             body.express(None if body.m_golden else (
                 fight.m_faces[index].m_shows))
@@ -671,6 +678,8 @@ class c_fight_view:
         for fighter in fight.m_fighters:
             for cloud in fighter.m_clouds:
                 self._draw_shot(matrix, cloud)
+            if fighter.m_worn is not None:
+                self._draw_shot(matrix, fighter.m_worn)
         self._draw_blasts(matrix)
         self._draw_streaks(matrix)
         self._draw_flashes(matrix)

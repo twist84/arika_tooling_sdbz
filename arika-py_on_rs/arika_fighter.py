@@ -18,8 +18,8 @@ from arika_fighter_homing import (
     BREAKS_OFF, HOMES, HOMES_HARD, HOMING, KI as HOMING_KI, NOT_FROM,
     THROWN_OFF, script as home)
 from arika_fighter_reactions import (
-    CATCHES, EATS, ENDS, ESCAPES, FLINCHES, GUARDED, HIT, KEEPS, LAUNCHED,
-    LAUNCHED_HIGH, BLOWN, LIE, LIE_FACE, RISES, react)
+    CATCHES, DAZES, EATS, ENDS, ESCAPES, FLINCHES, GUARDED, HIT, KEEPS,
+    LAUNCHED, LAUNCHED_HIGH, BLOWN, LIE, LIE_FACE, RISES, react)
 from arika_fighter_throws import (
     FLYING, GRABBED, GRABS, HELD, MAY_GRAB, THROWS, grab, throw)
 from arika_fighter_specials import SPECIAL, actions, c_specials, special
@@ -482,6 +482,10 @@ class c_fighter:
         self.m_staff = None                 # of Chi-Chi: how long it is
         self.m_fan = False                  # of Chi-Chi, in her hand
         self.m_clouds = []                  # under her feet
+        self.m_worn = None                  # a light that it dashes in
+        self.m_ball = None                  # one that it may call back
+        self.m_grown = 1.0                  # how much larger it is now
+        self.m_unseen = False               # flag 0x100, in a move
         self.m_unbeaten = False             # in training
         self.m_endless_ki = self.m_endless_super = False
         self.m_power = self.m_tougher = 0.0     # won in Z Survivor
@@ -508,6 +512,7 @@ class c_fighter:
         self.m_next = None                          # what follows a reaction
         self.m_after = 0                            # and how long none grabs
         self.m_blown = False                        # up twice in a row
+        self.m_dazed = False                        # not again until later
         # 0x1F5440: may a wall, the floor throw it back, and did one?
         self.m_slams, self.m_slammed, self.m_mashed = [False, False], False, 0
         self.m_side = self.m_ground = None          # what stopped it last
@@ -527,7 +532,8 @@ class c_fighter:
         self.m_target, self.m_left, self.m_way = 0.0, 0.0, 1
         self.m_middle, self.m_step = (0.0, 0.0), 0.0
         self.m_phase, self.m_bob = 0, 0.0           # up and down in the air
-        self.m_specials = c_specials(moves.m_number)
+        self.m_specials = c_specials(
+            moves.m_number, None, self.m_skills.m_shared, self.m_skills.m_own)
         self.m_computer = None                      # who plays it, if so
         self.m_rating = None                        # of who plays it
         self.m_turn = None                          # any way, in some scenes
@@ -841,6 +847,10 @@ class c_fighter:
         elif self.m_state == SPECIAL:               # 0x1E2D70
             self.m_careful = self.m_landed = False
             self.m_presses, self.m_glow, self.m_next = [], None, None
+            self.m_worn, self.m_grown = None, 1.0
+            self.m_unseen = False
+            if self.m_ball is not None:             # 0x2133C0
+                self.m_ball.m_steered = False
             self.m_open = False
         elif self.m_state == THROWS and self.m_other.m_state == HELD and (
                 state != RECOVER):
@@ -885,9 +895,9 @@ class c_fighter:
         self.m_fan = False
         self.m_parried = False
         if state in (RECOVER, LIE, *ESCAPES):
-            self.m_blown = self.m_slammed = False
+            self.m_blown = self.m_slammed = self.m_dazed = False
         if before == HIT:                           # 0x1CD410
-            self.m_slams = [False, False]
+            self.m_slams, self.m_glow = [False, False], None
         if state == SPECIAL:
             self.m_attack = special(self, argument, before == GUARDED)
             return
@@ -1336,6 +1346,9 @@ class c_fighter:
             if kind in FLINCHES and (
                     self.m_stance == AIR or not self.m_health):
                 kind = LAUNCHED
+            elif kind in DAZES:                     # 0x47B910
+                if self.m_dazed or not self.m_health:
+                    kind = LAUNCHED
             elif kind == LAUNCHED_HIGH:
                 if self.m_blown:
                     kind = BLOWN
@@ -1347,6 +1360,7 @@ class c_fighter:
                 self.enter(HIT, (kind, hit, angle))
                 if kind == LAUNCHED_HIGH:
                     self.m_blown = True
+                self.m_dazed = self.m_dazed or kind in DAZES
                 if not hit.m_flags & 0x10000000 and (
                         hit.m_flags & 0x80000 or one.m_skills.knows(
                             'wall smash')):

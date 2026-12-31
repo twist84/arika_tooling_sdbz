@@ -1,0 +1,492 @@
+"""The moves that a card teaches everybody, beside the original code."""
+import math
+import os
+from pathlib import Path
+import struct
+import unittest
+
+from arika_fighter import (
+    DOWN, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves, flat_floor)
+from arika_fighter_specials import SCRIPTS, SHOUTS, SPECIAL, c_specials
+from arika_native_fight_data import FIGHTERS
+from arika_native_shot_data import RECORDS
+from arika_native_skill_data import OWN_SKILLS
+from arika_native_special_data import (
+    CARD_MOVES, RANKS, SHARED, SPECIALS)
+from arika_shots import (
+    GONE, c_big_bang, c_big_burst, c_called, c_fire, c_guided, c_kiai, c_shot,
+    c_spirit, c_stalks, flares, models)
+from arika_skills import c_skills
+from test_arika_fighter import c_lengths
+from test_arika_hits import a_hit
+from test_arika_specials import (
+    c_grip_hits, c_long, c_parry_hits, c_shot_hits, enter, near, shots)
+
+ELF = os.environ.get('SDBZ_EU_BETA_ELF')
+# The own moves of cards that are not here yet.
+NOT_YET = {19, 38, 68, 72, 73, 74, 79, 80, 81, 83, 85, 87, 88, 136, 139, 142,
+           143, 144, 146, 148, 149, 150, 151, 152, 153}
+BOTH = 0x240                            # light and heavy together
+
+
+class c_longer(c_long):
+    FRAMES = {**c_long.FRAMES, 326: 60, 626: 60, 374: 90, 674: 90}
+
+
+class c_flare_hits(c_shot_hits):
+    """What dazzles is of one kind, and nothing else hits."""
+
+    def __init__(self, kind):
+        super().__init__()
+        self.m_kind = kind
+
+    def __missing__(self, key):
+        self[key] = [a_hit(
+            first=14, last=26, kind=self.m_kind, damage=3,
+            flags=0x24010011)] if key[0] % 300 == 78 else []
+        return self[key]
+
+
+class c_swoop_hits(c_shot_hits):
+    """He waits for a blow in two motions, and then drops on somebody."""
+
+    def __missing__(self, key):
+        slot, part = key[0] % 300, key[1]
+        if slot != 15:
+            return super().__missing__(key)
+        first, last = (2, 10) if part == 0 else (0, 39)
+        self[key] = [] if part == 2 else [a_hit(
+            first=first, last=last, damage=0, flags=0x408)] if part < 2 else [
+                a_hit(first=3, last=5, kind=6, damage=15, launch=12,
+                      flags=0x40000009)]
+        return self[key]
+
+
+def bits(kind):
+    return 1 << next(place for place, row in enumerate(SHARED) if (
+        row[0] == kind))
+
+
+def script_of(kind, which=0, leaps=False):
+    """The command of a move, and then some buttons."""
+    rows = next(row[2] for row in SHARED if row[0] == kind)
+    ways = [way & ~0x20 for way in rows[which % len(rows)][2:-1]]
+    return ([JUMP] * 3 + [0] * 14 if leaps else []) + enter(
+        ways, BOTH, after=0) + [BOTH] * 20 + [BOTH, 0, 0, 0] * 10 + [0] * 140
+
+
+class c_taught_tests(unittest.TestCase):
+    def test_ranks(self):
+        for number, rows in SPECIALS.items():
+            self.assertEqual(len(rows), len(RANKS[number]))
+            self.assertEqual(sorted(RANKS[number], reverse=True),
+                             list(RANKS[number]))
+        kinds = [kind for kind, _rows in c_specials(1, shared=0xFFFFF).m_moves]
+        self.assertEqual(kinds[:3], [104, 134, 31])     # the supers go first
+        self.assertEqual(kinds[-4:], [6, 4, 3, 5])
+        self.assertEqual(len(c_specials(1).m_moves), len(SPECIALS[1]))
+
+    def test_all_are_there(self):
+        self.assertLessEqual({row[0] for row in SHARED}, set(SCRIPTS))
+        for kind, *_rest in SHARED:
+            self.assertEqual(set(SHOUTS.get(kind, FIGHTERS)), set(FIGHTERS))
+
+    def test_own_moves_of_cards(self):
+        kinds = {row[0] for rows in CARD_MOVES.values() for row in rows}
+        self.assertEqual(kinds - set(SCRIPTS), NOT_YET)
+        for number, rows in CARD_MOVES.items():
+            self.assertEqual(len(rows), len(OWN_SKILLS[number]))
+        for number, wanted in (1, 80), (5, 240):
+            fighter = c_fighter(c_moves(number, c_longer()), skills=c_skills(
+                own=1))
+            fighter.m_super = wanted - 1
+            for more in (False, True):
+                fighter.m_super += more
+                self.assertEqual(
+                    fighter.m_specials._ready(fighter, 104), more)
+
+    def test_only_who_was_taught_can_do_it(self):
+        for shared in (0, bits(89)):
+            fighter = c_fighter(c_moves(1, c_longer()), skills=c_skills(
+                shared=shared))
+            other = c_fighter(c_moves(2, c_longer()), (15.0, 0.0, 0.0))
+            fighter.m_other, other.m_other = other, fighter
+            fighter.begin()
+            began = False
+            for buttons in script_of(89):
+                fighter.step(buttons)
+                began = began or fighter.m_state == SPECIAL and (
+                    fighter.m_kind == 89)
+            self.assertEqual(began, bool(shared))
+
+    def test_fire_burns_at_three_heights(self):
+        owner = c_fighter(c_moves(1, c_longer()))
+        owner.m_other = c_fighter(c_moves(2, c_longer()), (15.0, 0.0, 0.0))
+        fire = c_fire(owner, RECORDS[0x4B1F60], (), 0, scale=0.7, far=50.0)
+        fire.start(None)
+        x, y, z = owner.m_position
+        self.assertAlmostEqual(math.dist(fire.m_place[::2], (x, z)), 50.0)
+        heights = set()
+        for _frame in range(fire.SMALLER):
+            fire.step()
+            heights.add(round(float(fire.pieces()[0][0][1] - fire.m_place[1])))
+            for name in ('BdAA', 'BdAB', 'BdBA', 'BdBB'):
+                for _ahead, _turn, size, clear in fire.seen(name):
+                    self.assertGreater(min(size), 0)
+                    self.assertTrue(0 <= clear <= 1)
+        self.assertEqual(heights, {15, 22, 29})
+        while fire.m_state != GONE:
+            fire.step()
+        self.assertGreater(fire.m_age, fire.OVER)
+        self.assertFalse(fire.m_solid)
+
+    def test_their_files(self):
+        self.assertEqual(models(1), set())
+        self.assertEqual(models(1, bits(31)), {'e04268'})
+        self.assertEqual(flares(1, bits(89)), {'eff/e00/e00326'})
+
+    def test_dazed_only_once(self):
+        """And not at all without health left."""
+        from test_arika_fighter import pair
+        blow = a_hit(kind=10, damage=3)
+        one, two = pair()
+        two.take(blow, one, 0.0)
+        self.assertEqual((two.m_reaction, two.m_glow[0]), (
+            10, 'eff/e00/e00018'))
+        two.take(blow, one, 0.0)
+        self.assertEqual((two.m_reaction, two.m_glow), (6, None))
+        one, two = pair()
+        two.m_health = 1
+        two.take(blow, one, 0.0)
+        self.assertEqual(two.m_reaction, 6)
+
+    def test_the_flash_stays_at_the_hand(self):
+        from types import SimpleNamespace
+        owner = SimpleNamespace(
+            m_other=None, m_moves=SimpleNamespace(m_number=3), m_angle=0.0)
+        ball = c_called(owner, RECORDS[0x4AF340], [None] * 9, 15)
+        parts = ['BlAA', 'BlAB', 'FiAA', 'FiAB', *(
+            'BlB' + letter for letter in 'ABCDEFG')]
+        seen = set()
+        for ball.m_age in range(60):
+            shown = [name for name in parts if ball.shows(name)]
+            self.assertLessEqual(len(shown), 3)
+            seen.update(shown)
+        self.assertEqual(seen, set(parts) - {'FiAA', 'FiAB'})
+
+
+@unittest.skipUnless(ELF, 'needs the ELF of the EU beta')
+class c_original_tests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.m_elf = Path(ELF).read_bytes()
+
+    def _at(self, place, form):
+        return struct.unpack_from(form, self.m_elf, place - 0xFFF80)
+
+    def _compare(self, kind, number, script, lengths=None, hits=None,
+                 **more):
+        from fighter_oracle import compare
+        hits = hits or {210: c_parry_hits, 44: c_grip_hits}.get(
+            kind, c_shot_hits)
+        shared = 0 if kind is None else bits(kind)
+        self.assertIn(SPECIAL, compare(
+            self.m_elf, (number, 1), frames=len(script),
+            lengths=lengths or c_long(),
+            positions=((-12, 0, 0), (12, 0, 0)), hits=hits(), meets=near,
+            script=lambda index, frame: 0 if index else script[frame],
+            blasts=shots, gauge=240, shared=shared, **more))
+
+    def test_the_tables(self):
+        for place, (kind, rank, commands) in enumerate(SHARED):
+            row = self._at(0x49F720 + 44 * place, '<11I')
+            self.assertEqual((row[0] - 137, row[2]), (kind % 200, rank))
+            for command, at in zip(commands, row[3:]):
+                way, flags, count = self._at(at, '<3H')
+                self.assertEqual((way, flags, *self._at(
+                    at + 6, '<%dH' % (count + 1))), command)
+            words = self._at(0x47CBC0 + 0x7C * place, '<124b')
+            for number, said in SHOUTS.get(kind, {}).items():
+                self.assertEqual(words[4 * number:4 * number + 2], said)
+
+    def test_the_table_of_own_moves(self):
+        from fighter_oracle import CARD_ROWS, c_native_match
+        moves = [c_moves(number, c_lengths()) for number in (1, 2)]
+        ee = c_native_match(self.m_elf, moves, ((0, 0, 0), (9, 0, 0)),
+                            flat_floor, None).m_ee
+        for number, rows in CARD_MOVES.items():
+            for place, (kind, rank, commands) in enumerate(rows):
+                row = CARD_ROWS[number] + 44 * place
+                self.assertEqual((ee.word(row) - 137, ee.word(row + 8)),
+                                 (kind, rank))
+                for index, command in enumerate(commands):
+                    self.assertEqual(struct.unpack(
+                        '<%dH' % (len(command) + 1), ee.read(ee.word(
+                            row + 12 + 4 * index), 2 * len(command) + 2)),
+                        (*command[:2], len(command) - 3, *command[2:]))
+
+    def _own(self, number, kind, taps=False, **more):
+        """Low and light, and heavy in the air; held, and let go."""
+        place, commands = next(
+            (place, row[2]) for place, row in enumerate(CARD_MOVES[number])
+            if row[0] == kind)
+        for heavy, leaps in ((0, False), (1, True)):
+            row = commands[heavy % len(commands)]
+            button = HEAVY if heavy else LIGHT
+            if row[1] & 1 or row[-1] == 0x200:
+                button = row[-1]
+            script = ([JUMP] * 3 + [0] * 14 if leaps else []) + enter(
+                [way & ~0x20 for way in row[2:-1]], button, after=0) + [
+                    button | DOWN] * 30 + [button | UP] * 30 + [0] * 240
+            if taps:
+                script[-300:-180] = [button, 0, 0, 0] * 30
+            with self.subTest(number=number, kind=kind, heavy=heavy):
+                self._compare(None, number, script, own=1 << place, **more)
+
+    def test_own_moves_that_others_have_too(self):
+        for number, kind in (24, 84), (30, 17), (5, 104):
+            self._own(number, kind)
+
+    def test_more_own_moves_that_others_have_too(self):
+        for number, kind in (22, 14), (28, 10):
+            self._own(number, kind, hits=c_parry_hits if kind == 10 else None)
+
+    def test_the_flurry_of_goku(self):
+        self._own(1, 147)
+
+    def test_the_ball_that_is_called_back(self):
+        """The same move again calls it, but not while it still turns."""
+        for number, heavy in (3, False), (3, True), (30, False), (30, True):
+            place, row = next(
+                (place, row[2][0]) for place, row in enumerate(
+                    CARD_MOVES[number]) if row[0] == 69)
+            move = enter([way & ~0x20 for way in row[2:-1]],
+                         HEAVY if heavy else LIGHT, after=0)
+            script = ([JUMP] * 3 + [0] * 14 if heavy else []) + move + (
+                [0] * 60 + move + [0] * 8 + move + [0] * 120)
+            with self.subTest(number=number, heavy=heavy):
+                self._compare(None, number, script, own=1 << place)
+
+    def test_the_solar_flare(self):
+        self._own(4, 141)
+        self._own(22, 141)
+
+    def _flare(self, kind, taps, hovers=False):
+        """Who is dazed comes to sooner by pressing buttons."""
+        from fighter_oracle import compare
+        place, row = next((place, row[2][0]) for place, row in enumerate(
+            CARD_MOVES[4]) if row[0] == 141)
+        script = ([JUMP] * 3 + [0] * 14 if hovers else []) + enter(
+            [way & ~0x20 for way in row[2:-1]], LIGHT, after=0) + [0] * 230
+
+        def other(frame):
+            if hovers:
+                return JUMP * (frame < 3 or 17 <= frame < 19)
+            return LIGHT * bool(taps and frame % taps == 0)
+        self.assertIn(36, compare(
+            self.m_elf, (4, 1), frames=len(script), lengths=c_long(),
+            positions=((-6, 0, 0), (6, 0, 0)), hits=c_flare_hits(kind),
+            script=lambda index, frame: other(frame) if index else (
+                script[frame]), meets=near, blasts=shots, gauge=240,
+            own=1 << place))
+
+    def test_who_is_dazed(self):
+        self._flare(10, 0)
+        self._flare(10, 5)
+        self._flare(11, 6)
+
+    def test_who_is_dazed_in_the_air_or_flinches(self):
+        self._flare(10, 0, True)
+        self._flare(14, 0)
+        self._flare(14, 0, True)
+
+    def test_who_hits_him_finds_him_gone(self):
+        """Low or in the air; blows soon, late, or none."""
+        from fighter_oracle import compare
+        place, row = next((place, row[2][0]) for place, row in enumerate(
+            CARD_MOVES[4]) if row[0] == 78)
+        for leaps, waits in (
+                (False, 0), (False, 18), (False, 30), (True, None)):
+            before = ([JUMP] * 3 + [0] * 14 if leaps else []) + enter(
+                [way & ~0x20 for way in row[2:-1]], row[-1], after=0)
+            blows = [0] * 900 if waits is None else [0] * (
+                len(before) + waits) + ([LIGHT] * 2 + [0] * 40) * 20
+            script = before + [0] * 220
+            with self.subTest(leaps=leaps, waits=waits):
+                self.assertIn(SPECIAL, compare(
+                    self.m_elf, (4, 1), frames=len(script), lengths=c_long(),
+                    positions=((-4, 0, 0), (4, 0, 0)), hits=c_swoop_hits(),
+                    script=lambda index, frame: (
+                        blows if index else script)[frame],
+                    meets=near, blasts=shots, gauge=240, own=1 << place))
+
+    def _giant(self, number, taps, leaps=False, guards=False):
+        """How often the button is pressed makes him larger."""
+        from fighter_oracle import compare
+        place, row = next((place, row[2][0]) for place, row in enumerate(
+            CARD_MOVES[number]) if row[0] == 137)
+        script = ([JUMP] * 3 + [0] * 14 if leaps else []) + enter(
+            [way & ~0x20 for way in row[2:-1]], row[-1], after=0) + (
+                taps * 1000)[:520]
+        return compare(
+            self.m_elf, (number, 1), frames=len(script), lengths=c_longer(),
+            positions=((-12, 0, 0), (12, 0, 0)), hits=c_grip_hits(),
+            script=lambda index, frame: script[frame] if not index else (
+                0x80 if guards else 0),
+            meets=near, blasts=shots, gauge=240, own=1 << place)
+
+    def test_the_giant_throws(self):
+        self.assertIn(51, self._giant(3, [0]))
+
+    def test_the_giant_breathes(self):
+        self.assertIn(51, self._giant(3, [LIGHT, *[0] * 9]))
+
+    def test_the_giant_breathes_three_times(self):
+        self.assertIn(51, self._giant(30, [LIGHT, 0, HEAVY, 0], True))
+
+    def test_nobody_grabs_who_blocks(self):
+        self.assertNotIn(51, self._giant(3, [0], guards=True))
+
+    def test_the_spiral(self):
+        self._own(3, 70)
+
+    def test_the_spirit_bomb(self):
+        self._own(1, 133)
+
+    def test_the_kiai_and_the_guided_wave(self):
+        self._own(1, 63)
+        self._own(1, 64)
+
+    def test_the_big_bang_and_the_stalking_energy(self):
+        self._own(2, 65)
+        self._own(2, 66)
+        self._own(4, 66)
+
+    def test_the_last_flash(self):
+        self._own(2, 145)
+        self._own(2, 145, taps=True)
+
+    def test_three_dashes(self):
+        for number in (2, 22, 29):
+            self._own(number, 135)
+
+    def test_three_dashes_and_more_blows(self):
+        for number in (2, 29):
+            self._own(number, 135, taps=True)
+
+    def test_how_those_fly(self):
+        from blasts_oracle import compare_shot
+
+        class c_here(c_fire):
+            start = c_shot.start                # not ahead of anybody
+        for control, record, kind in (
+                (0x3C03D0, 0x4AECC0, dict(shot=c_guided, button=LIGHT)),
+                (0x3C03D0, 0x4AED08, dict(
+                    shot=c_guided, button=LIGHT, level=2)),
+                (0x3C0A00, 0x4AED50, dict(
+                    shot=c_big_bang, burst=RECORDS[0x4AED98])),
+                (0x3A9140, 0x4AED98, dict(
+                    shot=c_big_burst, level=2, pitch=0.0)),
+                (0x3C0D60, 0x4AEF90, dict(shot=c_stalks)),
+                (0x3C0D60, 0x4AF068, dict(
+                    shot=c_stalks, heavy=True, level=2)),
+                (0x3C2F80, 0x4AF698, dict(shot=c_shot)),
+                (0x3A8520, 0x4AC2A0, dict(shot=c_kiai)),
+                (0x3A8520, 0x4AC2E8, dict(shot=c_kiai, heavy=True)),
+                (0x3DF4A0, 0x4B1F60, dict(shot=c_here, scale=0.7))):
+            for seed in range(4):
+                self.assertIn('flies', compare_shot(
+                    self.m_elf, c_lengths(), control, record, seed, **kind))
+
+    def test_how_a_called_ball_flies(self):
+        from blasts_oracle import compare_shot
+
+        def call(ee, place):
+            ee.write_int(place + 4, ee.word(place + 4) | 1, 4)
+        for record, eager in (0x4AF340, False), (0x4AF418, True):
+            for turn in None, (12, (call,), ('call',)), (
+                    70, (call,), ('call',)):
+                for seed in range(4):
+                    with self.subTest(record=record, turn=turn, seed=seed):
+                        self.assertIn('flies', compare_shot(
+                            self.m_elf, c_lengths(), 0x3C16B0, record, seed,
+                            shot=c_called, eager=eager, heavy=eager,
+                            turn_at=turn))
+
+    def test_the_ball_of_the_spirit_bomb(self):
+        """Held, thrown, and left alone when who holds it is hit."""
+        from blasts_oracle import compare_shot
+
+        class c_ball(c_spirit):
+            def __init__(self, *arguments, **more):
+                super().__init__(*arguments, records=(
+                    RECORDS[0x4B05A8], RECORDS[0x4B05F0]), **more)
+        for turn, frames in (
+                (None, 220),
+                ((60, (0x3CC2E0, 0x3CC3A0), ('aim', 'throw')), 220),
+                ((60, (0x3CC470,), ('_leave',)), 400)):
+            for seed in range(4):
+                with self.subTest(turn=turn, seed=seed):
+                    self.assertIn('flies', compare_shot(
+                        self.m_elf, c_lengths(), 0x3CBCC0, 0x4B0560, seed,
+                        shot=c_ball, level=2, index=1, turn_at=turn,
+                        frames=frames))
+
+    def test_the_balls_of_the_kiai(self):
+        for row, (far, wide) in enumerate(c_kiai.BALLS):
+            for place, numbers in (0x4AC1F0, far), (0x4AC230, wide):
+                for one, two in zip(self._at(
+                        place + 16 * row, '<4f'), numbers):
+                    self.assertAlmostEqual(one, two, 5)
+        for row, rings in enumerate(c_kiai.RINGS):
+            for index, (ahead, size) in enumerate(rings):
+                at = 96 * row + 12 * index
+                self.assertAlmostEqual(self._at(
+                    0x4AC130 + at, '<3f')[2], ahead, 4)
+                for one, two in zip(self._at(0x4AC070 + at, '<3f'), size):
+                    self.assertAlmostEqual(one, two, 4)
+
+    def test_teleports(self):
+        self._own(1, 86)
+        self._own(22, 86)
+
+    def _some(self, *kinds):
+        """Each by somebody whose own move it is not."""
+        numbers = sorted(FIGHTERS)
+        for kind in kinds:
+            number = numbers[kind * 7 % len(numbers)]
+            with self.subTest(kind=kind, number=number):
+                self._compare(kind, number, script_of(
+                    kind, kind, kind % 2 == 0))
+
+    def test_beams_and_blades(self):
+        self._some(3, 8, 17, 31, 71)
+
+    def test_flying_things(self):
+        self._some(67, 22, 35, 82, 40)
+
+    def test_blows(self):
+        self._some(46, 49, 44, 53)
+
+    def test_kicks_and_the_parry(self):
+        self._some(57, 50, 210, 56)
+
+    def test_fire_near_or_far(self):
+        for number, which in ((9, 0), (2, 1)):
+            with self.subTest(number=number, which=which):
+                self._compare(90, number, script_of(90, which, which == 1))
+
+    def test_the_fang_fist_in_time_or_not(self):
+        for number, late in ((2, 0), (9, 2), (1, -6)):
+            script = script_of(89)[:-200] + [0] * 220
+            at = len(script) - 220
+            for button, wait in ((LIGHT, 17), (LIGHT, 20), (LIGHT, 20),
+                                 (HEAVY, 20)):
+                script[at + wait + late:at + wait + late + 2] = [button] * 2
+                at += 22 if button == LIGHT else 25
+            with self.subTest(number=number, late=late):
+                self._compare(89, number, script, c_longer())
+
+
+if __name__ == '__main__':
+    unittest.main()

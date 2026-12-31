@@ -31,7 +31,7 @@ from arika_scenes import (
     LOSER, c_after_a_match, c_before_a_match, entrance_script, stage_script,
     winner_script)
 from arika_planet import STAGE as PLANET, c_planet
-from arika_shots import FLARES, MODELS, model
+from arika_shots import flares, model, models
 from arika_skills import c_skills
 from arika_speech import (
     ARRIVES, HAS_LOST, HAS_WON, SCENE, c_face, face_programs, line_file, pick)
@@ -61,12 +61,14 @@ def fighter_file(number):
     return 'ply/p%02d/p%02d' % (number, number)
 
 
-def needed(stage, numbers):
+def needed(stage, numbers, skills=None):
     """The files without which the match cannot be shown."""
     ground, looks = stage_files(stage)
     names = [ground + '.stg', ground + '.hit', looks + '.mdl', looks + '.pix',
              COMMON]
-    for number in numbers:
+    for index, number in enumerate(numbers):
+        taught = (skills[index].m_shared, skills[index].m_own) if (
+            skills) else ()
         name = fighter_file(number)
         names += [name + 'act.cht', name + 'act.pmt', name + 'a.mdl',
                   name + 'a.pix', look(number) + '.mdl',
@@ -74,9 +76,9 @@ def needed(stage, numbers):
         if number in THROWERS:
             ball = look(number, THROWERS[number])
             names += [ball + '.mdl', ball + '.pix']
-        for shot in MODELS.get(number, ()):
+        for shot in models(number, *taught):
             names += [model(shot) + '.mdl', model(shot) + '.pix']
-        for flare in FLARES.get(number, ()):
+        for flare in flares(number, *taught):
             names += [flare + '.ebz', flare + 'z.mdl', flare + 'z.pix']
     return names + puff_files(stage)
 # How many frames all stand still when a super begins.
@@ -143,15 +145,15 @@ class c_fight:
         train, without rounds or scenes. `skills` has a `c_skills` for each,
         which its card gives it.
         """
-        missing = [name for name in needed(stage, numbers)
+        self.m_skills = skills or (run.skills() if run is not None else [
+            c_skills() for _number in numbers])
+        missing = [name for name in needed(stage, numbers, self.m_skills)
                    if name not in files]
         if missing:
             raise ValueError('not in the archive: ' + ', '.join(missing))
         ground = stage_files(stage)[0]
         self.m_stage, self.m_numbers = stage, tuple(numbers)
         self.m_run, self.m_training = run, training
-        self.m_skills = skills or (run.skills() if run is not None else [
-            c_skills() for _number in numbers])
         if training is not None:
             scenes, computers, versus = False, (None, None), True
         if run is not None:
