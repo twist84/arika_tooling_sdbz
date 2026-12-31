@@ -67,9 +67,9 @@ TAUGHT_MODELS = {
     65: 'e02302', 67: 'e09304', 68: 'e09305', 69: 'e03306', 70: 'e03307',
     71: 'e05308', 72: 'e05309', 73: 'e10310', 74: 'e10311', 79: 'e11316',
     80: 'e11317', 81: 'e12318', 82: 'e12319', 85: 'e25322', 88: 'e26325',
-    90: 'e11379', 133: 'e01370', 135: 'e02372', 137: 'e03253', 142: 'e11379',
-    143: 'e12349', 144: 'e22381', 145: 'e02340', 152: 'e29389',
-    (2, 66): 'e02303', (4, 66): 'e04314'}
+    90: 'e11379', 133: 'e01370', 135: 'e02372', 137: 'e03253', 139: 'e10376',
+    142: 'e11379', 143: 'e12349', 144: 'e22381', 145: 'e02340',
+    152: 'e29389', (2, 66): 'e02303', (4, 66): 'e04314'}
 TAUGHT_FLARES = {
     57: 'eff/e27/e27294', 78: 'eff/e04/e04315', 79: 'eff/e11/e11316',
     85: 'eff/e25/e25322', 86: 'eff/e01/e01323', 87: 'eff/e26/e26324',
@@ -743,6 +743,24 @@ class c_worn:
 
     def seen(self, _name):
         return [(self.AHEAD, self.SPIN * self.m_age, (1.0, 1.0, 1.0), 1.0)]
+
+
+class c_wheel(c_worn):
+    """0x2264A0: what a turning staff looks like, around her."""
+    TURNS, UP = math.radians(30), 18.0      # 0x4F83E8
+    m_pitch = 0.0
+
+    @property
+    def m_place(self):
+        return tuple(self.m_fighter.reach(
+            self.m_fighter, 'Ground', (0.0, self.UP, 0.0)))
+
+    @property
+    def m_yaw(self):
+        return self.m_fighter.m_angle + self.TURNS * self.m_age
+
+    def seen(self, _name):
+        return [(0.0, 0.0, (1.0, 1.0, 1.0), 1.0)]
 
 
 class c_curve:

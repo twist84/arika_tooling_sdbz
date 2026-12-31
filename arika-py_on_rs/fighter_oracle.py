@@ -1195,6 +1195,10 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
             if fighter.m_moves.m_number == 10 and native.m_ee.word(
                     fighter.m_at + 0x540) != 2:     # 0x3B12D0
                 native.m_ee.call(0x2D98D0, fighter.m_at)
+        for fighter in fighters:
+            if fighter.m_stance != 2:           # and leaves here, too
+                for cloud in fighter.m_clouds:
+                    cloud.m_leaves = True
         theirs = flashed(
             (SPARK if what == SPARK else EFFECT, *rest)
             for what, *rest in native.m_sparks if (

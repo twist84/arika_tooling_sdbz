@@ -32,7 +32,7 @@ from arika_shots import (
     c_lob, c_lump, c_mine, c_outburst, c_past, c_print, c_pulses, c_ray,
     c_returns, c_ring, c_rises, c_seeker, c_shell, c_shot, c_shout, c_shouted,
     c_spat, c_spirit, c_spit, c_splits, c_stalks, c_strewn, c_under, c_wave,
-    c_worn, model)
+    c_wheel, c_worn, model)
 from arika_skills import ALL_HITS
 from arika_sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
@@ -6298,6 +6298,123 @@ def whirl(fighter, _heavy):
 
 
 
+
+# How many frames a turn of the staff's wheel lasts and how many follow the
+# first; for the presses in one (0x4F8414, 0x4F8408, 0x4F8418): frames from
+# blow to blow, how fast she rises, and how the wheel grows.
+WHEEL_LASTS, WHEEL_TURNS, WHEEL_PRESSES = 30, 5, (0, 3, 6)
+WHEEL_BLOWS, WHEEL_RISES = (12, 11, 10, 9), (0.0, -0.15, 0.0, 0.3)
+WHEEL_GROWS = 0.0, -0.5 / 30, 0.0, 0.5 / 30
+WHEEL_LEADS = 0.3                                   # 0x4F8410
+
+
+def wheel(fighter, _heavy):
+    """0x225C70, 0x225F10: turns the staff; presses keep it up, and rise."""
+    slot = slot_of(fighter, 139)
+    fighter.halt()
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.m_careful = True
+    fighter.keep_safe(13)
+    fighter.m_staff = 1.0
+    phase = time = 0
+    size, level, wait, left, leads = 1.0, 1, 12, WHEEL_TURNS, False
+    grows = rises = 0.0
+
+    def spin():
+        """0x2264A0"""
+        nonlocal size
+        size = min(2.0, max(1.0, size + grows))
+        fighter.m_staff = 1.8 * size
+        if fighter.m_worn is not None:
+            fighter.m_worn.step()
+            fighter.m_worn.m_size = 1.0, 1.0, size
+
+    def lead():
+        """0x226710"""
+        if not leads:
+            return
+        way = 0 if fighter.m_computer else fighter.m_seen[0][1] & 0xF
+        x = z = 0.0
+        if way:
+            yaw = aim(fighter)[1] + math.pi / 4 * STEERS.get(way, 0)
+            x, z = (WHEEL_LEADS * math.sin(yaw), WHEEL_LEADS * math.cos(yaw))
+        fighter.m_speed = [x, rises, z]
+
+    def turns():
+        """0x226960: whether there is one more."""
+        nonlocal left, level, grows, rises, leads
+        if not left:
+            return False
+        left -= 1
+        if fighter.m_computer:
+            level = 3 if fighter.m_computer.m_skill >= 15 else 2
+        else:
+            level = sum(presses.m_count > most for most in WHEEL_PRESSES)
+        rises = WHEEL_RISES[level]
+        if not level:
+            leads = False
+            return False
+        grows = WHEEL_GROWS[level]
+        if level == 3:
+            leads, fighter.m_stance = True, AIR
+        presses.m_count = 0
+        return True
+    while True:
+        yield
+        fighter.advance()
+        action = fighter.m_action
+        if phase == 0:
+            if action.frame >= 6:
+                phase = 1
+                fighter.stop_time('Head')
+                fighter.spend(FOR_SUPERS)
+                fighter.sound(41, VOICE)
+        elif phase in (1, 2):
+            if phase == 1 and action.frame >= 12:
+                phase = 2
+                fighter.sound(1, OWN)
+            if action.frame >= 17:
+                phase, fighter.m_staff = 3, 1.8
+        elif phase == 3:
+            spin()
+            if action.m_changed:
+                phase = 4
+                fighter.sound(42, VOICE)
+                fighter.sound(43)
+                presses, = fighter.expect((LIGHT | HEAVY,) * 255)
+                fighter.m_worn = c_wheel(fighter, 'e10376')
+                fighter.m_hit, fighter.m_struck = 0, False
+        elif phase == 4:
+            time += 1
+            if time >= WHEEL_LASTS and not turns():
+                phase, fighter.m_staff = 5, 1.0
+                fighter.m_worn = None
+                fighter.m_speed = [0.0] * 3
+                fighter.play(slot, 2, 0.02)
+            else:
+                time %= WHEEL_LASTS
+                wait -= 1
+                if wait <= 0:
+                    wait = WHEEL_BLOWS[level]
+                    fighter.m_hit, fighter.m_struck = 0, False
+                    fighter.sound(43)
+                spin()
+                lead()
+        elif phase == 5:
+            if action.frame >= 21:
+                fighter.m_staff = None
+            if action.m_finished:
+                fighter.m_careful = False
+                fighter.come_to_rest()
+                continue
+        fighter.drift()
+        if fighter.m_grounded:
+            leads = False
+            fighter.m_speed = [0.0] * 3
+
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -6350,12 +6467,14 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            150: pile_driver,
            81: loaded,
            153: whirl,
+           139: wheel,
            147: blast_flurry,
            210: parry}                          # 10, as a card teaches it
 ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 118,
-          119, 120, 134, 135, 141, 142, 146, 147, 148, 149, 150, 152, 153}
+          119, 120, 134, 135, 139, 141, 142, 146, 147, 148, 149, 150, 152,
+          153}
 ALL_OF_IT = {117, 133, 137, 144, 145, (5, 104)}   # an ultimate one takes 240
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES

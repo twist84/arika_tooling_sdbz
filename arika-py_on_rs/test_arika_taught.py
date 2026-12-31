@@ -27,7 +27,7 @@ from test_arika_specials import (
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
-NOT_YET = {38, 136, 139, 151}
+NOT_YET = {38, 136, 151}
 BOTH = 0x240                            # light and heavy together
 BOTH_TOGETHER = LIGHT | HEAVY
 
@@ -499,6 +499,18 @@ class c_original_tests(unittest.TestCase):
         for then in ([AHEAD] * 60 + [UP] * 60, [BACK | DOWN] * 60, []):
             seen = self._compare(None, 27, enter(ways, LIGHT) + (
                 [0] * 30 + then + [0] * 260)[:300], own=1 << place)
+            self.assertIn(SPECIAL, seen)
+
+    def test_a_wheel(self):
+        """Many presses let her rise, some keep it up, and none ends it."""
+        place, row = next((place, row[2][0]) for place, row in enumerate(
+            CARD_MOVES[10]) if row[0] == 139)
+        ways = [way & ~0x20 for way in row[2:-1]]
+        for then in ([LIGHT, 0, HEAVY, 0] * 45, [
+                LIGHT, 0, 0, 0, 0, 0, 0] * 25 + [0] * 5, [0] * 180):
+            script = enter(ways, LIGHT) + [0] * 30 + [
+                one | AHEAD for one in then] + [0] * 260
+            seen = self._compare(None, 10, script[:400], own=1 << place)
             self.assertIn(SPECIAL, seen)
 
     def test_a_loaded_shot(self):

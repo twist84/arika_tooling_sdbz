@@ -175,6 +175,9 @@ More of them:
   the burst larger (`0x3A98C0`); up or down held turn it by 30 degrees.
 - Kind 153 of 27 (`0x2371F0`, `0x237310`): spins for 116 frames with a blow in each 9;
   the held direction, seen from the way to the opponent, leads him (`0x237930`).
+- Kind 139 of 10 (`0x225C70`, `0x225F10`): turns the staff for 30 frames, and up to
+  five times more. No press in one ends it, up to 3 let it sink and 4 to 6 keep it as it
+  is; with more she rises, and is led from then on (`0x226960`).
 
 What bears blows is a list of six (`0x1F0B70`): kinds of hits, 1 for shots and 2 for
 the rest, and how many, or -1. Each one shakes the picture (`0x1F0D80`) and is counted
