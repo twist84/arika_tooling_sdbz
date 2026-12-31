@@ -276,6 +276,7 @@ def reward_both(cards, records, winner, chooser=random):
 
     One of the cards may be None, and its record. Returns a `c_reward` or
     None for each.
+    """
     if records[winner] is not None:
         records[winner].against = min(
             MOST_COUNT, records[winner].against + 1)
