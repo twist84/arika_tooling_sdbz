@@ -1,4 +1,5 @@
 """The moves that a card teaches everybody, beside the original code."""
+import math
 import os
 from pathlib import Path
 import struct
@@ -7,8 +8,9 @@ import unittest
 from arika_fighter import HEAVY, JUMP, LIGHT, c_fighter, c_moves
 from arika_fighter_specials import SCRIPTS, SHOUTS, SPECIAL, c_specials
 from arika_native_fight_data import FIGHTERS
+from arika_native_shot_data import RECORDS
 from arika_native_special_data import RANKS, SHARED, SPECIALS
-from arika_shots import flares, models
+from arika_shots import GONE, c_fire, flares, models
 from arika_skills import c_skills
 from test_arika_fighter import c_lengths
 from test_arika_specials import (
@@ -16,7 +18,6 @@ from test_arika_specials import (
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 BOTH = 0x240                            # light and heavy together
-FLAME_PILLAR = 90                       # is not here yet
 
 
 class c_longer(c_long):
@@ -47,9 +48,8 @@ class c_taught_tests(unittest.TestCase):
         self.assertEqual(kinds[-4:], [6, 4, 3, 5])
         self.assertEqual(len(c_specials(1).m_moves), len(SPECIALS[1]))
 
-    def test_all_but_one_are_there(self):
-        self.assertEqual({row[0] for row in SHARED} - set(SCRIPTS),
-                         {FLAME_PILLAR})
+    def test_all_are_there(self):
+        self.assertLessEqual({row[0] for row in SHARED}, set(SCRIPTS))
         for kind, *_rest in SHARED:
             self.assertEqual(set(SHOUTS.get(kind, FIGHTERS)), set(FIGHTERS))
 
@@ -66,6 +66,26 @@ class c_taught_tests(unittest.TestCase):
                 began = began or fighter.m_state == SPECIAL and (
                     fighter.m_kind == 89)
             self.assertEqual(began, bool(shared))
+
+    def test_fire_burns_at_three_heights(self):
+        owner = c_fighter(c_moves(1, c_longer()))
+        owner.m_other = c_fighter(c_moves(2, c_longer()), (15.0, 0.0, 0.0))
+        fire = c_fire(owner, RECORDS[0x4B1F60], (), 0, scale=0.7, far=50.0)
+        fire.start(None)
+        x, y, z = owner.m_position
+        self.assertAlmostEqual(math.dist(fire.m_place[::2], (x, z)), 50.0)
+        heights = set()
+        for _frame in range(fire.SMALLER):
+            fire.step()
+            heights.add(round(float(fire.pieces()[0][0][1] - fire.m_place[1])))
+            for name in ('BdAA', 'BdAB', 'BdBA', 'BdBB'):
+                for _ahead, _turn, size, clear in fire.seen(name):
+                    self.assertGreater(min(size), 0)
+                    self.assertTrue(0 <= clear <= 1)
+        self.assertEqual(heights, {15, 22, 29})
+        while fire.m_state != GONE:
+            fire.step()
+        self.assertEqual(fire.m_age, fire.OVER + 1)
 
     def test_their_files(self):
         self.assertEqual(models(1), set())
@@ -124,6 +144,11 @@ class c_original_tests(unittest.TestCase):
 
     def test_kicks_and_the_parry(self):
         self._some(57, 50, 210, 56)
+
+    def test_fire_near_or_far(self):
+        for number, which in ((9, 0), (2, 1)):
+            with self.subTest(number=number, which=which):
+                self._compare(90, number, script_of(90, which, which == 1))
 
     def test_the_fang_fist_in_time_or_not(self):
         for number, late in ((2, 0), (9, 2), (1, -6)):

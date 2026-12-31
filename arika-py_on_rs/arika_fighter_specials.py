@@ -25,7 +25,7 @@ from arika_native_special_data import (
 from arika_nimbus import mount
 from arika_shots import (
     c_barrier, c_beamlet, c_blade, c_bomb, c_breath, c_bursts, c_circler,
-    c_comet, c_corner, c_cross, c_dashes, c_disc, c_drill, c_first,
+    c_comet, c_corner, c_cross, c_dashes, c_disc, c_drill, c_fire, c_first,
     c_flash_down, c_gale, c_globe, c_grows, c_gust, c_howl, c_lengthens,
     c_lob, c_lump, c_mine, c_past, c_print, c_pulses, c_ray, c_returns,
     c_rises, c_seeker, c_shot, c_shout, c_spat, c_spit, c_under, c_wave)
@@ -4208,6 +4208,28 @@ def bites(fighter, _heavy):
             continue
         whistle.step()
 
+
+def pillar_of_fire(fighter, _heavy):
+    """0x233860, 0x233980: far ahead, or nearer, by the command."""
+    slot, near = slot_of(fighter, 90), fighter.m_specials.which() == 0
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.gain(4)
+    burns = False
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        if not burns:
+            if fighter.m_action.frame >= 24:
+                burns = True
+                shouts(fighter)
+                shoot(fighter, c_fire, 0x4B1F60, 0, scale=0.7,
+                      far=50.0 if near else 80.0, look='e11379')
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -4221,7 +4243,7 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            57: flash_blow, 58: other_sword,
            67: stalkers, 71: charge, 82: through, 84: around, 91: parry,
            93: stalkers, 94: crush,
-           89: bites, 95: fan, 103: final_flash,
+           89: bites, 90: pillar_of_fire, 95: fan, 103: final_flash,
            104: great_wave, 105: death_ball,
            106: drill, 107: masenko, 108: power_up, 109: returning,
            111: circle_of_discs, 112: cross_cut, 114: cells_storm,

@@ -79,7 +79,7 @@ STARTS_OF_SHOTS = (
     0x3B7C80, 0x3B8980, 0x3C1330, 0x3D3BE0,
     0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130, 0x3BF410, 0x3ADE30, 0x3AAE40,
     0x3BB6A0, 0x3BC3D0, 0x3D8960, 0x3D9BA0, 0x3DA730, 0x3DB300, 0x3DC090,
-    0x3DD420)
+    0x3DD420, 0x3DF580)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',

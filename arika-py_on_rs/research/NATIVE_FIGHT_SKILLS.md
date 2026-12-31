@@ -57,7 +57,9 @@ own special moves and after the supers. The three others:
 - Counter Break is the parry of Vegeta with motions for everybody (328).
 - Wolf's Fang Fist (`0x233CA0`): five blows. The next button, three times light and
   then heavy, has to come between two frames; pressed too early nothing follows.
-- Flame Pillar (`0x233860`) is not here yet.
+- Flame Pillar (`0x233860`): fire 50 or 80 ahead, by the direction. It hits at three
+  heights in turn for 35 frames (`0x3DF620`). Its model is that of a move of the
+  cyborg (`e11379`).
 
 Each fighter has its own shouts for them (`0x47CBC0`). The command list of the pause
 menu shows them before the supers (`0x33C6D0`).
@@ -70,7 +72,7 @@ card from four others.
 
 ## Open
 
-- The own moves of cards, and the Flame Pillar.
+- The own moves of cards.
 - What the computer does to make use of a skill.
 - The colour of a fighter whose skill began, and the words beside the gauge.
 - The place in the hand of the senzu bean, and the sounds of Krillin with it.

@@ -238,7 +238,8 @@ class c_blasts:
             for heavy, hits in fighter.m_thrown:
                 if hasattr(heavy, 'pieces'):        # a beam or other shot
                     heavy.start(self.m_place(
-                        fighter, BONES[heavy.m_bone], heavy.m_offset))
+                        fighter, BONES.get(heavy.m_bone, 'Ground'),
+                        heavy.m_offset))
                     self.m_beams.append(heavy)
                     self.m_flashes.append(c_flash(heavy))
                     continue

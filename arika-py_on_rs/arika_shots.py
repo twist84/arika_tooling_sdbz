@@ -63,7 +63,7 @@ def model(name):
 # The same for the moves that a card teaches everybody.
 TAUGHT_MODELS = {8: 'e02245', 17: 'e03254', 22: 'e10346', 31: 'e04268',
                  35: 'e11272', 40: 'e22276', 67: 'e09304', 71: 'e05308',
-                 82: 'e12319'}
+                 82: 'e12319', 90: 'e11379'}
 TAUGHT_FLARES = {57: 'eff/e27/e27294', 89: 'eff/e00/e00326'}
 
 
@@ -975,6 +975,64 @@ class c_pillar(c_shot):
             self.m_top and self.m_life > self.EARLY) else self.LOW
         middle = self.m_place + (0.0, up, 0.0)
         return [(middle, middle)]
+
+
+class c_fire(c_shot):
+    """0x3D70E0, 0x3D79C0, 0x3DF580: fire on the spot, at three heights."""
+    STAYS, m_rises = True, None
+    LOW, TALL, SMALLER, OVER = 15.0, 10.0, 25, 35
+    # From which frame on a part of it is so large and grows (0x4B1700).
+    RINGS = ((0, (3, 0.1, 3), (0, 0.58, 0)), (5, (3, 3, 3), (0.5, 0.2, 0.5)),
+             (15, (8, 5, 8), (0.4, -0.266, 0.4)))
+    FLAMES = ((0, (3, 0.1, 3), (0, 0.326, 0)),
+              (15, (3, 5, 3), (0.36, -0.266, 0.36)))
+    CLEAR, CLEARER, AGAIN = 0.502, 0.01675, 30          # 0x4B1800
+    GROWS = {'BdAB': (RINGS, (0, 5, 10)), 'BdBA': (FLAMES, (5, 10)),
+             'BdBB': (FLAMES, (15, 20))}
+
+    def __init__(self, *arguments, scale=1.0, far=0.0, **more):
+        super().__init__(*arguments, **more)
+        self.m_far = far                            # ahead on the ground
+        self.m_size, self.m_tall = (scale,) * 3, self.TALL * scale
+        self.m_step = -1
+
+    def start(self, _place):
+        owner = self.m_owner
+        x, y, z = owner.m_position
+        ahead, _up, aside = owner.ahead()
+        super().start((x + self.m_far * ahead, y - owner.m_moves.m_height,
+                       z + self.m_far * aside))
+
+    def rise(self):
+        return self.m_level
+
+    def fly(self):
+        self.m_from, self.m_step = self.m_place, (self.m_step + 1) % 3
+        if self.m_age > self.SMALLER:
+            self.m_tall -= 1
+        if self.m_age >= self.OVER:
+            self.m_state = ENDS
+
+    def pieces(self):
+        """0x3DF620"""
+        middle = self.m_place + (0.0, self.LOW + self.m_tall * max(
+            0, self.m_step), 0.0)
+        return [(middle, middle)]
+
+    def seen(self, name):
+        if name not in self.GROWS:
+            return super().seen(name)
+        (steps, begins), out = self.GROWS[name], []
+        for begin in begins:
+            age = self.m_age - begin
+            if age < 0:
+                continue
+            since, size, more = [step for step in steps if step[0] <= age][-1]
+            out.append((0.0, 0.0, tuple(
+                max(0.01, one + (age - since) * two)
+                for one, two in zip(size, more)), max(
+                    0.0, self.CLEAR - self.CLEARER * (age % self.AGAIN))))
+        return out
 
 
 class c_comet(c_shot):
