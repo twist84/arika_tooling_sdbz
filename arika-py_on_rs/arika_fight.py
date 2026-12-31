@@ -98,6 +98,18 @@ def needed(stage, numbers, skills=None):
 STILL, DARK = 50, 0.35                  # and how bright the stage is then
 
 
+_PARSED = {}                            # motion files, by the last ones used
+
+
+def motions_of(data):
+    """`parse_motions`; the file that all share is read again and again."""
+    found = _PARSED.pop(id(data), None) or (data, parse_motions(data))
+    _PARSED[id(data)] = found                   # held, so its id stays taken
+    while len(_PARSED) > 6:
+        del _PARSED[next(iter(_PARSED))]
+    return found[1]
+
+
 class c_motions:
     """The motions of one fighter by their number and variant."""
 
@@ -106,10 +118,10 @@ class c_motions:
         name = fighter_file(number) + kind
         common = COMMON if kind == 'act' else name + '.pmt'
         banks = [{motion['name'].removesuffix('.mot'): motion for motion in
-                  parse_motions(files[source])['motions']}
+                  motions_of(files[source])['motions']}
                  for source in (name + '.pmt', common)]
         self.m_bones = {bone['name']: bone['flags'] for bone in
-                        parse_motions(files[common])['bones']}
+                        motions_of(files[common])['bones']}
         self.m_motions = {}
         for action in parse_cht(files[name + '.cht'])['actions']:
             for variant in action['variants']:

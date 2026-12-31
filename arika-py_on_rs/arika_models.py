@@ -25,9 +25,9 @@ def u32(data, offset):
 
 def vectors(data, offset, count):
     require(0 <= offset <= len(data) and count >= 0 and offset + count * 16 <= len(data), 'truncated vector array')
-    result = [list(v) for v in struct.iter_unpack('<4f', data[offset:offset + count * 16])]
-    require(all(math.isfinite(x) for v in result for x in v), 'non-finite vector')
-    return result
+    values = struct.unpack_from('<%df' % (count * 4), data, offset)
+    require(all(map(math.isfinite, values)), 'non-finite vector')
+    return [list(values[at:at + 4]) for at in range(0, count * 4, 4)]
 
 
 def directory(data, magic):
@@ -180,9 +180,10 @@ def mesh_geometry(data, palette, materials, bone_count):
             require(payload_end <= end and count >= 2, 'truncated VIF UNPACK')
             n = u32(data, at + 16) & 32767
             require(n > 0 and count == 2 + n * stride, 'unexpected vertex packet layout')
+            packet = vectors(data, at + 32, n * stride)
             for i in range(n):
                 off = at + 32 + i * stride * 16
-                values = vectors(data, off, stride)
+                values = packet[i * stride:(i + 1) * stride]
                 pos, normal = values[:2]
                 adc = u32(data, off + 12)
                 uv = values[3 if colored else 2]
@@ -296,7 +297,7 @@ def parse_motion(data):
                 times, values, channel = [0.0], [constant_values[index]], None
             values = [v[:3] if typ != 1 else list(v) for v in values]
             if typ == 1:
-                require(all(abs(sum(x*x for x in v) - 1) < .01 for v in values), 'non-unit rotation quaternion')
+                require(all([abs(x*x + y*y + z*z + w*w - 1) < .01 for x, y, z, w in values]), 'non-unit rotation quaternion')
             node['tracks'][path] = dict(animated=animated, channel=channel, times=times, values=values)
         nodes.append(node)
     require(all(len(observed[i]) == arrays[i]['channels'] for i in range(3)), 'missing/duplicate motion channels')
