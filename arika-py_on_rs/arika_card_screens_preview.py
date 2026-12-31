@@ -368,7 +368,8 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
             return
         try:
             if self.m_stands_view is None:
-                self.m_stands_view = c_stands_view(self.m_stand_files)
+                self.m_stands_view = c_stands_view(
+                    self.m_stand_files, 2)      # they are big there
             view = self.m_stands_view
             if view.m_stands is not stands:
                 view.follow(stands)
