@@ -35,6 +35,7 @@ from arika_scenes import (
     LOSER, c_after_a_match, c_before_a_match, c_film, entrance_script,
     film_script, stage_script, winner_script)
 from arika_planet import STAGE as PLANET, c_planet
+from arika_shade import color_of
 from arika_shots import c_house, flares, model, models
 from arika_skills import c_skills
 from arika_speech import (
@@ -378,6 +379,8 @@ class c_fight:
             self.m_walls.floor, partial(self.m_walls.wall, side=side), skills)
             for side, (number, place, skills) in enumerate(zip(
                 self.m_numbers, places, self.m_skills))]
+        for tint in self._colour():
+            tint.m_now = tint.m_plain
         self.m_walls.m_houses = []
         one, two = self.m_fighters
         one.m_other, two.m_other = two, one
@@ -392,6 +395,13 @@ class c_fight:
             skeleton.restart()
         self._pose()
         self._begin_blasts()
+
+    def _colour(self):
+        """0x1F1EB8: nobody is plain white at night."""
+        tints = [fighter.m_tint for fighter in self.m_fighters]
+        for tint in tints:
+            tint.m_plain = color_of(self.m_stage, self.m_area)
+        return tints
 
     def _begin_blasts(self):
         self.m_blasts = c_blasts(
@@ -440,6 +450,7 @@ class c_fight:
     def _go_over(self):
         """0x23B140: walls, floors and things are now those of the other."""
         self.m_area = self.m_leaves.m_area
+        self._colour()
         self.m_walls, self.m_things = self.m_grounds[self.m_area]
         self.m_walls.m_houses = []
         self.m_places = self._places(self._start())
