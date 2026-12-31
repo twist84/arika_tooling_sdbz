@@ -12,6 +12,7 @@ from arika_native_select_flow import c_native_select_flow
 from arika_native_survivor_data import (
     FIGHTERS, FROM_CARDS, HEALTHS, LAST, PIECES, POWERS, RANKS, STAGE, STEPS,
     SUPERS, WHEELS)
+from arika_skills import c_skills
 from arika_survivor import (
     CHALLENGE, HEALTH, MOST_POINTS, MOST_SUPER, OPPONENTS, STANDS, STOPS,
     STRONG, TICK, TURNS, c_challenger, c_survivor, c_wheel)
@@ -173,7 +174,8 @@ class c_flow_tests(unittest.TestCase):
     def test_the_choice_leads_to_a_run(self):
         flow = c_native_select_flow(
             mode=Z_SURVIVOR, chooser=random.Random(4))
-        flow.m_match = dict(fighters=[4], costumes=[1], stage=None)
+        flow.m_match = dict(
+            fighters=[4], costumes=[1], stage=None, skills=[c_skills()])
         flow._follow('match')
         match = flow.match()
         self.assertEqual(match['stage'], STAGE)

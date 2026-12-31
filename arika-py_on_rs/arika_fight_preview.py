@@ -235,11 +235,11 @@ class c_fight_bar(W.QWidget):
         return [box.currentData() for box in self.m_plays]
 
     def open(self, stage=None, fighters=None, colors='ab', mode=VERSUS,
-             run=None):
+             run=None, skills=None):
         """Load a match behind its screen; false when it cannot be shown.
 
         `mode` is the choice in the main menu, which the screen depends on, and
-        `run` the game that the match belongs to.
+        `run` the game that the match belongs to. `skills` are those of cards.
         """
         if fighters is not None:
             for box, fighter in zip(self.m_who, fighters):
@@ -249,7 +249,7 @@ class c_fight_bar(W.QWidget):
         if stage is not None:
             self.m_stage.setCurrentIndex(max(0, self.m_stage.findData(stage)))
             self.m_place.setCurrentIndex(0)
-        self.m_colors, self.m_mode = colors, mode
+        self.m_colors, self.m_mode, self.m_skills = colors, mode, skills
         if mode == TRAINING:
             self.m_stage.setCurrentIndex(self.m_stage.findData(STAGE))
         self.stop()
@@ -280,6 +280,7 @@ class c_fight_bar(W.QWidget):
             2 if self.m_sharp.isChecked() else 1)
 
         scenes, computers = self.m_scenes.isChecked(), self.computers()
+        skills = self.m_skills
         run = self.m_run
         training = self.m_training if self.m_mode == TRAINING else None
         versus = None if any(rank is not None for rank in computers) else (
@@ -288,7 +289,7 @@ class c_fight_bar(W.QWidget):
         def make():
             fight = c_fight(files, stage, numbers, place, scenes=scenes,
                             versus=versus, computers=computers, run=run,
-                            training=training)
+                            training=training, skills=skills)
             return fight, c_fight_view(files, fight, colors, scale)
         return make
 
@@ -327,7 +328,8 @@ class c_fight_bar(W.QWidget):
 
     def _reload(self, _index=0):
         if self.m_loading is not None:
-            self.open(colors=self.m_colors, mode=self.m_mode)
+            self.open(colors=self.m_colors, mode=self.m_mode,
+                      skills=self.m_skills)
         elif self.playing() and not self._load():
             self.closed.emit()
 
