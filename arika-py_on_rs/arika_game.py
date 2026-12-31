@@ -227,7 +227,7 @@ class c_continue:
                 self._go(self.STANDS)
         elif self.m_state == self.STANDS:
             self.m_shade = max(0.0, 1.0 - self.m_age / FADES)
-            if self.m_age > STAND_FOR or 'confirm' in pressed:
+            if self.m_age > STAND_FOR or 'start' in pressed:
                 self.m_white = False
                 self._go(self.FADE)
         elif self.m_state == self.FADE:
@@ -244,7 +244,7 @@ class c_continue:
 
 
 class c_credits:
-    """The names of who made the game; a button ends them."""
+    """The names of who made the game; Start ends them."""
 
     def __init__(self, fighters=()):
         self.m_rows = [row for index, row in enumerate(CREDITS)
@@ -260,9 +260,9 @@ class c_credits:
         if self.m_left is not None:
             self.m_left -= 1
             self.m_over = self.m_left <= 0
-        elif 'confirm' in pressed or self.m_age >= self.m_lasts:
+        elif 'start' in pressed or self.m_age >= self.m_lasts:
             self.m_left = self.m_fades = (
-                HURRIES if 'confirm' in pressed else CREDITS_FADES)
+                HURRIES if 'start' in pressed else CREDITS_FADES)
 
     def shade(self):
         return 0.0 if self.m_left is None else 1 - self.m_left / self.m_fades
@@ -294,7 +294,7 @@ class c_credits:
 
 
 class c_game_over:
-    """Red letters on black, until a button or eight seconds end them."""
+    """Red letters on black, until Start or eight seconds end them."""
 
     def __init__(self):
         self.m_age, self.m_left, self.m_over = 0, None, False
@@ -304,7 +304,7 @@ class c_game_over:
         if self.m_left is not None:
             self.m_left -= 1
             self.m_over = self.m_left <= 0
-        elif self.m_age >= 10 and ('confirm' in pressed or (
+        elif self.m_age >= 10 and ('start' in pressed or (
                 self.m_age >= 10 + OVER_FOR)):
             self.m_left = OVER_FADES
 

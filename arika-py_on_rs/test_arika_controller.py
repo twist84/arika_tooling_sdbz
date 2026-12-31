@@ -8,6 +8,7 @@ try:
     import arika_controller as controller
     from arika_controller import (
         ACTIONS, FAR, NEAR, c_pad_hub, c_pads, c_repeater, fight_buttons)
+    from arika_fight import START
     from arika_fighter import GUARD, HEAVY, JUMP, LIGHT
     from arika_menu_editor import c_menu_editor
     from arika_native_options_menu import default_settings
@@ -96,6 +97,47 @@ class c_editor_tests(unittest.TestCase):
         self._hold((), {'cross'})
         self.assertEqual(bar.m_pressed, ['down', 'down', 'confirm'])
 
+    def test_start_is_kept_from_the_fighters(self):
+        bar = self._match()
+        bar.m_fight.pauses = lambda: False          # a scene, for one
+        self._hold({'start'})
+        self.assertEqual(bar.buttons(), [START, 0])
+        self.assertEqual(bar.buttons(), [0, 0])     # once
+        self._hold((), {'start', 'square'})
+        self.assertEqual(bar.buttons(), [0, START | LIGHT])
+
+    def test_cross_answers_after_a_defeat(self):
+        bar = self._match()
+        bar.m_fight.m_asks, bar.m_fight.m_choices = object(), []
+        self._hold({'cross', 'square'}, {'cross'})
+        self.assertEqual(bar.m_fight.m_choices, ['confirm'])
+        self.assertEqual(bar.buttons(), [0, 0])
+
+    def test_any_button_hurries_the_results(self):
+        bar = self._match()
+        bar.m_results = object()
+        self._hold({'circle'}, {'square'})
+        self._hold({'triangle'}, {'start'})
+        self.assertEqual((bar.m_pressed, bar.m_others),
+                         (['start', 'cancel'], ['start', 'start']))
+        bar.m_results = None
+
+    def test_circle_is_not_a_menu_button(self):
+        self.assertNotIn('circle', controller.MENU)
+        self.assertEqual((controller.MENU['cross'],
+                          controller.MENU['triangle']),
+                         ('confirm', 'cancel'))
+
+    def test_only_start_boots_on(self):
+        boot = self.m_editor.m_boot
+        boot.m_waits, boot.m_screen = False, type(
+            'screen', (), {'m_name': 'title'})()
+        self._hold({'cross'})
+        self.assertEqual(boot.m_queue, [])
+        self._hold({'start'})
+        self.assertEqual(boot.m_queue, ['start'])
+        boot.m_screen = None
+
     def test_the_main_menu_and_the_options(self):
         editor = self.m_editor
         self._hold({'right'})
@@ -126,8 +168,7 @@ class c_editor_tests(unittest.TestCase):
         self._hold({'cross'}, {'up'})
         bar.step()
         self.assertEqual(seen[-1], [{'confirm'}, {'up'}])
-        menu.m_manager.m_page = menu.m_pages['layout']
-        self._hold({'circle'})
+        self._hold({'circle'})                      # for the Layout page
         self.assertEqual(bar.m_pad_holds, {'lower'})
         self._hold()
         self.assertEqual(bar.m_pad_holds, set())
@@ -185,6 +226,9 @@ class c_sdl_tests(unittest.TestCase):
             stick, sdl2.SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767)
         self.assertEqual(self.m_pads.poll(), [
             {'cross', 'left', 'r2'}, frozenset()])
+        up = sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP     # goes before the stick
+        sdl2.SDL_JoystickSetVirtualButton(stick, up, 1)
+        self.assertEqual(self.m_pads.poll()[0], {'cross', 'up', 'r2'})
         self._plug()
         self.assertTrue(self.m_pads.look())
         self.assertNotIn(None, self.m_pads.names())

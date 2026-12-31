@@ -4,6 +4,7 @@ import math
 import os
 from pathlib import Path
 import random
+from types import SimpleNamespace
 import unittest
 
 import numpy as np
@@ -277,6 +278,19 @@ class c_match_tests(unittest.TestCase):
         self.assertTrue(match.m_rounds.m_slow)
         self.assertEqual(max(map(abs, match.m_trembles.m_far)), 3)
 
+    def test_whose_start_leaves_a_scene(self):
+        skips = fight.c_fight._skips
+        seen = lambda who, run=None, computers=(None, None): [
+            skips(SimpleNamespace(
+                m_run=run, m_computers=computers,
+                m_before=SimpleNamespace(m_who=who)), pressed)
+            for pressed in ((fight.START, 0), (0, fight.START), (LIGHT, 0))]
+        self.assertEqual(seen(None), [True, True, False])
+        self.assertEqual(seen(0), [True, False, False])     # one's own
+        self.assertEqual(seen(1), [False, True, False])
+        self.assertEqual(seen(1, computers=(None, 3))[0], True)
+        self.assertEqual(seen(1, run=object())[0], True)
+
     def _run(self, losers, presses=(), card=None):
         """A match of the original game; `losers` fall in their rounds."""
         run = c_run(5, chooser=random.Random(1))
@@ -367,7 +381,7 @@ class c_match_tests(unittest.TestCase):
         self.assertTrue(run.over())
         self.assertIsNone(match.m_result)
         for frame in range(100):
-            match.step((LIGHT if frame == 60 else 0, 0))
+            match.step((fight.START if frame == 60 else 0, 0))
         self.assertEqual(match.m_result, fight.NEXT)
 
     def test_missing_files_are_named(self):

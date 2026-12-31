@@ -8,10 +8,11 @@ import traceback
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
 from arika_fight import (
-    CHANGE, GIVE_UP, NEXT, SAME, STAGES, c_fight, c_free_camera, needed)
+    CHANGE, GIVE_UP, NEXT, SAME, STAGES, START as START_BUTTON, c_fight,
+    c_free_camera, needed)
 from arika_fight_overlay import c_overlay
 from arika_fight_view import c_fight_view
-from arika_controller import MENU as PAD_MENU, fight_buttons
+from arika_controller import HURRY, MENU as PAD_MENU, fight_buttons
 from arika_fighter import AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP
 from arika_fight_sound import CREDITS, GAME_OVER, c_fight_sound
 from arika_game import c_credits, c_game_over
@@ -74,9 +75,8 @@ HELP = ('Player 1: arrows, Space jumps, X guards, Z and V attack. Player 2:'
         'attacks together, close to the other, throw; hold back to throw '
         'behind you. In training, Backspace makes both stand still. '
         'C changes the camera. Free camera: drag to turn, Shift'
-        ' drag to move, wheel to zoom, W A S D Q E to fly. Any button '
-        'leaves a scene before the match. Enter opens the pause menu, M '
-        'that of player 2; P stops the picture, Escape leaves. Controllers '
+        ' drag to move, wheel to zoom, W A S D Q E to fly. Enter is Start: '
+        'it leaves a scene and opens the pause menu, M that of player 2; P stops the picture, Escape leaves. Controllers '
         'have the buttons of Options, Key Config.')
 LOADING = 'Loading. A button goes on as soon as it is done, Escape leaves.'
 NIGHT = {8: 1, 9: 2}
@@ -101,6 +101,7 @@ class c_fight_bar(W.QWidget):
         self.m_picture, self.m_failed, self.m_overlay = None, '', None
         self.m_free, self.m_held, self.m_drag = c_free_camera(), set(), None
         self.m_pads = set(), set()              # what controllers hold
+        self.m_starts = [False, False]          # Start that no menu took
         self.m_colors, self.m_busy, self.m_loading = 'ab', False, None
         self.m_run = self.m_over = None         # of the original game
         self.m_menu = None                      # the pause menu
@@ -466,7 +467,7 @@ class c_fight_bar(W.QWidget):
         elif self.m_loading is not None:
             self.m_loading.press()
         elif self.m_over is not None:
-            self.m_over.step(['confirm'])
+            self.m_over.step(['confirm', 'start'])
 
     def key(self, event, down):
         """Handle a key; false when it means nothing here."""
@@ -474,11 +475,7 @@ class c_fight_bar(W.QWidget):
         if self.m_loading is not None and down and key != Key.Key_Escape:
             self.m_loading.press()
         if key in (*START, START_2) and down and not event.isAutoRepeat():
-            player = int(key == START_2)
-            if self.m_menu is None:
-                self.pause(player)
-            elif self.m_menu.m_player == player:
-                self.m_pressed.append('start')
+            self._start(int(key == START_2))
             return True
         if self.m_menu is not None or not (
                 self.m_results is not None and key == Key.Key_Escape):
@@ -511,6 +508,16 @@ class c_fight_bar(W.QWidget):
             return False
         return True
 
+    def _start(self, player):
+        """Opens or closes the menu, leaves a scene, hurries the results."""
+        if self.m_menu is not None:
+            if self.m_menu.m_player == player:
+                self.m_pressed.append('start')
+        elif self.m_results is not None:
+            (self.m_others if player else self.m_pressed).append('start')
+        elif not self.pause(player):
+            self.m_starts[player] = True
+
     def _menu_button(self, player, name, down, again):
         """For what lies over the match; false when there is nothing."""
         again = again and name not in ('up', 'down')
@@ -526,6 +533,9 @@ class c_fight_bar(W.QWidget):
         elif self.m_results is not None:
             if down and not again:
                 (self.m_others if player else self.m_pressed).append(name)
+        elif self.playing() and self.m_fight.m_asks is not None:
+            if down and not again and player == 0:
+                self.m_fight.m_choices.append(name)
         else:
             return False
         return True
@@ -538,13 +548,12 @@ class c_fight_bar(W.QWidget):
         if down and self.m_loading is not None:
             self.m_loading.press()
         if button == 'start':
-            if down and self.m_menu is None and self.m_results is None:
-                self.pause(player)
-            elif down and self.m_menu is not None and (
-                    self.m_menu.m_player == player):
-                self.m_pressed.append('start')
+            if down and not again:
+                self._start(player)
             return
         name = PAD_MENU.get(button)
+        if self.m_results is not None and button in HURRY:
+            name = 'start'
         if name is not None and name != 'select' and self._menu_button(
                 player, name, down, again):
             return
@@ -604,11 +613,15 @@ class c_fight_bar(W.QWidget):
         self.m_drag = None
 
     def buttons(self):
+        starts = [START_BUTTON * one for one in self.m_starts]
+        self.m_starts = [False, False]
+        if self.playing() and self.m_fight.m_asks is not None:
+            return starts                   # the rest is for the menu there
         settings = self.m_settings or default_settings()
         return [sum(button for key, button in keys.items()
                     if key in self.m_held) | fight_buttons(
-                        self.m_pads[player], settings, player)
-                for player, keys in enumerate(KEYS)]
+                        self.m_pads[player], settings, player) | start
+                for player, (keys, start) in enumerate(zip(KEYS, starts))]
 
     def step(self):
         """One game frame."""
@@ -731,7 +744,8 @@ class c_fight_bar(W.QWidget):
             return
         rolls = isinstance(self.m_over, c_credits)
         self.m_sound.scene(CREDITS if rolls else GAME_OVER)
-        self.m_over.step(['confirm'] if any(self.buttons()) else ())
+        self.m_over.step(['start'] if any(
+            held & START_BUTTON for held in self.buttons()) else ())
         if self.m_over.m_over and rolls:
             self.m_over = c_game_over()
             self.m_held.clear()

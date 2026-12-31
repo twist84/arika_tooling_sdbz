@@ -26,12 +26,13 @@ BUTTONS = {
     'rightshoulder': 'r1', 'dpad_up': 'up', 'dpad_down': 'down',
     'dpad_left': 'left', 'dpad_right': 'right'}
 TRIGGERS = {'triggerleft': 'l2', 'triggerright': 'r2'}
-# How far a stick or a trigger goes before it counts, and until it is over.
-FAR, NEAR = 0.55, 0.4
-# What the buttons mean in menus; the game takes Cross and Triangle there.
+# How far a stick or a trigger goes before it counts (0x336640), and until it
+# is over; the original has no second limit.
+FAR, NEAR = 0.4, 0.35
+# What the buttons mean in menus (0x439530, 0x336420). Circle means nothing.
 MENU = {**{way: way for way in WAYS}, 'cross': 'confirm',
-        'triangle': 'cancel', 'circle': 'cancel', 'start': 'start',
-        'select': 'select'}
+        'triangle': 'cancel', 'start': 'start', 'select': 'select'}
+HURRY = 'square', 'circle'              # like Start where any will do: 0x3D0
 # The eight rows of Key Config, and the buttons of the game that stand for
 # each action there (0x4A4770).
 ROWS = 'square', 'triangle', 'cross', 'circle', 'l1', 'l2', 'r1', 'r2'
@@ -157,6 +158,8 @@ class c_pads:
             pad[1], which) / 32767
         down |= {called for which, called in self.m_axes
                  if tilted(axis(which), called, before)}
+        if down.intersection(WAYS):         # 0x1D8B2C: then the stick rests
+            return frozenset(down)
         for which, less, more in (
                 (sdl2.SDL_CONTROLLER_AXIS_LEFTX, 'left', 'right'),
                 (sdl2.SDL_CONTROLLER_AXIS_LEFTY, 'up', 'down')):

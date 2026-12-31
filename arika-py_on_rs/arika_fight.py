@@ -18,7 +18,7 @@ from arika_cht import parse_cht
 from arika_fight_body import c_skeleton
 from arika_fight_camera import c_fight_camera, turn
 from arika_fighter import (
-    DOWN, GUARD, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves, step_match)
+    DOWN, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves, step_match)
 from arika_game import OTHER, RETRY, c_continue
 from arika_hits import PARRIES, c_hits, touch
 from arika_last_fight import CELL, RING, c_cell_arrives, c_finale
@@ -47,8 +47,9 @@ COMMON = 'ply/p00/p00x.pmt'                 # motions that all may use
 HOUSE = 'ply/exthit.hit'                    # the floor and walls of Buu's
 SAME_GROUND = {8: 1, 9: 2}                  # the night stages
 STAGES = tuple(STARTS)
-BUTTONS = GUARD | HEAVY | JUMP | LIGHT      # that leave a scene
-CHOOSES = {'up': UP, 'down': DOWN, 'confirm': HEAVY | JUMP | LIGHT}
+START = 0x10                            # leaves a scene; not for fighters
+CHOOSES = {'up': UP, 'down': DOWN, 'confirm': HEAVY | JUMP | LIGHT,
+           'start': START}
 STANDING = 101                              # a motion
 # How a match of a game for one player ends.
 NEXT, SAME, CHANGE, GIVE_UP = 'next', 'same', 'change', 'give up'
@@ -204,7 +205,8 @@ class c_fight:
                                      for number in numbers)]
         self.m_age, self.m_rules = 0, (seconds, wins, all(
             name in self.m_scenes for name in ends), versus)
-        self.m_pressed = BUTTONS, BUTTONS       # what is held does not count
+        self.m_pressed = (~0, ~0)       # what is held does not count
+        self.m_choices = []             # buttons of a menu, by their names
         self.m_tally = None                     # with one, results follow
         self.m_records = None, None             # what cards learn from
         self.restart()
@@ -482,10 +484,11 @@ class c_fight:
     def _play(self, buttons):
         new = [now & ~old for now, old in zip(buttons, self.m_pressed)]
         self.m_pressed, self.m_clicks = tuple(buttons), []
+        buttons = tuple(held & ~START for held in buttons)
         if self.m_result is not None:
             return False
         if self.m_finale is not None:
-            if self.m_finale.step(bool(new[0] & BUTTONS)):
+            if self.m_finale.step(bool(new[0] & START)):
                 self.m_result = NEXT
             self.m_clicks = self.m_finale.m_sounds
             return True
@@ -493,7 +496,7 @@ class c_fight:
             if self.last_scene() is not None:
                 self.m_clicks = self.m_before.m_sounds
                 self.m_things.broke(self.m_before.m_broken)
-            if self.m_before.step(any(one & BUTTONS for one in new)):
+            if self.m_before.step(self._skips(new)):
                 self.skip()
                 return False
             return True
@@ -627,8 +630,10 @@ class c_fight:
     def _ask(self, new):
         """Does it go on after a defeat?"""
         asks = self.m_asks
-        self.m_clicks = asks.step([name for name, buttons in CHOOSES.items()
-                                   if new & buttons])
+        pressed = {name for name, buttons in CHOOSES.items() if new & buttons}
+        if self.m_choices:
+            pressed.add(self.m_choices.pop(0))
+        self.m_clicks = asks.step(pressed)
         if asks.m_rises and self.m_after is not None:
             self.m_fighters[0].play(STANDING)
         if asks.m_result is not None:
@@ -661,6 +666,19 @@ class c_fight:
                 self.m_result)
         return all(one is None for one in busy) and (
             self.m_rounds.m_phase not in (CHEER, LEAVE))
+
+    def _skips(self, new):
+        """0x3E42D0, 0x3F8D00: whose Start leaves the scene that plays.
+
+        Both players leave the look at the stage, and each the own entrance;
+        who plays alone leaves them all.
+        """
+        both = self.m_run is None and self.m_computers == (None, None)
+        who = self.m_before.m_who
+        if not both:
+            return any(one & START for one in new)
+        return any(one & START for index, one in enumerate(new)
+                   if who in (None, index))
 
     def skip(self):
         """On to the match itself."""

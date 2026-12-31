@@ -145,8 +145,10 @@ they may be plugged in or out at any time, and the keyboard goes on working.
 They need PySDL2 and pysdl2-dll from `requirements_scene_editor.txt`; without
 those the editor starts as before.
 
-In menus Cross (A) confirms and Triangle (Y) or Circle (B) goes back. In
-matches the buttons are those of Options, Key Config, for each player: at
+The buttons mean what they mean in the game. In menus Cross (A) confirms and
+Triangle (Y) goes back; Start changes a costume or lets the other player join,
+and Select loads a memory card. Start leaves a scene, each player the own
+entrance, and pauses a match. In matches the buttons are those of Options, Key Config, for each player: at
 first Square (X) and Triangle (Y) attack, Cross (A) guards, Circle (B) jumps,
 L1 throws, L2 dashes, and R1 and R2 are homing attacks. The left stick does
 what the directional buttons do. Buttons only count while the editor is in

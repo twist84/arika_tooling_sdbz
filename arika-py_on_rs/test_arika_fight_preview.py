@@ -41,7 +41,7 @@ class c_nothing:
         self.m_steps, self.m_drawn = [], []
         self.m_fighters = [self, self]
         self.m_rounds = self.m_words = self
-        self.m_result = self.m_finale = self.m_gains = None
+        self.m_result = self.m_finale = self.m_gains = self.m_asks = None
         self.m_training = more.get('training')
         self.m_numbers, self.m_computers = (4, 26), (None, None)
 

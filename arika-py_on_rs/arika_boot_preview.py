@@ -242,8 +242,11 @@ class c_boot_bar(W.QWidget):
     def pad(self, _player, button, down, again):
         """A button of a controller."""
         name = PAD_MENU.get(button)
-        if name and down and not again:
-            self.press(name)
+        if not name or not down or again:
+            return
+        if name != 'confirm' or self.m_waits or (
+                self.m_screen is not None and self.m_screen.m_name == 'video'):
+            self.press(name)                # only Start counts elsewhere
 
     def step(self):
         """One game frame."""

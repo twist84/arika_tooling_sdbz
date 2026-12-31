@@ -353,10 +353,8 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
     def pad(self, player, button, down, again):
         """A button of a controller; two are held on the Layout page."""
         held = PAD_HOLDS.get(button)
-        if held and not down:
-            self.m_pad_holds.discard(held)
-        elif held and self._holds():
-            self.m_pad_holds.add(held)
+        if held:
+            (self.m_pad_holds.add if down else self.m_pad_holds.discard)(held)
             return
         name = PAD_MENU.get(button)
         if name is None or not down or name == 'start':
@@ -365,11 +363,6 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
             self.press(name)
         elif self.active() and len(self.m_queue_2) < 8:
             self.m_queue_2.append(name)
-
-    def _holds(self):
-        """Does this page look at buttons that are held?"""
-        menu = self.m_screen.m_menu
-        return menu.m_manager.m_page is menu.m_pages['layout']
 
     def step(self):
         """One game frame."""
