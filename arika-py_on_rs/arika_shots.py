@@ -72,8 +72,8 @@ TAUGHT_MODELS = {
 TAUGHT_FLARES = {
     57: 'eff/e27/e27294', 78: 'eff/e04/e04315', 79: 'eff/e11/e11316',
     86: 'eff/e01/e01323', 89: 'eff/e00/e00326', 133: 'eff/e01/e01370',
-    141: 'eff/e04/e04378', (2, 66): 'eff/e02/e02303',
-    (4, 66): 'eff/e04/e04314'}
+    141: 'eff/e04/e04378', 148: 'eff/e23/e23385', 149: 'eff/e23/e23386',
+    (2, 66): 'eff/e02/e02303', (4, 66): 'eff/e04/e04314'}
 
 
 def _taught(table, number, shared, own):

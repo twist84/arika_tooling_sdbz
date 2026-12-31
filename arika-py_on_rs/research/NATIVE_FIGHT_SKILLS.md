@@ -154,6 +154,17 @@ Three supers for 80 of the gauge:
   of another move (flag `0x800000`, `0x1FA450`) the speed is kept.
 - Kind 152 of 29 (`0x232310`, shot `0x3DD910`): grows for ten frames to 50 long.
 
+Two of 23 for 80 of the gauge; the one ends the other, and none begins again before
+it is over:
+
+- Kind 148 (`0x2294C0`): 1 + 3 times as fast on foot for 600 frames (`0x2F00E0`).
+- Kind 149 (`0x2298B0`): for 480 frames blows hurt but do not move him (`0x2F0260`).
+
+What bears blows is a list of six (`0x1F0B70`): kinds of hits, 1 for shots and 2 for
+the rest, and how many, or -1. Each one shakes the picture (`0x1F0D80`) and is counted
+(`0x1F0E30`); that of cards is over after one. Move 56 of 30 has it until its hit ends.
+The colours that show all this are not here.
+
 While 143 and 83 go on, the camera of the match keeps its direction (`0x3C8` flag 1,
 `0x2B3B00`). A hit with the flag `0x1000000` that comes before the hands is no blow.
 

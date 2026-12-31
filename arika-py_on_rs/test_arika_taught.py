@@ -6,7 +6,8 @@ import struct
 import unittest
 
 from arika_fighter import (
-    DOWN, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves, flat_floor)
+    AHEAD, BACK, DOWN, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves,
+    flat_floor)
 from arika_fighter_specials import SCRIPTS, SHOUTS, SPECIAL, c_specials
 from arika_native_fight_data import FIGHTERS
 from arika_native_shot_data import RECORDS
@@ -26,7 +27,7 @@ from test_arika_specials import (
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
-NOT_YET = {38, 81, 85, 87, 88, 136, 139, 144, 148, 149, 150, 151, 153}
+NOT_YET = {38, 81, 85, 87, 88, 136, 139, 144, 150, 151, 153}
 BOTH = 0x240                            # light and heavy together
 
 
@@ -424,6 +425,40 @@ class c_original_tests(unittest.TestCase):
                 self.m_elf, c_lengths(), 0x3D46D0, 0x4B14B0, index,
                 shot=c_strewn, index=index, burst=RECORDS[0x4B14F8],
                 frames=400, alone=True))
+
+    def _changed(self, kind, then, other=lambda _frame: 0):
+        """23 is quick, or bears blows; what follows."""
+        place, row = next((place, row[2][0]) for place, row in enumerate(
+            CARD_MOVES[23]) if row[0] == kind)
+        begins = enter([way & ~0x20 for way in row[2:-1]], LIGHT) + [0] * 70
+        return self._compare(None, 23, begins + (then or begins), other=other,
+                             own=1 << place)
+
+    def test_a_kick_that_bears_a_blow(self):
+        from fighter_oracle import compare
+        row = next(row for kind, rows in SPECIALS[30] for row in rows
+                   if kind == 56)
+        for start in (2, 6):
+            script = enter([way & ~0x20 for way in row[2:-1]], LIGHT) + (
+                [0] * 90)
+            self.assertIn(SPECIAL, compare(
+                self.m_elf, (30, 1), frames=len(script), lengths=c_long(),
+                positions=((-5, 0, 0), (5, 0, 0)), hits=c_shot_hits(),
+                meets=near, blasts=shots, script=lambda index, frame: (
+                    LIGHT * (0 <= frame - start < 2) if index else (
+                        script[frame]))))
+
+    def test_23_is_quick(self):
+        self._changed(148, [AHEAD] * 40 + [BACK] * 40 + [UP] * 30)
+        self._changed(148, None)                    # not twice
+
+    def test_23_bears_blows(self):
+        def strikes(frame):
+            return LIGHT if frame > 80 and frame % 24 < 2 else (
+                BACK if frame > 60 else 0)
+        self.assertNotIn(36, self._changed(149, [0] * 200, strikes))
+        self.assertIn(36, self._changed(148, [0] * 200, strikes))
+        self._changed(149, None)
 
     def test_the_moves_of_gohan(self):
         self._own(5, 19)

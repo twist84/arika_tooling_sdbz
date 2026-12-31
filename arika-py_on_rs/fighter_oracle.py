@@ -56,6 +56,7 @@ OWN_TABLES = {
     25: (0x2DC650,), 29: (0x31B900, 0x35DD50),
     26: (0x35BE90,), 27: (0x361A00,), 28: (0x35D580,), 30: (0x360230,)}
 ATTACKS, GLOBALS = 0x49CA00, 0x4FF370
+ARMOUR = 0xF70000                       # what a list of armour adds up to
 MOVES, BODIES, HOVER, KI = 0x49FBF0, 0x49FDF0, 0x49FCF0, 0x49FE70
 REACTIONS = 0x49CA50
 # What start-up puts into the rows of special moves, by these functions, and
@@ -124,7 +125,8 @@ class c_native_fighter:
         self.m_at = at = allocate(0x1D00)
         own = allocate(0x200)               # with the throw of its class
         ee.write(own, ee.read(ee.m_class, 0x200))
-        for offset in (208, 212, 216, 224, 260, 264, 296, 304, 308, 312):
+        for offset in (208, 212, 216, 224, 260, 264, 296, 304, 308, 312,
+                       *((316, 320) if number == 23 else ())):
             write(own + offset, ee.word(OWN_CLASSES[number] + offset), 4)
         write(at, own, 4)
         write(at + 0x24, 0x40000, 4)
@@ -197,6 +199,12 @@ class c_native_fighter:
             write(table + offset, nothing + 4 + offset, 4)
             ee.m_stubs[nothing + 4 + offset] = lambda which, *_, at=place: (
                 self._float(which + at))
+        armour, adds = ee.word(at + 0x1880) + 12, allocate(16)     # 0x1F0B70
+        write(armour, at, 4)
+        write(armour + 4, adds, 4)
+        write(adds + 12, ARMOUR, 4)
+        if number == 23:
+            write(at + 0x18DC, 0xFFFFFFFF, 4)
         self.m_action, self.m_ended = None, False
         self.m_other_sword = False                  # of 27
         for offset in (0x2D0, 0x2E0, 0x2F0):
@@ -439,7 +447,7 @@ class c_native_match:
             0x190450, 0x308EC0, 0x308EE0, 0x308F00, 0x308F20,
             0x308F40, 0x308F60, 0x309010, 0x309060, 0x1EDFB0, 0x1CBA70,
             0x30DEE0, 0x22CB50, 0x22D0F0, 0x1F1430, 0x1F1420,
-            0x1F1450, 0x1F12B0, 0x1F0480, 0x1F0AC0, 0x1E60D0, 0x1E6440,
+            0x1F1450, 0x1F12B0, 0x1F0480, 0x1E60D0, 0x1E6440,
             0x1F10D0, 0x1CA310, 0x1F10F0, 0x1F1150, 0x32A5C0,
             0x1BE6E0, 0x1C3FD0,
             0x1D1BB0,
@@ -457,7 +465,7 @@ class c_native_match:
             0x2EE070: lambda *_: 0, 0x2EDEF0: lambda *_: 0,
             0x1CB670: lambda *_: 0, 0x2EE470: lambda *_: 0xFFFFFFFF,
             0x2EE040: lambda at, *_: at + 0x30,
-            0x1F0B70: lambda *_: 0, 0x1F0CC0: lambda *_: 0,
+            ARMOUR: self._armoured,
             0x361310: lambda at, *_: int(self._of(at).m_other_sword),
             0x361240: self._changes, 0x360E20: self._takes,
             0x1E4680: self._walks,
@@ -689,6 +697,15 @@ class c_native_match:
         one = self._of(at)
         if self._reaches(at, frame) and one.m_drawn != bool(on):
             one.m_drawn, one.m_glows = bool(on), False
+        return 0
+
+    def _armoured(self, at, *_):
+        """Which kinds of hits the six entries of a list keep off."""
+        kinds = 0
+        for entry in range(at + 4, at + 52, 8):
+            if self.m_ee.read(entry + 4, 1)[0]:
+                kinds |= self.m_ee.word(entry)
+        self.m_ee.write_int(at + 0x34, kinds, 4)
         return 0
 
     def _changes(self, at, which, *_):

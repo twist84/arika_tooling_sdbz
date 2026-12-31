@@ -32,6 +32,7 @@ from arika_shots import (
     c_print, c_pulses, c_ray, c_returns, c_rises, c_seeker, c_shell, c_shot,
     c_shout, c_shouted, c_spat, c_spirit, c_spit, c_splits, c_stalks,
     c_strewn, c_under, c_wave, c_worn, model)
+from arika_skills import ALL_HITS
 from arika_sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8
@@ -3908,6 +3909,7 @@ def dart(fighter, heavy):
     fighter.face()
     fighter.play(slot, int(heavy), 0.02)
     fighter.m_careful = fighter.m_still = True
+    fighter.m_skills.armour(ALL_HITS)
     fighter.gain(5)
     last, whistle = 0, None
     while True:
@@ -3932,6 +3934,7 @@ def dart(fighter, heavy):
         elif phase == 2:
             whistle.step()
             if frame >= last:
+                fighter.m_skills.armour(0)
                 phase = 20 if heavy else 10
         elif phase == 10:
             if frame >= 55 or over:
@@ -5783,6 +5786,44 @@ def lance(fighter, _heavy):
 
 
 
+
+QUICK_FOR, BEARS_FOR = 600, 480             # 0x4F9610, 0x4F9618
+
+
+def changes(fighter, _heavy):
+    """0x2294C0, 0x2298B0: much faster, or not to be moved by blows."""
+    quick = fighter.m_kind == 148
+    fighter.face()
+    fighter.play(slot_of(fighter, fighter.m_kind), 0, 0.02)
+    fighter.keep_safe(16)
+    phase = 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0:
+            if frame >= (8 if quick else 10):
+                phase = 1
+                fighter.stop_time('Center')
+                fighter.spend(80)
+                fighter.sound(22 if quick else 23, VOICE)
+        elif phase == 1:
+            if frame >= 15:
+                phase = 2
+                fighter.m_quick = QUICK_FOR if quick else 0
+                fighter.m_bears = 0 if quick else BEARS_FOR
+                fighter.m_skills.armour(0 if quick else ALL_HITS)
+                fighter.m_flares.append((
+                    'eff/e23/e23385' if quick else 'eff/e23/e23386',
+                    (fighter.reach(fighter, 'Center', (
+                        0.0, 0.0, 0.0 if quick else 3.0)), 0.0, 0.0,
+                     1.0 if quick else 3.0), 0))
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -5826,12 +5867,14 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            142: strews,
            146: storm,
            152: lance,
+           148: changes,
+           149: changes,
            147: blast_flurry,
            210: parry}                          # 10, as a card teaches it
 ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 118,
-          119, 120, 134, 135, 141, 142, 146, 147, 152}
+          119, 120, 134, 135, 141, 142, 146, 147, 148, 149, 152}
 ALL_OF_IT = {117, 133, 137, 145, (5, 104)}        # an ultimate one takes 240
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES
@@ -5847,4 +5890,6 @@ NEEDS = {69: lambda fighter: not (                  # 0x213420
          47: lambda fighter: not fighter.m_grounded,
          84: lambda fighter: not (
              fighter.m_state == SPECIAL and fighter.m_kind == 84),
-         134: lambda fighter: not fighter.m_super_form}
+         134: lambda fighter: not fighter.m_super_form,
+         148: lambda fighter: not fighter.m_quick,
+         149: lambda fighter: not fighter.m_bears}
