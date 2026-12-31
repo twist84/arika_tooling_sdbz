@@ -28,10 +28,10 @@ from arika_shots import (
     c_bursts, c_cage, c_called, c_charged, c_circler, c_column, c_comet,
     c_corner, c_cross, c_dashes, c_disc, c_drill, c_eye, c_fire, c_first,
     c_flash_down, c_gale, c_globe, c_grows, c_guided, c_gust, c_howl, c_kiai,
-    c_left_behind, c_lengthens, c_lob, c_lump, c_mine, c_past, c_print,
-    c_pulses, c_ray, c_returns, c_rises, c_seeker, c_shell, c_shot, c_shout,
-    c_shouted, c_spat, c_spirit, c_spit, c_splits, c_stalks, c_under, c_wave,
-    c_worn, model)
+    c_lance, c_left_behind, c_lengthens, c_lob, c_lump, c_mine, c_past,
+    c_print, c_pulses, c_ray, c_returns, c_rises, c_seeker, c_shell, c_shot,
+    c_shout, c_shouted, c_spat, c_spirit, c_spit, c_splits, c_stalks,
+    c_strewn, c_under, c_wave, c_worn, model)
 from arika_sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8
@@ -5698,6 +5698,91 @@ def shells(fighter, heavy):
 
 
 
+
+MINES_AT = 9, 10, 11, 12, 13                # 0x4838C8
+
+
+def strews(fighter, _heavy):
+    """0x22C030, 0x22C110: a super that strews five mines."""
+    fighter.face()
+    fighter.play(slot_of(fighter, 142), 0, 0.02)
+    fighter.keep_safe(8)
+    begun, thrown = False, 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if not begun and frame >= 2:
+            begun = True
+            fighter.stop_time('Center')
+            fighter.spend(80)
+            says(fighter, 22)
+        if thrown < len(MINES_AT):
+            if frame >= MINES_AT[thrown]:
+                if not thrown:
+                    fighter.sound(43)
+                shoot(fighter, c_strewn, 0x4B14B0, AT_FEET, (0.0, 10.0, 8.0),
+                      look='e11379', index=thrown, burst=RECORDS[0x4B14F8])
+                thrown += 1
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+def storm(fighter, _heavy):
+    """0x228C60, 0x228DE0: a super of many blows, of 24, 25 and 28."""
+    fighter.face()
+    fighter.play(slot_of(fighter, 146), 0, 0.02)
+    fighter.keep_safe(13)
+    phase, whistle = 0, None
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        if whistle is None:
+            whistle = c_whistle(fighter, 22)
+            whistle.m_firsts[:1] = []               # not before the first
+        frame = fighter.m_action.frame
+        if phase == 0:
+            if frame >= 5:
+                phase = 1
+                fighter.stop_time('Center')
+                fighter.spend(80)
+                says(fighter, 19)
+                fighter.m_careful = True
+        elif frame >= 52:
+            fighter.come_to_rest()
+        whistle.step()
+
+
+def lance(fighter, _heavy):
+    """0x232310, 0x232440: a super that goes through everything."""
+    fighter.face()
+    fighter.play(slot_of(fighter, 152), 0, 0.02)
+    fighter.keep_safe(13)
+    phase = 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0:
+            if frame >= 7:
+                phase = 1
+                fighter.spend(80)
+                fighter.stop_time('Center')
+                fighter.sound(24, VOICE)
+        elif phase == 1:
+            if frame >= 14:
+                phase = 2
+                shoot(fighter, c_lance, 0x4B21C0, LEFT_ARM, (1.0, 0.0, 0.0),
+                      look='e29389')
+                fighter.sound(0, OWN)
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -5738,12 +5823,15 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            74: waves_fan,
            79: shells,
            80: shells,
+           142: strews,
+           146: storm,
+           152: lance,
            147: blast_flurry,
            210: parry}                          # 10, as a card teaches it
 ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 118,
-          119, 120, 134, 135, 141, 147}
+          119, 120, 134, 135, 141, 142, 146, 147, 152}
 ALL_OF_IT = {117, 133, 137, 145, (5, 104)}        # an ultimate one takes 240
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES

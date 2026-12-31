@@ -446,7 +446,8 @@ class c_fight_view:
     @staticmethod
     def _aimed(matrix, one):
         """Along its flight: turned about, then up or down."""
-        half, lean = one.m_yaw / 2, one.m_pitch / 2
+        half, lean = one.m_yaw / 2, 0.0 if getattr(
+            one, 'm_lies', False) else one.m_pitch / 2
         return matrix @ place_matrix(one.m_place, (
             0, math.sin(half), 0, math.cos(half))) @ place_matrix(
             (0, 0, 0), (math.sin(lean), 0, 0, math.cos(lean)))

@@ -145,6 +145,15 @@ Two of 11:
   and right, and are straight again after 30 frames (`0x3D6550`).
 - Kind 80 (`0x22B6B0`, shot `0x3D4230`): bursts wherever it ends, like the bomb.
 
+Three supers for 80 of the gauge:
+
+- Kind 142 of 11 (`0x22C030`, shot `0x3D47A0`): five mines, 25 degrees apart. They
+  fall, lie for 240 frames, blink for 40 and go off (`0x3D5D10`), or at a touch. The
+  burst hurts for 35 frames, 5, 15 and 25 above the mine in turn (`0x3D77D0`).
+- Kind 146 of 24, 25 and 28 (`0x228C60`): blows out of the motion alone. Not here: out
+  of another move (flag `0x800000`, `0x1FA450`) the speed is kept.
+- Kind 152 of 29 (`0x232310`, shot `0x3DD910`): grows for ten frames to 50 long.
+
 While 143 and 83 go on, the camera of the match keeps its direction (`0x3C8` flag 1,
 `0x2B3B00`). A hit with the flag `0x1000000` that comes before the hands is no blow.
 

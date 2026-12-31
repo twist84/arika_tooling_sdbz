@@ -67,8 +67,8 @@ TAUGHT_MODELS = {
     65: 'e02302', 67: 'e09304', 68: 'e09305', 69: 'e03306', 70: 'e03307',
     71: 'e05308', 72: 'e05309', 73: 'e10310', 74: 'e10311', 79: 'e11316',
     80: 'e11317', 82: 'e12319', 90: 'e11379', 133: 'e01370', 135: 'e02372',
-    137: 'e03253', 143: 'e12349', 145: 'e02340', (2, 66): 'e02303',
-    (4, 66): 'e04314'}
+    137: 'e03253', 142: 'e11379', 143: 'e12349', 145: 'e02340',
+    152: 'e29389', (2, 66): 'e02303', (4, 66): 'e04314'}
 TAUGHT_FLARES = {
     57: 'eff/e27/e27294', 78: 'eff/e04/e04315', 79: 'eff/e11/e11316',
     86: 'eff/e01/e01323', 89: 'eff/e00/e00326', 133: 'eff/e01/e01370',
@@ -1615,6 +1615,119 @@ class c_splits(c_shot):
             level=self.m_began + 1, look=self.m_look, index=index,
             course=(self.m_pitch, self.m_yaw)) for index in range(4)]
         self.m_owner.sound_far(32)
+
+
+class c_tall_burst(c_shot):
+    """0x3D70E0, 0x3D79C0: where a mine goes off; higher in each frame."""
+    STAYS, m_rises, HURTS = True, None, 35
+    HIGHS = 5.0, 15.0, 25.0                 # 0x3D77D0
+
+    def start(self, place):
+        super().start(place)
+        self.m_owner.sound_far(33)
+
+    def rise(self):
+        return self.m_level
+
+    def shows(self, name):
+        return name in ('BdBA', 'BdAB', 'BdBB')
+
+    def part(self, _name):
+        large = min(1.0, self.m_age / 5)
+        return 0.0, (large,) * 3, max(0.0, 1 - self.m_age / self.HURTS)
+
+    def fly(self):
+        self.m_from = self.m_place
+        self.m_solid = self.m_age < self.HURTS
+        if self.m_life <= 0:
+            self.m_state = ENDS
+
+    def pieces(self):
+        middle = self.m_place + (
+            0.0, self.HIGHS[max(0, self.m_age - 1) % 3], 0.0)
+        return [(middle, middle)]
+
+
+class c_strewn(c_falling):
+    """0x3D47A0, 0x3D5D10: a mine that falls, lies, blinks and goes off."""
+    PULL, NEAR_FLOOR, LIES, BLINKS = -0.08, 4.0, 240, 40
+    m_lies = False
+    m_rises, WAYS = None, tuple(
+        math.radians(angle) for angle in (-50, -25, 0, 25, 50))
+
+    def __init__(self, *arguments, index, burst, **more):
+        super().__init__(*arguments, pitch=math.radians(-50),
+                         turn=self.WAYS[index], **more)
+        self.m_burst, self.m_phase, self.m_time = burst, 0, 0
+
+    def fired(self):
+        return (*super().fired()[:-2], 0.0, 0.0)    # turns itself
+
+    def rise(self):
+        return self.m_level
+
+    def shows(self, name):
+        return name == 'BdAA' and not (
+            self.m_phase == 2 and self.m_time // 5 % 2)
+
+    def fly(self):
+        if self.m_phase == 0:
+            super().fly()
+            floor = self.m_owner.floor_below(self.m_place)
+            if floor is not None and self.m_place[1] - floor <= (
+                    self.NEAR_FLOOR):
+                self.m_phase, self.m_life = 1, self.LIES
+                self.m_place[1] = floor + 1
+                self.m_deaf, self.m_lies = 999, True    # only seen so
+                self.m_owner.sound_far(41)
+            elif self.m_state == FADES:
+                self._goes_off()
+            return
+        self.m_from, self.m_deaf = self.m_place, 999
+        if self.m_phase == 1:
+            if self.m_life <= 0:
+                self.m_phase = 2
+        else:
+            self.m_time += 1
+            if self.m_time >= self.BLINKS:
+                self._goes_off()
+
+    def meet(self, stage=False, body=False):
+        super().meet(stage, body)
+        self._goes_off()
+
+    def _goes_off(self):
+        """0x3D8280"""
+        self.m_state, self.m_solid = ENDS, False
+        self.m_after.append(c_tall_burst(
+            self.m_owner, self.m_burst, self.m_hits, self.m_bone,
+            level=self.m_began + 1, look=self.m_look, pitch=0.0))
+
+
+class c_lance(c_shot):
+    """0x3DD910, 0x3DDE20: longer and longer, and it goes through."""
+    STAYS, m_rises = True, None
+    WIDER, LONGER = 0.19, 0.49
+
+    def __init__(self, *arguments, **more):
+        super().__init__(*arguments, spin=20, **more)
+        self.m_size = (0.1,) * 3
+
+    def rise(self):
+        return self.m_level + (self.m_count == self.m_data.m_count)
+
+    def fly(self):
+        if self.m_age > 10:
+            self.m_size = 2.0, 2.0, 5.0
+        elif self.m_age > 1:
+            wide = 0.1 + self.WIDER * (self.m_age - 1)
+            self.m_size = wide, wide, 0.1 + self.LONGER * (self.m_age - 1)
+        super().fly()
+
+    def pieces(self):
+        """0x3DD9A0"""
+        return [(self.m_place + self.ahead() * 10 * self.m_size[2],
+                 self.m_place)]
 
 
 class c_wave(c_shot):

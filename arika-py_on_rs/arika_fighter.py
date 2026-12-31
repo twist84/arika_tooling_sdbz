@@ -1736,6 +1736,12 @@ class c_fighter:
         if spot is not None:
             self.m_position = spot
 
+    def floor_below(self, place, far=60.0):
+        """0x3002D0: how high the floor is there, if any."""
+        x, y, z = place
+        stop = self.m_floor([x, y + 0.5, z], [x, y - far, z])
+        return None if stop is None else stop[1]
+
     def _find_floor(self, reach):
         """0x2FFE90: a ball goes from where one was to below one's feet."""
         height = self.m_moves.m_height

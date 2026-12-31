@@ -15,8 +15,9 @@ from arika_native_special_data import (
     CARD_MOVES, RANKS, SHARED, SPECIALS)
 from arika_shots import (
     GONE, c_bent, c_big_bang, c_big_burst, c_called, c_charged, c_column,
-    c_eye, c_fire, c_guided, c_gust, c_kiai, c_shell, c_shot, c_spirit,
-    c_splinter, c_splits, c_stalks, c_twister, flares, models)
+    c_eye, c_fire, c_guided, c_gust, c_kiai, c_lance, c_shell, c_shot,
+    c_spirit, c_splinter, c_splits, c_stalks, c_strewn, c_tall_burst,
+    c_twister, flares, models)
 from arika_skills import c_skills
 from test_arika_fighter import c_lengths
 from test_arika_hits import a_hit
@@ -25,8 +26,7 @@ from test_arika_specials import (
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
-NOT_YET = {38, 81, 85, 87, 88, 136, 139, 142, 144, 146, 148, 149, 150, 151,
-           152, 153}
+NOT_YET = {38, 81, 85, 87, 88, 136, 139, 144, 148, 149, 150, 151, 153}
 BOTH = 0x240                            # light and heavy together
 
 
@@ -412,6 +412,19 @@ class c_original_tests(unittest.TestCase):
                 shot=c_splits, burst=RECORDS[0x4B1128],
                 turn_at=told(0x3D53E0)) - {GONE})
 
+    def test_three_more_supers(self):
+        self._own(11, 142)
+        self._own(28, 146)
+        self._own(29, 152)
+
+    def test_a_mine_lies_and_goes_off(self):
+        from blasts_oracle import compare_shot
+        for index in range(5):
+            self.assertIn('ends', compare_shot(
+                self.m_elf, c_lengths(), 0x3D46D0, 0x4B14B0, index,
+                shot=c_strewn, index=index, burst=RECORDS[0x4B14F8],
+                frames=400, alone=True))
+
     def test_the_moves_of_gohan(self):
         self._own(5, 19)
         self._own(27, 19)
@@ -464,6 +477,9 @@ class c_original_tests(unittest.TestCase):
                 (0x3C0D60, 0x4AF068, dict(
                     shot=c_stalks, heavy=True, level=2)),
                 (0x3C2F80, 0x4AF698, dict(shot=c_shot)),
+                (0x3DD840, 0x4B21C0, dict(shot=c_lance)),
+                (0x3D7000, 0x4B14F8, dict(
+                    shot=c_tall_burst, level=2, pitch=0.0)),
                 (0x3D43B0, 0x4B1050, dict(
                     shot=c_splits, burst=RECORDS[0x4B1098])),
                 (0x3D4160, 0x4B1390, dict(
