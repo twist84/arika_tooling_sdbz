@@ -25,11 +25,12 @@ from arika_native_special_data import (
 from arika_nimbus import mount
 from arika_shots import (
     c_barrier, c_beamlet, c_big_bang, c_blade, c_bomb, c_breath, c_bursts,
-    c_circler, c_comet, c_corner, c_cross, c_dashes, c_disc, c_drill, c_fire,
-    c_first, c_flash_down, c_gale, c_globe, c_grows, c_guided, c_gust, c_howl,
-    c_kiai, c_lengthens, c_lob, c_lump, c_mine, c_past, c_print, c_pulses,
-    c_ray, c_returns, c_rises, c_seeker, c_shot, c_shout, c_spat, c_spirit,
-    c_spit, c_stalks, c_under, c_wave, c_worn)
+    c_called, c_circler, c_comet, c_corner, c_cross, c_dashes, c_disc,
+    c_drill, c_fire, c_first, c_flash_down, c_gale, c_globe, c_grows,
+    c_guided, c_gust, c_howl, c_kiai, c_lengthens, c_lob, c_lump, c_mine,
+    c_past, c_print, c_pulses, c_ray, c_returns, c_rises, c_seeker, c_shot,
+    c_shout, c_spat, c_spirit, c_spit, c_stalks, c_under, c_wave, c_worn,
+    model)
 from arika_sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8
@@ -4691,6 +4692,78 @@ def spirit_bomb(fighter, heavy):
 
 
 
+
+# Until when it goes on (0x480F00), by stance and strength.
+CALL_ENDS, SPIRAL_ENDS = (50, 52, 48, 50), (67, 72, 64, 69)
+# Voice and sound of the ball, and of its call; the last are those of 30.
+CALLS = ((20, 28), (10, 27)), ((19, 26), (20, 25))
+
+
+def _calls(fighter, again):
+    voice, sound = CALLS[fighter.m_moves.m_number == 30][again]
+    fighter.sound(voice, VOICE)
+    fighter.sound(sound, OWN)
+
+
+def called_ball(fighter, heavy):
+    """0x213180, 0x213320: one ball, which the same move calls back."""
+    slot, up = slot_of(fighter, 69), fighter.m_stance != GROUND
+    ball, wide = fighter.m_ball, fighter.m_moves.m_number == 30
+    again, called = ball is not None and ball.m_state != 'gone', False
+    fighter.face()
+    fighter.play(slot, 3 if again else int(heavy), 0.02)
+    fighter.gain(3)
+    thrown = None
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if again:
+            if not called:
+                if frame >= 2:
+                    called = True
+                    if fighter.m_ball.m_state != 'gone':
+                        fighter.m_ball.call()
+                    _calls(fighter, 1)
+            elif frame >= 22:
+                fighter.come_to_rest()
+        elif thrown is None:
+            if frame >= 14:
+                thrown = fighter.m_ball = shoot(
+                    fighter, c_called, 0x4AF340 + 72 * (
+                        heavy + 2 * wide), RIGHT_HAND, look='e03306',
+                    eager=wide, heavy=heavy)
+                _calls(fighter, 0)
+        elif fighter.m_action.m_finished or (
+                frame >= CALL_ENDS[2 * up + heavy]):
+            fighter.come_to_rest()
+
+
+def spiral(fighter, heavy):
+    """0x2139B0, 0x213B10"""
+    slot, up, thrown = slot_of(fighter, 70), fighter.m_stance != GROUND, False
+    fighter.face()
+    fighter.play(slot, int(heavy), 0.02)
+    fighter.gain(2)
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if not thrown:
+            if frame >= 27:
+                thrown = True
+                shoot(fighter, c_shot, 0x4AF650 + 72 * heavy, HEAD, (
+                    2.3, -2.0, 0.0), look='e03307')
+                fighter.sound(31, OWN)
+                fighter.sound(18, VOICE)
+        elif fighter.m_action.m_finished or (
+                frame >= SPIRAL_ENDS[2 * up + heavy]):
+            fighter.come_to_rest()
+
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -4717,6 +4790,8 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            145: last_flash,
            135: endive,
            133: spirit_bomb,
+           69: called_ball,
+           70: spiral,
            147: blast_flurry,
            210: parry}                          # 10, as a card teaches it
 ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC
@@ -4726,7 +4801,10 @@ SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 118,
 ALL_OF_IT = {117, 133, 145, (5, 104)}        # an ultimate one takes 240
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES
-NEEDS = {64: lambda fighter: bool(free_hands(fighter, LIGHT | HEAVY)),
+NEEDS = {69: lambda fighter: not (                  # 0x213420
+             fighter.m_ball and fighter.m_ball.m_state != 'gone' and (
+                 fighter.m_ball.m_call)),
+         64: lambda fighter: bool(free_hands(fighter, LIGHT | HEAVY)),
          6: lambda fighter: fighter.m_health >= 2,
          11: lambda fighter: fighter.m_ki >= 20 and not (
              fighter.m_state == SPECIAL and fighter.m_kind == 11),

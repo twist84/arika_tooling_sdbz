@@ -14,8 +14,8 @@ from arika_native_skill_data import OWN_SKILLS
 from arika_native_special_data import (
     CARD_MOVES, RANKS, SHARED, SPECIALS)
 from arika_shots import (
-    GONE, c_big_bang, c_big_burst, c_fire, c_guided, c_kiai, c_shot, c_spirit,
-    c_stalks, flares, models)
+    GONE, c_big_bang, c_big_burst, c_called, c_fire, c_guided, c_kiai, c_shot,
+    c_spirit, c_stalks, flares, models)
 from arika_skills import c_skills
 from test_arika_fighter import c_lengths
 from test_arika_specials import (
@@ -23,7 +23,7 @@ from test_arika_specials import (
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
-NOT_YET = {19, 38, 68, 69, 70, 72, 73, 74, 78, 79, 80, 81, 83, 85, 87, 88,
+NOT_YET = {19, 38, 68, 72, 73, 74, 78, 79, 80, 81, 83, 85, 87, 88,
            136, 137, 139, 141, 142, 143, 144, 146, 148, 149, 150, 151,
            152, 153}
 BOTH = 0x240                            # light and heavy together
@@ -116,6 +116,20 @@ class c_taught_tests(unittest.TestCase):
         self.assertEqual(models(1, bits(31)), {'e04268'})
         self.assertEqual(flares(1, bits(89)), {'eff/e00/e00326'})
 
+    def test_the_flash_stays_at_the_hand(self):
+        from types import SimpleNamespace
+        owner = SimpleNamespace(
+            m_other=None, m_moves=SimpleNamespace(m_number=3), m_angle=0.0)
+        ball = c_called(owner, RECORDS[0x4AF340], [None] * 9, 15)
+        parts = ['BlAA', 'BlAB', 'FiAA', 'FiAB', *(
+            'BlB' + letter for letter in 'ABCDEFG')]
+        seen = set()
+        for ball.m_age in range(60):
+            shown = [name for name in parts if ball.shows(name)]
+            self.assertLessEqual(len(shown), 3)
+            seen.update(shown)
+        self.assertEqual(seen, set(parts) - {'FiAA', 'FiAB'})
+
 
 @unittest.skipUnless(ELF, 'needs the ELF of the EU beta')
 class c_original_tests(unittest.TestCase):
@@ -196,6 +210,22 @@ class c_original_tests(unittest.TestCase):
     def test_the_flurry_of_goku(self):
         self._own(1, 147)
 
+    def test_the_ball_that_is_called_back(self):
+        """The same move again calls it, but not while it still turns."""
+        for number, heavy in (3, False), (3, True), (30, False), (30, True):
+            place, row = next(
+                (place, row[2][0]) for place, row in enumerate(
+                    CARD_MOVES[number]) if row[0] == 69)
+            move = enter([way & ~0x20 for way in row[2:-1]],
+                         HEAVY if heavy else LIGHT, after=0)
+            script = ([JUMP] * 3 + [0] * 14 if heavy else []) + move + (
+                [0] * 60 + move + [0] * 8 + move + [0] * 120)
+            with self.subTest(number=number, heavy=heavy):
+                self._compare(None, number, script, own=1 << place)
+
+    def test_the_spiral(self):
+        self._own(3, 70)
+
     def test_the_spirit_bomb(self):
         self._own(1, 133)
 
@@ -236,12 +266,28 @@ class c_original_tests(unittest.TestCase):
                 (0x3C0D60, 0x4AEF90, dict(shot=c_stalks)),
                 (0x3C0D60, 0x4AF068, dict(
                     shot=c_stalks, heavy=True, level=2)),
+                (0x3C2F80, 0x4AF698, dict(shot=c_shot)),
                 (0x3A8520, 0x4AC2A0, dict(shot=c_kiai)),
                 (0x3A8520, 0x4AC2E8, dict(shot=c_kiai, heavy=True)),
                 (0x3DF4A0, 0x4B1F60, dict(shot=c_here, scale=0.7))):
             for seed in range(4):
                 self.assertIn('flies', compare_shot(
                     self.m_elf, c_lengths(), control, record, seed, **kind))
+
+    def test_how_a_called_ball_flies(self):
+        from blasts_oracle import compare_shot
+
+        def call(ee, place):
+            ee.write_int(place + 4, ee.word(place + 4) | 1, 4)
+        for record, eager in (0x4AF340, False), (0x4AF418, True):
+            for turn in None, (12, (call,), ('call',)), (
+                    70, (call,), ('call',)):
+                for seed in range(4):
+                    with self.subTest(record=record, turn=turn, seed=seed):
+                        self.assertIn('flies', compare_shot(
+                            self.m_elf, c_lengths(), 0x3C16B0, record, seed,
+                            shot=c_called, eager=eager, heavy=eager,
+                            turn_at=turn))
 
     def test_the_ball_of_the_spirit_bomb(self):
         """Held, thrown, and left alone when who holds it is hit."""

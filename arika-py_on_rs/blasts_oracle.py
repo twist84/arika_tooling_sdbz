@@ -17,7 +17,7 @@ from arika_beams import (
     ENDS, FLIES as BEAMS, HITS, c_beam, c_beam_kind)
 from arika_shots import (
     ENDS as SHOT_ENDS, FADES as SHOT_FADES, FLIES as SHOT_FLIES,
-    GONE as SHOT_GONE, HITS as SHOT_HITS, c_bomb, c_dashes,
+    GONE as SHOT_GONE, HITS as SHOT_HITS, c_bomb, c_called, c_dashes,
     c_seeker, c_shot, c_shot_kind)
 from arika_fighter import c_moves, flat_floor
 from fighter_oracle import STARTS_OF_SHOTS, THROWN_BLASTS, c_native_match
@@ -308,6 +308,8 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
     pad = ee.allocate(0x40)
     for place in turn_at[1] if turn_at else ():
         ee.m_stubs.pop(place, None)
+    if shot is c_called:                            # 0x1CD7F0
+        ee.m_stubs[0x1CD7F0] = lambda *_: pad + 0x20
     if 'button' in more:                            # 0x1CB9E0
         ee.m_stubs.update({0x1CB9E0: lambda *_: pad,
                            0x1CD7F0: lambda *_: pad + 0x20})
@@ -344,6 +346,8 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
         more['turn'] = -angle
     ours = shot(pair[0], kind, [None] * 16, 15, (0.0, 0.0, 0.0), level,
                 **more)
+    if shot is c_called:                            # 0x2136F0
+        ee.write_int(pad + 0x24, 2 + 4 * ours.m_eager, 4)
     seen = set()
     for frame in range(frames):
         held = chance.choice((0, 0, 1, 2)) if frame % 9 == 0 else (
@@ -360,7 +364,10 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
             ours.start(hand)
         if turn_at and frame == turn_at[0]:
             for place in turn_at[1]:
-                ee.call(place, native.m_control, native.m_at)
+                if callable(place):
+                    place(ee, pad + 0x20)
+                else:
+                    ee.call(place, native.m_control, native.m_at)
             for name in turn_at[2]:
                 getattr(ours, name)()
             ee.write_int(native.m_at + 0x5A0, ee.word(      # steered now?

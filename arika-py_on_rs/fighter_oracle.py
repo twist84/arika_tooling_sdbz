@@ -84,7 +84,7 @@ STARTS_OF_SHOTS = (
     0x3C1330, 0x3D3BE0, 0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130, 0x3BF410,
     0x3ADE30, 0x3AAE40, 0x3BB6A0, 0x3BC3D0, 0x3D8960, 0x3D9BA0, 0x3DA730,
     0x3DB300, 0x3DC090, 0x3DD420, 0x3DF580, 0x3C04A0, 0x3A85F0, 0x3C0AD0,
-    0x3C0E30, 0x3CBD90)
+    0x3C0E30, 0x3CBD90, 0x3C1780, 0x3C3050)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -504,6 +504,7 @@ class c_native_match:
         ee.m_stubs[0x3B1060] = nothing              # how the nimbus looks
         self.m_cloud = ee.allocate(0x700)
         self.m_fired, self.m_owners, self.m_discs = [], {}, ()
+        self.m_kept = None
         self.m_long = bits(1.0)
         for address in STARTS_OF_SHOTS:
             ee.m_stubs[address] = self._fires
@@ -793,6 +794,16 @@ class c_native_match:
         self.m_ee.write_int(word(
             word(fighter.m_at + 0x186C) + 8 + 4 * index) + 32, 0, 4)
 
+    def keep(self, fighter, ball):
+        """0x3C1780: the ball of move 69 is there, and maybe called."""
+        ee = self.m_ee
+        if self.m_kept is None:
+            self.m_kept = ee.call(0x1CD7F0, fighter.m_at, ee.call(
+                0x1CC1E0, fighter.m_at))
+        ee.write_int(self.m_kept, ball.m_state != 'gone', 4)
+        ee.write_int(self.m_kept + 4, ee.word(
+            self.m_kept + 4) & ~1 | ball.m_call, 4)
+
     def carried(self, fighter):
         """The hits that new shots of one bring along."""
         return [id(fighter.m_holders[hits] or None)
@@ -1066,6 +1077,9 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
                 blasts, 'm_beams', ()) if isinstance(shot, c_disc)]
         native.m_spirit = next((shot for shot in getattr(
             blasts, 'm_beams', ()) if isinstance(shot, c_spirit)), None)
+        for left, right in zip(native.m_fighters, fighters):
+            if right.m_ball is not None:
+                native.keep(left, right.m_ball)
         native.step(held)
         for two, hit, one, angle in step_match(
                 fighters, held, camera, meets,

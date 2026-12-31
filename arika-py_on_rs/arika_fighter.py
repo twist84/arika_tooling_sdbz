@@ -483,6 +483,7 @@ class c_fighter:
         self.m_fan = False                  # of Chi-Chi, in her hand
         self.m_clouds = []                  # under her feet
         self.m_worn = None                  # a light that it dashes in
+        self.m_ball = None                  # one that it may call back
         self.m_unbeaten = False             # in training
         self.m_endless_ki = self.m_endless_super = False
         self.m_power = self.m_tougher = 0.0     # won in Z Survivor
@@ -844,6 +845,8 @@ class c_fighter:
             self.m_careful = self.m_landed = False
             self.m_presses, self.m_glow, self.m_next = [], None, None
             self.m_worn = None
+            if self.m_ball is not None:             # 0x2133C0
+                self.m_ball.m_steered = False
             self.m_open = False
         elif self.m_state == THROWS and self.m_other.m_state == HELD and (
                 state != RECOVER):

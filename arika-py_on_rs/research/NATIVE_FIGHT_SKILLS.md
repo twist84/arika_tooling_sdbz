@@ -80,6 +80,15 @@ And those of Vegeta:
 - Stalk Energy (`0x210F20`): a light one gets up to three times as fast, a heavy one
   half as fast (`0x3C1170`). Krillin has one with other numbers, the Homing Blast.
 
+And two of Piccolo:
+
+- The ball that is called back (kind 69, `0x213180`, also King Piccolo): it follows
+  the opponent all the time and gets slower. The same move again turns it to where
+  the opponent is then, 14 degrees a frame and for 20 frames at most, and gives it
+  its speed and life again (`0x3C1FB0`); that of King Piccolo gets 1.4 times as
+  fast. There is one at a time, and it cannot be called while it still turns.
+- Kind 70 (`0x2139B0`): a straight shot from the head.
+
 ## Moves for everybody (`0x49F720`)
 
 A card can teach 20 moves to any fighter. 17 of them are special moves that another

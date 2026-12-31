@@ -64,8 +64,9 @@ def model(name):
 TAUGHT_MODELS = {
     8: 'e02245', 14: 'e09251', 17: 'e03254', 22: 'e10346', 31: 'e04268',
     35: 'e11272', 40: 'e22276', 63: 'e01300', 64: 'e01301', 65: 'e02302',
-    67: 'e09304', 71: 'e05308', 82: 'e12319', 90: 'e11379', 133: 'e01370',
-    135: 'e02372', 145: 'e02340', (2, 66): 'e02303', (4, 66): 'e04314'}
+    67: 'e09304', 69: 'e03306', 70: 'e03307', 71: 'e05308', 82: 'e12319',
+    90: 'e11379', 133: 'e01370', 135: 'e02372', 145: 'e02340',
+    (2, 66): 'e02303', (4, 66): 'e04314'}
 TAUGHT_FLARES = {
     57: 'eff/e27/e27294', 86: 'eff/e01/e01323', 89: 'eff/e00/e00326',
     133: 'eff/e01/e01370', (2, 66): 'eff/e02/e02303',
@@ -198,20 +199,24 @@ class c_shot:
             self.m_flags & STEERED) else 0
         if held & 3 and self.m_state != HITS:       # 0x3D1350
             self.m_yaw += self.m_data.m_steers * (1 if held & 1 else -1)
-        elif self.m_flags & FOLLOWS and not held & 3:   # 0x3D1070
-            x, y, z = self._goal() - self.m_place
-            if math.hypot(x, z) >= NEAR:
-                (rises, turns), widest = self._turns(), self.m_data.m_widest
-                self.m_pitch = follow(self.m_pitch, math.atan2(
-                    -y, math.hypot(x, z)), rises, widest)
-                self.m_yaw = follow(
-                    self.m_yaw, math.atan2(x, z), turns, widest)
+        elif self.m_flags & FOLLOWS and not held & 3:
+            self._follow()
         self.m_from = self.m_place if self.m_age > 1 else self.m_from
         self.m_place = self.m_place + self.ahead() * (
             self._pace() * self.m_slower)
         if self.m_life <= 0:
             self.m_state = FADES
             self.m_solid = False
+
+    def _follow(self):
+        """0x3D1070"""
+        x, y, z = self._goal() - self.m_place
+        if math.hypot(x, z) >= NEAR:
+            (rises, turns), widest = self._turns(), self.m_data.m_widest
+            self.m_pitch = follow(self.m_pitch, math.atan2(
+                -y, math.hypot(x, z)), rises, widest)
+            self.m_yaw = follow(
+                self.m_yaw, math.atan2(x, z), turns, widest)
 
     def _pace(self):
         return self.m_data.m_speed
@@ -242,7 +247,7 @@ class c_shot:
 
     def shows(self, name):
         """Whether a part of its model is to be seen now."""
-        if name.startswith('Fi'):                   # at the hand
+        if name.startswith(('Fi', 'Fl')):           # at the hand
             return False
         if self.PARTS is None or not name.startswith(self.PARTS[0]):
             return True
@@ -1748,6 +1753,80 @@ class c_shout(c_barrier):
         """0x3DE1D0"""
         super().start(place)
         self.flare(self.SEEN)
+
+
+class c_called(c_shot):
+    """0x3C1780, 0x3C1FB0: turns to the opponent when it is called again."""
+    FIRST, LEAST, SLOWER = 1.1, 0.6, 0.0423077
+    TURNS, BY, EAGER = 20, math.radians(14), 1.4    # 0x4FC708
+
+    def __init__(self, *arguments, eager=False, heavy=False, **more):
+        super().__init__(*arguments, **more)
+        self.m_eager, self.m_steered, self.m_fast = eager, True, 13 - heavy
+        self.m_call, self.m_turning, self.m_left = False, False, 0
+        self.m_speed, self.m_to = self.FIRST, None
+
+    def call(self):
+        self.m_call = True
+
+    def shows(self, name):
+        """One of seven sparks for 3 frames, and then none for 3."""
+        beat = self.m_age // 3
+        return super().shows(name) and (not name.startswith('BlB') or bool(
+            beat % 2) and name[-1] == 'ABCDEFG'[beat * 5 % 7])
+
+    def seen(self, name):
+        """Six more of its light stay behind, one after the other."""
+        out = super().seen(name)
+        for late in range(4, 28, 4) if name == 'BlAA' else ():
+            age = (self.m_age - late) % 32 if self.m_age >= late else 0
+            if age:
+                rises, falls = min(age, 4), max(0, age - 4)
+                out.append((
+                    -2 - age * self._pace() / 2, 0.0,
+                    (0.5 + rises / 10 - falls / 50,) * 3,
+                    max(0.0, 0.502 + 0.0941 * rises - 0.029 * falls)))
+        return out
+
+    def _turn(self):
+        x, y, z = self.m_to - self.m_place
+        wanted = [math.atan2(-y, math.hypot(x, z)), math.atan2(x, z)]
+        self.m_left -= 1
+        done, ways = self.m_left < 0, [self.m_pitch, self.m_yaw]
+        if done:
+            ways = wanted
+        else:
+            for axis, way in enumerate(ways):
+                off = math.remainder(wanted[axis] - way, math.tau)
+                done = abs(off) < self.BY           # the last one says so
+                if not done:
+                    off = self.BY if off > 0 else -self.BY
+                ways[axis] = math.remainder(way + off, math.tau)
+        self.m_pitch, self.m_yaw = ways
+        if done:
+            self.m_call = self.m_turning = False
+
+    def fly(self):
+        if self.m_call and not self.m_turning:
+            self.m_turning, self.m_left = True, self.TURNS
+            self.m_to, self.m_life = self._goal(), self.m_data.m_life
+            self.m_speed = self.FIRST * (self.EAGER if self.m_eager else 1)
+        if self.m_turning:
+            self._turn()
+        if self.m_life <= self.m_data.m_life - self.m_fast:
+            self.m_speed = max(self.LEAST, self.m_speed - self.SLOWER)
+        held = self.m_owner.m_seen[0][1] if self.m_steered else 0
+        if held & 3:
+            self.m_yaw += self.m_data.m_steers * (1 if held & 1 else -1)
+        self._follow()
+        self.m_from = self.m_place if self.m_age > 1 else self.m_from
+        self.m_place = self.m_place + self.ahead() * (
+            self._pace() * self.m_slower)
+        if self.m_life <= 0:
+            self.m_state, self.m_solid = FADES, False
+
+    def _pace(self):
+        return self.m_data.m_speed * self.m_speed
 
 
 class c_spirit(c_shot):
