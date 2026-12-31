@@ -135,7 +135,15 @@ Both draw it for the heavy string (`0x2E8B10`), the blows out of a dash
 25 has the light string and the ki blast of 24. 29 has the light string of 2 and
 the heavy one of 22, with motion 217.
 
-## Not played yet
+## The camera
 
-The camera that throws ask for. Their sounds and sparks are in
-`NATIVE_FIGHT_SOUND.md`.
+Each throw has a camera script in `spt/ply/plNN.spt`, started where the throw begins
+and stopped where it is left (`0x1D9730`, `0x1D9800`): 2, or 4 for who is on the
+right of the picture (`+0x520` flag 2), and one more for the throw to the other
+side. Then the camera of the match goes on from there. The place `C` in that of
+Goku is beside the camera itself, in its own axes (`0x2E0BD0`), and function `4C`
+ends the trembling. The giant of Piccolo (move 137) has 6 to 12 of the same file.
+Those for the special moves of 23 (6 to 11) and for a parry of move 78 of 4 (6 and 7)
+are empty.
+
+The sounds and sparks of throws are in `NATIVE_FIGHT_SOUND.md`.

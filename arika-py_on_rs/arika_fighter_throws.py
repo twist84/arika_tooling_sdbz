@@ -994,4 +994,6 @@ def throw(fighter):
     """0x1DAF30"""
     fighter.m_still = False
     fighter.sound(42)
+    fighter.m_news.append(('film', 2 + 2 * fighter.m_mirrored + (
+        fighter.m_backward)))                       # 0x31AB30
     return OWN_THROWS[fighter.m_moves.m_number](c_grip(fighter))

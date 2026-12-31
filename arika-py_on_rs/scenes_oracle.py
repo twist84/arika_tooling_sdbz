@@ -46,6 +46,8 @@ class c_native_scene:
             0x2E1240: lambda _all, who, *_: self._say(
                 'carry', self._text(who)),
             0x2E0EC0: nothing,                      # no button is held
+            0x2E0320: lambda *_: self._say('calm'),
+            0x2B58B0: lambda *_: self.m_data,
             0x18E168: self._fill, 0x18DFB0: self._copy,
             0x191398: self._compare,
             0x1D3D70: lambda _all, index, *_: self.m_people[index],
@@ -69,6 +71,7 @@ class c_native_scene:
         ee.write_int(self.m_context + 0x44, sum(
             1 << flag for flag in flags), 4)
         self.m_data = self.m_camera + 0x10
+        ee.write_int(0x63BEE8, self.m_data, 4)
         eye, target, roll, view = camera
         for offset, values in ((0x150, (*eye, 1)), (0x160, (*target, 1)),
                                (0x1A4, (math.radians(roll),)),
@@ -141,6 +144,8 @@ class c_native_scene:
     def step(self):
         """One frame like 0x2DF2D0; true once it is over."""
         ee, self.m_log = self.m_ee, []
+        ee.write_int(self.m_data + 0x1D0, 1, 1)
+        ee.call(0x1C4770, self.m_data)          # its view, for place C
         while self.m_phase < 4:
             done = ee.call(ee.word(self.m_methods + 8 + 4 * self.m_phase),
                            self.m_script)

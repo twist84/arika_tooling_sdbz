@@ -852,9 +852,10 @@ class c_fighter:
             if self.m_ball is not None:             # 0x2133C0
                 self.m_ball.m_steered = False
             self.m_open = False
-        elif self.m_state == THROWS and self.m_other.m_state == HELD and (
-                state != RECOVER):
-            self.m_other.enter(FALL)                # as nobody holds it now
+        elif self.m_state == THROWS:
+            self.m_news.append(('cut',))            # its camera
+            if self.m_other.m_state == HELD and state != RECOVER:
+                self.m_other.enter(FALL)            # as nobody holds it now
         # 0x1DE190, 0x1DE560, 0x1DF6C0, 0x1F4720
         self.m_reversal = self.m_reversal or self.m_state in (
             40, *ESCAPES) or self.m_state in (HIT, 39, GUARDED) and (

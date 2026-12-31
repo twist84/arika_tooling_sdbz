@@ -504,9 +504,14 @@ class c_fight:
                     self.m_trembles.start(*shake)
             self._roll_film()
             for index, fighter in enumerate(self.m_fighters):
-                if any(news[0] == 'still' for news in fighter.m_news):
-                    self.m_still = STILL
-                    self.film(index, int(fighter.m_mirrored))   # 0x2D51A8
+                for what, *rest in fighter.m_news:
+                    if what == 'still':
+                        self.m_still = STILL                    # 0x2D51A8
+                        self.film(index, int(fighter.m_mirrored))
+                    elif what == 'film':
+                        self.film(index, *rest)
+                    elif what == 'cut':
+                        self._cut(index)
             if self.m_planet is not None:
                 self.m_planet.step(self.m_camera.m_target)
                 self.m_walls.move(self.m_planet.parts())
@@ -602,8 +607,15 @@ class c_fight:
 
     def _roll_film(self):
         if self.m_film is not None and self.m_film.step():
-            self.m_camera.take_over(self.m_film.m_camera.steady())
-            self.m_film = None
+            self._cut()
+
+    def _cut(self, index=None):
+        """0x1D9800: the match goes on from there; only one's own."""
+        if self.m_film is None or index not in (None, self.m_film.m_mine):
+            return
+        self.m_film.stop()
+        self.m_camera.take_over(self.m_film.m_camera.steady())
+        self.m_film = None
 
     def light(self):
         """0x23A6C0: how bright the stage is."""

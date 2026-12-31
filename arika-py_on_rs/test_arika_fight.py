@@ -11,6 +11,7 @@ import numpy as np
 import arika_fight as fight
 from arika_fight_camera import c_fight_camera
 from arika_fighter import DOWN, JUMP, LIGHT
+from arika_fighter_throws import GRABS
 from arika_game import c_run
 from arika_last_fight import CELL, ENDING, ENTER, RING, c_cell_arrives
 from arika_native_fight_data import STARTS
@@ -188,6 +189,43 @@ class c_match_tests(unittest.TestCase):
         self.assertEqual(seen[30], seen[20])
         for old, new in zip(seen, seen[1:]):            # it never jumps
             self.assertLess(math.dist(old[0], new[0]), 12)
+
+    def test_a_throw_has_its_own_camera(self):
+        """0x31AB30: one for each throw, from both sides; it ends with it."""
+        name = film_script(23)
+        files = {**self.m_files, **read_files([name])}
+        for back in (False, True):
+            match = fight.c_fight(files, 3, (5, 23))
+            while match.m_rounds.m_phase != FIGHT:
+                match.step()
+            one, two = match.m_fighters
+            two.m_position[:] = [place + far for place, far in zip(
+                one.m_position, (6.0, 0.0, 0.0))]
+            asked, film = [], match.film
+            match.film = lambda index, which: (
+                asked.append((index, which)), film(index, which))
+            match.step()
+            two.enter(GRABS)
+            two.m_backward = back
+            on = 0
+            for _frame in range(200):
+                match.step()
+                on += match.m_film is not None
+            self.assertEqual(asked, [(1, 2 + 2 * two.m_mirrored + back)])
+            self.assertGreater(on, 80)
+            self.assertIsNone(match.m_film)
+
+    def test_a_throw_that_breaks_off_gives_the_camera_back(self):
+        files = {**self.m_files, **read_files([film_script(5)])}
+        match = fight.c_fight(files, 3, (5, 23))
+        while match.m_rounds.m_phase != FIGHT:
+            match.step()
+        match.film(0, 2)
+        match.step()
+        match._cut(1)                               # not his to end
+        self.assertIsNotNone(match.m_film)
+        match._cut(0)
+        self.assertIsNone(match.m_film)
 
     def test_a_knockout_shakes_most(self):
         match = fight.c_fight(self.m_files, 12, (1, 30))

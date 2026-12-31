@@ -7,6 +7,8 @@ EU beta (0x3F8D00, 0x3E42D0), and of the one after a match (0x3E5160).
 import math
 import random
 
+import numpy as np
+
 from arika_native_loading import SKIP, c_letters
 from arika_scene_script import c_machine, c_program, scripts
 from arika_speech import c_speech
@@ -240,7 +242,8 @@ class c_scene:
             0x3C: lambda: float(not self.m_veil.busy()),
             0x4A: lambda _sound: float(             # 0x2E22E0
                 self.m_speech is None or not self.m_speech.speaks()),
-            0x4B: self.m_camera.m_trembles.start}
+            0x4B: self.m_camera.m_trembles.start,
+            0x4C: self.m_camera.m_trembles.stop}
 
     def _call(self, function, values):
         if function not in self.m_does:
@@ -260,6 +263,16 @@ class c_scene:
         """0x2E0BD0: what turns a point beside somebody into the world."""
         if name == 'W':
             return list
+        if name == 'C':                             # in its own axes
+            eye, target = (np.array(glide.m_values, float) for glide in (
+                self.m_camera.m_eye, self.m_camera.m_target))
+            back = (eye - target) / np.linalg.norm(eye - target)
+            right = np.cross((0.0, 1.0, 0.0), back)
+            right /= np.linalg.norm(right)
+            up, roll = np.cross(back, right), self.m_camera.m_roll.m_values[0]
+            c, s = math.cos(roll), math.sin(roll)
+            axes = np.array([c * right + s * up, c * up - s * right, back])
+            return lambda point: list(eye + np.array(point) @ axes)
         fighter = self._fighter(name)
         x, y, z = (fighter.m_position if name.endswith('F')
                    else self.m_head(fighter))
@@ -341,6 +354,10 @@ class c_film:
 
     def camera(self):
         return self.m_camera.camera()
+
+    def stop(self):
+        """0x1D9800"""
+        self.m_scene.m_machine.stop()
 
 
 def move(fighters, pose):

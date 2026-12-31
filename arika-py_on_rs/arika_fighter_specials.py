@@ -4805,6 +4805,7 @@ class c_giant:
         two.advance()
         grip.careful(True, True)
         me.sound(self.m_says[1], VOICE)
+        me.m_news.append(('film', 6 + me.m_mirrored))       # 0x22595C
         self.m_presses, = me.expect((LIGHT | HEAVY,) * 9)   # 0x4F83A0
 
     def frames(self, speed=1.0, held=False):
@@ -4876,6 +4877,7 @@ class c_giant:
             elif frame >= 18:
                 me.sound(42)
                 it.m_rising = me.m_rising = False
+                me.m_news.append(('film', 8 + me.m_mirrored))
                 return 0 if power < 3 else 1 if power < HARDEST else 2
 
     def finishes(self, which):
@@ -4891,6 +4893,7 @@ class c_giant:
             elif phase == 10:
                 if me.m_action.m_finished:
                     phase = 11
+                    me.m_news.append(('film', 10 + which))  # 0x225A64
                     grip.mine(5 + 2 * which, advance=False)
                     grip.its(6 + 2 * which, advance=False)
                     me.m_rising = False
@@ -4934,6 +4937,7 @@ class c_giant:
                     me.m_grown = smaller
                 else:
                     me.play(self.m_slot, 18, 0.02)
+                    me.m_news.append(('cut',))
                     me.come_to_rest()
 
     def shouts(self, large):
