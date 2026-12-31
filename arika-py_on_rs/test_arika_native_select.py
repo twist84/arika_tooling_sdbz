@@ -122,6 +122,14 @@ class c_model_tests(unittest.TestCase):
                              ('done', 'match'), mode)
             self.assertEqual(flow.step(('confirm',)), ())
 
+    def test_costumes_count_from_nought(self):
+        screen = c_native_select_screen(VERSUS)
+        cursor = screen.m_cursors[0]
+        self.assertEqual(cursor.costume(), 0)       # `p01a`, not `p01b`
+        cursor.place(4)
+        cursor.m_color = 2
+        self.assertEqual(cursor.costume(), 6)
+
     def test_the_run_has_the_card_that_is_kept(self):
         flow = c_native_select_flow([CARD], ORIGINAL, random.Random(1))
         run(flow, 60)
