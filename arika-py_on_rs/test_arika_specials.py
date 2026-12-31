@@ -424,6 +424,30 @@ class c_special_tests(unittest.TestCase):
         self.assertLess(sizes[0], 2.5)
         self.assertGreater(sizes[1], 3.0)
 
+    def test_every_name_is_there(self):
+        """Also those of moves that only run with the files of the game."""
+        import builtins
+        import dis
+        import arika_fighter
+        import arika_fighter_specials
+        import arika_shots
+
+        def inside(code):
+            yield code
+            for one in code.co_consts:
+                if hasattr(one, 'co_code'):
+                    yield from inside(one)
+        for module in arika_fighter, arika_fighter_specials, arika_shots:
+            with open(module.__file__, encoding='utf-8') as file:
+                whole = compile(file.read(), module.__name__, 'exec')
+            missing = {
+                step.argval for code in inside(whole)
+                for step in dis.get_instructions(code)
+                if step.opname == 'LOAD_GLOBAL' and not (
+                    hasattr(module, step.argval) or hasattr(
+                        builtins, step.argval))}
+            self.assertEqual(missing, set(), module.__name__)
+
     def test_the_effects_have_their_files(self):
         """Nothing may ask for one that `needed` does not load."""
         import re
