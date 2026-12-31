@@ -84,7 +84,7 @@ STARTS_OF_SHOTS = (
     0x3C1330, 0x3D3BE0, 0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130, 0x3BF410,
     0x3ADE30, 0x3AAE40, 0x3BB6A0, 0x3BC3D0, 0x3D8960, 0x3D9BA0, 0x3DA730,
     0x3DB300, 0x3DC090, 0x3DD420, 0x3DF580, 0x3C04A0, 0x3A85F0, 0x3C0AD0,
-    0x3C0E30, 0x3CBD90, 0x3C1780, 0x3C3050, 0x3AE0B0)
+    0x3C0E30, 0x3CBD90, 0x3C1780, 0x3C3050, 0x3AE0B0, 0x3C7C70)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -826,13 +826,17 @@ class c_native_match:
         ee.write_int(ee.word(met + 184) + 8, flags, 4)
         return met
 
-    def bones(self):
-        """Where 4 leaps from, and to: the middle, and five below a head."""
+    def bones(self, all_of_them=False):
+        """Where 4 leaps from, and to: the middle, and five below a head.
+
+        Move 137 looks for hands and a chest as well.
+        """
         ee = self.m_ee
         for fighter in self.m_fighters:
             x, y, z = fighter._floats(0x30, 3)
             nodes = ee.word(fighter.m_at + 0x7B0)
-            for offset in 32, 44, 60, 72, 84, 92, 96:
+            for offset in (32, 44, 60, 72, 84, 92, 96)[
+                    :None if all_of_them else 1]:
                 ee.write(ee.word(nodes + offset) + 0x70, struct.pack(
                     '<4f', x, y, z, 1))
             turn, = fighter._floats(0x2C4, 1)
@@ -1072,7 +1076,8 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
                 held[index] = chooser.choice((0, UP, DOWN)) | chooser.choice(
                     (0, AHEAD, BACK)) | chooser.choice(
                         (0, 0, JUMP, GUARD, JUMP | GUARD))
-        native.bones()
+        native.bones(any(
+            getattr(one, 'm_kind', None) == 137 for one in fighters))
         native.m_discs = [
             (fighters.index(shot.m_owner), shot) for shot in getattr(
                 blasts, 'm_beams', ()) if isinstance(shot, c_disc)]

@@ -49,7 +49,7 @@ class c_limb_tests(unittest.TestCase):
                     sample_time=0.25, blend_remaining=0, blend_weight=1))
         fighter = SimpleNamespace(
             m_moves=SimpleNamespace(m_number=3, m_size=1.0), m_angle=0.0,
-            m_position=[0.0, 5.8, 0.0], m_bob=0.0, m_tumble=0.0,
+            m_position=[0.0, 5.8, 0.0], m_bob=0.0, m_tumble=0.0, m_grown=1.0,
             m_borrowed=None, m_action=action, m_state=53, m_arm=None,
             m_stretch=1.0, m_turn=None, m_tail=None, m_staff=None)
         for state, far in ((53, 1 + 5 * 5), (0, 1 + 5)):
