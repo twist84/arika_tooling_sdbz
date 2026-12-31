@@ -98,13 +98,17 @@ class c_specials:
                 fighter.m_since > (
                     LATE_SUPER if kind in SUPERS | ALL_OF_IT else LATE))):
             return False
+        skills = fighter.m_skills
         if kind in SUPERS and fighter.m_super < FOR_SUPERS or (
                 kind in ALL_OF_IT and fighter.m_super < 240):
             return False
         if need is not None and not need(fighter):
             return False
         if state == SPECIAL:                        # out of the afterimage
-            return fighter.m_open
+            return fighter.m_open or skills.m_opens and (   # 0x1CCDF0
+                kind in SUPERS | ALL_OF_IT and kind != fighter.m_kind)
+        if skills.cancels(state, fighter.m_super, cost_of(kind)):
+            return True
         if state == BLOCK:
             return not fighter.m_buttons & GUARD
         return state in FROM and (fighter.m_grounded or fighter.m_ki > 0)
@@ -117,9 +121,22 @@ def actions(number):
             for slot in (kind + 237, kind + 537) if slot in known}
 
 
-def special(fighter, place):
+def cost_of(kind):
+    """How much of the super gauge a move takes."""
+    return 240 if kind in ALL_OF_IT else FOR_SUPERS if kind in SUPERS else 0
+
+
+def special(fighter, place, escapes=False):
     """0x1E29B0: what all of them do at first."""
     kind, _commands = fighter.m_specials.m_moves[place]
+    skills = fighter.m_skills
+    if skills.m_opens:                              # 0x1F1080
+        skills.m_opens, skills.m_cancelled = False, skills.m_cancelled + 1
+    if escapes:                                     # 0x1F12E0
+        fighter.spend(FOR_SUPERS)
+        fighter.effect(17, size=fighter.m_moves.m_size)
+        fighter.sound(0x4A)
+        fighter.keep_safe(ESCAPES_FOR)
     fighter.m_kind = kind
     if fighter.m_grounded:
         fighter.m_stance = GROUND
@@ -4125,6 +4142,7 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            111: circle_of_discs, 112: cross_cut, 114: cells_storm,
            115: photon_storm, 116: hell_burst, 117: barrier, 118: shout,
            119: howl, 120: gale, 134: transform}
+ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 118,
           119, 120, 134}

@@ -12,13 +12,20 @@ from arika_fight_screen import (
     PERFECT, ROUND, TIME_UP, WINNER, c_gauges, c_words, clock)
 from arika_rounds import (
     CHEER, FIGHT, NOBODY, OVER, SLOW, SLOWER, c_rounds)
+from arika_skills import c_skills
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 
 
+class c_stand_in(SimpleNamespace):
+    def beaten(self):
+        return self.m_health <= 0
+
+
 def fighters():
-    return [SimpleNamespace(
+    return [c_stand_in(
         m_moves=SimpleNamespace(m_number=number, m_bars=4), m_health=250,
+        m_bars=4, m_skills=c_skills(),
         m_ki=80.0, m_most_ki=80.0, m_super=0, m_news=[], m_held=False,
         m_counts=True) for number in (1, 2)]
 

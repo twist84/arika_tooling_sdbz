@@ -35,6 +35,7 @@ class c_rounds:
         self.m_speaks = False               # does the winner still speak?
         self.m_ended = None                 # who won the match that is over
         self.m_gauges, self.m_supers = [], [0, 0]
+        self.m_starts = [0, 0]              # the super gauge at first
 
     def begin(self, fighters):
         """0x3E8A80: a round of two new fighters."""
@@ -43,7 +44,7 @@ class c_rounds:
             fighter.m_super = self.m_supers[index]
             fighter.m_held, fighter.m_counts = True, False
         self.m_gauges = [c_gauges(index, fighter.m_moves.m_number,
-                                  fighter.m_moves.m_bars)
+                                  fighter.m_bars)
                          for index, fighter in enumerate(fighters)]
         for gauges, wins in zip(self.m_gauges, self.m_wins):
             gauges.m_wins = wins
@@ -92,7 +93,7 @@ class c_rounds:
         if self.m_left is not None:
             self.m_left = max(0.0, self.m_left - 1 / 60)
         health = [fighter.m_health for fighter in self.m_fighters]
-        down = [value <= 0 for value in health]
+        down = [fighter.beaten() for fighter in self.m_fighters]
         if not any(down) and self.m_left != 0:
             return
         if health[0] == health[1]:
@@ -162,7 +163,10 @@ class c_rounds:
         """After the match: another one with the same two."""
         self.m_ended = self.won()
         if self.m_age >= FADES:
-            self.m_wins, self.m_before, self.m_supers = [0, 0], 0, [0, 0]
+            self.m_wins, self.m_before = [0, 0], 0
+            self.m_supers = list(self.m_starts)
+            for fighter in self.m_fighters:
+                fighter.m_skills.m_eaten = False
             self.m_next = True
 
     # -- on the screen ------------------------------------------------------

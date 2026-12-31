@@ -9,6 +9,7 @@ import random
 
 from arika_fight_screen import OVER_WORDS, sprite
 from arika_rounds import WINS
+from arika_skills import c_skills, preset
 from arika_native_credits_data import HEADING, ROWS as CREDITS
 from arika_native_game_data import OPPONENTS, RUNS, STRONGER
 from arika_native_options_menu import (
@@ -98,6 +99,7 @@ class c_run:
 
     def __init__(self, number, costume=0, level=LEVELS[1], chooser=random):
         self.m_number, self.m_costume = number, costume
+        self.m_chooser, self.m_skills, self.m_brings = chooser, None, {}
         self.m_opponents, self.m_stages = chooser.choice(RUNS[number])
         self.m_strong = [chooser.randrange(100) < chance
                          for chance in STRONGER]
@@ -123,6 +125,14 @@ class c_run:
     def stronger(self):
         return self.m_strong[self.m_place]
 
+    def skills(self):
+        """Those of the player, and of the opponent of now."""
+        if self.m_place not in self.m_brings:
+            self.m_brings[self.m_place] = preset(
+                self.m_opponents[self.m_place], self.m_place,
+                self.stronger(), self.m_chooser)
+        return [self.m_skills or c_skills(), self.m_brings[self.m_place]]
+
     def won(self):
         self.m_rating.won()
         self.m_place += 1
@@ -131,9 +141,10 @@ class c_run:
         self.m_times += 1
         self.m_rating.goes_on(self.m_times)
 
-    def become(self, number, costume=0):
+    def become(self, number, costume=0, skills=None):
         """Another fighter goes on against the same opponents."""
         self.m_number, self.m_costume = number, costume
+        self.m_skills = skills
 
 
 class _c_continue_page(_c_page):

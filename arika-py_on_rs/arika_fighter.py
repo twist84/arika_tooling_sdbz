@@ -18,7 +18,7 @@ from arika_fighter_homing import (
     BREAKS_OFF, HOMES, HOMES_HARD, HOMING, KI as HOMING_KI, NOT_FROM,
     THROWN_OFF, script as home)
 from arika_fighter_reactions import (
-    CATCHES, ENDS, ESCAPES, FLINCHES, GUARDED, HIT, KEEPS, LAUNCHED,
+    CATCHES, EATS, ENDS, ESCAPES, FLINCHES, GUARDED, HIT, KEEPS, LAUNCHED,
     LAUNCHED_HIGH, BLOWN, LIE, LIE_FACE, RISES, react)
 from arika_fighter_throws import (
     FLYING, GRABBED, GRABS, HELD, MAY_GRAB, THROWS, grab, throw)
@@ -40,6 +40,8 @@ from arika_native_sound_data import (
 from arika_native_stage_break_runtime import quaternion_product
 from arika_nimbus import mount
 from arika_pose import sample_native_track
+from arika_skills import (
+    ALL_HITS, GUARD_CANCEL, LEAST_DEFENCE, MOST_ATTACK, SHOTS_ONLY, c_skills)
 from arika_stage_walls import LIFTS, SOFT, side_of
 from arika_sword import (
     GRIP, HAND, HEAVIER, SHEATHED, SLOWER, SWORDS, c_sword)
@@ -75,7 +77,8 @@ DASH_FRAMES, CIRCLE_FRAMES = 18, 15
 TAP_FRAMES, TAPPED_FRAMES = 14, 3       # to press a direction again
 HANG_FRAMES = 6                         # in the air before one may hover
 STILL_HOVERING = {*range(9), 43, 45, 52, 55}    # 0x4A0C70
-REACTIONS = {*range(HIT, 43), GUARDED, *ESCAPES, CATCHES, KEEPS, ENDS, HELD,
+REACTIONS = {*range(HIT, 43), GUARDED, EATS, *ESCAPES, CATCHES, KEEPS, ENDS,
+             HELD,
              LIE_FACE}
 HOMES_IN = {HOMES, HOMES_HARD, BREAKS_OFF, THROWN_OFF}
 # In so many frames a swing may still become a homing attack; those after the
@@ -433,8 +436,11 @@ class c_fighter:
     """
 
     def __init__(self, moves, position=(0.0, 0.0, 0.0), floor=flat_floor,
-                 wall=None):
+                 wall=None, skills=None):
         self.m_moves, self.m_other = moves, None
+        self.m_skills = skills or c_skills()        # of its card
+        self.m_skills.reset()
+        self.m_bars = moves.m_bars + self.m_skills.bars()
         self.m_floor, self.m_wall = floor, wall
         self.m_position = [float(value) for value in position]
         self.m_position[1] += moves.m_height        # the middle of the body
@@ -516,7 +522,7 @@ class c_fighter:
         self.m_free = False                         # to break off a blow
         self.m_forgets = False                      # to move by motions again
         self.m_heading = 0.0                        # where `Trans` is ahead
-        self.m_ki = self.m_most_ki = 20.0 * moves.m_bars
+        self.m_ki = self.m_most_ki = 20.0 * self.m_bars
         self.m_wait = 0                             # until the ki grows
         self.m_target, self.m_left, self.m_way = 0.0, 0.0, 1
         self.m_middle, self.m_step = (0.0, 0.0), 0.0
@@ -564,13 +570,17 @@ class c_fighter:
                 self._read(computer.step(*self.m_sees()))
             order, computer.m_order = computer.m_order, None
             place = order and self.m_specials.ordered(self, order)
+        if moves and self.m_skills.m_escapes:       # 0x1F1450
+            self.m_skills.m_escapes -= 1
         self.m_touched = self.m_farthest = False
         begins = place is not None and not later and self.m_later is None
         if begins:
             self.enter_later(SPECIAL, place)
         self.m_reversal = False
         catches = not begins and self.m_catch.given() and (
-            self.m_state in MAY_CATCH and self.m_stance != AIR)
+            self.m_state in MAY_CATCH or self.m_state == GUARDED and (
+                self.m_skills.knows('switch guard'))) and (
+                    self.m_stance != AIR)
         if catches:
             self.enter(CATCHES)
         if self.m_stance == HOVERING:
@@ -586,7 +596,8 @@ class c_fighter:
         if self.m_wait > 0:                         # 0x1D2950
             self.m_wait -= 1
         elif self.m_counts:
-            self.m_ki = min(self.m_most_ki, self.m_ki + KI_PER_FRAME)
+            self.m_ki = min(self.m_most_ki, self.m_ki + KI_PER_FRAME * (
+                1 + float(self.m_skills.part('recovery'))))
         if self.m_stance != AIR:
             self.m_standing = self.m_position[1]
 
@@ -764,7 +775,8 @@ class c_fighter:
 
     def _block(self):
         """0x1DF9D0"""
-        return BLOCK if self.m_buttons & GUARD else None
+        return BLOCK if self.m_buttons & GUARD and (
+            self.m_skills.guards()) else None
 
     def _jump(self):
         """0x1E2810"""
@@ -840,6 +852,7 @@ class c_fighter:
         self.sword(SHEATHED)                        # 0x2EA380, 0x2EBAD0
         before, self.m_state, self.m_timer = self.m_state, state, 0
         self.m_phase, self.m_bob = 0, 0.0
+        self._skills(state, before)
         if state == RECOVER and before not in REACTIONS:
             return
         if state == HOVER:                          # 0x1DAAD0
@@ -876,7 +889,7 @@ class c_fighter:
         if before == HIT:                           # 0x1CD410
             self.m_slams = [False, False]
         if state == SPECIAL:
-            self.m_attack = special(self, argument)
+            self.m_attack = special(self, argument, before == GUARDED)
             return
         if state in (GRABS, THROWS):
             self.m_attack = grab(self) if state == GRABS else throw(self)
@@ -970,6 +983,21 @@ class c_fighter:
                 self.m_careful = True
             else:
                 self.m_speed[1] = FALL_SPEED
+
+    def _skills(self, state, before):
+        """0x1E0550, 0x312780, 0x1F0580: those that depend on the state."""
+        skills = self.m_skills
+        skills.m_armour = SHOTS_ONLY if state in HOMES_IN and skills.knows(
+            'shield sprint') else ALL_HITS if (
+                state == ATTACK and before in DASHES and skills.knows(
+                    'armor strike')) else 0
+        if state != SPECIAL:
+            skills.m_opens, skills.m_cancelled = False, 0
+        skills.m_escapes = GUARD_CANCEL if state == GUARDED else 0
+        if state in (STAND, FALL, DESCEND, RECOVER) and skills.wakes(
+                self.m_health / HEALTH):
+            self.effect(19, size=self.m_moves.m_size)
+            self.sound(0x4C)
 
     def _update(self):
         state = self.m_state
@@ -1093,7 +1121,10 @@ class c_fighter:
 
     def weight(self):
         """0x30DFC0"""
-        return WEIGHT.get(self.m_moves.m_number, 1)
+        other = self.m_other
+        return max(0, min(4, WEIGHT.get(self.m_moves.m_number, 1) + (
+            self.m_skills.raises('weight')) - (
+                other is not None and other.m_skills.raises('impact'))))
 
     def how_to_rise(self):
         if self.m_computer is not None:
@@ -1276,14 +1307,17 @@ class c_fighter:
             one.sound(22)
             place = self.m_position if point is None else point
             one.m_sparks.append((EFFECT, 13, 0, tuple(place), 3.0, 0.0))
-            one.gain(hit.m_reward)
-            self.gain(hit.m_reward * 0.25)
+            one.gain_by(hit.m_reward)
+            self.gain_by(hit.m_reward, True)
             return
-        guarded = hit.m_breaks != 3 and (self.m_state == GUARDED or (
+        guarded = hit.m_breaks != 3 and self.m_skills.guards() and (
+            self.m_state == GUARDED or (
             self.m_state == BLOCK and abs(wrap(
                 self._bearing() - self.m_angle)) <= math.radians(120)) or (
             self.m_state != BLOCK and self.m_computer is not None and (
                 self.m_computer.guards())))
+        if hit.m_flags & 0x1E and not hit.m_flags & 0xD00:      # 0x2AD4B8
+            one.m_skills.m_opens = one.m_skills.knows('super cancel')
         damage = self._damage(hit, guarded, one.m_super_form and not flew,
                               one.more_power(), one)
         self.m_lean = pitch
@@ -1293,7 +1327,7 @@ class c_fighter:
             guarded = guarded and self.m_health > 0
         if guarded:
             self.enter(GUARDED, (hit, angle))
-            one.gain(hit.m_reward * 0.5)
+            one.gain_by(hit.m_reward * 0.5)
         else:
             self.m_combo += 1
             if self.m_combo > 1:
@@ -1305,15 +1339,22 @@ class c_fighter:
             elif kind == LAUNCHED_HIGH:
                 if self.m_blown:
                     kind = BLOWN
-            self.enter(HIT, (kind, hit, angle))
-            if kind == LAUNCHED_HIGH:
-                self.m_blown = True
-            if hit.m_flags & 0x10080000 == 0x80000:
-                self.m_slams = [True, True]
-            self.gain(hit.m_reward * 0.25)
+            stands = self.m_health and self.m_state != HIT and (
+                self.m_skills.stands(hit.m_kind, bool(hit.m_flags & 0x80)))
+            if stands:                              # 0x1CD598
+                self.stop(hit.m_stop)
+            else:
+                self.enter(HIT, (kind, hit, angle))
+                if kind == LAUNCHED_HIGH:
+                    self.m_blown = True
+                if not hit.m_flags & 0x10000000 and (
+                        hit.m_flags & 0x80000 or one.m_skills.knows(
+                            'wall smash')):
+                    self.m_slams = [True, True]
+            self.gain_by(hit.m_reward, True)
             self.shaken_by(hit)
             one._lands_first()
-            one.gain(hit.m_reward)
+            one.gain_by(hit.m_reward)
         self.struck(hit.m_sound, guarded)
         self.spark(hit.m_spark + 50 * guarded,
                    self.m_position if point is None else point,
@@ -1358,6 +1399,20 @@ class c_fighter:
         if alive and not self.m_health:
             self.sound(BEATEN, CRY)
 
+    def revives(self):
+        """0x1F0480: beaten, but with a senzu bean."""
+        return self.m_health <= 0 and self.m_skills.revives()
+
+    def beaten(self):
+        """0x1D0750: without health, and not about to eat such a bean."""
+        return self.m_health <= 0 and self.m_state != EATS and (
+            not self.m_skills.revives())
+
+    def goes_on(self):
+        """0x1F3CE0: what one may do instead of healing any further."""
+        return self._first(self._grab, self.homing, self._attack, self._dash,
+                           self._jump, self._descend, self._block, self._walk)
+
     def more_power(self):
         """0x323A30: after the power-up of Gohan."""
         return MORE_POWER if self.m_boosts[0] else 0.0
@@ -1375,8 +1430,16 @@ class c_fighter:
 
     def thrown_damage(self, hit):
         """0x30E120: here a tough one gets as much as any other."""
-        return self._less(self.m_other.hurts(hit) * (
-            1 + self.m_other.more_power()), self._combo_less())
+        other = self.m_other
+        return self._less(other.hurts(hit) * (
+            1 + other.more_power() + float(other.m_skills.part(
+                'attack'))) * other.m_skills.hurts(), self._combo_less())
+
+    def gain_by(self, reward, hurt=False):
+        """0x1CC220: more super gauge by a hit, also for whom it hurts."""
+        part = float(self.m_skills.part(
+            'super by being hit' if hurt else 'super by attacks'))
+        self.gain(reward * ((0.25 if hurt else 1.0) + part))
 
     def _combo_less(self):
         """0x30E0A0: of the damage, after three hits in a row."""
@@ -1390,7 +1453,8 @@ class c_fighter:
         less, damage = np.float32(0), np.float32(damage)
         for part in parts:
             less = np.float32(part) + less
-        return int(damage - damage * min(np.float32(1), less))
+        return int(damage - damage * max(
+            np.float32(LEAST_DEFENCE), min(np.float32(1), less)))
 
     def shoot(self, kind):
         """A blast that belongs to a throw."""
@@ -1432,10 +1496,14 @@ class c_fighter:
         if guarded and not (hit.m_flags & 1 and hit.m_flags & 0x1E):
             return 0
         one = one or self.m_other
-        damage = one.hurts(hit) * min(
-            1.75, 1 + more + (0.05 if stronger else 0) + one.m_power)
+        if guarded and one.m_skills.m_cancelled:    # 0x1CCC48
+            return 0
+        damage = one.hurts(hit) * min(MOST_ATTACK, 1 + more + (
+            0.05 if stronger else 0) + one.m_power + float(
+                one.m_skills.part('attack'))) * one.m_skills.hurts()
         return max(1, self._less(
-            damage, self._tough() + self.m_tougher,
+            damage, self._tough() + self.m_tougher + float(
+                self.m_skills.part('defence')),
             (0.7 if hit.m_flags & 0xA else 0.75) if guarded else 0.0,
             self._combo_less()))
 
@@ -1568,8 +1636,8 @@ class c_fighter:
         angle = self.m_angle + turn
         speed = self.m_moves.m_speeds[which] * (
             HOVER_FASTER if self.m_stance == HOVERING else WALK_FASTER)
-        if self.m_boosts[1]:
-            speed *= 1 + MORE_SPEED
+        speed *= 1 + (MORE_SPEED if self.m_boosts[1] else (
+            self.m_skills.faster(self.m_stance == HOVERING)))
         if self._heavier():
             speed *= 1 + HEAVIER
         self.halt()

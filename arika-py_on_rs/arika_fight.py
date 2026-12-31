@@ -32,6 +32,7 @@ from arika_scenes import (
     winner_script)
 from arika_planet import STAGE as PLANET, c_planet
 from arika_shots import FLARES, MODELS, model
+from arika_skills import c_skills
 from arika_speech import (
     ARRIVES, HAS_LOST, HAS_WON, SCENE, c_face, face_programs, line_file, pick)
 from arika_stage_walls import read_walls
@@ -130,7 +131,7 @@ class c_fight:
 
     def __init__(self, files, stage, numbers, start=0, seconds=SECONDS,
                  wins=WINS, scenes=False, versus=None, computers=(None, None),
-                 run=None, training=None):
+                 run=None, training=None, skills=None):
         """With `scenes` those are shown that the archive has.
 
         `computers` tells for each whether the computer plays it: as which of
@@ -139,7 +140,8 @@ class c_fight:
 
         With a `c_run` the first one plays a match of the original game. It
         ends once, and `m_result` tells how. A `c_training` tells how both
-        train, without rounds or scenes.
+        train, without rounds or scenes. `skills` has a `c_skills` for each,
+        which its card gives it.
         """
         missing = [name for name in needed(stage, numbers)
                    if name not in files]
@@ -148,6 +150,8 @@ class c_fight:
         ground = stage_files(stage)[0]
         self.m_stage, self.m_numbers = stage, tuple(numbers)
         self.m_run, self.m_training = run, training
+        self.m_skills = skills or (run.skills() if run is not None else [
+            c_skills() for _number in numbers])
         if training is not None:
             scenes, computers, versus = False, (None, None), True
         if run is not None:
@@ -194,6 +198,10 @@ class c_fight:
         """The match from its first round, and what comes before it."""
         self.m_rounds = c_rounds(*self.m_rules) if (
             self.m_training is None) else c_training_rounds(self.m_training)
+        self.m_rounds.m_starts = [one.begins() for one in self.m_skills]
+        self.m_rounds.m_supers = list(self.m_rounds.m_starts)
+        for one in self.m_skills:
+            one.m_eaten = False
         self.m_result = self.m_asks = self.m_finale = None
         self.m_things.repair()
         self.m_walls.m_broken = self.m_things.m_broken
@@ -295,8 +303,9 @@ class c_fight:
                     self.m_motions[number].trails(),
                     self.m_hits[number].m_hits,
                     self.m_motions[number].turns()), place,
-            self.m_walls.floor, self.m_walls.wall)
-            for number, place in zip(self.m_numbers, places)]
+            self.m_walls.floor, self.m_walls.wall, skills)
+            for number, place, skills in zip(
+                self.m_numbers, places, self.m_skills)]
         one, two = self.m_fighters
         one.m_other, two.m_other = two, one
         self.m_faces = [c_face(programs) for programs in self.m_talks]
