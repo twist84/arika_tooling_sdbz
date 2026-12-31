@@ -65,9 +65,10 @@ class c_flashes:
         return None if data is None else c_effect(
             data, 1 << group, self.m_chooser)
 
-    def _start(self, kind, group, place):
+    def _start(self, kind, group, place, color=None):
         effect = self._effect(kind, group)
         if effect is not None and effect.m_tracks:
+            effect.m_color = color                  # 0x38A0F0
             self.m_running.append((effect, place))
 
     def smoke(self, stage, puffs):
@@ -89,11 +90,11 @@ class c_flashes:
     def step(self, fighters, others=()):
         """After each frame: new ones begin, and all go on."""
         for sparks in (others, *(one.m_sparks for one in fighters)):
-            for what, kind, group, place, size, turn in sparks:
+            for what, kind, group, place, size, turn, *color in sparks:
                 for effect, part, wide in flashes(kind) if what == SPARK else (
                         (kind, group, 1.0),):
                     self._start(effect, part, turned(
-                        place, turn, size=size * wide))
+                        place, turn, size=size * wide), *color)
         for index, fighter in enumerate(fighters):
             for name, place, *more in fighter.m_flares:
                 group, then = (*more, 0, None)[:2] if more else (0, None)
@@ -164,5 +165,9 @@ class c_flashes:
                 *self.m_trails.values(),
                 *(glow[:3] for glow in self.m_glows.values())]:
             if effect is not None:
+                color = getattr(effect, 'm_color', None)
                 for copy in effect.copies():
+                    if color is not None:
+                        copy = copy._replace(tint=tuple(
+                            a * b for a, b in zip(copy.tint, color)))
                     yield place, copy, *(model or (MODEL,))
