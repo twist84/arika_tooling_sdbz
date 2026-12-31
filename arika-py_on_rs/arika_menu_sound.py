@@ -41,7 +41,9 @@ MUSIC = {'menu': ('sqm/menu_in', 'sqm/menu_lp', 0.46),
          22: ('sqm/boss_in', 'sqm/boss_lp', 0.56),
          23: ('sqm/end', None, 0.65), 24: ('sqm/roll', None, 0.54),
          28: ('sqm/gameover', None, 0.55), 29: ('sqm/cont', None, 0.49),
+         17: ('sqm/svival_in', 'sqm/svival_lp', 0.59),
          18: ('sqm/ren_in', 'sqm/ren_lp', 0.59),
+         19: ('sqm/song_in', 'sqm/song_lp', 0.50),
          20: ('sqm/shou_in', 'sqm/shou_lp', 0.54),
          26: ('sqm/shouri', None, 0.50)}
 # The banks of the wish scene (0x402820).

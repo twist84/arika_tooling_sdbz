@@ -193,6 +193,21 @@ class c_sound_tests(unittest.TestCase):
         self.assertEqual(hears(), sound.ASKING)
         self.assertEqual(out.m_said, [(0, 1)])
 
+    def test_the_music_of_z_survivor(self):
+        """Every opponent has music, and the mixer knows all of it."""
+        from arika_menu_sound import MUSIC
+        fight = a_fight(pair())
+        heard = []
+        for place in range(12):
+            fight.m_run = SimpleNamespace(
+                m_place=place, m_rated=False, last=lambda: False,
+                stronger=lambda: False)
+            heard.append(sound.c_fight_sound(None)._music(fight))
+        self.assertEqual(heard, [
+            17, 17, 20, 17, 17, 18, 17, 17, 20, 19, 17, 17])
+        self.assertLessEqual({*heard, *sound.STAGES.values(), *(
+            sound.RIVALS.values()), *sound.STRONGER.values()}, set(MUSIC))
+
     def test_places_and_sides_in_the_mixer(self):
         mixer = c_menu_mixer()
         mixer.load({'snd/comeff.ase': ase((1000, 2000, 4000))})
@@ -307,7 +322,8 @@ class c_original_tests(unittest.TestCase):
         for number in {*sound.STAGES.values(), *sound.RIVALS.values(),
                        sound.VICTORY, sound.ENTRANCES, sound.BOSS,
                        sound.ENDING, sound.CREDITS, sound.GAME_OVER,
-                       sound.ASKING, *sound.STRONGER.values()}:
+                       sound.ASKING, *sound.STRONGER.values(),
+                       sound.SURVIVING, *sound.SURVIVES.values()}:
             at, = self._words(0x49A660 + 4 * number, 1)
             self.assertAlmostEqual(
                 self._words(at + 8, 1, 'f')[0], MUSIC[number][2], 5)
