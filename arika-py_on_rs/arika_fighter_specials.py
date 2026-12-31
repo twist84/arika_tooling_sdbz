@@ -4478,12 +4478,12 @@ def stalk_energy(fighter, heavy):
 
 
 # How long the last flash goes on, and until which frame (0x228430).
-FLASHES, FLASHES_END, FLASH_EACH = 70, 84, 8
+FINAL_LASTS, FINAL_END, FLASH_EACH = 70, 84, 8
 
 
 def last_flash(fighter, _heavy):
     """0x228330, 0x228500: rays one after the other; pressing brings more."""
-    slot, phase, left = slot_of(fighter, 145), 0, FLASHES
+    slot, phase, left = slot_of(fighter, 145), 0, FINAL_LASTS
     fighter.face()
     fighter.play(slot, 0, 0.02)
     fighter.keep_safe(20)
@@ -4525,7 +4525,7 @@ def last_flash(fighter, _heavy):
                 ray.m_pitch, ray.m_aims = pitch, False
                 fired += 1
                 fighter.sound(0, OWN)
-            if frame >= FLASHES_END:
+            if frame >= FINAL_END:
                 phase += 1
                 ends = fighter.m_action.length - (
                     1 if fighter.m_stance == GROUND else 3)
@@ -4544,7 +4544,7 @@ def last_flash(fighter, _heavy):
 SIDES = {8: 0, 9: 45, 1: 90, 5: 135, 4: 180, 6: 225, 2: 270, 10: 315}
 STEEPS = {8: (0, 0), 9: (-45, 0), 1: (-90, 0), 5: (-45, 180), 4: (0, 180),
           6: (45, 180), 2: (90, 0), 10: (45, 0)}
-DIVES, DIVE, DIVE_SPEED = (3, 7, 11), 30, 3.0
+ENDIVES, DIVE, DIVE_SPEED = (3, 7, 11), 30, 3.0
 
 
 def endive(fighter, _heavy):
@@ -4598,7 +4598,7 @@ def endive(fighter, _heavy):
             fighter.sound(53)
             if number == 29 and phase in (7, 11):
                 fighter.sound(21 if phase == 7 else 22, VOICE)
-        elif phase in DIVES:
+        elif phase in ENDIVES:
             if phase == 11:
                 if presses.m_count > used:
                     used, again = used + 1, again + 1 + (number == 29)

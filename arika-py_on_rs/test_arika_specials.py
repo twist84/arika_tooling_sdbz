@@ -428,8 +428,9 @@ class c_special_tests(unittest.TestCase):
         """Nothing may ask for one that `needed` does not load."""
         import re
         from pathlib import Path
-        from arika_shots import FLARES
+        from arika_shots import FLARES, TAUGHT_FLARES
         known = {flare for flares in FLARES.values() for flare in flares}
+        known |= set(TAUGHT_FLARES.values())
         for name in ('arika_fighter_specials.py', 'arika_shots.py'):
             text = (Path(__file__).parent / name).read_text(encoding='utf-8')
             for flare in re.findall(r"'(eff/e(?!0[01]/)[^']+)'", text):
