@@ -49,6 +49,9 @@ FRAMES = 60.0
 # The picture of the sea holds eight; it goes through them and back.
 SEA_STEPS = [(half / 2, row / 4) for row in range(4) for half in range(2)]
 SEA_STEPS += SEA_STEPS[-2:0:-1]
+# Of each draw: how much the shader reads, and how far apart they are. So many
+# are recorded together, and so many recordings kept.
+THING, APART, TOGETHER, KEPT = 96, 256, 32, 256
 SHADER = '''
 struct Thing { matrix: mat4x4<f32>, color: vec4<f32>, limit: vec4<f32> };
 @group(0) @binding(0) var<uniform> thing: Thing;
@@ -188,7 +191,7 @@ class c_actor:
             self._read(flat)
 
     def _array(self, index, kind='f4'):
-        return np.asarray(self.m_reader.accessor(index), dtype=kind)
+        return self.m_reader.array(index).astype(kind)
 
     def _read(self, flat):
         document = self.m_document
@@ -318,8 +321,10 @@ class c_actor:
         for batch in self.m_batches:
             if 'bones' not in batch or shown and batch['name'] not in shown:
                 continue
-            bones = np.stack([self.m_worlds[bone] for bone in batch[
-                'bones']]) @ np.stack(batch['binds'])
+            if 'unbinds' not in batch:
+                batch['unbinds'] = np.array(batch['binds'])
+            bones = np.array([self.m_worlds[bone] for bone in batch[
+                'bones']]) @ batch['unbinds']
             if 'shares' not in batch:               # it checks them, too
                 arika_webgpu.skin_vertices(
                     batch['positions'], batch['joints'], batch['weights'],
@@ -350,7 +355,8 @@ class c_renderer:
         stages = wgpu.ShaderStage
         self.m_layout = device.create_bind_group_layout(entries=[
             dict(binding=0, visibility=stages.VERTEX | stages.FRAGMENT,
-                 buffer=dict(type='uniform')),
+                 buffer=dict(type='uniform', has_dynamic_offset=True,
+                             min_binding_size=THING)),
             dict(binding=1, visibility=stages.FRAGMENT,
                  sampler=dict(type='filtering')),
             dict(binding=2, visibility=stages.FRAGMENT, texture=dict(
@@ -381,7 +387,8 @@ class c_renderer:
                 ('dark over', 'one', False, 'none', 'always',
                  'reverse-subtract'))}
         self.m_white = self.texture(Image.new('RGBA', (1, 1), 'white'))
-        self.m_uniforms, self.m_draws = [], []
+        self.m_draws, self.m_things, self.m_room = [], None, 0
+        self.m_groups, self.m_recorded = {}, {}
 
     def set_scale(self, scale):
         """How many times the size of the console's picture."""
@@ -447,26 +454,70 @@ class c_renderer:
                 data=ids.astype('u4'), usage=usage.INDEX))
 
     def write(self, batch, positions):
-        data = np.hstack((positions, batch['uvs'], batch['colors']))
-        self.m_device.queue.write_buffer(
-            batch['vertices'], 0, data.astype('f4').tobytes())
+        if 'data' not in batch:
+            batch['data'] = np.hstack((
+                positions, batch['uvs'], batch['colors'])).astype('f4')
+        batch['data'][:, :3] = positions
+        self.m_device.queue.write_buffer(batch['vertices'], 0, batch['data'])
 
     def draw(self, batch, matrix, color=(1, 1, 1, 1), how='solid',
              limit=0.02, shift=(0, 0)):
         """Note one thing to draw in this frame; `shift` moves its picture."""
         self.m_draws.append((batch, matrix, color, how, (limit, *shift, 0)))
 
-    def _uniform(self, index):
-        while len(self.m_uniforms) <= index:
-            usage = self.m_wgpu.BufferUsage
-            self.m_uniforms.append((self.m_device.create_buffer(
-                size=96, usage=usage.UNIFORM | usage.COPY_DST), {}))
-        return self.m_uniforms[index]
+    def _make_room(self, count):
+        """One buffer has the matrix and the color of each draw."""
+        if count <= self.m_room:
+            return
+        self.m_room = max(count, 2 * self.m_room, 512)
+        usage = self.m_wgpu.BufferUsage
+        self.m_things = self.m_device.create_buffer(
+            size=APART * self.m_room, usage=usage.UNIFORM | usage.COPY_DST)
+        self.forget()
+
+    def _group(self, texture):
+        if id(texture) not in self.m_groups:    # held, so its id stays taken
+            self.m_groups[id(texture)] = (
+                texture, self.m_device.create_bind_group(
+                    layout=self.m_layout, entries=[
+                        dict(binding=0, resource=dict(
+                            buffer=self.m_things, offset=0, size=THING)),
+                        dict(binding=1, resource=self.m_sampler),
+                        dict(binding=2, resource=texture.create_view())]))
+        return self.m_groups[id(texture)][1]
+
+    def _record(self, first, draws):
+        """The commands of some draws, which are kept as long as they recur.
+
+        Only what is drawn how counts; where, comes from the buffer.
+        """
+        key = first, *((id(batch), how) for batch, _matrix, _color, how,
+                       _limit in draws)
+        if key in self.m_recorded:
+            self.m_recorded[key] = found = self.m_recorded.pop(key)
+            return found[0]
+        bundle = self.m_device.create_render_bundle_encoder(
+            color_formats=['rgba8unorm'], depth_stencil_format='depth24plus')
+        last = None
+        for index, (batch, _matrix, _color, how, _limit) in enumerate(
+                draws, first):
+            if how != last:
+                bundle.set_pipeline(self.m_pipelines[how])
+                last = how
+            bundle.set_bind_group(0, self._group(
+                batch['texture'] or self.m_white), [APART * index])
+            bundle.set_vertex_buffer(0, batch['vertices'])
+            bundle.set_index_buffer(batch['indices'], 'uint32')
+            bundle.draw_indexed(batch['count'])
+        while len(self.m_recorded) >= KEPT:
+            del self.m_recorded[next(iter(self.m_recorded))]
+        # Holds the batches, too, so that their ids stay taken.
+        self.m_recorded[key] = bundle.finish(), [draw[0] for draw in draws]
+        return self.m_recorded[key][0]
 
     def forget(self):
         """Let go of the pictures of models that are gone."""
-        for _uniform, groups in self.m_uniforms:
-            groups.clear()
+        self.m_groups, self.m_recorded = {}, {}
 
     def finish(self, behind=(0, 0, 0)):
         """Draw everything noted; returns the RGBA bytes of the picture.
@@ -475,6 +526,14 @@ class c_renderer:
         over another one, its colours already multiplied.
         """
         device, draws, self.m_draws = self.m_device, self.m_draws, []
+        self._make_room(len(draws))
+        if draws:
+            things = np.zeros((len(draws), APART // 4), 'f4')
+            _batches, matrices, colors, _how, limits = zip(*draws)
+            things[:, :16] = np.array(matrices).transpose(0, 2, 1).reshape(
+                -1, 16)
+            things[:, 16:20], things[:, 20:24] = colors, limits
+            device.queue.write_buffer(self.m_things, 0, things.tobytes())
         encoder = device.create_command_encoder()
         render = encoder.begin_render_pass(color_attachments=[dict(
             view=self.m_target.create_view(), resolve_target=None,
@@ -482,23 +541,10 @@ class c_renderer:
             depth_stencil_attachment=dict(
                 view=self.m_depth.create_view(), depth_clear_value=1,
                 depth_load_op='clear', depth_store_op='store'))
-        for index, (batch, matrix, color, how, limit) in enumerate(draws):
-            uniform, groups = self._uniform(index)
-            device.queue.write_buffer(uniform, 0, np.concatenate((
-                matrix.T.reshape(-1), color, limit)).astype(
-                    'f4').tobytes())
-            texture = batch['texture'] or self.m_white
-            if id(texture) not in groups:       # held, so its id stays taken
-                groups[id(texture)] = texture, device.create_bind_group(
-                    layout=self.m_layout, entries=[
-                        dict(binding=0, resource=dict(buffer=uniform)),
-                        dict(binding=1, resource=self.m_sampler),
-                        dict(binding=2, resource=texture.create_view())])
-            render.set_pipeline(self.m_pipelines[how])
-            render.set_bind_group(0, groups[id(texture)][1])
-            render.set_vertex_buffer(0, batch['vertices'])
-            render.set_index_buffer(batch['indices'], 'uint32')
-            render.draw_indexed(batch['count'])
+        if draws:
+            render.execute_bundles([
+                self._record(first, draws[first:first + TOGETHER])
+                for first in range(0, len(draws), TOGETHER)])
         render.end()
         device.queue.submit([encoder.finish()])
         width, height, _one = self.m_size

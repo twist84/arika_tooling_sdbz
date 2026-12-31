@@ -343,6 +343,26 @@ class c_gltf_reader:
         require(all(math.isfinite(v) for row in result for v in row), 'non-finite accessor')
         return result
 
+    def array(self, index):
+        """The same numbers as `accessor`, but as one numpy array."""
+        import numpy as np
+        d = self.m_document
+        a = d['accessors'][index]
+        view = d['bufferViews'][a['bufferView']]
+        width = dict(SCALAR=1,VEC2=2,VEC3=3,VEC4=4,MAT4=16)[a['type']]
+        kind = {5120:'<i1',5121:'<u1',5122:'<i2',5123:'<u2',5125:'<u4',5126:'<f4'}[a['componentType']]
+        size = np.dtype(kind).itemsize
+        if 'sparse' in a or a.get('normalized') or view.get('byteStride',width*size) != width*size:
+            return np.asarray(self.accessor(index)).reshape(-1,width)
+        start = view.get('byteOffset',0)+a.get('byteOffset',0)
+        count = a['count']*width
+        blob = self.m_buffers[view['buffer']]
+        require(0<=a['count'] and start>=view.get('byteOffset',0) and
+            start+count*size<=view.get('byteOffset',0)+view['byteLength']<=len(blob), 'accessor outside buffer view')
+        result = np.frombuffer(blob,kind,count,start).reshape(-1,width)
+        require(np.isfinite(result).all(), 'non-finite accessor')
+        return result
+
     def world(self, index, visiting=None):
         if index in self.m_worlds:
             return self.m_worlds[index]
