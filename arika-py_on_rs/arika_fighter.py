@@ -21,7 +21,7 @@ from arika_fighter_reactions import (
     CATCHES, DAZES, EATS, ENDS, ESCAPES, FLINCHES, GUARDED, HIT, KEEPS,
     LAUNCHED, LAUNCHED_HIGH, BLOWN, LIE, LIE_FACE, RISES, react)
 from arika_fighter_throws import (
-    FLYING, GRABBED, GRABS, HELD, MAY_GRAB, THROWS, grab, throw)
+    GRABBED, GRABS, HELD, HELPLESS, MAY_GRAB, THROWS, grab, throw)
 from arika_fighter_specials import SPECIAL, actions, c_specials, special
 from arika_hits import (
     FOR_THROWS, GRABBING, HOLDS_NOTHING, NO_BLOW, PARRIES)
@@ -502,6 +502,7 @@ class c_fighter:
         self.m_endless_ki = self.m_endless_super = False
         self.m_power = self.m_tougher = 0.0     # won in Z Survivor
         self.m_clutch = None                # what its hand does in a move
+        self.m_reaches = frozenset()        # whom else that takes
         self.m_reaction, self.m_once = None, False  # done in this round
         self.m_met = False                  # a blow, in this frame
         self.m_hung = ()                    # the hits of its motion
@@ -922,6 +923,7 @@ class c_fighter:
             self.m_news.append(('free',))
         self.m_stop, self.m_stops, self.m_tumble = 0, [], 0.0
         self.m_clutch = self.m_touch = self.m_tail = self.m_staff = None
+        self.m_reaches = frozenset()
         self.m_fan = self.m_waves = False
         self.m_parried = False
         if state in (RECOVER, LIE, *ESCAPES):
@@ -1245,13 +1247,15 @@ class c_fighter:
 
     def grabs(self, two, hit, struck=False):
         """0x1DB290: what the hand touched, unless a blow came first."""
-        if self.m_clutch is not None:               # 0x30D180, 0x1FCA10
-            if not struck and (two.m_state in GRABBED or (
-                    two.m_state == HIT and two.m_reaction in FLYING)):
+        free = not struck and (two.m_state in GRABBED or (  # 0x30D180
+            two.m_state == HIT and two.m_reaction in (
+                HELPLESS | self.m_reaches)))
+        if self.m_clutch is not None:               # 0x1FCA10
+            if free:
                 self.rate(2)                        # 0x1C9B00
                 self._lands_first()
                 self.m_clutch(two)
-        elif self.m_state == GRABS and not struck and two.m_state in GRABBED:
+        elif self.m_state == GRABS and free:
             self.enter(THROWS)
             self._lands_first()
         self.gain(hit.m_reward)

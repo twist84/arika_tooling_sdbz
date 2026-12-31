@@ -16,7 +16,8 @@ from arika_beams import c_beam, c_beam_kind
 from arika_commands import c_command, c_pad, strength
 from arika_fighter_homing import aim
 from arika_fighter_throws import (
-    BOUNCES, CAGED, FLOORED, HELD, SKIPS, SLAMMED, THROWN, c_grip)
+    BOUNCES, CAGED, FLOORED, FLYING, HELD, RIDDEN, SKIPS, SLAMMED, THROWN,
+    c_grip)
 from arika_limbs import TIP, grown
 from arika_native_shot_data import RECORDS
 from arika_native_sound_data import OWN, SHOUTS, VOICE, VOICES
@@ -1542,7 +1543,7 @@ def reach_out(fighter, heavy):
     if number == 30:
         fighter.gain(6)
     fighter.sound(word, VOICE)
-    fighter.m_clutch = arm.take
+    fighter.m_clutch, fighter.m_reaches = arm.take, FLYING
     phase = time = 0
     while not arm.m_got:                            # 0x1FD230
         yield
@@ -3297,7 +3298,8 @@ def crush(fighter, heavy):
         grip.careful(True, True)
         fighter.sound(42)
         grips.append(grip)
-    fighter.m_clutch, phase, pitch = take, 0, 0.0
+    fighter.m_clutch, fighter.m_reaches = take, RIDDEN
+    phase, pitch = 0, 0.0
     while True:                                     # 0x2094B0
         yield
         if grips:

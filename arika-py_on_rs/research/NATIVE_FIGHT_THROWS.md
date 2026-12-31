@@ -17,6 +17,10 @@ the same frame, or the other is in a state outside `0x4A0C80`: whoever
 flinches, flies, lies, gets up or is thrown cannot be grabbed, whoever guards
 or attacks can. There is no way out of a throw.
 
+Four reactions to a hit are different (`0x4F9790`, `0x30D180`): who is dazed (10, 11),
+shut in (13) or stuck on a wall (18) can be grabbed. The long arm also takes hold in 6,
+12, 15 and 19 (`0x1FCA74`), and the ride of `0x20A070` in 6, 12 and 19 (`0x20A030`).
+
 Four timers of a fighter (`+0x1844`) count frames down, but not while it stands
 still after a hit: without blasts, without grabs, without being pushed apart,
 without blows. Nobody can be grabbed in a crouch or a dash back or aside, 12 frames after
