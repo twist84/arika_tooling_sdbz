@@ -469,12 +469,16 @@ class c_renderer:
             groups.clear()
 
     def finish(self, behind=(0, 0, 0)):
-        """Draw everything noted; returns the RGBA bytes of the picture."""
+        """Draw everything noted; returns the RGBA bytes of the picture.
+
+        A fourth number in `behind` is its alpha: with 0 the picture may lie
+        over another one, its colours already multiplied.
+        """
         device, draws, self.m_draws = self.m_device, self.m_draws, []
         encoder = device.create_command_encoder()
         render = encoder.begin_render_pass(color_attachments=[dict(
             view=self.m_target.create_view(), resolve_target=None,
-            clear_value=(*behind, 1), load_op='clear', store_op='store')],
+            clear_value=(*behind, 1)[:4], load_op='clear', store_op='store')],
             depth_stencil_attachment=dict(
                 view=self.m_depth.create_view(), depth_clear_value=1,
                 depth_load_op='clear', depth_store_op='store'))

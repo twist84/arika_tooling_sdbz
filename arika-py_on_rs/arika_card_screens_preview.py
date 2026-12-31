@@ -26,6 +26,7 @@ from arika_native_wish_menu import TEXTURES as WISH_TEXTURES
 from arika_native_wish_scene import c_native_wish_scene
 from arika_native_wishes import c_wish_book
 from arika_options_menu_preview import KEYS, SCREEN, c_options_menu_view
+from arika_stands_view import c_stands_view
 from arika_wish_stage import c_wish_stage
 from arika_wish_view import (
     FILES as WISH_FILES, HEIGHT, LIPS, WIDTH, c_wish_view)
@@ -44,6 +45,7 @@ CARD_KEYS = KEYS | {C.Qt.Key.Key_Space: 'start'}
 HELP = 'Arrows, Enter, Escape. Click the picture to use the keys.'
 SHENRON = "Start (Space) skips a part of Shenron's scene, Enter goes on."
 LOADING = 'Loading. A button goes on as soon as it is done.'
+NO_FIGHTERS = 'The 3D fighters are not shown: '
 NO_SHENRON = 'Enter goes on. Shenron himself is not shown: '
 
 
@@ -83,6 +85,8 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
         self.m_ending, self.m_match = '', None
         self.m_queue = []
         self.m_wish_files, self.m_wish_view = {}, None
+        self.m_stand_files, self.m_stands_view = {}, None
+        self.m_flat = False                 # no 3D fighters can be drawn
         self.m_loading, self.m_loading_files = None, {}
         self.m_picture = None               # the 3D scene behind the screen
         self.m_timer = C.QTimer(self)
@@ -126,7 +130,16 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
     def load_archive_assets(self, virtual_files):
         """Use another archive; an open screen closes."""
         self.stop()
-        self.m_wish_view = None
+        self.m_wish_view, self.m_flat = None, False
+        if self.m_stands_view is not None:
+            self.m_stands_view.close()
+            self.m_stands_view = None
+        self.m_stand_files = {
+            name: data for name, data in (
+                (name.replace('\\', '/').lower().lstrip('/'), data)
+                for name, data in virtual_files.items())
+            if name.startswith('ply/p') and name.rsplit(
+                '.', 1)[0].endswith('sel')}
         self.m_loading_files = {
             name: data for name, data in virtual_files.items()
             if name.replace('\\', '/').lower().lstrip('/').startswith(
@@ -323,10 +336,37 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
     def _draw_stage(self):
         """The 3D scene as it is in this frame."""
         self.m_picture = None
+        stands = getattr(getattr(self.m_screen, 'm_screen', None),
+                         'm_stands', None)
+        if stands is not None:
+            self._draw_stands(stands)
         if self.m_app_id == WISH_APP_ID and self.m_screen.m_stage is not None:
             self.m_picture = G.QImage(
                 self.m_wish_view.picture(self.m_screen.m_stage), WIDTH,
                 HEIGHT, 4 * WIDTH, G.QImage.Format.Format_RGBX8888).copy()
+
+    def _draw_stands(self, stands):
+        """The fighters behind the grid; without them the rest goes on."""
+        if self.m_flat or not self.m_stand_files:
+            return
+        try:
+            if self.m_stands_view is None:
+                self.m_stands_view = c_stands_view(self.m_stand_files)
+            view = self.m_stands_view
+            if view.m_stands is not stands:
+                view.follow(stands)
+            view.step()
+            drawn = view.picture()
+        except Exception as error:          # no graphics card, for one
+            self.m_flat = True
+            stands.m_ready = lambda *_: True
+            self._say(NO_FIGHTERS + str(error))
+            return
+        if drawn is not None:
+            width, height = view.size()
+            self.m_picture = G.QImage(
+                drawn, width, height, 4 * width,
+                G.QImage.Format.Format_RGBA8888_Premultiplied).copy()
 
     def _keep_cards(self):
         if self.m_app_id == CUSTOMIZE_APP_ID:

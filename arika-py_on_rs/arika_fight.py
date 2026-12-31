@@ -94,13 +94,15 @@ STILL, DARK = 50, 0.35                  # and how bright the stage is then
 class c_motions:
     """The motions of one fighter by their number and variant."""
 
-    def __init__(self, files, number):
-        name = fighter_file(number) + 'act'
+    def __init__(self, files, number, kind='act'):
+        """`kind` is `sel` for the character select, which has its own."""
+        name = fighter_file(number) + kind
+        common = COMMON if kind == 'act' else name + '.pmt'
         banks = [{motion['name'].removesuffix('.mot'): motion for motion in
                   parse_motions(files[source])['motions']}
-                 for source in (name + '.pmt', COMMON)]
+                 for source in (name + '.pmt', common)]
         self.m_bones = {bone['name']: bone['flags'] for bone in
-                        parse_motions(files[COMMON])['bones']}
+                        parse_motions(files[common])['bones']}
         self.m_motions = {}
         for action in parse_cht(files[name + '.cht'])['actions']:
             for variant in action['variants']:

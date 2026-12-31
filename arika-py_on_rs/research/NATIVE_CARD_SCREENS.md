@@ -65,8 +65,28 @@ The pictures are in `dis/d02.pix`. Its first 49 are the same as those of
 `dis/custom.pix`. The save's skill names and commands are in
 `arika_native_skill_data.py`.
 
-**Not reproduced:** the chosen fighters, which the game shows as 3D models
-behind the grid, and the rows of wins and losses on a card's panel.
+**Not reproduced:** the rows of wins and losses on a card's panel, and what a
+chosen fighter says.
+
+### The fighters behind the grid
+
+App 10 shows whom each player stands on in 3D (object `0x3ECDA0`).
+`arika_native_stands.py` knows who is there, `arika_stands_view.py` draws.
+
+- The screen has files of its own: `ply/pNN/pNNasel.mdl` to `jsel` for the ten
+  costumes, and `pNNsel.pmt` with one motion of 130 frames for each player.
+- A model comes after 31 frames on the same fighter and costume (`0x3ECF70`),
+  at once for who is chosen (`0x3EF0D0`). Only one is read at a time. The old
+  one stays until then, but is hidden on a question mark (`0x3FCF80`).
+- State 57 (`0x1DB4C0`) leans each by 0.07 and turns it to the middle by the
+  table at `0x47BC50`. The chest stays at the place in `0x47BCD0`, whatever the
+  motion does; the second player's side is mirrored.
+- The camera (`0x2B0780`) is at (0, 8, 60), looks at (0, 10, 0), and sees 30
+  degrees.
+
+`select_oracle.py` also compares who stands there, how long somebody is waited
+for and what is hidden. It showed that the costume of a chosen fighter was one
+too high (`0x1F3470` takes one off): everybody wore the second one.
 
 ## Stage select and opponents (apps 13, `0x3F66C0`, and 12, `0x3F5EC0`)
 

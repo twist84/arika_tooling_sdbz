@@ -91,7 +91,7 @@ class c_options_menu_view:
 
         Text is not covered: it fades by its own colour (0x41A2FC). `above` are
         the commands of a dialog, which lies above the fade, and `picture` lies
-        below everything.
+        below everything but the sprites at depth 0, the background.
         """
         painter.save()
         painter.setRenderHint(
@@ -99,11 +99,14 @@ class c_options_menu_view:
         background = self.m_textures.get('background')
         if background is not None:
             painter.drawPixmap(SCREEN, background, SCREEN)
-        if picture is not None:
-            painter.drawImage(SCREEN, picture)
         sprites = [entry for entry in commands if entry[0] == 'sprite']
         for entry in sorted(sprites, key=lambda entry: entry[4]):
+            if picture is not None and entry[4] > 0:
+                painter.drawImage(SCREEN, picture)
+                picture = None
             self._sprite(painter, *entry[1:])
+        if picture is not None:
+            painter.drawImage(SCREEN, picture)
         if fade > 0.0:
             shade = float(white)
             painter.fillRect(SCREEN, G.QColor.fromRgbF(
