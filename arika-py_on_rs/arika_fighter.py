@@ -499,6 +499,7 @@ class c_fighter:
         self.m_glides = self.m_parried = False      # of Frieza, Vegeta
         self.m_boosts = [0, 0]              # frames of more power, and speed
         self.m_quick = self.m_bears = 0     # frames of two moves of 23
+        self.m_no_way_out = False           # flag 0x40 of a reaction
         self.m_touch = None                 # what a move does when it hits
         self.m_out = []                     # shots it has to wait for
         self.m_cues, self.m_whistles = [], []       # those of its motion

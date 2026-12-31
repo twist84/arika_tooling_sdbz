@@ -66,12 +66,14 @@ TAUGHT_MODELS = {
     31: 'e04268', 35: 'e11272', 40: 'e22276', 63: 'e01300', 64: 'e01301',
     65: 'e02302', 67: 'e09304', 68: 'e09305', 69: 'e03306', 70: 'e03307',
     71: 'e05308', 72: 'e05309', 73: 'e10310', 74: 'e10311', 79: 'e11316',
-    80: 'e11317', 82: 'e12319', 90: 'e11379', 133: 'e01370', 135: 'e02372',
-    137: 'e03253', 142: 'e11379', 143: 'e12349', 145: 'e02340',
-    152: 'e29389', (2, 66): 'e02303', (4, 66): 'e04314'}
+    80: 'e11317', 81: 'e12318', 82: 'e12319', 85: 'e25322', 88: 'e26325',
+    90: 'e11379', 133: 'e01370', 135: 'e02372', 137: 'e03253', 142: 'e11379',
+    143: 'e12349', 144: 'e22381', 145: 'e02340', 152: 'e29389',
+    (2, 66): 'e02303', (4, 66): 'e04314'}
 TAUGHT_FLARES = {
     57: 'eff/e27/e27294', 78: 'eff/e04/e04315', 79: 'eff/e11/e11316',
-    86: 'eff/e01/e01323', 89: 'eff/e00/e00326', 133: 'eff/e01/e01370',
+    85: 'eff/e25/e25322', 86: 'eff/e01/e01323', 87: 'eff/e26/e26324',
+    88: 'eff/e26/e26325', 89: 'eff/e00/e00326', 133: 'eff/e01/e01370',
     141: 'eff/e04/e04378', 148: 'eff/e23/e23385', 149: 'eff/e23/e23386',
     (2, 66): 'eff/e02/e02303', (4, 66): 'eff/e04/e04314'}
 
@@ -1730,6 +1732,114 @@ class c_lance(c_shot):
                  self.m_place)]
 
 
+class c_ring(c_shot):
+    """0x3DB590, 0x3DBB50: spins, and follows to the sides or up and down."""
+    SPREAD, WHIRS = 6.0, 15
+
+    def __init__(self, *arguments, heavy=False, **more):
+        super().__init__(*arguments, **more)
+        self.m_heavy, self.m_long, self.m_time = heavy, 0.5, 0
+
+    def fly(self):
+        self.m_long = min(1.25, self.m_long + 0.025)
+        self.m_time -= 1
+        if self.m_time <= 0:
+            self.m_time = self.WHIRS
+            self.m_owner.sound_far(22)
+        x, y, z = self._goal() - self.m_place
+        if math.hypot(x, z) >= NEAR:
+            how = self.m_data.m_turns, self.m_data.m_widest
+            if self.m_heavy:
+                self.m_pitch = follow(self.m_pitch, math.atan2(
+                    -y, math.hypot(x, z)), *how)
+            else:
+                self.m_yaw = follow(self.m_yaw, math.atan2(x, z), *how)
+        super().fly()
+
+    def part(self, _name):
+        return (math.pi / 2 if self.m_heavy else 0.0), (
+            0.5, 0.5, self.m_long), 1.0
+
+    def pieces(self):
+        """0x3DB720: it is as wide as it is long, on one axis."""
+        far = self.SPREAD * self.m_long
+        if self.m_heavy:
+            side = np.array((
+                math.sin(self.m_pitch) * math.sin(self.m_yaw),
+                math.cos(self.m_pitch),
+                math.sin(self.m_pitch) * math.cos(self.m_yaw)))
+        else:
+            side = np.array((math.cos(self.m_yaw), 0.0, -math.sin(
+                self.m_yaw)))
+        return [*super().pieces(), (self.m_place, self.m_place + far * side),
+                (self.m_place, self.m_place - far * side)]
+
+
+class c_sphere(c_shot):
+    """0x3A98C0, 0x3A9C40: what is left of a charged one; it stays."""
+    STAYS, m_rises, GROWS, HURTS_FROM = True, None, 10, 10
+
+    def __init__(self, *arguments, power=0, heavy=False, **more):
+        super().__init__(*arguments, **more)
+        self.m_most = (0.5 if heavy else 0.35) * self.m_data.m_looks + (
+            0.4 * power / 100)
+        self.m_solid = False
+
+    def start(self, place):
+        super().start(place)
+        self.m_solid = False
+        self.m_owner.sound_far(8)
+
+    def rise(self):
+        return self.m_level
+
+    def _now(self):
+        return self.m_most * math.sin(math.pi / 2 * min(
+            1.0, self.m_age / self.GROWS))
+
+    def fly(self):
+        if self.m_age == self.HURTS_FROM:
+            self.m_solid = True
+        self.m_size = (self._now(),) * 3
+        super().fly()
+
+    def shows(self, name):
+        return name.startswith(('BdC', 'BdD', 'BlAC', 'BlAB'))
+
+    def radii(self):
+        return (self.m_data.m_wide * self._now(),)
+
+
+class c_loaded(c_shot):
+    """0x3C82E0, 0x3C86F0: down, or up a little; it bursts where it ends."""
+    ASIDE = {1: math.pi / 6, 2: -math.pi / 6, 0: 0.0}
+
+    def __init__(self, *arguments, power, aside=0, heavy=False, burst=None,
+                 **more):
+        super().__init__(*arguments, **more)
+        self.m_power, self.m_heavy, self.m_burst = power, heavy, burst
+        self.m_yaw += self.ASIDE[aside]
+
+    def shows(self, name):
+        return name in ('BdAA', 'BdBB', 'BdBA', 'BlAA')
+
+    def fly(self):
+        super().fly()
+        if self.m_state == FADES:
+            self._goes_off()
+
+    def meet(self, stage=False, body=False):
+        super().meet(stage, body)
+        self._goes_off()
+
+    def _goes_off(self):
+        self.m_state, self.m_solid = ENDS, False
+        self.m_after.append(c_sphere(
+            self.m_owner, self.m_burst, self.m_hits, self.m_bone,
+            level=self.m_began, look=self.m_look, pitch=0.0,
+            power=self.m_power, heavy=self.m_heavy))
+
+
 class c_wave(c_shot):
     """0x3BE700: out of a sword; it lies flat, stands up, or both cross."""
     m_rises, LIES = None, (0, 2)        # which of them lie flat
@@ -1873,6 +1983,18 @@ class c_barrier(c_field):
 
     def rise(self):
         return self.m_level + (self.m_count == self.m_data.m_count)
+
+
+class c_outburst(c_barrier):
+    """0x3AF740: the same, around somebody who breaks out."""
+
+    def rise(self):
+        return self.m_level
+
+    def start(self, place):
+        super().start(place)
+        if self.m_number == 22:                     # 0x3B0680
+            self.m_owner.sound_far(30, True)
 
 
 class c_flash_down(c_shot):
@@ -2248,6 +2370,32 @@ class c_column(c_shot):
     def pieces(self):
         middle = self.m_place + (0.0, self.HIGH, 0.0)
         return [(middle, middle)]
+
+
+class c_flash_of_a_fist:
+    """0x219E20: seen for some frames at the arm, and wider in each."""
+
+    def __init__(self, fighter, look):
+        self.m_fighter, self.m_look, self.m_age = fighter, look, 0
+        self.m_state, self.m_shown, self.m_pitch = FLIES, 1.0, 0.0
+        self.m_spin, self.m_size = (0.0, 0.0, 0.0), (1.0, 1.0, 1.0)
+        self.m_wide, self.m_more = [2.0, 0.5, 1.0], [1.0, 0.1]
+
+    m_place = property(lambda self: self.m_fighter.reach(
+        self.m_fighter, 'RForearm', (3.0, 0.0, 0.0)))
+    m_yaw = property(lambda self: self.m_fighter.m_angle)
+
+    def step(self):
+        self.m_age += 1
+        for axis, faster in enumerate((0.3, 0.2)):
+            self.m_wide[axis] += self.m_more[axis]
+            self.m_more[axis] += faster
+
+    def shows(self, name):
+        return not name.startswith('Fi')
+
+    def seen(self, _name):
+        return [(0.0, 0.0, tuple(self.m_wide), 1.0)]
 
 
 class c_cage:

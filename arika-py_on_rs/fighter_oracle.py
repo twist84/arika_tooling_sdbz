@@ -87,7 +87,7 @@ STARTS_OF_SHOTS = (
     0x3DB300, 0x3DC090, 0x3DD420, 0x3DF580, 0x3C04A0, 0x3A85F0, 0x3C0AD0,
     0x3C0E30, 0x3CBD90, 0x3C1780, 0x3C3050, 0x3AE0B0, 0x3C7C70, 0x3BB180,
     0x3C3DC0, 0x3AEB30, 0x3C4450, 0x3C6890, 0x3D4480, 0x3D4230, 0x3D47A0,
-    0x3DD910)
+    0x3DD910, 0x3AF740, 0x3DB590, 0x3C82E0, 0x3A98C0)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -466,6 +466,7 @@ class c_native_match:
             0x1CB670: lambda *_: 0, 0x2EE470: lambda *_: 0xFFFFFFFF,
             0x2EE040: lambda at, *_: at + 0x30,
             ARMOUR: self._armoured,
+            0x2D60E0: lambda *_: ee.m_blade, 0x23AC50: lambda *_: ee.m_blade,
             0x361310: lambda at, *_: int(self._of(at).m_other_sword),
             0x361240: self._changes, 0x360E20: self._takes,
             0x1E4680: self._walks,

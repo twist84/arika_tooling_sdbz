@@ -16,9 +16,9 @@ from arika_native_special_data import (
     CARD_MOVES, RANKS, SHARED, SPECIALS)
 from arika_shots import (
     GONE, c_bent, c_big_bang, c_big_burst, c_called, c_charged, c_column,
-    c_eye, c_fire, c_guided, c_gust, c_kiai, c_lance, c_shell, c_shot,
-    c_spirit, c_splinter, c_splits, c_stalks, c_strewn, c_tall_burst,
-    c_twister, flares, models)
+    c_eye, c_fire, c_guided, c_gust, c_kiai, c_lance, c_outburst, c_ring,
+    c_shell, c_shot, c_sphere, c_spirit, c_splinter, c_splits, c_stalks,
+    c_strewn, c_tall_burst, c_twister, flares, models)
 from arika_skills import c_skills
 from test_arika_fighter import c_lengths
 from test_arika_hits import a_hit
@@ -27,8 +27,9 @@ from test_arika_specials import (
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
-NOT_YET = {38, 81, 85, 87, 88, 136, 139, 144, 150, 151, 153}
+NOT_YET = {38, 136, 139, 151, 153}
 BOTH = 0x240                            # light and heavy together
+BOTH_TOGETHER = LIGHT | HEAVY
 
 
 class c_longer(c_long):
@@ -460,6 +461,51 @@ class c_original_tests(unittest.TestCase):
         self.assertIn(36, self._changed(148, [0] * 200, strikes))
         self._changed(149, None)
 
+    def test_two_moves_of_buu(self):
+        self._own(26, 87)
+        self._own(26, 88)
+
+    def test_who_is_shut_in(self):
+        self._flare(13, 0)
+        self._flare(13, 3)
+        self._flare(13, 0, True)
+
+    def test_breaking_out_of_a_blow(self):
+        from fighter_oracle import compare
+        place = next(place for place, row in enumerate(CARD_MOVES[22]) if (
+            row[0] == 144))
+        turns = [way for way in (UP, AHEAD, DOWN, BACK) * 12 for _ in '12']
+        script = [0] * 8 + [way | BOTH_TOGETHER * (frame % 8 < 2)
+                            for frame, way in enumerate(turns)] + [0] * 150
+        for gauge, begins in ((240, True), (230, False)):
+            seen = compare(
+                self.m_elf, (22, 1), frames=len(script), lengths=c_long(),
+                positions=((-5, 0, 0), (5, 0, 0)), hits=c_shot_hits(),
+                meets=near, blasts=shots, gauge=gauge, own=1 << place,
+                script=lambda index, frame: (
+                    LIGHT * (frame in (2, 3, 32, 33)) if index else (
+                        script[frame])))
+            self.assertEqual(SPECIAL in seen, begins)
+
+    def test_a_pile_driver(self):
+        self._caught(23, 150)
+        self._caught(23, 150, True)
+
+    def test_a_loaded_shot(self):
+        self._own(12, 81)
+
+    def test_a_lunge_and_a_feint(self):
+        """Into a jump and a dash, but only at first."""
+        self._own(24, 85)
+        place, row = next((place, row[2][0]) for place, row in enumerate(
+            CARD_MOVES[24]) if row[0] == 85)
+        ways = [way & ~0x20 for way in row[2:-1]]
+        for then, state in (([JUMP] * 4, 15), (
+                [AHEAD] * 3 + [0] * 4 + [AHEAD] * 4, 18)):
+            seen = self._compare(None, 24, enter(ways, LIGHT) + (
+                [0] * 40 + then + [0] * 90), own=1 << place)
+            self.assertIn(state, seen)
+
     def test_the_moves_of_gohan(self):
         self._own(5, 19)
         self._own(27, 19)
@@ -512,6 +558,11 @@ class c_original_tests(unittest.TestCase):
                 (0x3C0D60, 0x4AF068, dict(
                     shot=c_stalks, heavy=True, level=2)),
                 (0x3C2F80, 0x4AF698, dict(shot=c_shot)),
+                (0x3AF6E0, 0x4AD320, dict(shot=c_outburst, lasts=48)),
+                (0x3DB4B0, 0x4B1E80, dict(shot=c_ring)),
+                (0x3DB4B0, 0x4B1EC8, dict(shot=c_ring, heavy=True)),
+                (0x3A97F0, 0x4AC3C0, dict(
+                    shot=c_sphere, power=0, pitch=0.0)),
                 (0x3DD840, 0x4B21C0, dict(shot=c_lance)),
                 (0x3D7000, 0x4B14F8, dict(
                     shot=c_tall_burst, level=2, pitch=0.0)),

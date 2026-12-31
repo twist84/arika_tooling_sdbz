@@ -160,6 +160,20 @@ it is over:
 - Kind 148 (`0x2294C0`): 1 + 3 times as fast on foot for 600 frames (`0x2F00E0`).
 - Kind 149 (`0x2298B0`): for 480 frames blows hurt but do not move him (`0x2F0260`).
 
+More of them:
+
+- Kind 144 of 22 (`0x227ED0`): takes all of the gauge and begins only while he is hit
+  (`0x2281F0`), but not when flag `0x40` is set (`0x1F5440`), as when thrown or dazed.
+- Kind 88 of 26 (`0x22FAA0`, shot `0x3DB590`): whom it hits is shut in, reaction 13
+  (`0x371940`), for 180 frames; each press takes 4 off the 102 that set him free.
+- Kind 87 of 26 (`0x22F320`): is gone for two frames, and falls from 30 above.
+- Kind 85 of 24, 25 and 28 (`0x219E20`): in frames 8 to 17 of its motion a dash, a
+  jump or a walk breaks it off (`0x21A7D0`).
+- Kind 150 of 23 (`0x229D00`, `0x229F50`): up with the other one, 45 degrees round in
+  each frame and down. That slam makes no sound of its own.
+- Kind 81 of 12 (`0x216420`, shot `0x3C82E0`): charged for up to 64 frames, which makes
+  the burst larger (`0x3A98C0`); up or down held turn it by 30 degrees.
+
 What bears blows is a list of six (`0x1F0B70`): kinds of hits, 1 for shots and 2 for
 the rest, and how many, or -1. Each one shakes the picture (`0x1F0D80`) and is counted
 (`0x1F0E30`); that of cards is over after one. Move 56 of 30 has it until its hit ends.
