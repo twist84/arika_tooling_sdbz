@@ -1438,9 +1438,12 @@ def drill(fighter, heavy):
         if phase == 2 and held >= DRILL_WAITS - 20:
             phase = 4
             fighter.sound(46)
+            fighter.m_tint.begin(4, CHARGED_UP, 5.0, 40.0, 10.0)
         if phase in (2, 4):
             if holds and held < DRILL_WAITS:
                 continue
+            if held < DRILL_WAITS:
+                fighter.m_tint.end(4)
             phase, frame = 5, 0
             fighter.play(slot, 2, 0.02)
             fighter.sound(23, VOICE)
@@ -1663,6 +1666,7 @@ def disc(fighter, heavy):
             if frame >= 42:
                 shot.charge()
                 fighter.sound(46)
+                fighter.m_tint.begin(4, CHARGED_UP, 5.0, 50.0, 10.0)
             elif holds_on(fighter, 0, 0):
                 continue
             phase = 10
@@ -1776,6 +1780,7 @@ def circle_of_discs(fighter, _heavy):
                 if held >= 90:
                     charged = True
                     fighter.sound(46)
+                    fighter.m_tint.begin(4, CHARGED_UP, 5.0, 125.0, 10.0)
         elif phase == 15:
             if frame >= 6:
                 phase = 16
@@ -3592,6 +3597,12 @@ STAFFS = (((77, 0.0), (81, 1.0), (84, 1.0), (90, 0.0), (999, 0.0)),
           ((77, 0.0), (81, 1.0), (90, 1.0), (97, 0.0), (999, 0.0)),
           ((10, 0.0), (12, 1.0), (15, 1.0), (20, 0.0), (999, 0.0)),
           ((10, 0.0), (14, 1.0), (23, 1.0), (27, 0.0), (999, 0.0)))
+
+
+# What one looks like who is charged up (0x47F100, 0x481D00), and who is
+# caught in a ball (0x480EA0).
+CHARGED_UP = 1.0, 0.5, 0.5, 1.0
+IN_A_BALL = 0.973, 0.235, 0.863, 1.0
 
 
 class c_staff:
@@ -5558,6 +5569,8 @@ def cage(fighter, _heavy):
         if 1 < phase < 5:
             ball.turn()
         if phase in (0, 1):
+            if phase == 0:
+                two.m_tint.begin(4, IN_A_BALL, 10.0)
             phase = 1
             if apart < 15:
                 apart = min(15.0, apart + 0.5)
@@ -5865,14 +5878,14 @@ def ring(fighter, heavy):
     fighter.play(slot_of(fighter, 88), 2 * heavy, 0.02)
     fighter.sound(30, VOICE)
     fighter.gain(3)
-    thrown = False
+    thrown, fighter.m_flesh = False, True           # 0x35C370
     while True:
         yield
         fighter.advance()
         fighter.drift()
         if not thrown:
             if fighter.m_action.frame >= 19:
-                thrown = True
+                thrown, fighter.m_flesh = True, False
                 shoot(fighter, c_ring, 0x4B1E80 + 72 * heavy, RIGHT_HAND,
                       look='e26325', heavy=heavy)
         elif fighter.m_action.m_finished:
@@ -5985,6 +5998,7 @@ def lunge(fighter, heavy):
             if frame >= 10:
                 phase = 3
                 fighter.sound(46)
+                fighter.m_tint.begin(4, CHARGED_UP)
         elif phase == 3:
             if frame >= FEINTS[1]:
                 phase, breaks = 4, False
@@ -6003,10 +6017,16 @@ def lunge(fighter, heavy):
             fighter.m_worn.step()
             if frame >= 33:
                 phase, fighter.m_worn = 7, None
-        elif phase == 7:                            # its colour goes back
+        elif phase == 7:
             phase += frame >= 43
-        elif phase < 18:
+        elif phase < 18:                            # its colour goes back
             phase += 1
+            part = (phase - 8) / 10
+            if part < 1:
+                fighter.m_tint.begin(4, tuple(
+                    a + (1 - a) * part for a in CHARGED_UP))
+            else:
+                fighter.m_tint.end(4)
         elif fighter.m_action.m_finished:
             fighter.come_to_rest()
 

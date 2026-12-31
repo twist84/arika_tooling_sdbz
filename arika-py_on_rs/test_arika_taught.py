@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import unittest
 
 from arika_fighter import (
-    AHEAD, BACK, DOWN, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves,
-    flat_floor)
+    AHEAD, BACK, BLUE_LINE, DOWN, GILDED, HEAVY, JUMP, LIGHT, RED, RED_LINE,
+    UP, c_fighter, c_moves, flat_floor)
 from arika_fighter_specials import SCRIPTS, SHOUTS, SPECIAL, c_specials
 from arika_native_fight_data import FIGHTERS
 from arika_native_shot_data import RECORDS
@@ -21,6 +21,7 @@ from arika_shots import (
     c_ring, c_shell, c_shot, c_sphere, c_spirit, c_splinter, c_splits,
     c_stalks, c_strewn, c_tall_burst, c_twister, c_whip, flares, models)
 from arika_skills import c_skills
+from arika_tint import BLACK, PLAIN
 from stage_break_oracle import c_break_oracle
 from test_arika_fighter import c_lengths
 from test_arika_hits import a_hit
@@ -78,6 +79,42 @@ def script_of(kind, which=0, leaps=False):
     ways = [way & ~0x20 for way in rows[which % len(rows)][2:-1]]
     return ([JUMP] * 3 + [0] * 14 if leaps else []) + enter(
         ways, BOTH, after=0) + [BOTH] * 20 + [BOTH, 0, 0, 0] * 10 + [0] * 140
+
+
+class c_look_tests(unittest.TestCase):
+    """What moves of cards look like; nothing of the original is needed."""
+
+    def _fighter(self, number):
+        one, two = (c_fighter(c_moves(which, c_lengths()), [x, 0.0, 0.0],
+                              flat_floor) for which, x in (
+                                  (number, -20.0), (1, 20.0)))
+        one.m_other, two.m_other = two, one
+        return one
+
+    def test_the_line_around_one_with_armour(self):
+        one = self._fighter(23)
+        for kinds, color in ((3, RED_LINE), (1, BLUE_LINE), (0, BLACK)):
+            one.m_skills.armour(kinds)
+            one.color()
+            self.assertEqual(one.m_line.m_now, color)
+
+    def test_armour_lights_up(self):
+        one = self._fighter(23)
+        one.m_skills.armour(3)
+        one.bears()
+        for _frame in range(4):
+            one.color()
+        self.assertEqual(one.m_tint.m_now, RED)
+        for _frame in range(12):
+            one.color()
+        self.assertEqual(one.m_tint.m_now, PLAIN)
+
+    def test_a_super_saiyan_is_gilded(self):
+        one = self._fighter(1)
+        one.m_super_form = True
+        one.color()
+        self.assertEqual((one.m_tint.m_now, one.m_line.m_now), (
+            GILDED, GILDED))
 
 
 class c_taught_tests(unittest.TestCase):

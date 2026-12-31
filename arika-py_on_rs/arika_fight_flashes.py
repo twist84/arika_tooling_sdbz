@@ -57,6 +57,7 @@ class c_flashes:
     def __init__(self, files, chooser=random):
         self.m_files, self.m_chooser = files, chooser
         self.m_running, self.m_trails, self.m_glows = [], {}, {}
+        self.m_after = {}                           # one that follows
         self.m_along = []                           # with a shot
 
     def _effect(self, kind, group=0):
@@ -82,6 +83,7 @@ class c_flashes:
 
     def clear(self):
         self.m_running, self.m_trails, self.m_glows = [], {}, {}
+        self.m_after = {}                           # one that follows
         self.m_along = []                           # with a shot
 
     def step(self, fighters, others=()):
@@ -93,12 +95,16 @@ class c_flashes:
                     self._start(effect, part, turned(
                         place, turn, size=size * wide))
         for index, fighter in enumerate(fighters):
-            for name, place, *group in fighter.m_flares:
+            for name, place, *more in fighter.m_flares:
+                group, then = (*more, 0, None)[:2] if more else (0, None)
                 data = self.m_files.get(name + '.ebz')
                 if data is not None:
-                    effect = c_effect(data, 1 << sum(group), self.m_chooser)
+                    effect = c_effect(data, 1 << group, self.m_chooser)
                     if hasattr(place, 'lies'):          # it goes along
                         self.m_along.append([effect, place, name + 'z'])
+                        if then is not None:        # 0x38A0A0
+                            self.m_after[id(effect)] = c_effect(
+                                data, 1 << then, self.m_chooser)
                         continue
                     self.m_running.append((
                         effect, turned(*place) if len(place) == 4 else (
@@ -107,7 +113,15 @@ class c_flashes:
             self._glow(index, fighter)
         self.m_running = [one for one in self.m_running if one[0].step()]
         self.m_along = [one for one in self.m_along if (
-            one[1].m_state not in (ENDS, GONE) and one[0].step())]
+            one[1].m_state not in (ENDS, GONE) and getattr(
+                one[1], 'm_lit', True) and self._goes_on(one))]
+
+    def _goes_on(self, one):
+        """Another effect may follow the one that goes along with a shot."""
+        if one[0].step():
+            return True
+        one[0] = self.m_after.pop(id(one[0]), None)
+        return one[0] is not None and one[0].step()
 
     def _trail(self, index, fighter):
         """0x1E12D0: the light around one who homes in goes along."""
