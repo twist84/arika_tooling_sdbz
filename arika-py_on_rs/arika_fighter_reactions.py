@@ -8,7 +8,7 @@ import math
 import random
 
 from arika_native_hit_data import (
-    GUARD_PUSHES, GUARD_STUNS, LAUNCHES, PUSHES, STUNS)
+    GUARD_PUSHES, GUARD_STUNS, HEALTH, LAUNCHES, PUSHES, STUNS)
 from arika_native_sound_data import (
     BATS, BLOWN as BLOWN_UP, CRY, ESCAPES as ESCAPING, HURT, HURT_MORE,
     LAUNCHED as UPWARDS, LIES)
@@ -31,6 +31,8 @@ ESCAPE_TURN = 0.02181661
 ESCAPES = {79: (0, 1.55, -0.125, 1.0, 0.0), 80: (180, 1.55, -0.115, 1.0, 0.0),
            81: (80, 1.55, -0.115, 1.0, 0.0), 82: (-80, 1.55, -0.115, 1.0, 0.0)}
 CATCHES, KEEPS, ENDS = 46, 47, 48       # batting blasts back
+# A senzu bean: when it is eaten, when it heals, how long (0x1F3DA0).
+EATS, EATEN, HEALS_AFTER, SWALLOWED, LONGEST_MEAL = 76, (25, 45), 60, 90, 3600
 KEEPS_KI = (6.0, 5.0, 4.0) + (3.0,) * 8     # each time; then 3 (0x4C1300)
 KEEPS_WAIT = 45
 STEEP = 65.0                            # from here repeated hits lift less
@@ -81,6 +83,8 @@ def react(fighter, state, argument):
         return fly(fighter, kind, hit, angle)
     if state in (LIE, LIE_FACE):
         return lie(fighter, 181 if state == LIE else 180)
+    if state == EATS:
+        return eat(fighter, argument)
     if state == GUARDED:
         return guarded(fighter, *argument)
     if state in ESCAPES:
@@ -535,6 +539,7 @@ def keep(fighter):
             swing(fighter)
             fighter.pay(KEEPS_KI[count] if count < len(KEEPS_KI) else 3.0,
                         KEEPS_WAIT)
+            fighter.gain(fighter.m_skills.drains(count))
             count += 1
         else:
             fighter.pay(0.0, 1)
@@ -572,8 +577,53 @@ def lie(fighter, slot):
             fighter.m_pull = [0.0] * 3
         else:
             fighter.m_pull = [0.0, -0.45, 0.0]
-        if frames >= 30 and fighter.m_health > 0:
+        if frames >= 30 and fighter.revives():
+            fighter.m_next = lambda: (EATS, slot)
+        elif frames >= 30 and fighter.m_health > 0:
             fighter.m_next = lambda: (fighter.how_to_rise(), slot)
+
+
+def eat(fighter, slot):
+    """0x1F3A40, 0x1F3DA0, 0x1F4140: a senzu bean, and then its super gauge.
+
+    It may go on with anything else while the gauge becomes health.
+    """
+    fighter.halt()
+    fighter.play(80, 0 if slot == 180 else 2, 0.01)
+    fighter.m_careful = True
+    age = done = 0
+
+    def heal(amount):
+        fighter.m_health = min(HEALTH, fighter.m_health + amount)
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        if age < SWALLOWED:
+            fighter.keep_safe()
+            if age == EATEN[0]:
+                fighter.sound(20)
+            elif age == EATEN[1]:
+                fighter.m_skills.m_eaten = True
+                fighter.effect(20)
+                fighter.sound(0x4C)
+        if age >= HEALS_AFTER and age % 2 == 0 and not done:
+            if age < SWALLOWED:
+                heal(2)
+            elif fighter.m_super > 0:
+                fighter.spend(1)
+                heal(2)
+            else:
+                done = 1
+                fighter.play(101, blend=0.17)
+        if age == SWALLOWED:
+            fighter.m_careful = False
+            fighter.sound(0x4B)
+            fighter.m_next = lambda: fighter.goes_on()
+        age += 1
+        done += done > 0
+        if done > 12 or age > LONGEST_MEAL:
+            fighter.m_next = STAND
 
 
 def get_up(fighter, _state, slot):

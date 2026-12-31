@@ -245,6 +245,6 @@ the shots look was only judged by eye.
 - The ring that 16 leaves on the floor (`0x3CD0D0`), the light around the leg
   of 17 as he kicks, and that 16 is without hands while they are off.
 - The one with a bomb on the back does not flash yet.
-- Moves and skills from cards, the camera and the darker stage of supers, the
+- Moves from cards, the camera and the darker stage of supers, the
   messages for a move just in time, and going on from one move into the next.
 - The golden light on a Super Saiyan's body; only the hair changes.

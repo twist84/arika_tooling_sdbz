@@ -18,6 +18,7 @@ from arika_native_select_data import FIGHTERS, LOCKED
 from arika_native_stage_select import (
     LAST_STAGE, PLACE_OF, c_native_ladder_screen,
     c_native_stage_select_screen)
+from arika_skills import c_skills
 from arika_survivor import c_survivor
 
 
@@ -60,13 +61,12 @@ class c_native_select_flow:
             who = self.m_match['fighters'][0], self.m_match['costumes'][0]
             if self.m_run is None:
                 self.m_run = c_run(*who, self.m_level, self.m_chooser)
-            else:
-                self.m_run.become(*who)
+            self.m_run.become(*who, self.m_match['skills'][0])
             following = self._ladder()
         if self.m_mode == Z_SURVIVOR and result != 'menu':
             self.m_run = c_survivor(
                 self.m_match['fighters'][0], self.m_match['costumes'][0],
-                self.m_chooser)
+                self.m_chooser, self.m_match['skills'][0])
         if isinstance(before, (c_native_ladder_screen,
                                c_native_stage_select_screen)):
             self.m_match['stage'] = before.m_map.m_stage
@@ -84,9 +84,13 @@ class c_native_select_flow:
         """Who was chosen; the opponent or the stage may still be open."""
         players = [screen.m_cursors[player] for player in (
             screen.m_active, screen.m_other) if player != NOBODY]
+        cards = [screen.m_drivers[player].m_card for player in (
+            screen.m_active, screen.m_other) if player != NOBODY]
         return dict(
             fighters=[cursor.fighter() for cursor in players],
             costumes=[cursor.costume() for cursor in players],
+            skills=[c_skills.of(card) if card.valid else c_skills()
+                    for card in cards],
             stage=next((driver.m_stage for driver in screen.m_drivers
                         if driver.m_stage is not None), None))
 
@@ -100,6 +104,7 @@ class c_native_select_flow:
             match['fighters'] = [*match['fighters'], other]
             match['costumes'] = [*match['costumes'], int(
                 other == match['fighters'][0])]
+            match['skills'] = [*match['skills'], c_skills()]
         if not match['stage']:
             match['stage'] = self.m_chooser.choice(
                 [stage for stage in PLACE_OF if stage not in (0, LAST_STAGE)])

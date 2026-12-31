@@ -1,0 +1,60 @@
+# What a card changes in a fight
+
+`arika_skills.py` does this for a fighter, `arika_native_preset_data.py` has the cards
+of the opponents. `test_arika_skills.py` compares the numbers with the original.
+
+A card has six sets of skills (`arika_native_skill_data.py`). Raised stats
+(`0x1EDFB0`), its own system skills (`0x1EDE90`) and inherited ones (`0x1EDF20`) are
+here. Moves of its own (`0x1EDD70`), super moves of others (`0x1EDE00`) and swords
+(`0x1EE040`) are not yet.
+
+## Raised stats (`0x1CE368`)
+
+| Stat | What it adds |
+| --- | --- |
+| Attack, defence | 15 percent, 10 percent |
+| Recovery of the action gauge | 10 percent |
+| Action gauge | one block |
+| Super gauge | one level (80) before the first round |
+| Super gauge by attacks | 25 percent more |
+| Super gauge by being hit | 40 percent of the reward, beside the usual 25 |
+| Speed on the ground, in the air | 10 percent |
+| Weight, impact | one more for oneself, one less for the opponent (`0x30DFC0`) |
+
+Attack is at most 1.75 times the damage; defence never makes it more than 1.3 times.
+
+## System skills (`0x1F1640`)
+
+| Skill | What it does |
+| --- | --- |
+| Wall smash | every blow that hits may throw into walls (`0x1CC9E8`) |
+| Super cancel | once a special move touches, another super may follow; each one hurts less: 95, 85, 75 percent (`0x1F1160`) |
+| Guard cancel | a special move within 5 frames after a guarded blow, for 80 of the super gauge (`0x1F1220`) |
+| Senzu bean | one time in a match: gets up again, then 1 of the super gauge heals 2 (`0x1F3DA0`) |
+| Shield sprint | blasts do not stop a homing attack (`0x1E0550`) |
+| Switch guard | bats a blast back right out of a guard (`0x1E4A60`) |
+| Armor strike | nothing stops an attack out of a dash (`0x3127E0`) |
+| Energy drain | 7, 6, 5 … of the super gauge for each blast in a row (`0x4C13B0`) |
+| Dragon heart, frenzy, rage, vitality, soul | as the stats of recovery, both kinds of super gauge, the block and the level |
+
+Four skills wait for less than 35 percent of the health, and begin when the fighter
+stands, falls or recovers (`0x1F0580`). They last until the end of the round:
+
+| Skill | Attack | Defence | Recovery | Super gauge |
+| --- | --- | --- | --- | --- |
+| Omega charge, without a guard | 40 | 30 | 50 | |
+| Assault style | 25 | -20 | | |
+| Infinite rage | | | | 50 and 50 |
+| Enhanced force | 10 | 10 | 10 | |
+
+## The opponents (`0x3E8300`)
+
+In the original game and in Z Survivor each opponent has a card, one of 13 for every
+fighter (`0x475450`), by its place on the way (`0x4B2470`). A stronger one draws the
+card from four others.
+
+## Open
+
+- The moves of cards. What the computer does to make use of a skill.
+- The colour of a fighter whose skill began, and the words beside the gauge.
+- The place in the hand of the senzu bean, and the sounds of Krillin with it.

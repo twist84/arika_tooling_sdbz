@@ -16,6 +16,7 @@ from arika_native_options_menu import (
 from arika_native_survivor_data import (
     FIGHTERS, FROM_CARDS, HEALTHS, LAST, PIECES, POWERS, RANKS, STAGE, STEPS,
     SUPERS, WHEELS)
+from arika_skills import c_skills, preset
 
 OPPONENTS = 10
 STRONG = 2, 5, 8                        # 0x4B24C0: one in three
@@ -65,7 +66,7 @@ class c_survivor:
     m_wins, m_rated = 1, False
     m_level = 1
 
-    def __init__(self, number, costume=0, chooser=random):
+    def __init__(self, number, costume=0, chooser=random, skills=None):
         self.m_number, self.m_costume, self.m_chooser = (
             number, costume, chooser)
         self.m_opponents = chooser.sample(
@@ -73,7 +74,9 @@ class c_survivor:
         self.m_opponents.append(chooser.choice(
             [one for one in LAST if one != number]))
         self.m_rating, self.m_place, self.m_known = c_no_rating(), 0, ()
-        self.m_health, self.m_super, self.m_balls = HEALTH, 0, 0
+        self.m_skills = skills or c_skills()
+        self.m_health, self.m_balls = HEALTH, 0
+        self.m_super = self.m_skills.begins()       # 0x22CD80
         self.m_power = self.m_tough = 0.0       # shares more, and less
         self.m_points = self.m_before = 0
         self.begin()
@@ -99,6 +102,12 @@ class c_survivor:
 
     def stronger(self):
         return self.m_place in STRONG
+
+    def skills(self):
+        """Those of the player, and of the opponent of now."""
+        return [self.m_skills, preset(
+            self.m_opponents[self.m_place], self.m_place, self.stronger(),
+            self.m_chooser, True)]
 
     def match(self):
         other = self.m_opponents[self.m_place]

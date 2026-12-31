@@ -835,7 +835,7 @@ class c_menu_editor(W.QWidget):
             match = bar.m_match
             if self.fight(match['stage'], match['fighters'], [
                     chr(ord('a') + costume) for costume in match['costumes']],
-                    bar.m_mode, match.get('run')):
+                    bar.m_mode, match.get('run'), match.get('skills')):
                 return
             bar.m_ending = self.m_fight.m_failed
         if self.m_native_mode:
@@ -857,7 +857,7 @@ class c_menu_editor(W.QWidget):
             self.close_fight()
 
     def fight(self, stage=None, fighters=None, colors='ab', mode=VERSUS,
-              run=None):
+              run=None, skills=None):
         """Play a match in the menu's place; false when it cannot be shown."""
         self.set_native(True)               # also ends an open submenu
         if self.m_playing:
@@ -867,7 +867,8 @@ class c_menu_editor(W.QWidget):
             bar.stop()
         self.m_fight.m_known = self.m_store.fighters()
         self.m_fight.m_settings = self.m_store.m_settings
-        if not self.m_fight.open(stage, fighters, colors, mode, run):
+        if not self.m_fight.open(
+                stage, fighters, colors, mode, run, skills):
             self.update_navigation_status(self.m_fight.m_failed)
             self.resume()
             return False

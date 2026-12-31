@@ -128,6 +128,8 @@ ACTIONS.update({
     161: ((161, 0, 0.0, -1.0, NEXT), (161, 1, 0.0, -1.0, LOOP)),
     177: ((177, 0, 0.0, -1.0, LOOP), (177, 1, 0.0, -1.0, NEXT),
           (177, 2, 0.0, -1.0, LOOP)),
+    80: ((80, 0, 0.0, -1.0, NEXT), (80, 1, 0.0, -1.0, LOOP),
+         (80, 2, 0.0, -1.0, NEXT), (80, 1, 0.0, -1.0, LOOP)),   # a senzu bean
     180: ((180, 0, 0.0, -1.0, LOOP),),
     188: ((188, 0, 0.0, -1.0, NEXT), (188, 1, 0.0, -1.0, HOLD))})
 # Some classes put their own actions in the table (from 0x2DC5F0).
