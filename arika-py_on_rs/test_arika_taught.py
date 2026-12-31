@@ -14,7 +14,8 @@ from arika_native_skill_data import OWN_SKILLS
 from arika_native_special_data import (
     CARD_MOVES, RANKS, SHARED, SPECIALS)
 from arika_shots import (
-    GONE, c_fire, c_guided, c_kiai, c_shot, flares, models)
+    GONE, c_big_bang, c_big_burst, c_fire, c_guided, c_kiai, c_shot, c_stalks,
+    flares, models)
 from arika_skills import c_skills
 from test_arika_fighter import c_lengths
 from test_arika_specials import (
@@ -22,9 +23,9 @@ from test_arika_specials import (
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
-NOT_YET = {19, 38, 65, 66, 68, 69, 70, 72, 73, 74, 78, 79, 80, 81, 83, 85,
-           87, 88, 133, 135, 136, 137, 139, 141, 142, 143, 144, 145, 146,
-           148, 149, 150, 151, 152, 153}
+NOT_YET = {19, 38, 68, 69, 70, 72, 73, 74, 78, 79, 80, 81, 83, 85, 87, 88,
+           133, 136, 137, 139, 141, 142, 143, 144, 146, 148, 149, 150, 151,
+           152, 153}
 BOTH = 0x240                            # light and heavy together
 
 
@@ -166,7 +167,7 @@ class c_original_tests(unittest.TestCase):
                             row + 12 + 4 * index), 2 * len(command) + 2)),
                         (*command[:2], len(command) - 3, *command[2:]))
 
-    def _own(self, number, kind, **more):
+    def _own(self, number, kind, taps=False, **more):
         """Low and light, and heavy in the air; held, and let go."""
         place, commands = next(
             (place, row[2]) for place, row in enumerate(CARD_MOVES[number])
@@ -179,6 +180,8 @@ class c_original_tests(unittest.TestCase):
             script = ([JUMP] * 3 + [0] * 14 if leaps else []) + enter(
                 [way & ~0x20 for way in row[2:-1]], button, after=0) + [
                     button | DOWN] * 30 + [button | UP] * 30 + [0] * 240
+            if taps:
+                script[-300:-180] = [button, 0, 0, 0] * 30
             with self.subTest(number=number, kind=kind, heavy=heavy):
                 self._compare(None, number, script, own=1 << place, **more)
 
@@ -197,6 +200,23 @@ class c_original_tests(unittest.TestCase):
         self._own(1, 63)
         self._own(1, 64)
 
+    def test_the_big_bang_and_the_stalking_energy(self):
+        self._own(2, 65)
+        self._own(2, 66)
+        self._own(4, 66)
+
+    def test_the_last_flash(self):
+        self._own(2, 145)
+        self._own(2, 145, taps=True)
+
+    def test_three_dashes(self):
+        for number in (2, 22, 29):
+            self._own(number, 135)
+
+    def test_three_dashes_and_more_blows(self):
+        for number in (2, 29):
+            self._own(number, 135, taps=True)
+
     def test_how_those_fly(self):
         from blasts_oracle import compare_shot
 
@@ -206,6 +226,13 @@ class c_original_tests(unittest.TestCase):
                 (0x3C03D0, 0x4AECC0, dict(shot=c_guided, button=LIGHT)),
                 (0x3C03D0, 0x4AED08, dict(
                     shot=c_guided, button=LIGHT, level=2)),
+                (0x3C0A00, 0x4AED50, dict(
+                    shot=c_big_bang, burst=RECORDS[0x4AED98])),
+                (0x3A9140, 0x4AED98, dict(
+                    shot=c_big_burst, level=2, pitch=0.0)),
+                (0x3C0D60, 0x4AEF90, dict(shot=c_stalks)),
+                (0x3C0D60, 0x4AF068, dict(
+                    shot=c_stalks, heavy=True, level=2)),
                 (0x3A8520, 0x4AC2A0, dict(shot=c_kiai)),
                 (0x3A8520, 0x4AC2E8, dict(shot=c_kiai, heavy=True)),
                 (0x3DF4A0, 0x4B1F60, dict(shot=c_here, scale=0.7))):

@@ -24,12 +24,12 @@ from arika_native_special_data import (
     CARD_MOVES, OWN_SPECIAL_ACTIONS, RANKS, SHARED, SPECIAL_ACTIONS, SPECIALS)
 from arika_nimbus import mount
 from arika_shots import (
-    c_barrier, c_beamlet, c_blade, c_bomb, c_breath, c_bursts, c_circler,
-    c_comet, c_corner, c_cross, c_dashes, c_disc, c_drill, c_fire, c_first,
-    c_flash_down, c_gale, c_globe, c_grows, c_guided, c_gust, c_howl, c_kiai,
-    c_lengthens, c_lob, c_lump, c_mine, c_past, c_print, c_pulses, c_ray,
-    c_returns, c_rises, c_seeker, c_shot, c_shout, c_spat, c_spit, c_under,
-    c_wave)
+    c_barrier, c_beamlet, c_big_bang, c_blade, c_bomb, c_breath, c_bursts,
+    c_circler, c_comet, c_corner, c_cross, c_dashes, c_disc, c_drill, c_fire,
+    c_first, c_flash_down, c_gale, c_globe, c_grows, c_guided, c_gust, c_howl,
+    c_kiai, c_lengthens, c_lob, c_lump, c_mine, c_past, c_print, c_pulses,
+    c_ray, c_returns, c_rises, c_seeker, c_shot, c_shout, c_spat, c_spit,
+    c_stalks, c_under, c_wave, c_worn, model)
 from arika_sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8
@@ -4416,6 +4416,215 @@ def kiai(fighter, heavy):
             fighter.come_to_rest()
 
 
+
+# How much before its motion ends one goes on, by stance and strength.
+BANG_ENDS, STALK_ENDS = (-2, -1, -4, -3), (59, 60, 57, 58)  # 0x4F82F8
+
+
+def big_bang(fighter, heavy):
+    """0x2108E0, 0x210A40"""
+    slot, thrown = slot_of(fighter, 65), False
+    ends = BANG_ENDS[heavy + 2 * (fighter.m_stance != GROUND)]
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.gain(2)
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if not thrown:
+            if frame >= 20:
+                thrown, golden = True, fighter.m_super_form
+                record = 0x4AED50 + 144 * (heavy + 2 * golden)
+                shoot(fighter, c_big_bang, record, AT_FEET, (0.0, 10.0, 8.0),
+                      1 + 2 * golden, burst=RECORDS[record + 72],
+                      look='e02302', spin=(10 if heavy else 8, 0, 0))
+                fighter.sound(40)
+                fighter.sound(18, VOICE)
+        elif fighter.m_action.m_finished or frame >= (
+                fighter.m_action.length + ends):
+            fighter.come_to_rest()
+
+
+def stalk_energy(fighter, heavy):
+    """0x210F20, 0x211060: Krillin has one with other numbers."""
+    krillin = fighter.m_moves.m_number == 4
+    slot, thrown = slot_of(fighter, 66), False
+    ends = 999 if krillin else STALK_ENDS[
+        heavy + 2 * (fighter.m_stance != GROUND)]
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.gain(3)
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if not thrown:
+            if frame >= (29 if krillin else 24):
+                thrown, golden = True, fighter.m_super_form
+                look = 'e04314' if krillin else 'e02303'
+                shoot(fighter, c_stalks, (
+                    0x4AF0B0 if krillin else 0x4AEF90) + 72 * (
+                        heavy + 2 * golden), AT_FEET, (0.0, 10.0, 20.0),
+                    1 + golden, heavy=heavy, look=look, light=model(look))
+                fighter.sound(*(33, OWN) if krillin else (52,))
+                fighter.sound(23 if krillin else 11, VOICE)
+        elif fighter.m_action.m_finished or frame >= ends:
+            fighter.come_to_rest()
+
+
+
+
+# How long the last flash goes on, and until which frame (0x228430).
+FLASHES, FLASHES_END, FLASH_EACH = 70, 84, 8
+
+
+def last_flash(fighter, _heavy):
+    """0x228330, 0x228500: rays one after the other; pressing brings more."""
+    slot, phase, left = slot_of(fighter, 145), 0, FLASHES
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.keep_safe(20)
+    presses, = fighter.expect((LIGHT | HEAVY,) * 99)    # also while it waits
+    used, wait, fired, pitch, ends = 0, 0.0, 0, 0.0, 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame, golden = fighter.m_action.frame, fighter.m_super_form
+        data = RECORDS[0x4AD400 + 72 * golden]
+        if phase == 0:
+            if frame >= 5:
+                phase = 2
+                fighter.spend(cost_of(145))
+                fighter.stop_time('Center')
+                fighter.sound(25, VOICE)
+            continue
+        if phase == 2:
+            if fighter.m_action.m_index != 1:
+                continue
+            phase = 3
+            pitch = steep(fighter.m_position, fighter.m_other.m_position)
+        elif phase in (3, 4):
+            if phase == 3:
+                left -= 1
+                if left <= 0:
+                    phase = 4
+                    if fighter.m_other.m_state == HIT:
+                        fighter.sound(24, VOICE)
+            if presses.m_count > used:
+                used, wait = used + 1, wait - 1
+            wait -= 1
+            if wait <= 0:
+                wait += FLASH_EACH
+                ray = shoot(
+                    fighter, c_ray, 0x4AD400 + 72 * golden, RIGHT_HAND,
+                    level=1 + 2 * golden + (fired > 0), look='e02340')
+                ray.m_pitch, ray.m_aims = pitch, False
+                fired += 1
+                fighter.sound(0, OWN)
+            if frame >= FLASHES_END:
+                phase += 1
+                ends = fighter.m_action.length - (
+                    1 if fighter.m_stance == GROUND else 3)
+        elif fighter.m_action.m_finished or frame >= ends:
+            fighter.come_to_rest()
+        held = fighter.m_seen[0][1]
+        if held & 3:
+            fighter.m_angle = wrap(fighter.m_angle + data.m_steers * (
+                1 if held & 1 else -1))
+
+
+
+
+# Where one dashes by the directions, a button held or not: how steep, and
+# how far aside (0x4829F0, 0x4C1C40).
+SIDES = {8: 0, 9: 45, 1: 90, 5: 135, 4: 180, 6: 225, 2: 270, 10: 315}
+STEEPS = {8: (0, 0), 9: (-45, 0), 1: (-90, 0), 5: (-45, 180), 4: (0, 180),
+          6: (45, 180), 2: (90, 0), 10: (45, 0)}
+DIVES, DIVE, DIVE_SPEED = (3, 7, 11), 30, 3.0
+
+
+def endive(fighter, _heavy):
+    """0x222220, 0x2223F0: three dashes in a light, each where one wants."""
+    number, slot = fighter.m_moves.m_number, slot_of(fighter, 135)
+    phase = part = time = again = used = 0
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.m_careful = True
+    fighter.keep_safe(13)
+    presses, = fighter.expect((LIGHT | HEAVY,) * 99)
+
+    def follows():
+        nonlocal phase, part
+        phase, part = phase + 1, part + 1
+        fighter.play(slot, part, 0.02)
+    while True:
+        yield
+        fighter.advance()
+        if phase == 0:
+            if fighter.m_action.frame >= 5:
+                phase = 1
+                fighter.stop_time('Center')
+                fighter.spend(80)
+                if number == 22:
+                    fighter.sound(13, VOICE)
+                else:
+                    says(fighter, 11)
+            continue
+        if phase in (1, 5, 9):
+            if phase > 1:
+                fighter.m_tumble, fighter.m_angle = aim(fighter)
+            phase += 1
+        if phase in (2, 6, 10):
+            if fighter.m_action.frame < 11:
+                continue
+            phase, time, again = phase + 1, 0, 0
+            pitch, yaw = aim(fighter)
+            near, far = fighter.m_seen[0]
+            if near & (LIGHT | HEAVY):
+                if far & 0xF in SIDES:
+                    pitch, yaw = 0.0, yaw + math.radians(SIDES[far & 0xF])
+            elif near & 0xF in STEEPS:
+                steep_, side = STEEPS[near & 0xF]
+                pitch, yaw = math.radians(steep_), yaw + math.radians(side)
+            fighter.m_angle, fighter.m_tumble = wrap(yaw), pitch
+            along(fighter, pitch, DIVE_SPEED, 0.0)
+            fighter.m_worn = c_worn(fighter, 'e02372')
+            presses, = fighter.expect((LIGHT | HEAVY,) * 99)
+            used = 0
+            fighter.sound(53)
+            if number == 29 and phase in (7, 11):
+                fighter.sound(21 if phase == 7 else 22, VOICE)
+        elif phase in DIVES:
+            if phase == 11:
+                if presses.m_count > used:
+                    used, again = used + 1, again + 1 + (number == 29)
+                again += 1
+                if again >= 5:
+                    again = 0
+                    fighter.m_hit, fighter.m_struck = 0, False
+            fighter.m_unpushed = 1
+            fighter.drift()
+            fighter.m_worn.step()
+            time += 1
+            if time >= DIVE:
+                if phase == 11:
+                    fighter.m_tumble = 0.0
+                follows()
+                fighter.m_worn = None
+                fighter.halt()
+        elif fighter.m_action.m_finished:
+            if phase == 12:
+                fighter.face()
+                fighter.come_to_rest()
+            else:
+                follows()
+
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -4437,13 +4646,17 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            111: circle_of_discs, 112: cross_cut, 114: cells_storm,
            115: photon_storm, 116: hell_burst, 117: barrier, 118: shout,
            119: howl, 120: gale, 134: transform,
+           65: big_bang,
+           66: stalk_energy,
+           145: last_flash,
+           135: endive,
            147: blast_flurry,
            210: parry}                          # 10, as a card teaches it
 ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 118,
-          119, 120, 134, 147}
-ALL_OF_IT = {117, (5, 104)}                       # an ultimate one takes 240
+          119, 120, 134, 135, 147}
+ALL_OF_IT = {117, 145, (5, 104)}        # an ultimate one takes 240
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES
 NEEDS = {64: lambda fighter: bool(free_hands(fighter, LIGHT | HEAVY)),

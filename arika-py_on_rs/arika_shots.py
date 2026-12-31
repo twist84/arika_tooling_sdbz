@@ -63,17 +63,21 @@ def model(name):
 # The same for the moves that a card teaches.
 TAUGHT_MODELS = {
     8: 'e02245', 14: 'e09251', 17: 'e03254', 22: 'e10346', 31: 'e04268',
-    35: 'e11272', 40: 'e22276', 63: 'e01300', 64: 'e01301', 67: 'e09304',
-    71: 'e05308', 82: 'e12319', 90: 'e11379'}
-TAUGHT_FLARES = {57: 'eff/e27/e27294', 86: 'eff/e01/e01323',
-                 89: 'eff/e00/e00326'}
+    35: 'e11272', 40: 'e22276', 63: 'e01300', 64: 'e01301', 65: 'e02302',
+    67: 'e09304', 71: 'e05308', 82: 'e12319', 90: 'e11379', 135: 'e02372',
+    145: 'e02340', (2, 66): 'e02303', (4, 66): 'e04314'}
+TAUGHT_FLARES = {
+    57: 'eff/e27/e27294', 86: 'eff/e01/e01323', 89: 'eff/e00/e00326',
+    (2, 66): 'eff/e02/e02303', (4, 66): 'eff/e04/e04314'}
 
 
 def _taught(table, number, shared, own):
-    return [table[kind] for moves, bits in (
+    kinds = [kind for moves, bits in (
         (SHARED, shared), (CARD_MOVES.get(number, ()), own))
-            for place, (kind, *_rest) in enumerate(moves) if (
-                bits >> place & 1 and kind in table)]
+             for place, (kind, *_rest) in enumerate(moves) if (
+                 bits >> place & 1)]
+    return [table[key] for kind in kinds for key in (kind, (number, kind)) if (
+        key in table)]
 
 
 def models(number, shared=0, own=0):
@@ -624,6 +628,109 @@ class c_bursts(c_shot):
             self.m_owner, self.m_burst, self.m_hits, self.m_bone, level=2,
             pitch=0.0))
         self.m_owner.sound_far(40)
+
+
+class c_big_burst(c_late):
+    """0x3A9210, 0x3A93E0: the burst of the Big Bang Attack, which grows."""
+    STAYS, m_rises = True, None
+    BEATS, SWELLS = 5, 0.1
+
+    def start(self, place):
+        super().start(place)
+        self.m_size = (0.0,) * 3
+
+    def shows(self, name):
+        return name in ('BlAB', 'BlAC', 'BdCA')
+
+    def part(self, _name):
+        beat = math.sin(math.pi * (self.m_age % self.BEATS) / self.BEATS)
+        return 0.0, (1 + self.SWELLS * beat,) * 3, 1.0
+
+    def rise(self):
+        return self.m_level
+
+    def fly(self):
+        super().fly()
+        self.m_size = (self.m_data.m_looks * min(
+            1.0, self.m_time / self.WAITS),) * 3
+
+
+class c_big_bang(c_shot):
+    """0x3C0AD0: bursts wherever it ends."""
+
+    def shows(self, name):
+        return name in ('BlAA', 'BdAA')
+
+    def fly(self):
+        super().fly()
+        if self.m_state == FADES:
+            self._end()
+
+    def meet(self, stage=False, body=False):
+        super().meet(stage, body)
+        self._end()
+
+    def __init__(self, owner, data, hits, bone, offset, level, burst, **more):
+        super().__init__(owner, data, hits, bone, offset, level, **more)
+        self.m_burst = burst
+
+    def _end(self):
+        """0x3C0C60"""
+        self.m_state = ENDS
+        self.m_after.append(c_big_burst(
+            self.m_owner, self.m_burst, self.m_hits, self.m_bone,
+            level=self.m_level + 1, look=self.m_look, pitch=0.0))
+        self.m_owner.sound_far(40)
+
+
+class c_stalks(c_shot):
+    """0x3C0E30, 0x3C1170: a light one gets faster, a heavy one slower."""
+    CHANGES = (0.01, 3.0), (-0.005, 0.5)            # 0x4FC6EC
+
+    def __init__(self, *arguments, heavy=False, light=None, **more):
+        """`light` is the effect that goes along."""
+        super().__init__(*arguments, **more)
+        self.m_heavy, self.m_pace, self.m_light = heavy, 1.0, light
+
+    def rise(self):
+        return self.m_level
+
+    def start(self, place):
+        super().start(place)
+        if self.m_light:
+            self.flare(self.m_light, 0, True)
+
+    def fly(self):
+        more, most = self.CHANGES[self.m_heavy]
+        self.m_pace = (max if self.m_heavy else min)(
+            most, self.m_pace + more)
+        super().fly()
+
+    def _pace(self):
+        return self.m_data.m_speed * self.m_pace
+
+
+class c_worn:
+    """0x222220: a light around a fighter who dashes in it; it hits nobody."""
+    SPIN = math.radians(5)                  # about the way it goes
+    AHEAD, m_state, m_shown = 5.0, FLIES, 1.0
+    m_spin, m_size = (0.0, 0.0, 0.0), (1.0, 1.0, 1.0)
+
+    def __init__(self, fighter, look):
+        self.m_fighter, self.m_look, self.m_age = fighter, look, 0
+
+    m_place = property(lambda self: tuple(self.m_fighter.m_position))
+    m_yaw = property(lambda self: self.m_fighter.m_angle)
+    m_pitch = property(lambda self: self.m_fighter.m_tumble)
+
+    def step(self):
+        self.m_age += 1
+
+    def shows(self, name):
+        return not name.startswith('Fi')
+
+    def seen(self, _name):
+        return [(self.AHEAD, self.SPIN * self.m_age, (1.0, 1.0, 1.0), 1.0)]
 
 
 class c_curve:

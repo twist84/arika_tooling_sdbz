@@ -676,6 +676,8 @@ class c_fight_view:
         for fighter in fight.m_fighters:
             for cloud in fighter.m_clouds:
                 self._draw_shot(matrix, cloud)
+            if fighter.m_worn is not None:
+                self._draw_shot(matrix, fighter.m_worn)
         self._draw_blasts(matrix)
         self._draw_streaks(matrix)
         self._draw_flashes(matrix)

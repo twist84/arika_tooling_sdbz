@@ -53,7 +53,8 @@ Each fighter can learn two to six more, with commands like those that it has. Ma
 are the same for two or three fighters. The supers among them take the whole super
 gauge when their rank is 460 or 470, and 80 when it is 260 or 270.
 
-There are the six that others have without a card, and all of Goku but the Spirit Bomb:
+There are the six that others have without a card, and all of Goku but the Spirit
+Bomb:
 
 - Blast Flurry Fist (`0x229040`).
 - Instant Transmission (`0x21AA90`, also Cell): to a place above, below, near or far
@@ -62,6 +63,17 @@ There are the six that others have without a card, and all of Goku but the Spiri
 - Guided Kamehameha (`0x210270`): light and heavy are the left and the right hand,
   each with one wave. It waits where it is while the button is held, at least 45
   frames, and then goes straight to where the opponent is (`0x3C0680`).
+
+And those of Vegeta:
+
+- Final Flash (`0x228330`): a ray every 8 frames, sooner by one for each press; up and
+  down turn the fighter.
+- Endive (`0x222220`, also Cell and 29): three dashes, each 30 frames, where the pad
+  says. With a button held the directions are on the ground, else also up and down.
+  In the last one more presses make more blows.
+- Big Bang Attack (`0x2108E0`): bursts wherever it ends (`0x3C0C60`).
+- Stalk Energy (`0x210F20`): a light one gets up to three times as fast, a heavy one
+  half as fast (`0x3C1170`). Krillin has one with other numbers, the Homing Blast.
 
 ## Moves for everybody (`0x49F720`)
 
