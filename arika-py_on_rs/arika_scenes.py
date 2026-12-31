@@ -31,6 +31,11 @@ def entrance_script(number):
     return 'spt/fgt/def%02d.spt' % number
 
 
+def film_script(number):
+    """The camera of its throws and special moves."""
+    return 'spt/ply/pl%02d.spt' % number
+
+
 def winner_script(number):
     return 'spt/fgt/win%02d.spt' % number
 
@@ -246,7 +251,10 @@ class c_scene:
         return self.m_mine if mine else 1 - self.m_mine
 
     def _fighter(self, name):
-        return self.m_fighters[int(name[0]) - 1]
+        """0x2E1F50: me, the enemy, or by the number."""
+        return self.m_fighters[{
+            'M': self.m_mine, 'E': 1 - self.m_mine}.get(name[0]) if (
+                name[0] in 'ME') else int(name[0]) - 1]
 
     def _place(self, name):
         """0x2E0BD0: what turns a point beside somebody into the world."""
@@ -317,6 +325,22 @@ class c_scene:
         self._carried()
         self.m_camera.step()
         return over
+
+
+class c_film:
+    """0x1D9730: one script of a fighter shows a part of the match."""
+
+    def __init__(self, script, camera, fighters, mine, head=None):
+        self.m_mine, self.m_camera = mine, c_scene_camera(camera)
+        self.m_scene = c_scene(script, self.m_camera, c_veil(), fighters,
+                               mine, head)
+
+    def step(self):
+        """True once it is over."""
+        return self.m_scene.step()
+
+    def camera(self):
+        return self.m_camera.camera()
 
 
 def move(fighters, pose):

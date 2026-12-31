@@ -65,6 +65,7 @@ class c_native_scene:
         ee.call(START)                  # makes the functions of the language
         self.m_context = ee.call(CONTEXT)
         ee.write_int(self.m_context + 0x150, mine, 1)
+        ee.write_int(self.m_context + 0x48 + mine, 1, 1)    # 0x2E0E20
         ee.write_int(self.m_context + 0x44, sum(
             1 << flag for flag in flags), 4)
         self.m_data = self.m_camera + 0x10

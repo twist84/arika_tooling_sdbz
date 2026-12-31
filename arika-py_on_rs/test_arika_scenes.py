@@ -18,8 +18,8 @@ from arika_scene_script import (
     STRING, UPDATE, VARIABLE, c_machine, c_program, scripts)
 from arika_scenes import (
     LASTS, LOSER, SAME, c_after_a_match, c_before_a_match, c_curve,
-    c_glide, c_scene, c_scene_camera, c_veil, entrance_script, stage_script,
-    winner_script)
+    c_glide, c_scene, c_scene_camera, c_veil, entrance_script, film_script,
+    stage_script, winner_script)
 from arika_speech import BEGINS
 
 ELF, DATA = (os.environ.get(name) for name in (
@@ -375,9 +375,9 @@ class c_original_scene_tests(unittest.TestCase):
             file.seek(entry.offset)
             return file.read(entry.size)
 
-    def compare(self, name, mine=0, flags=(), frames=600):
+    def compare(self, name, mine=0, flags=(), frames=600, which=0):
         from scenes_oracle import c_native_scene
-        script, age, veil = scripts(self.read(name))[0], [0], c_veil()
+        script, age, veil = scripts(self.read(name))[which], [0], c_veil()
         two = [c_somebody(1, *one) for one in PEOPLE]
         ours = c_scene(script, c_scene_camera(CAMERA), veil, two, mine,
                        lambda fighter: fighter.m_head, flags)
@@ -450,6 +450,20 @@ class c_original_scene_tests(unittest.TestCase):
     def test_losers(self):
         self.compare(LOSER, 0, (), 280)
         self.compare(winner_script(28), 0, (2,), 280)
+
+    def films(self, numbers):
+        """Those of a super, for either side of the picture."""
+        for number in numbers:
+            for which in (0, 1):
+                with self.subTest(number=number, which=which):
+                    self.assertLess(self.compare(
+                        film_script(number), which, which=which), 50)
+
+    def test_supers_1(self):
+        self.films(NUMBERS[::2])
+
+    def test_supers_2(self):
+        self.films(NUMBERS[1::2])
 
     def test_same_scripts(self):
         self.assertEqual(set(SAME) & {1, 2, 3, 4, 5, 6, 7, 10, 12}, set())

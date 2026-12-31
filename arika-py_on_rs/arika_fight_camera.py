@@ -101,6 +101,18 @@ class c_fight_camera:
         self._place()
         self.m_angle = math.atan2(self.m_way[0], self.m_way[2])
 
+    def take_over(self, camera):
+        """0x2B3130: go on from where another camera is."""
+        eye, target, roll, self.m_view = camera
+        way = np.subtract(eye, target)
+        self.m_target = np.array(target, float)
+        self.m_distance = max(1e-3, float(np.linalg.norm(way)))
+        self.m_pitch = -math.asin(max(-1.0, min(
+            1.0, way[1] / self.m_distance)))
+        self.m_yaw = math.atan2(way[0], way[2])
+        self.m_roll = math.radians(roll)
+        self._place()
+
     def _places(self):
         return (np.array(self.m_left.m_position, float),
                 np.array(self.m_right.m_position, float))
