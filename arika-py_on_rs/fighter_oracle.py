@@ -84,7 +84,7 @@ STARTS_OF_SHOTS = (
     0x3C1330, 0x3D3BE0, 0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130, 0x3BF410,
     0x3ADE30, 0x3AAE40, 0x3BB6A0, 0x3BC3D0, 0x3D8960, 0x3D9BA0, 0x3DA730,
     0x3DB300, 0x3DC090, 0x3DD420, 0x3DF580, 0x3C04A0, 0x3A85F0, 0x3C0AD0,
-    0x3C0E30, 0x3CBD90, 0x3C1780, 0x3C3050)
+    0x3C0E30, 0x3CBD90, 0x3C1780, 0x3C3050, 0x3AE0B0)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -180,7 +180,7 @@ class c_native_fighter:
         self.m_record, self.m_holders = allocate(0x40), {0: ()}
         self.m_hung = None, 0
         nodes = ee.word(at + 0x7B0)
-        for offset in (24, 28, 32, 40, 48, 124):
+        for offset in (24, 28, 32, 40, 44, 48, 60, 72, 84, 92, 96, 124):
             write(nodes + offset, allocate(0x200), 4)
         table, nothing = allocate(0x100), 0xF30000
         write(ee.word(at + 0x1878), table, 4)
@@ -832,8 +832,9 @@ class c_native_match:
         for fighter in self.m_fighters:
             x, y, z = fighter._floats(0x30, 3)
             nodes = ee.word(fighter.m_at + 0x7B0)
-            ee.write(ee.word(nodes + 32) + 0x70, struct.pack(
-                '<4f', x, y, z, 1))
+            for offset in 32, 44, 60, 72, 84, 92, 96:
+                ee.write(ee.word(nodes + offset) + 0x70, struct.pack(
+                    '<4f', x, y, z, 1))
             turn, = fighter._floats(0x2C4, 1)
             c, s, ground = math.cos(turn), math.sin(turn), ee.word(
                 nodes + 28)
@@ -1093,6 +1094,10 @@ def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
             pair[0].take(hit, pair[1], angle, True, pitch)
             seen.add('blast')
         for left, right in zip(native.m_fighters, fighters):
+            if right.m_grown != 1 and abs(
+                    left._floats(0x318, 1)[0] - right.m_grown) > 1e-3:
+                raise AssertionError('frame %d: as large as %r' % (
+                    frame, right.m_grown))
             if native.m_thrown.count(left.m_at) != len(right.m_thrown):
                 raise AssertionError('frame %d: throws %d, not %d (%r)' % (
                     frame, native.m_thrown.count(left.m_at),

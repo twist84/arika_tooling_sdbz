@@ -65,7 +65,7 @@ TAUGHT_MODELS = {
     8: 'e02245', 14: 'e09251', 17: 'e03254', 22: 'e10346', 31: 'e04268',
     35: 'e11272', 40: 'e22276', 63: 'e01300', 64: 'e01301', 65: 'e02302',
     67: 'e09304', 69: 'e03306', 70: 'e03307', 71: 'e05308', 82: 'e12319',
-    90: 'e11379', 133: 'e01370', 135: 'e02372', 145: 'e02340',
+    90: 'e11379', 133: 'e01370', 135: 'e02372', 137: 'e03253', 145: 'e02340',
     (2, 66): 'e02303', (4, 66): 'e04314'}
 TAUGHT_FLARES = {
     57: 'eff/e27/e27294', 86: 'eff/e01/e01323', 89: 'eff/e00/e00326',
@@ -1753,6 +1753,25 @@ class c_shout(c_barrier):
         """0x3DE1D0"""
         super().start(place)
         self.flare(self.SEEN)
+
+
+class c_shouted(c_shot):
+    """0x3AE0B0, 0x3AE390: out of the mouth of a giant, and stays there."""
+
+    def fly(self):
+        self.m_from = self.m_place
+        if self.m_life <= 0:
+            self.m_state = GONE
+
+    def part(self, name):
+        """0x4ACC60, 0x4ACCE0, 0x4ACD60"""
+        late, inner = self.m_age - 5, name in ('HdAA', 'HdBA')
+        if late < 0:
+            return 0.0, (0.2 * self.m_age,) * 3, 0.502
+        wide = max(0.0, 1 + (0.05 if inner else 0.03) * late - (
+            0.005 * late * late))
+        return 0.0, (wide, wide, 1 + 0.05 * late), max(
+            0.0, 0.502 - 0.034 * late)
 
 
 class c_called(c_shot):

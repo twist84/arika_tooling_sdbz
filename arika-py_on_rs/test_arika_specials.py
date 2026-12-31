@@ -114,7 +114,11 @@ GRIPS = {(281, 0): ((11, 25, 0),), (281, 2): ((0, 0, 23), (0, 0, 11)),
          (285, 0): ((14, 17, 0),), (285, 23): ((14, 17, 0),),
          (285, 4): ((1, 2, 15), (2, 3, 5), (3, 4, 5)),
          (285, 10): ((1, 2, 16), (2, 3, 5)), (285, 18): ((1, 1, 19),),
-         (331, 0): ((11, 25, 0),), (331, 2): ((0, 0, 23), (0, 0, 11))}
+         (331, 0): ((11, 25, 0),), (331, 2): ((0, 0, 23), (0, 0, 11)),
+         (374, 5): ((1, 2, 15),),
+         (374, 7): ((1, 2, 15),), (374, 9): ((1, 2, 10), (2, 3, 10)),
+         (374, 14): ((6, 11, 1), (14, 18, 1)), **{
+             (374, part): ((5, 9, 1),) for part in (11, 12, 13, 15, 16)}}
 
 
 class c_grip_hits(c_shot_hits):
@@ -123,7 +127,11 @@ class c_grip_hits(c_shot_hits):
     def __missing__(self, key):
         slot, part = key
         slot -= 300 * (slot > 500)
-        if slot not in (281, 285, 331):
+        if (slot, part) == (374, 1):                # a blow, and then hands
+            self[key] = [a_hit(first=0, last=7, kind=4, damage=8,
+                               flags=0x10010011)]
+            return self[key]
+        if slot not in (281, 285, 331, 374):
             return super().__missing__(key)
         self[key] = [a_hit(first=first, last=last, damage=damage, flags=(
             0x30000103 if damage else 0x103)) for first, last, damage in (

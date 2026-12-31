@@ -80,7 +80,7 @@ And those of Vegeta:
 - Stalk Energy (`0x210F20`): a light one gets up to three times as fast, a heavy one
   half as fast (`0x3C1170`). Krillin has one with other numbers, the Homing Blast.
 
-And two of Piccolo:
+And those of Piccolo:
 
 - The ball that is called back (kind 69, `0x213180`, also King Piccolo): it follows
   the opponent all the time and gets slower. The same move again turns it to where
@@ -88,6 +88,13 @@ And two of Piccolo:
   its speed and life again (`0x3C1FB0`); that of King Piccolo gets 1.4 times as
   fast. There is one at a time, and it cannot be called while it still turns.
 - Kind 70 (`0x2139B0`): a straight shot from the head.
+- Kind 137 (`0x223560`, also King Piccolo): flies at the opponent for up to 60
+  frames (`0x223BF0`). A blow that is not blocked takes hold (`0x223920`). Then he
+  punches for 85 frames (`0x223EA0`); each press makes the punches faster by 0.15,
+  up to 4.2 times. Below 3 he grows to twice his size and throws (`0x224390`),
+  below 4.2 to 2.5 times and breathes once (`0x2248B0`), and else to 3 times and
+  breathes three times (`0x224E20`). The computer presses by how well its opponent
+  has played.
 
 ## Moves for everybody (`0x49F720`)
 

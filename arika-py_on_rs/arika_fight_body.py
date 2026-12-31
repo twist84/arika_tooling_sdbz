@@ -103,7 +103,8 @@ class c_skeleton:
     def world(self, fighter):
         """The matrix of the whole fighter: its place, turn and size."""
         x, y, z = fighter.m_position
-        size, half = fighter.m_moves.m_size, fighter.m_angle / 2
+        size = fighter.m_moves.m_size * fighter.m_grown
+        half = fighter.m_angle / 2
         if fighter.m_turn is not None:              # around its middle
             return turned(dict(
                 translation=(x, y, z), rotation=fighter.m_turn,
@@ -139,7 +140,8 @@ class c_skeleton:
             if name in self.m_index:
                 bone = world @ self.bone(name, known)
                 out.append(((bone @ (x, y, z, 1.0))[:3],
-                            radius * fighter.m_moves.m_size))
+                            radius * fighter.m_moves.m_size * (
+                                fighter.m_grown)))
         return out
 
     def point(self, fighter, name, offset=(0.0, 0.0, 0.0)):

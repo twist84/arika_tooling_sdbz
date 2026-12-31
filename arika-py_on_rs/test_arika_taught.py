@@ -24,13 +24,13 @@ from test_arika_specials import (
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
 NOT_YET = {19, 38, 68, 72, 73, 74, 78, 79, 80, 81, 83, 85, 87, 88,
-           136, 137, 139, 141, 142, 143, 144, 146, 148, 149, 150, 151,
+           136, 139, 141, 142, 143, 144, 146, 148, 149, 150, 151,
            152, 153}
 BOTH = 0x240                            # light and heavy together
 
 
 class c_longer(c_long):
-    FRAMES = {**c_long.FRAMES, 326: 60, 626: 60}
+    FRAMES = {**c_long.FRAMES, 326: 60, 626: 60, 374: 90, 674: 90}
 
 
 def bits(kind):
@@ -222,6 +222,33 @@ class c_original_tests(unittest.TestCase):
                 [0] * 60 + move + [0] * 8 + move + [0] * 120)
             with self.subTest(number=number, heavy=heavy):
                 self._compare(None, number, script, own=1 << place)
+
+    def _giant(self, number, taps, leaps=False, guards=False):
+        """How often the button is pressed makes him larger."""
+        from fighter_oracle import compare
+        place, row = next((place, row[2][0]) for place, row in enumerate(
+            CARD_MOVES[number]) if row[0] == 137)
+        script = ([JUMP] * 3 + [0] * 14 if leaps else []) + enter(
+            [way & ~0x20 for way in row[2:-1]], row[-1], after=0) + (
+                taps * 1000)[:520]
+        return compare(
+            self.m_elf, (number, 1), frames=len(script), lengths=c_longer(),
+            positions=((-12, 0, 0), (12, 0, 0)), hits=c_grip_hits(),
+            script=lambda index, frame: script[frame] if not index else (
+                0x80 if guards else 0),
+            meets=near, blasts=shots, gauge=240, own=1 << place)
+
+    def test_the_giant_throws(self):
+        self.assertIn(51, self._giant(3, [0]))
+
+    def test_the_giant_breathes(self):
+        self.assertIn(51, self._giant(3, [LIGHT, *[0] * 9]))
+
+    def test_the_giant_breathes_three_times(self):
+        self.assertIn(51, self._giant(30, [LIGHT, 0, HEAVY, 0], True))
+
+    def test_nobody_grabs_who_blocks(self):
+        self.assertNotIn(51, self._giant(3, [0], guards=True))
 
     def test_the_spiral(self):
         self._own(3, 70)

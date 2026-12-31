@@ -16,7 +16,7 @@ from arika_beams import c_beam, c_beam_kind
 from arika_commands import c_command, c_pad, strength
 from arika_fighter_homing import aim
 from arika_fighter_throws import (
-    FLOORED, HELD, SKIPS, SLAMMED, THROWN, c_grip)
+    BOUNCES, FLOORED, HELD, SKIPS, SLAMMED, THROWN, c_grip)
 from arika_limbs import TIP, grown
 from arika_native_shot_data import RECORDS
 from arika_native_sound_data import OWN, SHOUTS, VOICE, VOICES
@@ -29,8 +29,8 @@ from arika_shots import (
     c_drill, c_fire, c_first, c_flash_down, c_gale, c_globe, c_grows,
     c_guided, c_gust, c_howl, c_kiai, c_lengthens, c_lob, c_lump, c_mine,
     c_past, c_print, c_pulses, c_ray, c_returns, c_rises, c_seeker, c_shot,
-    c_shout, c_spat, c_spirit, c_spit, c_stalks, c_under, c_wave, c_worn,
-    model)
+    c_shout, c_shouted, c_spat, c_spirit, c_spit, c_stalks, c_under, c_wave,
+    c_worn, model)
 from arika_sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8
@@ -4764,6 +4764,259 @@ def spiral(fighter, heavy):
 
 
 
+
+# 0x482B20: the punches, how the opponent takes them and where they flash.
+PUNCHES = 11, 12, 13, 14, 15, 16, 15
+TAKES = 150, 151, 151, 153, 154, 154
+GIANT_FISTS = 'LHand', 'RFoot', 'RShin', 'LFoot', 'LHand', 'RHand', 'LHand'
+HARDEST, HARDER, PUNCHES_FOR = 4.2, 0.15, 85
+# How much larger, by the finish, and the frames of the last one (0x482EC0).
+GIANTS, BREATHS = (1.0, 1.5, 2.0), ((19, 22), (35, 39), (75, 86))
+# Voices of 3 and of 30, and the sound of the breath.
+TAKEN = 44                              # a blow, on the guard
+GIANT_SAYS = ((26, 14, 10, 24, 25, 30), (22, 23, 17, 24, 17, 28))
+
+
+class c_giant:
+    """0x223A30 to 0x225440: many punches, and then he grows."""
+
+    def __init__(self, fighter):
+        self.m_fighter, self.m_got = fighter, False
+        self.m_slot = slot_of(fighter, 137)
+        self.m_says = GIANT_SAYS[fighter.m_moves.m_number == 30]
+
+    def take(self, two):
+        """0x223A30"""
+        me = self.m_fighter
+        self.m_got, me.m_touch, me.m_tumble = True, None, 0.0
+        me._lands_first()
+        me.m_specials.reset()
+        self.m_grip = grip = c_grip(me)
+        grip.m_slot, grip.m_spins = self.m_slot, True
+        me.face()
+        x, _y, z = me.ahead()
+        far = 8.5 * me.m_moves.m_size
+        two.m_position = [me.m_position[0] + x * far, me.m_position[1],
+                          me.m_position[2] + z * far]
+        two.face()
+        two.enter(HELD)
+        grip.mine(PUNCHES[0], 0.02)
+        two.play(151, 0, 0.17)
+        two.advance()
+        grip.careful(True, True)
+        me.sound(self.m_says[1], VOICE)
+        self.m_presses, = me.expect((LIGHT | HEAVY,) * 9)   # 0x4F83A0
+
+    def frames(self, speed=1.0, held=False):
+        """One more frame of both, and which of the motion it is."""
+        me, grip = self.m_fighter, self.m_grip
+        it = grip.m_it
+        me.advance(speed)
+        grip.drift(me)
+        if grip.m_held:
+            it.advance()
+            grip.drift(it, False)
+            if held:
+                self.lifts()
+            grip.keep()
+        grip.guard()
+        return grip.frame()
+
+    def lifts(self):
+        """0x225520: the chest of the other one in his right hand."""
+        me, it = self.m_fighter, self.m_grip.m_it
+        size = me.m_grown * me.m_moves.m_size
+        it.m_rising = True
+        hand = me.reach(me, 'RHand', (0.0, 0.0, 0.0))
+        chest = me.reach(it, 'Chest', (0.0, 0.0, 0.0))
+        x, _y, z = me.ahead()
+        it.m_position = [a - b + c + size * d for a, b, c, d in zip(
+            it.m_position, chest, hand, (0.8 * x, 0.6, 0.8 * z))]
+
+    def hits(self, index, bone, one):
+        """The blow, with its sound and its flash."""
+        me, grip = self.m_fighter, self.m_grip
+        hit = me.motion_hits()[index]
+        me.spark(hit.m_spark, me.reach(one, bone, (0.0, 0.0, 0.0)))
+        grip.m_it.struck(hit.m_sound)
+        grip.hurt(index, me.motion_hits())
+
+    def punches(self):
+        """0x223EA0"""
+        me, grip = self.m_fighter, self.m_grip
+        it, power, time, which, done = grip.m_it, 1.0, 0, 0, 0
+        phase = 0
+        while True:
+            yield
+            frame = self.frames(power if phase < 10 else 1.0)
+            time += 1
+            if phase == 0:
+                more = self.m_presses.m_count
+                if me.m_computer is not None:
+                    skill = it.m_rating.m_skill if it.m_rating else 0
+                    more = skill >= 20 or skill >= 10 and not time % 4
+                if more:
+                    power = min(HARDEST, power + HARDER)
+                    self.m_presses.m_count = max(
+                        0, self.m_presses.m_count - 1)
+                hits = me.motion_hits()
+                if done < len(hits) and frame >= hits[done].m_first:
+                    it.play(TAKES[hits[done].m_kind % 6], 0, 0.0)
+                    self.hits(done, GIANT_FISTS[which], me)
+                    done += 1
+                if not me.m_action.m_finished:
+                    continue
+                if time < PUNCHES_FOR:
+                    which, done = (which + 1) % 7, 0
+                    me.play(self.m_slot, PUNCHES[which], 0.02)
+                    continue
+                phase = 10
+                grip.mine(3, 0.02, False)
+                grip.its(4, 0.02, False)
+            elif frame >= 18:
+                me.sound(42)
+                it.m_rising = me.m_rising = False
+                return 0 if power < 3 else 1 if power < HARDEST else 2
+
+    def finishes(self, which):
+        """0x224390, 0x2248B0, 0x224E20"""
+        me, grip, says = self.m_fighter, self.m_grip, self.m_says
+        phase, breath, more = 0, 0, GIANTS[which]
+        while True:
+            yield
+            frame = self.frames(held=which > 0 or phase < 20)
+            if phase == 0:
+                if frame >= 33:
+                    phase = 10
+            elif phase == 10:
+                if me.m_action.m_finished:
+                    phase = 11
+                    grip.mine(5 + 2 * which, advance=False)
+                    grip.its(6 + 2 * which, advance=False)
+                    me.m_rising = False
+                else:
+                    me.m_grown += more / 50
+            elif phase == 11 and which == 2:        # 0x2250A0
+                begins, ends = BREATHS[breath]
+                if breath == 2 and frame == begins - 15:
+                    me.sound(says[3], VOICE)
+                if frame >= ends:
+                    breath += 1
+                    self.hits(breath > 2, 'Chest', grip.m_it)
+                    self.shouts(breath > 2)
+                    if breath > 2:
+                        phase = 21
+                        self.throws()
+                    else:
+                        me.sound(says[4], VOICE)
+            elif phase == 11:
+                if which and frame >= 20:
+                    phase = 12
+                    me.sound(says[3], VOICE)
+                elif not which and frame >= 39:
+                    phase = 21
+                    self.hits(0, 'LHand', me)
+                    me.sound(says[2], VOICE)
+                    self.throws()
+            elif phase == 12:
+                if frame >= 42:
+                    phase = 21
+                    self.hits(0, 'Chest', grip.m_it)
+                    self.shouts(0)
+                    self.throws()
+            elif phase == 21:
+                if me.m_action.m_finished:
+                    phase = 30
+                    grip.mine(17, 0.17, False)
+            elif phase == 30:
+                smaller = me.m_grown - more / 25
+                if smaller > 1:
+                    me.m_grown = smaller
+                else:
+                    me.play(self.m_slot, 18, 0.02)
+                    me.come_to_rest()
+
+    def shouts(self, large):
+        """0x2256E0"""
+        me = self.m_fighter
+        shoot(me, c_shouted, 0x4ACE30 + 72 * large, HEAD, (0.0, -1.5, 0.0),
+              0, look='e03253', pitch=math.pi / 6, spin=20)
+        me.sound(self.m_says[5], OWN)
+
+    def throws(self):
+        """0x1CB7C0: fast and down, and up again from the floor."""
+        me, it = self.m_fighter, self.m_grip.m_it
+        self.m_grip.release()
+        it.m_careful = it.m_rising = False
+        x, _y, z = me.ahead()
+        it.m_speed, it.m_pull = [5.0 * x, -3.0, 5.0 * z], [0.0, -0.11, 0.0]
+        it.m_drag = [0.0] * 3
+        it.play(158, 0, 0.02)
+        it.advance()
+        it.enter(HIT, (THROWN, BOUNCES, 0))
+        it.keep_safe(240)
+
+
+def giant(fighter, _heavy):
+    """0x223560, 0x223BF0: flies at the opponent and takes it."""
+    arms = c_giant(fighter)
+    fighter.face()
+    fighter.play(arms.m_slot, 0, 0.02)
+    fighter.sound(arms.m_says[0], VOICE)
+    fighter.keep_safe(10)
+    phase = time = 0
+
+    def touches():
+        """0x223920: takes hold, but not of who blocks or hits as well."""
+        two = fighter.m_other
+        if fighter.m_met or two.m_state == TAKEN:
+            stops()
+        else:
+            arms.take(two)
+    fighter.m_touch = touches
+
+    def stops():
+        """0x223E00"""
+        nonlocal phase
+        phase, fighter.m_touch = 30, None
+        fighter.halt()
+        fighter.m_tumble, fighter.m_careful = 0.0, False
+        fighter.play(arms.m_slot, 2, 0.0)
+    while True:
+        yield
+        if arms.m_got:
+            break
+        fighter.advance()
+        fighter.drift()
+        time += 1
+        if phase == 0:
+            if fighter.m_action.frame >= 3:
+                phase = 1
+                fighter.spend(240)
+                fighter.stop_time('Center')
+        elif phase == 1:
+            phase = 2
+            pitch, fighter.m_angle = aim(fighter)
+            fighter.m_tumble, fighter.m_careful = pitch, True
+            along(fighter, pitch, 3.5, 0.0)
+            fighter.play(arms.m_slot, 1, 0.0)
+            fighter.sound(8)
+        elif phase == 2:
+            if time >= 60:
+                stops()
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+    which = yield from _begun(arms.punches())
+    yield from arms.finishes(which)
+
+
+def _begun(script):
+    """The frame in which it takes hold is the first one already."""
+    next(script)
+    return (yield from script)
+
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -4792,13 +5045,14 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            133: spirit_bomb,
            69: called_ball,
            70: spiral,
+           137: giant,
            147: blast_flurry,
            210: parry}                          # 10, as a card teaches it
 ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 118,
           119, 120, 134, 135, 147}
-ALL_OF_IT = {117, 133, 145, (5, 104)}        # an ultimate one takes 240
+ALL_OF_IT = {117, 133, 137, 145, (5, 104)}        # an ultimate one takes 240
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES
 NEEDS = {69: lambda fighter: not (                  # 0x213420
