@@ -26,6 +26,7 @@ from arika_last_fight import MODELS as LAST_MODELS, PIECES as COME_AND_GO, RING
 from arika_limbs import CHICHI, STAFF, TAIL, staff
 from arika_fighter_specials import GLOWS
 from arika_models import build_gltf, local_matrix, parse_model
+from arika_outline import c_outline
 from arika_planet import part_of
 from arika_stage_background import STAGE_CLASS_RGB
 from arika_stage_break_preview import c_stage_break_preview
@@ -64,6 +65,7 @@ class c_body:
             document = build_gltf(model, texture_path=path,
                                   clamp_skin_weights=True)
         self.m_actor = c_actor(renderer, document.to_document())
+        self.m_outline = c_outline(renderer, self.m_actor)
         self.m_skeleton = skeleton
         self.m_motions = skeleton.m_motions
         self.m_hands, self.m_open = resolve_hands(model), (0, 0)
@@ -127,7 +129,8 @@ class c_body:
         hands = sample_hands(motion, [action.m_state['sample_time']],
                              initial=self.m_open)[0]
         self.m_open = hands['left'], hands['right']
-        self.m_golden = fighter.m_super_form
+        self.m_golden, self.m_flesh = fighter.m_super_form, fighter.m_flesh
+        self.m_tint, self.m_line = fighter.m_tint.m_now, fighter.m_line.m_now
         self.m_swords = set() if fighter.m_sword is None else {
             fighter.m_sword.m_blade} | (
                 {SWORDS[27][0], OTHER[0]} if fighter.m_sword.m_both else set())
@@ -202,6 +205,8 @@ class c_body:
         shown = self.m_shown | {hand['name'] for hand in (
             self.m_hands['L'][self.m_open[0]],
             self.m_hands['R'][self.m_open[1]]) if hand}
+        if self.m_flesh:                            # 0x35C370
+            shown = shown | {'MeshFlesh'}
         if self.m_golden and GOLDEN in self.m_actor.names():
             shown = shown - {'MeshHair'} | {GOLDEN}
         if self.m_swords and OTHER[0] in self.m_swords:     # 0x361240
@@ -514,6 +519,8 @@ class c_fight_view:
 
     def _draw_whip(self, matrix, whip):
         """0x3CF100: bent along its joints."""
+        if whip.m_most is None:
+            self._draw_gathering(matrix, whip)
         if whip.m_most is None or whip.m_wide <= 1e-3:
             return
         actor, bones = self.m_shots[whip.m_look], whip.bones()
@@ -527,6 +534,16 @@ class c_fight_view:
                     batch, matrix if 'bones' in batch else matrix @ (
                         actor.m_worlds[batch['node']]),
                     (1, 1, 1, 1), 'light', 0.0)
+
+    def _draw_gathering(self, matrix, whip):
+        """0x32AF70: it beats at the hand while the whip is charged."""
+        actor, owner = self.m_shots[whip.m_look], whip.m_owner
+        place = matrix @ place_matrix(
+            owner.reach(owner, 'RHand', (2.0, 0.0, 0.5)), scale=(
+                0.5 + 0.1 * math.sin(math.pi / 5 * whip.m_age),) * 3)
+        for batch in actor.m_batches:
+            if batch['name'].startswith('Fi'):
+                self.m_renderer.draw(batch, place, (1, 1, 1, 1), 'light', 0.0)
 
     def _draw_shot(self, matrix, shot):
         if shot.m_place is None or shot.m_look is None:
@@ -701,7 +718,12 @@ class c_fight_view:
                     place = matrix @ body.m_world
                     if 'bones' not in batch:
                         place = place @ body.m_actor.m_worlds[batch['node']]
-                    render.draw(batch, place, limit=0.5)
+                    render.draw(batch, place, body.m_tint, limit=0.5)
+            if index != eyes:
+                one = fight.m_fighters[index]
+                body.m_outline.draw(
+                    shown, matrix, body.m_world, self.m_seen[0],
+                    one.m_position, one.m_moves.m_size, body.m_line)
         if last is not None:
             self._draw_last(matrix, last)
         for fighter in fight.m_fighters:

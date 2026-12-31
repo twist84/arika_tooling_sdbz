@@ -677,6 +677,7 @@ class c_fight:
             skeleton.step(fighter)
         for fighter in self.m_fighters:
             fighter.carry_sword()
+            fighter.color()
 
     def _meets(self, one, two, hit):
         """0x2ADCE0, 0x2AE460: spheres of a blow on spheres of a body."""

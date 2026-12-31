@@ -39,6 +39,7 @@ from arika_native_sound_data import (
     OWN_HIT_SOUNDS, SILENT, SPARK, STILL, VOICE, WHISTLE, WHISTLE_BEFORE)
 from arika_native_stage_break_runtime import quaternion_product
 from arika_nimbus import mount
+from arika_tint import BLACK, c_tint
 from arika_pose import sample_native_track
 from arika_skills import (
     ALL_HITS, GUARD_CANCEL, LEAST_DEFENCE, MOST_ATTACK, SHOTS_ONLY, c_skills)
@@ -98,6 +99,13 @@ NEAR, FAR, CEILING = 4.0, 100.0, 250.0
 BEHIND, TURN_NEAR, TURN_STEP = 1.745329, 5.0, 0.1221731    # 100 and 7 degrees
 CATCH, CATCH_FALL = 3.5, 0.1    # how close to the floor one comes down to it
 BALL, LOWEST = 1.5, -10.0       # a ball looks for the floor; below is nothing
+
+
+# The line around one with armour, against shots or blows or both (0x47C4E0);
+# how it lights up when that takes one (0x47C500); a Super Saiyan (0x494950).
+BLUE_LINE, RED_LINE = (0.0, 0.0, 0.6, 1.0), (0.6, 0.0, 0.0, 1.0)
+BLUE, RED = (0.1, 0.1, 1.0, 1.0), (1.0, 0.3, 0.3, 1.0)
+GILDED = 1.0, 1.0, 0.6, 1.0
 
 
 class c_moves:
@@ -552,6 +560,9 @@ class c_fighter:
         self.m_flares = []                          # effects of special moves
         self.m_lean = 0.0                           # of a beam that hit it
         self.m_glow = None                          # of which special move
+        self.m_tint, self.m_line = c_tint(), c_tint(BLACK)
+        self.m_lined, self.m_gilded = 0, False      # for what the line is
+        self.m_flesh = False                        # of 26, in the hand
         self.m_slot, self.m_action = None, None
         self.play(101)
 
@@ -866,7 +877,8 @@ class c_fighter:
         elif self.m_state == SPECIAL:               # 0x1E2D70
             self.m_careful = self.m_landed = False
             self.m_presses, self.m_glow, self.m_next = [], None, None
-            self.m_worn, self.m_grown = None, 1.0
+            self.m_worn, self.m_grown, self.m_flesh = None, 1.0, False
+            self.m_tint.end(4)
             self.m_unseen = self.m_keeps_view = False
             if self.m_ball is not None:             # 0x2133C0
                 self.m_ball.m_steered = False
@@ -899,6 +911,7 @@ class c_fighter:
         elif before == HIT:
             self.m_careful = self.m_still = False
             self.m_worn = None                      # 0x3156C0
+            self.m_tint.end(4)
         elif before in REACTIONS:
             self.m_careful = self.m_still = False
             if before in (CATCHES, KEEPS):
@@ -1375,7 +1388,7 @@ class c_fighter:
                 self.m_skills.stands(hit.m_kind, bool(hit.m_flags & 0x80)))
             if stands:                              # 0x1CD598
                 self.stop(hit.m_stop)
-                self.shake(2, 0.5)                  # 0x1F0D80
+                self.bears()
                 self.m_skills.absorbs()
             else:
                 self.enter(HIT, (kind, hit, angle))
@@ -1577,6 +1590,33 @@ class c_fighter:
         if self.m_sword is not None:
             self.m_sword.ask(what, self._hand_place(),
                              self.m_action.frame >= frame if frame else True)
+
+    def color(self):
+        """0x1F1B70: once a frame, when it does not stand still."""
+        armour = self.m_skills.m_armour
+        if armour != self.m_lined:                  # 0x1F0B70
+            self.m_lined = armour
+            for slot in (2, 3):
+                self.m_line.end(slot)
+            if armour:
+                self.m_line.begin(*(2, RED_LINE) if armour == 3 else (
+                    3, BLUE_LINE))
+        if self.m_super_form != self.m_gilded:      # 0x2DE7D0
+            self.m_gilded = self.m_super_form
+            for tint in (self.m_tint, self.m_line):
+                tint.end(6)
+                if self.m_gilded:
+                    tint.begin(6, GILDED)
+        if self.m_stop <= 0:
+            self.m_tint.step()
+            self.m_line.step()
+
+    def bears(self):
+        """0x1F0D80: a blow that does not move it is seen all over it."""
+        kinds = self.m_skills.m_armour
+        slot, color = {1: (3, BLUE), 3: (2, RED)}.get(kinds, (0, BLUE))
+        self.m_tint.begin(slot, color, 3.0, 7.0, 3.0)
+        self.shake(2, 0.5)
 
     def carry_sword(self):
         if self.m_sword is not None and self.m_stop <= 0:
