@@ -1,22 +1,26 @@
-"""Runs the way to the other area of stage 4 with the code of a supplied ELF.
+"""Runs the way to the other area with the code of a supplied ELF.
 
-0x256D80 begins it and 0x256EE0 plays it, for two fighters that only have a
-place and a speed. What it asks for goes into the log of `c_native_last`.
+0x256D80 begins that of stage 4 and 0x256EE0 plays it, for two fighters that
+only have a place and a speed; 0x27E0F0 and 0x27E820 are those of stage 3. What
+they ask for goes into the log of `c_native_last`. `asks` is the question of a
+stage whether a blow leads there: 0x252BC0 and 0x279850.
 """
 import struct
 
 from last_fight_oracle import c_native_last
 from scenes_oracle import number
 
+SCENES = {3: (0x27E0F0, 0x27E820), 4: (0x256D80, 0x256EE0)}
+ASKS = {3: 0x279850, 4: 0x252BC0}
 WORLD, CAMERAS = 0x4FE4F8, 0x4FE500
 # Dust, its place, turn, size and colour.
 DUST = 0x3899D0, 0x38A0B0, 0x38A0F0, 0x38A120, 0x38A150, 0x38A180
 
 
 class c_native_way(c_native_last):
-    def __init__(self, elf, area, places, lasts):
+    def __init__(self, elf, area, places, lasts, stage=4, behind=False):
         """`lasts` is after how many frames the blow of the first is over."""
-        super().__init__(elf, (0x256D80, 0x256EE0))
+        super().__init__(elf, SCENES[stage])
         ee, say = self.m_ee, self._say
         nothing = lambda *_: 0
         self.m_area, self.m_ends = area, lasts
@@ -31,6 +35,7 @@ class c_native_way(c_native_last):
         ee.write_int(WORLD, world, 4)
         ee.write_int(world, ee.allocate(0x100), 4)
         ee.write_int(ee.word(world) + 52, 0x7F0000, 4)      # asks nobody
+        ee.write_int(self.m_people[0] + 0x520, 2 * behind, 4)
         for who in self.m_people:
             for offset in (0x1840, 0x1844, 0x1870, 0x1888):
                 ee.write_int(who + offset, ee.allocate(0x40), 4)
@@ -47,6 +52,7 @@ class c_native_way(c_native_last):
             0x300E10: lambda who, at, *_: self._keeps(who, 1, at),
             0x301130: lambda who, at, *_: self._keeps(who, 2, at),
             0x23A430: lambda _stage, state, *_: say('area', state),
+            0x1E56F0: lambda _sounds, blow, *_: say('shouts', blow),
             0x1E57F0: lambda _sounds, sound, *_: say('own', sound),
             0x240E20: lambda bank, sound, *_: say('thud', bank, sound),
             0x1A4CE0: self._crosses,
@@ -59,7 +65,7 @@ class c_native_way(c_native_last):
         ee.m_stubs.update(dict.fromkeys((
             0x1D0180, 0x1D2C50, 0x300FA0, 0x301CC0, 0x301B20, 0x1E61B0,
             0x1E6130, 0x1F5440, 0x1D2E10, 0x2B1C00, 0x23AAE0, 0x106AC0,
-            0x1C4550, 0x1A5B80, 0x1CB5E0, *DUST), nothing))
+            0x1C4550, 0x1C6140, 0x1A5B80, 0x1CB5E0, *DUST), nothing))
 
     def _gives(self, out, place):
         self.m_ee.write(out, struct.pack('<4f', *place, 1.0))
@@ -118,3 +124,26 @@ class c_native_way(c_native_last):
     def places(self):
         return [tuple(round(one, 2) for one in self.m_moves[who][0])
                 for who in self.m_people]
+
+    def view(self):
+        """Eye and target of the camera of the film."""
+        ee = self.m_ee
+        camera = ee.word(ee.word(CAMERAS) + 144) + 16
+        return (self._floats(camera + 0x150, 3),
+                self._floats(camera + 0x160, 3))
+
+    def asks(self, stage, hit, angle, stance, flags, floors):
+        """Does this hit lead there? `hit` are the bytes of its data."""
+        ee, two = self.m_ee, self.m_people[1]
+        data = ee.allocate(64)
+        ee.write(data, hit)
+        ee.write_int(two + 0x3B4, data, 4)
+        ee.write(two + 0x3C4, struct.pack('<f', angle))
+        ee.write_int(two + 0x1854, stance, 4)
+        ee.write_int(ee.word(two + 0x1888) + 4, flags, 4)
+        for who, floor in zip(self.m_people, floors):
+            touched, thing = ee.allocate(0x100), ee.allocate(16)
+            ee.write_int(who + 0x394, touched, 4)
+            ee.write_int(touched + 184, thing, 4)
+            ee.write_int(thing + 8, floor, 4)
+        return ee.call(ASKS[stage], self.m_stage, *self.m_people) & 0xFF

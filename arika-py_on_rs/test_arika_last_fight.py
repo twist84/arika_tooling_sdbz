@@ -183,7 +183,7 @@ class c_original_last_tests(unittest.TestCase):
         """0x1C6210, a frame here and there and in its order."""
         ee = self._ee()
         films = {ee.word(ee.word(at + 4)): at for at in (
-            *range(0x4F8B70, 0x4F8C10, 16), 0x4FC818)}
+            *range(0x4F8B70, 0x4F8C10, 16), 0x4FC818, 0x4F8990)}
         self.assertEqual(set(films), set(FILMS))
         for place, at in films.items():
             camera, out = ee.allocate(0x500), ee.allocate(0x400)

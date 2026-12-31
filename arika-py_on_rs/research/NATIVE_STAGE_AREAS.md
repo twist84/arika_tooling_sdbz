@@ -24,13 +24,30 @@ State 59 of the attacker plays it, the other one is held (state 51).
 1. The other one goes down, or up, at 3.5 a frame while the blow ends. Through the ground
    there are three golden puffs of dust and a sound of `stg/s04/s04.ase`.
 2. The camera takes 120 frames to above the hole, or looks up from where it is.
-3. The attacker follows at 2.5 a frame, turned to the other; then it gets dark in 10
-   frames.
+3. The attacker follows at 2.5 a frame, turned to the other; then all turns white in 10
+   frames (`0x2C0C90` with 1).
 4. Both arrive beside the middle of a line for the quarter of the stage they were in
    (`0x486CF0`, `0x486D70`), falling from 200 and 100, or coming up through the ground.
    The other one then falls as after a throw and is thrown up by the floor once.
 
-`test_arika_stage_areas.py` compares each frame of this with the original code.
+## Stage 3 (`0x27E0F0`, `0x27E820`)
+
+The other one is pushed outward for three frames. Then a film of 240 frames (`0x489760`)
+takes over, wherever it happened: both follow ways with a turn (`0x489780` to `0x489C70`)
+over the edge and 1,300 down through a tunnel. The sea `_1ksea` is gone meanwhile.
+
+- The tunnel (`TubA`, `TubB`), the wind (`WiAA`), a ring (`Sonic`) and the letters of the
+  second blow (`KkAA`) are in `stg/se03/se0301`. They are drawn with the stage and hide
+  nobody (`0x23FC20`; `+0x1C8` without 2 writes no depth), the largest `+0x1BC` first.
+- The attacker shouts at 50, strikes again at 144 (motion 121, 3) and hits at 180, with a
+  sound of `stg/s03/s03.ase`. From 210 all turns white in 30 frames.
+- They arrive by the quarter of the stage they were in (`0x48A4F0`), beyond the first end
+  of a line, at 200 and 100. The camera looks from the side it was on before.
+- At its last keys the game takes both places from what lies on the stack; the picture is
+  white then, and here they stay where they are.
+
+`test_arika_stage_areas.py` compares each frame of both with the original code, and the
+questions of the stages for random blows.
 
 ## Rounds
 
@@ -39,5 +56,4 @@ the winner (the second word of each stage at `0x485EF0`). A new match begins in 
 
 ## Not there yet
 
-- The scene of stage 3 (`0x27E0F0`, `0x27E820`).
 - Stage 5 has a second state with the same layout (`0x26E4AC`).

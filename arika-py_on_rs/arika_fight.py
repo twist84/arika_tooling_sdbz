@@ -41,7 +41,7 @@ from arika_speech import (
     ARRIVES, HAS_LOST, HAS_WON, SCENE, c_face, face_programs, line_file, pick)
 from arika_stage_walls import house, read_walls
 from arika_stage_areas import (
-    AREAS, c_area_change, may_follow, sends_away)
+    AREAS, SCENES, may_follow, sends_away)
 from arika_stages import parse_hit, parse_stg
 from arika_training import c_partner, c_training_rounds
 from arika_tremble import KNOCKED_OUT, c_trembles
@@ -388,7 +388,7 @@ class c_fight:
                         self.m_training is not None or (
                             self.m_rounds.m_left > 0)):
                 self._cut()
-                self.m_leaves = c_area_change(
+                self.m_leaves = SCENES[self.m_stage](
                     two.m_other, two, self.m_area, self.m_camera, self._pose)
 
     def _go_over(self):
@@ -814,6 +814,8 @@ class c_fight:
     def white(self):
         """Is that veil white?"""
         last = self.last_scene()
+        if self.m_leaves is not None or self.m_dawn is not None:
+            return True                         # to the other area
         return last.white() if last is not None else (
             self.m_asks is not None and self.m_asks.m_white)
 

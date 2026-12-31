@@ -3,7 +3,8 @@
 A blow out of a dash, or the heavy homing attack, asks the stage (0x1CC954,
 0x2AD780) whether it throws the opponent out of the area. If so, both leave
 the match for a scene (state 59, 0x1E5EE0) and go on in the other area. Stage 4
-goes down through the open ground and up again (0x252BC0, 0x256D80).
+goes down through the open ground and up again (0x252BC0, 0x256D80). At the
+edge of stage 3 both fall past the sea to another place (0x279850, 0x27E0F0).
 """
 import math
 
@@ -11,19 +12,22 @@ from arika_fight_camera import wrap
 from arika_fighter_reactions import OFF_FLOOR
 from arika_fighter_throws import HELD, THROWN
 from arika_native_sound_data import EFFECT
+from arika_last_fight import c_film, c_mesh, c_way, turned_by
+from arika_nimbus import ride
 from arika_scenes import c_scene_camera, c_veil
 
-AREAS = {4: ('a', 'b')}                 # the letters of their files
+AREAS = {3: 'ab', 4: 'ab'}              # the letters of their files
 AIR, FALL, JUMP, HIT = 1, 34, 15, 36
 ATTACK, HOMES_HARD = 53, 27
 KNOCKED = 6, 7                          # kinds of hits that throw one far
 LAUNCHED_HIGH = 12
 OPEN = 0x8                              # a floor that one falls through
 STEEP = 45                              # degrees
+FAR_OUT, REACH, OUTSIDE = 300.0, 60.0, 345.0    # of stage 3
 UPSIDE = 458                            # the motion of who is thrown
 DIVES, APART = 735, 8.0
 FADES, WAITS = 10, 5
-DUST, DUSTS, THUDS = 15, 3, 'stg/s04/s04'
+DUST, DUSTS = 15, 3
 GOLDEN = 0.9921569, 0.9333333, 0.08627451, 1.0      # like the clouds
 LANDS_ON = 9.7                          # the ground; both ask below 10
 # 0x486CF0, 0x486D70: a line for each quarter of the stage, by the area that
@@ -43,10 +47,19 @@ def sends_away(stage, area, hit, one, two, floor):
     if stage not in AREAS or two.m_carried or two.m_slammed or (
             two.m_stance != AIR):
         return False
+    if stage == 3:                              # 0x279850
+        return area == 0 and hit.m_kind in KNOCKED and over_the_edge(
+            two.m_position, one.m_angle - math.radians(hit.m_turn))
     if area == 0:
         return hit.m_kind in KNOCKED and hit.m_rise < 1 - STEEP and all(
             floor(fighter) & OPEN for fighter in (two, one))
     return hit.m_kind in (*KNOCKED, LAUNCHED_HIGH) and hit.m_rise >= STEEP
+
+
+def over_the_edge(place, angle):
+    x, _y, z = place
+    return math.hypot(x, z) > FAR_OUT and math.hypot(
+        x + REACH * math.sin(angle), z + REACH * math.cos(angle)) > OUTSIDE
 
 
 def may_follow(one, two):
@@ -75,6 +88,10 @@ class c_area_change:
     whoever plays this has to follow.
     """
 
+    m_meshes, m_gone = (), ()           # what the scene has of its own
+    m_blasts = ()
+    SOUNDS = 'stg/s04/s04'
+
     def __init__(self, one, two, area, camera, pose=None):
         self.m_one, self.m_two, self.m_area = one, two, area
         self.m_down, self.m_match = area == 0, camera
@@ -83,7 +100,7 @@ class c_area_change:
         self.m_veil.m_value = self.m_veil.m_goal = 0.0
         self.m_place = tuple(two.m_position)
         self.m_left = two.m_position[0] <= one.m_position[0]
-        self.m_phase, self.m_frames, self.m_gone = 'strikes', 0, False
+        self.m_phase, self.m_frames = 'strikes', 0
         self.m_sounds = []
         for fighter in (one, two):
             fighter.m_unwalled = fighter.m_rising = True
@@ -211,7 +228,7 @@ class c_area_change:
     def _arrives(self):
         """0x256040, 0x256864: where, by the quarter that one came from."""
         one, two = self.m_one, self.m_two
-        self.m_area, self.m_gone = 1 - self.m_area, True
+        self.m_area = 1 - self.m_area
         x, _y, z = self.m_place
         ax, az, bx, bz = LINES[self.m_area][(x > 0) + 2 * (z > 0)]
         # Whoever was further to the left stays there.
@@ -226,9 +243,7 @@ class c_area_change:
                                   middle[1] + side * dz]
             fighter.m_last = list(fighter.m_position)
             fighter.m_tumble = 0.0
-        for fighter in (one, two):
-            fighter.face()
-            fighter.m_safe = fighter.m_ungrabbed = fighter.m_unpushed = 0
+        self._faces()
         self.m_match.take_over((
             (middle[0], 16.2, middle[1] + 100.0), (middle[0], 16.2, middle[1]),
             0.0, 0.0))
@@ -282,6 +297,11 @@ class c_area_change:
 
     # -- helpers ------------------------------------------------------------
 
+    def _faces(self):
+        for fighter in (self.m_one, self.m_two):
+            fighter.face()
+            fighter.m_safe = fighter.m_ungrabbed = fighter.m_unpushed = 0
+
     @staticmethod
     def _move(fighter):
         fighter.advance()
@@ -291,10 +311,138 @@ class c_area_change:
         for _each in range(DUSTS):
             fighter.m_sparks.append((
                 EFFECT, DUST, 0, tuple(fighter.m_position), 1.0, 0.0, GOLDEN))
-        self.m_sounds.append((THUDS, thud))
+        self.m_sounds.append((self.SOUNDS, thud))
 
     def camera(self):
         return (self.m_camera or self.m_match).camera()
 
     def dark(self):
         return self.m_veil.m_value
+
+
+FILM = 0x489760
+FALLS = {0: (0x489780, 0x4899D0), 1: (0x489B90, 0x489C70)}  # place, turn
+MODEL = 'stg/se03/se0301'
+FADES_AT, FADES_WHITE = 210, 30
+# 0x48A4F0: as LINES, but they arrive beyond the first end of a line.
+FAR_LINES = ((-280.3, -52.6, -312.9, -60.9), (193.7, -228.3, 209.9, -269.2),
+             (-195.0, 176.8, -230.3, 199.2), (248.1, 112.2, 276.9, 126.4))
+
+
+class c_area_film(c_area_change):
+    """0x27E0F0, 0x27E820: over the edge, and down past the sea."""
+
+    SOUNDS = 'stg/s03/s03'
+    SLOW = 3                            # frames until the film begins
+    # What the first one does once the film is that far: 0x27DA80.
+    DOES = ((52, '_shouts'), (146, '_strikes_again'), (182, '_hits'))
+
+    def __init__(self, one, two, area, camera, pose=None):
+        super().__init__(one, two, area, camera, pose)
+        self.m_film, self.m_frame, self.m_behind = None, 0, one.m_mirrored
+        x, _y, z = two.m_position
+        far = math.hypot(x, z) or 1.0
+        two.halt()
+        two.m_speed, two.m_stance = [2 * x / far, 0.0, 2 * z / far], AIR
+        self.m_ways = [[c_way(place) for place in FALLS[who]]
+                       for who in (0, 1)]
+        self.m_meshes = [
+            c_mesh('TubA', size=(1.15777, 1.0, 1.15777)),       # +0x1BC
+            c_mesh('TubB', (378.466, -2006.742, 14.85)),
+            c_mesh('WiAA', size=(1.0, 1.0, 1.0)),
+            c_mesh('Sonic', (384.0459, -697.9169, 1.42882)),
+            c_mesh('KkAA', turn=(0.0, -0.17575, 0.0, 0.98444))]
+        named = {mesh.m_name: mesh for mesh in self.m_meshes}
+        self.m_moves = [
+            (named[name], what, c_way(place)) for name, what, place in (
+                ('KkAA', 'm_place', 0x489D80), ('KkAA', 'm_size', 0x489EE0),
+                ('Sonic', 'm_size', 0x489FA0), ('TubA', 'm_place', 0x48A050),
+                ('TubB', 'm_size', 0x48A120), ('WiAA', 'm_place', 0x48A210))]
+
+    def _strikes(self):
+        self._move(self.m_one)
+        self._move(self.m_two)
+        self.m_frames += 1
+        if self.m_frames < self.SLOW:
+            return
+        self.m_film, self.m_frame = c_film(FILM), 1
+        self.m_gone = ('_1ksea',)
+        self.m_phase = 'falls'
+
+    def _falls(self):
+        """0x27EA08"""
+        one, two, frame = self.m_one, self.m_two, self.m_frame + 1
+        if frame == 2:
+            one.halt()
+            two.halt()
+            one.m_stance = two.m_stance = AIR
+            one.play(421, 0, 0.02)
+        elif frame == 23:
+            one.sound(8)
+        for at, name in self.DOES:
+            if frame == at - 1:
+                getattr(self, name)(one)
+        for fighter, (place, turn) in zip((one, two), self.m_ways):
+            self._move(fighter)
+            fighter.m_position = list(place.at(frame))
+            fighter.m_turn, fighter.m_angle = turned_by(turn.at(frame)), 0.0
+        for mesh, what, way in self.m_moves:
+            setattr(mesh, what, way.at(frame))
+            mesh.m_shown = True
+        if frame == FADES_AT + 1:
+            self.m_veil.start(True, FADES_WHITE)
+        if self.m_frame >= self.m_film.m_lasts:         # 0x1C6150
+            self.m_phase = 'arrives'
+            self.m_veil.start(False, FADES)
+        else:
+            self.m_frame += 1
+
+    def _shouts(self, one):
+        one.shout(0)
+
+    def _strikes_again(self, one):
+        one.play(121, 3, 0.17)
+
+    def _hits(self, one):
+        one.shout(0)
+        self.m_sounds.append((self.SOUNDS, 0))
+
+    def _arrives(self):
+        """0x27EF90"""
+        one, two = self.m_one, self.m_two
+        self.m_area, self.m_film = 1, None
+        self.m_gone, self.m_meshes = (), ()
+        x, _y, z = self.m_place
+        ax, az, bx, bz = FAR_LINES[(x > 0) + 2 * (z > 0)]
+        length = math.hypot(ax - bx, az - bz)
+        dx, dz = (ax - bx) / length, (az - bz) / length
+        start = ax + (ax - bx) / 2, az + (az - bz) / 2
+        for fighter, side, height in ((one, APART, 200.0),
+                                      (two, -APART, 100.0)):
+            fighter.m_position = [start[0] + side * dx, height,
+                                  start[1] + side * dz]
+            fighter.m_last = list(fighter.m_position)
+            fighter.m_turn = None
+        self._faces()
+        # What it looks at lies as far beyond the first one again.
+        x, z = start[0] + 2 * APART * dx, start[1] + 2 * APART * dz
+        side = -100.0 if self.m_behind else 100.0
+        self.m_match.take_over(((x + side * dz, 16.2, z - side * dx),
+                                (x, 16.2, z), 0.0, 0.0))
+        self._ends(-2.5, FALL)
+        self._let_go(two, -2.5, 0.0)
+        return True
+
+    def step(self):
+        over = super().step()
+        for fighter in (self.m_one, self.m_two):
+            ride(fighter)
+        return over
+
+    def camera(self):
+        if self.m_film is None:
+            return self.m_match.camera()
+        return self.m_film.at(min(self.m_frame, self.m_film.m_lasts))
+
+
+SCENES = {3: c_area_film, 4: c_area_change}
