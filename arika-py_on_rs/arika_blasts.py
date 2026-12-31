@@ -334,10 +334,17 @@ class c_blasts:
             one.m_state == BEAMS and one.m_solid)]
 
     @staticmethod
-    def _crosses(beam, spheres, radius):
-        return next((middle for start, end in beam.pieces()
+    def _wide(beam, radius):
+        """Its pieces, and how wide each is; only some have their own."""
+        own = beam.radii() if hasattr(beam, 'radii') else ()
+        pieces = beam.pieces()
+        return list(zip(pieces, own or [radius] * len(pieces)))
+
+    @classmethod
+    def _crosses(cls, beam, spheres, radius):
+        return next((middle for (start, end), own in cls._wide(beam, radius)
                      for middle, wide in spheres if apart(
-                         start, end, middle, middle) < radius + wide), None)
+                         start, end, middle, middle) < own + wide), None)
 
     def _beams_meet(self):
         """0x2AE540: beams on each other and on blasts."""
@@ -345,14 +352,17 @@ class c_blasts:
         for index, one in enumerate(beams):
             for two in beams[index + 1:]:
                 if one.m_owner is not two.m_owner and any(
-                        apart(*a, *b) < one.m_data.m_wide + two.m_data.m_wide
-                        for a in one.pieces() for b in two.pieces()):
+                        apart(*a, *b) < own + other
+                        for a, own in self._wide(one, one.m_data.m_wide)
+                        for b, other in self._wide(
+                            two, two.m_data.m_wide)):
                     met += [one, two]
             for blast in self.flying():
                 if blast.m_owner is not one.m_owner and any(
                         apart(*piece, blast.m_from, blast.m_place) < (
-                            one.m_data.m_wide + blast.m_radius)
-                        for piece in one.pieces()):
+                            own + blast.m_radius)
+                        for piece, own in self._wide(
+                            one, one.m_data.m_wide)):
                     met.append(one)
                     blast.m_state = GONE
         for beam in {id(one): one for one in met}.values():

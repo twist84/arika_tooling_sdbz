@@ -517,10 +517,11 @@ class c_fight_view:
             if not shot.shows(batch['name']):
                 continue
             for ahead, turn, size, clear in shot.seen(batch['name']):
+                up, ahead = ahead if isinstance(ahead, tuple) else (0, ahead)
                 part = place_matrix((0, 0, 0), (
                     0, 0, math.sin(turn / 2), math.cos(turn / 2)), size)
                 self._draw_part(matrix, facing, place @ place_matrix(
-                    (0, 0, ahead)) @ actor.m_worlds[batch['node']] @ part,
+                    (0, up, ahead)) @ actor.m_worlds[batch['node']] @ part,
                     batch, max(0.0, shot.m_shown) * clear,
                     getattr(shot, 'm_how', 'light'))
 

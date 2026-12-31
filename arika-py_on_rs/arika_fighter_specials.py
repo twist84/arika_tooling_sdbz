@@ -26,9 +26,10 @@ from arika_nimbus import mount
 from arika_shots import (
     c_barrier, c_beamlet, c_blade, c_bomb, c_breath, c_bursts, c_circler,
     c_comet, c_corner, c_cross, c_dashes, c_disc, c_drill, c_fire, c_first,
-    c_flash_down, c_gale, c_globe, c_grows, c_gust, c_howl, c_lengthens,
-    c_lob, c_lump, c_mine, c_past, c_print, c_pulses, c_ray, c_returns,
-    c_rises, c_seeker, c_shot, c_shout, c_spat, c_spit, c_under, c_wave)
+    c_flash_down, c_gale, c_globe, c_grows, c_guided, c_gust, c_howl, c_kiai,
+    c_lengthens, c_lob, c_lump, c_mine, c_past, c_print, c_pulses, c_ray,
+    c_returns, c_rises, c_seeker, c_shot, c_shout, c_spat, c_spit, c_under,
+    c_wave)
 from arika_sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8
@@ -4348,6 +4349,73 @@ def teleport(fighter, _heavy):
             fighter.come_to_rest()
 
 
+
+def free_hands(fighter, buttons):
+    """0x2107F0: light is the left hand; each may only have one wave."""
+    waves = [shot for shot in fighter.m_out if (
+        isinstance(shot, c_guided) and shot.m_state != 'gone')]
+    return [button for button in (LIGHT, HEAVY) if buttons & button and all(
+        shot.m_button != button for shot in waves)]
+
+
+def guided_wave(fighter, _heavy):
+    """0x210270, 0x210430: out of one hand or both."""
+    slot = slot_of(fighter, 64)
+    hands = free_hands(fighter, fighter.m_specials.m_used.m_buttons)
+    fighter.face()
+    fighter.play(slot, 4 if len(hands) > 1 else 2 * (HEAVY in hands), 0.02)
+    fighter.gain(3)
+    leaves, thrown = 35 if len(hands) > 1 else 25, False
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if not thrown:
+            if frame >= leaves:
+                thrown, golden = True, fighter.m_super_form
+                fighter.m_out = [shot for shot in fighter.m_out if (
+                    shot.m_state != 'gone')]
+                for button in hands:
+                    fighter.m_out.append(shoot(
+                        fighter, c_guided, 0x4AECC0 + 72 * golden,
+                        LEFT_ARM if button == LIGHT else RIGHT_ARM,
+                        (6.5, 0.0, 0.0), 1 + golden, button=button,
+                        look='e01301'))
+                fighter.sound(1, OWN)
+                fighter.sound(18, VOICE)
+        elif fighter.m_action.m_finished or frame >= (
+                fighter.m_action.length - (
+                    1 if fighter.m_stance == GROUND else 6)):
+            fighter.come_to_rest()
+
+
+
+def kiai(fighter, heavy):
+    """0x20FD70, 0x20FEA0"""
+    slot, thrown = slot_of(fighter, 63), False
+    fighter.face()
+    fighter.play(slot, 0, 0.02)
+    fighter.gain(4)
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if not thrown:
+            if frame >= 28:
+                thrown, golden = True, fighter.m_super_form
+                shoot(fighter, c_kiai, 0x4AC2A0 + 72 * (heavy + 2 * golden),
+                      AT_FEET, level=1 + 2 * golden, heavy=heavy,
+                      golden=golden, look='e01300')
+                fighter.sound(18, VOICE)
+                fighter.sound(40)
+        elif fighter.m_action.m_finished or frame >= (
+                fighter.m_action.length - (
+                    1 if fighter.m_stance == GROUND else 4)):
+            fighter.come_to_rest()
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -4359,7 +4427,8 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            49: leap_kick, 50: flying_kicks, 51: globe,
            52: lumps, 53: runs, 54: burst_ball, 55: two_shots, 56: dart,
            57: flash_blow, 58: other_sword,
-           67: stalkers, 71: charge, 82: through, 84: around,
+           63: kiai, 64: guided_wave, 67: stalkers, 71: charge,
+           82: through, 84: around,
            86: teleport, 91: parry,
            93: stalkers, 94: crush,
            89: bites, 90: pillar_of_fire, 95: fan, 103: final_flash,
@@ -4368,7 +4437,8 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            111: circle_of_discs, 112: cross_cut, 114: cells_storm,
            115: photon_storm, 116: hell_burst, 117: barrier, 118: shout,
            119: howl, 120: gale, 134: transform,
-           147: blast_flurry, 210: parry}                          # 10, as a card teaches it
+           147: blast_flurry,
+           210: parry}                          # 10, as a card teaches it
 ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 118,
@@ -4376,7 +4446,8 @@ SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 118,
 ALL_OF_IT = {117, (5, 104)}                       # an ultimate one takes 240
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES
-NEEDS = {6: lambda fighter: fighter.m_health >= 2,
+NEEDS = {64: lambda fighter: bool(free_hands(fighter, LIGHT | HEAVY)),
+         6: lambda fighter: fighter.m_health >= 2,
          11: lambda fighter: fighter.m_ki >= 20 and not (
              fighter.m_state == SPECIAL and fighter.m_kind == 11),
          14: lambda fighter: not burning(fighter),

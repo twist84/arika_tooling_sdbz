@@ -303,6 +303,10 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
     ee.m_stubs.update({address: lambda *_: 0 for address in (
         0x1F5480, 0x1F5440, 0x309310, 0x309330)})
     _models(native)
+    pad = ee.allocate(0x40)
+    if 'button' in more:                            # 0x1CB9E0
+        ee.m_stubs.update({0x1CB9E0: lambda *_: pad,
+                           0x1CD7F0: lambda *_: pad + 0x20})
     native.m_control = ee.call(control)
     native.m_init = ee.word(ee.word(native.m_control) + 12)
     kind = native_kind(ee, data)
@@ -340,8 +344,10 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
     for frame in range(frames):
         held = chance.choice((0, 0, 1, 2)) if frame % 9 == 0 else (
             pair[0].m_seen[0][1])
-        pair[0].m_seen = [(held, held)]
+        holds = more.get('button', 0) * (frame < 25 * (seed + 1))
+        pair[0].m_seen = [(held | holds, held)]
         ee.write_int(one.m_pad + 0x38, held, 2)
+        ee.write_int(pad + 0xC, held | holds, 2)
         for index, fighter in enumerate(pair):
             fighter.m_position = [part + chance.uniform(-0.6, 0.6)
                                   for part in fighter.m_position]

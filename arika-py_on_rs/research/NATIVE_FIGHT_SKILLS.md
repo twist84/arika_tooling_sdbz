@@ -53,9 +53,15 @@ Each fighter can learn two to six more, with commands like those that it has. Ma
 are the same for two or three fighters. The supers among them take the whole super
 gauge when their rank is 460 or 470, and 80 when it is 260 or 270.
 
-There are: the six that others have without a card, Blast Flurry Fist (`0x229040`) and
-Instant Transmission (`0x21AA90`): to a place above, below, near or far before the
-opponent, by the command.
+There are the six that others have without a card, and all of Goku but the Spirit Bomb:
+
+- Blast Flurry Fist (`0x229040`).
+- Instant Transmission (`0x21AA90`, also Cell): to a place above, below, near or far
+  before the opponent, by the command.
+- Kiai Blast (`0x20FD70`): a gust that is there at once, in four balls (`0x3A89F0`).
+- Guided Kamehameha (`0x210270`): light and heavy are the left and the right hand,
+  each with one wave. It waits where it is while the button is held, at least 45
+  frames, and then goes straight to where the opponent is (`0x3C0680`).
 
 ## Moves for everybody (`0x49F720`)
 

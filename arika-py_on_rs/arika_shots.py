@@ -62,10 +62,11 @@ def model(name):
 
 # The same for the moves that a card teaches.
 TAUGHT_MODELS = {
-    8: 'e02245', 14: 'e09251', 17: 'e03254', 22: 'e10346', 31: 'e04268', 35:
-    'e11272', 40: 'e22276', 67: 'e09304', 71: 'e05308', 82: 'e12319', 90:
-    'e11379'}
-TAUGHT_FLARES = {86: 'eff/e01/e01323', 57: 'eff/e27/e27294', 89: 'eff/e00/e00326'}
+    8: 'e02245', 14: 'e09251', 17: 'e03254', 22: 'e10346', 31: 'e04268',
+    35: 'e11272', 40: 'e22276', 63: 'e01300', 64: 'e01301', 67: 'e09304',
+    71: 'e05308', 82: 'e12319', 90: 'e11379'}
+TAUGHT_FLARES = {57: 'eff/e27/e27294', 86: 'eff/e01/e01323',
+                 89: 'eff/e00/e00326'}
 
 
 def _taught(table, number, shared, own):
@@ -356,6 +357,101 @@ class c_corner(c_shot):
             self.m_slower = 0.0
         super().fly()
         self.m_slower = slower
+
+
+class c_guided(c_shot):
+    """0x3C0680: waits while the button is held, then goes for the other."""
+    WAITS, FAR, LEFT = 45, 110.0, 300
+    BEATS, SWELLS = 0.05235988, 0.2
+    LOST = 36, 51                           # hit, or thrown
+
+    def __init__(self, *arguments, button=0, **more):
+        super().__init__(*arguments, **more)
+        self.m_button, self.m_held, self.m_let_go = button, True, False
+        self.m_beat = 0.0
+
+    def rise(self):
+        return self.m_level
+
+    def fly(self):
+        owner = self.m_owner
+        if not owner.m_seen[0][0] & self.m_button:
+            self.m_held = False
+        if self.m_let_go:
+            super().fly()
+        elif owner.m_state in self.LOST:
+            self.m_state, self.m_solid = FADES, False
+            return
+        elif self.m_age >= self.WAITS and not self.m_held:
+            self.m_let_go, self.m_life = True, self.LEFT
+            x, y, z = self._there() - self.m_place
+            self.m_yaw = math.atan2(x, z)
+            self.m_pitch = math.atan2(-y, math.hypot(x, z))
+            owner.sound_far(52)
+        elif self.m_life <= 0 or math.dist(
+                self.m_place, owner.m_position) >= self.FAR:
+            self.m_state, self.m_solid = FADES, False
+        self.m_beat = (self.m_beat + self.BEATS) % math.pi
+        self.m_size = (self.m_data.m_looks * (
+            1 + self.SWELLS * math.sin(self.m_beat)),) * 3
+
+
+class c_kiai(c_shot):
+    """0x3A85F0, 0x3A8EF0: a gust that is there at once, in four balls."""
+    STAYS, m_rises, SHOWS, OVER, HIGH = True, None, 4, 15, 13.0
+    # How far ahead each ball is, how large, light, heavy and as a Super
+    # Saiyan (0x4AC1F0, 0x4AC230), and how much larger both are in the world.
+    BALLS = (((10.0, 20.0, 29.0, 50.0), (15.0, 15.0, 19.0, 30.0)),
+             ((12.0, 30.0, 55.0, 90.0), (20.0, 20.0, 25.0, 30.0)),
+             ((13.0, 26.0, 38.0, 62.0), (19.5, 19.5, 24.7, 39.0)),
+             ((15.0, 36.0, 64.0, 102.0), (26.0, 26.0, 32.5, 39.0)))
+    PART = 0.445, 0.39
+    # Of its rings: how far ahead, and how large (0x4AC130, 0x4AC070).
+    RINGS = (
+        ((0.53, (4.0, 4.06, -20.52)), (1.07, (6.2, 9.94, -12.36)),
+         (5.87, (4.33, 5.02, -19.98)), (6.5, (10.74, 11.42, -12.98)),
+         (11.3, (5.7, 6.77, -25.36)), (12.91, (15.18, 12.32, -14.65)),
+         (19.35, (7.1, 7.93, -32.92)), (20.46, (18.11, 13.18, -18.66))),
+        ((7.46, (1.98, 3.98, -29.65)), (8.07, (4.55, 10.18, -21.25)),
+         (18.19, (2.65, 5.05, -31.45)), (19.29, (7.36, 11.93, -21.25)),
+         (29.25, (3.37, 5.75, -32.27)), (30.51, (10.09, 13.06, -21.25)),
+         (41.35, (4.08, 6.33, -33.63)), (40.47, (12.54, 13.23, -29.88))))
+    FURTHER, LARGER = (1.0, 2.0), (1.0, 1.25)       # 0x4FC630
+
+    def __init__(self, *arguments, heavy=False, golden=False, **more):
+        super().__init__(*arguments, **more)
+        self.m_heavy, self.m_golden = heavy, golden
+        self.m_balls = self.BALLS[heavy + 2 * golden]
+
+    def rise(self):
+        return self.m_level
+
+    def fly(self):
+        self.m_from = self.m_place
+        if self.m_age >= self.OVER:
+            self.m_state = ENDS
+
+    def radii(self):
+        return [wide * self.PART[self.m_heavy] for wide in self.m_balls[1]]
+
+    def pieces(self):
+        """0x3A89F0"""
+        part, way = self.PART[self.m_heavy], self.ahead()
+        balls = [self.m_place + way * far * part + (0.0, wide * part, 0.0)
+                 for far, wide in zip(*self.m_balls)]
+        return [(ball, ball) for ball in balls]
+
+    def shows(self, name):
+        return name == 'BdAA'
+
+    def seen(self, _name):
+        shown = 2 * max(1, min(self.SHOWS, self.m_age))
+        clear = 1.0 if self.m_age < self.SHOWS else max(
+            0.0, 1 - (self.m_age - self.SHOWS) / 8)
+        far, large = self.FURTHER[self.m_golden], self.LARGER[self.m_golden]
+        return [((self.HIGH, ahead * far), 0.0, tuple(
+            part * large for part in size), clear)
+                for ahead, size in self.RINGS[self.m_heavy][:shown]]
 
 
 class c_returns(c_first):
@@ -1015,8 +1111,10 @@ class c_fire(c_shot):
         self.m_from, self.m_step = self.m_place, (self.m_step + 1) % 3
         if self.m_age > self.SMALLER:
             self.m_tall -= 1
-        if self.m_age >= self.OVER:
-            self.m_state = ENDS
+        if self.m_age == self.OVER:                 # 0x3D1020
+            self.m_solid = False
+        if self.m_life <= 0:
+            self.m_state = FADES
 
     def pieces(self):
         """0x3DF620"""

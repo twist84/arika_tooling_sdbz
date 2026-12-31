@@ -84,7 +84,7 @@ STARTS_OF_SHOTS = (
     0x3B7C80, 0x3B8980, 0x3C1330, 0x3D3BE0,
     0x3BE7D0, 0x3BF070, 0x3C8900, 0x3AA130, 0x3BF410, 0x3ADE30, 0x3AAE40,
     0x3BB6A0, 0x3BC3D0, 0x3D8960, 0x3D9BA0, 0x3DA730, 0x3DB300, 0x3DC090,
-    0x3DD420, 0x3DF580)
+    0x3DD420, 0x3DF580, 0x3C04A0, 0x3A85F0)
 KEYS = (
     'state', 'health', 'super', 'combo', 'stop', 'position', 'angle', 'speed',
     'stance', 'ground', 'action', 'ki', 'safe', 'sword', 'homes', 'heard',
@@ -429,6 +429,7 @@ class c_native_match:
             0x3621C0: lambda at, blade, *rest: self._glow(blade, at, *rest)})
         ee.m_stubs.update({address: nothing for address in (
             0x3B25A0, 0x1D00F0, 0x38A0C0, 0x1E5850,
+            0x3A8780, 0x19EC00, 0x1BE200, 0x19E2F0,         # rings
             0xF40000, 0xF50000, 0x2E78C0, 0x2E77C0, 0x361FB0,
             0x31D600, 0x31D6E0, 0x35BD00, 0x35BD90,
             0x2D9EA0, 0x2F0660, 0x1D0150, 0x1D0110,

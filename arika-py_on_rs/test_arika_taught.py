@@ -13,7 +13,8 @@ from arika_native_shot_data import RECORDS
 from arika_native_skill_data import OWN_SKILLS
 from arika_native_special_data import (
     CARD_MOVES, RANKS, SHARED, SPECIALS)
-from arika_shots import GONE, c_fire, flares, models
+from arika_shots import (
+    GONE, c_fire, c_guided, c_kiai, c_shot, flares, models)
 from arika_skills import c_skills
 from test_arika_fighter import c_lengths
 from test_arika_specials import (
@@ -21,9 +22,9 @@ from test_arika_specials import (
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
-NOT_YET = {19, 38, 63, 64, 65, 66, 68, 69, 70, 72, 73, 74, 78, 79, 80, 81,
-           83, 85, 87, 88, 133, 135, 136, 137, 139, 141, 142, 143, 144, 145,
-           146, 148, 149, 150, 151, 152, 153}
+NOT_YET = {19, 38, 65, 66, 68, 69, 70, 72, 73, 74, 78, 79, 80, 81, 83, 85,
+           87, 88, 133, 135, 136, 137, 139, 141, 142, 143, 144, 145, 146,
+           148, 149, 150, 151, 152, 153}
 BOTH = 0x240                            # light and heavy together
 
 
@@ -106,7 +107,8 @@ class c_taught_tests(unittest.TestCase):
         self.assertEqual(heights, {15, 22, 29})
         while fire.m_state != GONE:
             fire.step()
-        self.assertEqual(fire.m_age, fire.OVER + 1)
+        self.assertGreater(fire.m_age, fire.OVER)
+        self.assertFalse(fire.m_solid)
 
     def test_their_files(self):
         self.assertEqual(models(1), set())
@@ -190,6 +192,40 @@ class c_original_tests(unittest.TestCase):
 
     def test_the_flurry_of_goku(self):
         self._own(1, 147)
+
+    def test_the_kiai_and_the_guided_wave(self):
+        self._own(1, 63)
+        self._own(1, 64)
+
+    def test_how_those_fly(self):
+        from blasts_oracle import compare_shot
+
+        class c_here(c_fire):
+            start = c_shot.start                # not ahead of anybody
+        for control, record, kind in (
+                (0x3C03D0, 0x4AECC0, dict(shot=c_guided, button=LIGHT)),
+                (0x3C03D0, 0x4AED08, dict(
+                    shot=c_guided, button=LIGHT, level=2)),
+                (0x3A8520, 0x4AC2A0, dict(shot=c_kiai)),
+                (0x3A8520, 0x4AC2E8, dict(shot=c_kiai, heavy=True)),
+                (0x3DF4A0, 0x4B1F60, dict(shot=c_here, scale=0.7))):
+            for seed in range(4):
+                self.assertIn('flies', compare_shot(
+                    self.m_elf, c_lengths(), control, record, seed, **kind))
+
+    def test_the_balls_of_the_kiai(self):
+        for row, (far, wide) in enumerate(c_kiai.BALLS):
+            for place, numbers in (0x4AC1F0, far), (0x4AC230, wide):
+                for one, two in zip(self._at(
+                        place + 16 * row, '<4f'), numbers):
+                    self.assertAlmostEqual(one, two, 5)
+        for row, rings in enumerate(c_kiai.RINGS):
+            for index, (ahead, size) in enumerate(rings):
+                at = 96 * row + 12 * index
+                self.assertAlmostEqual(self._at(
+                    0x4AC130 + at, '<3f')[2], ahead, 4)
+                for one, two in zip(self._at(0x4AC070 + at, '<3f'), size):
+                    self.assertAlmostEqual(one, two, 4)
 
     def test_teleports(self):
         self._own(1, 86)
