@@ -65,9 +65,9 @@ TAUGHT_MODELS = {
     8: 'e02245', 14: 'e09251', 17: 'e03254', 19: 'e05256', 22: 'e10346',
     31: 'e04268', 35: 'e11272', 40: 'e22276', 63: 'e01300', 64: 'e01301',
     65: 'e02302', 67: 'e09304', 68: 'e09305', 69: 'e03306', 70: 'e03307',
-    71: 'e05308', 72: 'e05309', 82: 'e12319', 90: 'e11379', 133: 'e01370',
-    135: 'e02372', 137: 'e03253', 143: 'e12349', 145: 'e02340',
-    (2, 66): 'e02303', (4, 66): 'e04314'}
+    71: 'e05308', 72: 'e05309', 73: 'e10310', 74: 'e10311', 82: 'e12319',
+    90: 'e11379', 133: 'e01370', 135: 'e02372', 137: 'e03253', 143: 'e12349',
+    145: 'e02340', (2, 66): 'e02303', (4, 66): 'e04314'}
 TAUGHT_FLARES = {
     57: 'eff/e27/e27294', 78: 'eff/e04/e04315', 86: 'eff/e01/e01323',
     89: 'eff/e00/e00326', 133: 'eff/e01/e01370', 141: 'eff/e04/e04378',
@@ -1703,21 +1703,154 @@ class c_crater(c_field):
 class c_gust(c_shot):
     """0x3BC2F0: a wind that a light one speeds up, and a heavy one slows."""
     CHANGES = (0.02, 1.2), (-0.07, 0.3)
+    JOINED = 10.0                           # 0x4FC6B8
 
-    def __init__(self, *arguments, heavy=False, **more):
+    def __init__(self, *arguments, heavy=False, burst=None, **more):
         super().__init__(*arguments, **more)
+        self.m_burst, self.m_does, self.m_phase = burst, None, 0
         self.m_fast, self.m_heavy = self.m_data.m_speed, heavy
 
     def fly(self):
         """0x3BCEC0"""
+        if self.m_does == 'called':
+            return self._bursts()
+        if self.m_owner.m_waves:                    # 0x3BC890, 0x3BCAF0
+            self._does('called')
+            return None
+        eye = self.m_owner.m_eye
+        eye = None if eye is None or eye.m_state not in (FLIES, HITS) else eye
+        if self.m_does == 'joins':
+            return self._joins(eye)
         change, end = self.CHANGES[self.m_heavy]
         self.m_fast += change
         if (end - self.m_fast) * change <= 0:
             self.m_fast = end
-        super().fly()
+        if eye is not None:
+            self._does('joins')
+            return None
+        return super().fly()
+
+    def _does(self, what):
+        self.m_does, self.m_phase = what, 0
+        self.m_from = self.m_place
+        if what == 'called':
+            self.m_fast = 0.0
+
+    def _bursts(self):
+        """0x3BC950: four frames later it is another one."""
+        self.m_from = self.m_place
+        self.m_phase += 1
+        if self.m_phase >= 4:
+            self.m_state, self.m_solid = GONE, False
+            self.m_after.append(c_twister(
+                self.m_owner, self.m_burst, self.m_hits, self.m_bone,
+                level=3, look='e10311', pitch=0.0))
+            self.m_owner.sound_far(7, True)
+
+    def _joins(self, eye):
+        """0x3BCAF0: waits, and then into the one that stands there."""
+        self.m_from = self.m_place
+        if eye is not None and np.linalg.norm(
+                eye.m_place - self.m_place) < self.JOINED:
+            eye.grow()
+            self.m_state, self.m_solid = FADES, False
+            return
+        if self.m_phase == 0:
+            self.m_fast = 0.0
+        self.m_phase += 1
+        if self.m_phase >= 10:
+            most = (math.tau, math.tau) if self.m_phase == 10 else (
+                self.m_data.m_turns, self.m_data.m_widest)
+            if eye is not None:
+                x, y, z = eye.m_place - self.m_place
+                if math.hypot(x, z) >= NEAR:
+                    self.m_pitch = follow(self.m_pitch, math.atan2(
+                        -y, math.hypot(x, z)), *most)
+                    self.m_yaw = follow(self.m_yaw, math.atan2(x, z), *most)
+            if self.m_phase == 10:
+                self.m_fast = 0.8
+            else:
+                self.m_place = self.m_place + self.ahead() * (
+                    self.m_fast * self.m_slower)
+        if self.m_life <= 0:
+            self.m_state, self.m_solid = FADES, False
 
     def _pace(self):
         return self.m_fast
+
+
+class c_eye(c_shot):
+    """0x3C4450: a wind that comes to stand, and others make it larger."""
+    SLOWER, FADE, LARGEST = 0.07, 1 / 60, 4
+    TURNS = {'Bd': 70, 'Bl': 50}            # degrees in a frame
+    m_rises = None
+
+    def __init__(self, *arguments, **more):
+        super().__init__(*arguments, **more)
+        self.m_fast, self.m_large, self.m_wound = self.m_data.m_speed, 1.0, 1
+
+    def rise(self):
+        return self.m_level
+
+    def _pace(self):
+        return self.m_fast
+
+    def fly(self):
+        """0x3C5AE0"""
+        self.m_fast = max(0.0, self.m_fast - self.SLOWER)
+        super().fly()
+
+    def ends(self):
+        if self.m_state in (FLIES, HITS):
+            self.m_state, self.m_solid = FADES, False
+
+    def grow(self):
+        """0x3C4B40"""
+        if self.m_wound < self.LARGEST:
+            self.m_wound += 1
+            if self.m_count > 0:
+                self.m_count += 1
+                self.m_large += 0.2
+                self.m_size = (self.m_large,) * 3
+
+    def part(self, name):
+        tall = 1.5 - 0.025 * self.m_age if self.m_age < 20 else (
+            1.1 + 0.1 * math.cos(self.m_age / 20 * math.pi))
+        return math.radians(self.TURNS.get(name[:2], 0)) * self.m_age, (
+            1.0, tall, 1.0), 1.0
+
+    def shows(self, name):
+        if name.startswith('Bl'):                   # the last ones in turn
+            return self.m_wound >= self.LARGEST and (
+                name == ('BlAA', 'BlAB', 'BlBA', 'BlBB', 'BlBC', 'BlBD',
+                         'BlBE')[self.m_age // 2 % 7])
+        return super().shows(name)
+
+    def start(self, place):
+        super().start(place)
+        self.m_owner.sound_far(6, True)
+
+    def pieces(self):
+        """0x3C49F0: where it is, and higher up a wider one."""
+        up = np.array((0.0, 12.0 * self.m_large, 0.0))
+        return super().pieces() + [
+            (a + up, b + up) for a, b in super().pieces()]
+
+    def radii(self):
+        wide = self.m_data.m_wide * self.m_large
+        return wide, 1.7 * wide
+
+
+class c_twister(c_shot):
+    """0x3C6890: a tall one, where a flying one was when she waved."""
+    HIGH, m_rises = 85.0, None
+
+    def rise(self):
+        return self.m_level
+
+    def pieces(self):
+        """0x3C6B10"""
+        return [(self.m_place + (0.0, self.HIGH, 0.0), self.m_place)]
 
 
 class c_blade(c_returns):

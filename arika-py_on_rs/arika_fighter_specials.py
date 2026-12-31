@@ -26,7 +26,7 @@ from arika_nimbus import mount
 from arika_shots import (
     c_barrier, c_beamlet, c_bent, c_big_bang, c_blade, c_bomb, c_breath,
     c_bursts, c_cage, c_called, c_charged, c_circler, c_column, c_comet,
-    c_corner, c_cross, c_dashes, c_disc, c_drill, c_fire, c_first,
+    c_corner, c_cross, c_dashes, c_disc, c_drill, c_eye, c_fire, c_first,
     c_flash_down, c_gale, c_globe, c_grows, c_guided, c_gust, c_howl, c_kiai,
     c_left_behind, c_lengthens, c_lob, c_lump, c_mine, c_past, c_print,
     c_pulses, c_ray, c_returns, c_rises, c_seeker, c_shot, c_shout, c_shouted,
@@ -3734,7 +3734,8 @@ def whirlwind(fighter, heavy):
         if phase == 2 and frame >= 22:
             phase = 3
             shoot(fighter, c_gust, 0x4AE4E0 + 72 * heavy, AT_FEET,
-                  (0.0, 10.0, 8.0), 2, look='e10260', heavy=heavy)
+                  (0.0, 10.0, 8.0), 2, look='e10260', heavy=heavy,
+                  burst=RECORDS[0x4AFF70 + 72 * heavy])
             fighter.sound(36, VOICE)
             fighter.sound(5, OWN)
         elif phase == 3 and frame >= 52:
@@ -5608,6 +5609,63 @@ def cage(fighter, _heavy):
 
 
 
+
+def standing_wind(fighter, heavy):
+    """0x215150, 0x215290: a wind that stays; only one of them."""
+    fighter.face()
+    fighter.play(slot_of(fighter, 73), 4 * heavy, 0.02)
+    fighter.gain(3)
+    phase = 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0 and frame >= 2:
+            phase, fighter.m_fan = 1, True
+        if phase == 1 and frame >= 21:
+            phase = 2
+            fighter.sound(4, OWN)
+        if phase == 2 and frame >= 22:
+            phase = 3
+            if fighter.m_eye is not None:
+                fighter.m_eye.ends()
+            fighter.m_eye = shoot(
+                fighter, c_eye, 0x4AFCE0 + 72 * heavy, AT_FEET,
+                (0.0, 10.0, 8.0), 2, look='e10310')
+            fighter.sound(37, VOICE)
+        elif phase == 3 and frame >= 37:
+            phase, fighter.m_fan = 4, False
+        if phase > 2 and fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+def waves_fan(fighter, heavy):
+    """0x215590, 0x2156D0: a wind in the air becomes a tall one."""
+    fighter.face()
+    fighter.play(slot_of(fighter, 74), int(heavy), 0.02)
+    fighter.gain(3)
+    phase = 0
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        frame = fighter.m_action.frame
+        if phase == 0 and frame >= 3:
+            phase, fighter.m_fan = 1, True
+        if phase == 1 and frame >= 19:
+            phase = 2
+            fighter.sound(4, OWN)
+        if phase == 2 and frame >= 20:
+            phase, fighter.m_waves = 3, True
+            fighter.sound(38, VOICE)
+        elif phase == 3 and frame >= 44:
+            phase, fighter.m_fan = 4, False
+        if phase > 2 and fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -5644,6 +5702,8 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            68: cage,
            83: juggle,
            143: finishing_burst,
+           73: standing_wind,
+           74: waves_fan,
            147: blast_flurry,
            210: parry}                          # 10, as a card teaches it
 ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC

@@ -481,6 +481,7 @@ class c_fighter:
         self.m_tail = None                  # of Cell, while it reaches out
         self.m_staff = None                 # of Chi-Chi: how long it is
         self.m_fan = False                  # of Chi-Chi, in her hand
+        self.m_waves, self.m_eye = False, None      # her winds see it
         self.m_clouds = []                  # under her feet
         self.m_worn = None                  # a light that it dashes in
         self.m_ball = None                  # one that it may call back
@@ -895,7 +896,7 @@ class c_fighter:
             self.m_news.append(('free',))
         self.m_stop, self.m_stops, self.m_tumble = 0, [], 0.0
         self.m_clutch = self.m_touch = self.m_tail = self.m_staff = None
-        self.m_fan = False
+        self.m_fan = self.m_waves = False
         self.m_parried = False
         if state in (RECOVER, LIE, *ESCAPES):
             self.m_blown = self.m_slammed = self.m_dazed = False

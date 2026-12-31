@@ -130,6 +130,14 @@ of `spt/ply/plNN.spt`:
   and both buttons (`0x481B10`) until the last blow hits harder. Then a third of the
   speed for 30 frames (`0x2D5220`).
 
+Two winds of 10, which her own move 23 sees while it flies:
+
+- Kind 73 (`0x215150`, shot `0x3C4450`): one that comes to stand, 0.07 slower in each
+  frame. The one of move 23 waits 10 frames and flies into it (`0x3BCAF0`); then the
+  standing one is 0.2 larger and hits once more, up to three times (`0x3C4B40`).
+- Kind 74 (`0x215590`): she waves, and four frames later (`0x3BC950`) that of move 23 is
+  a tall one, 85 high (`0x3C6890`).
+
 While 143 and 83 go on, the camera of the match keeps its direction (`0x3C8` flag 1,
 `0x2B3B00`). A hit with the flag `0x1000000` that comes before the hands is no blow.
 

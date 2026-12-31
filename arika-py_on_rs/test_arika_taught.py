@@ -15,7 +15,8 @@ from arika_native_special_data import (
     CARD_MOVES, RANKS, SHARED, SPECIALS)
 from arika_shots import (
     GONE, c_bent, c_big_bang, c_big_burst, c_called, c_charged, c_column,
-    c_fire, c_guided, c_kiai, c_shot, c_spirit, c_stalks, flares, models)
+    c_eye, c_fire, c_guided, c_gust, c_kiai, c_shot, c_spirit, c_stalks,
+    c_twister, flares, models)
 from arika_skills import c_skills
 from test_arika_fighter import c_lengths
 from test_arika_hits import a_hit
@@ -24,8 +25,8 @@ from test_arika_specials import (
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
-NOT_YET = {38, 73, 74, 79, 80, 81, 85, 87, 88, 136, 139, 142, 144, 146, 148,
-           149, 150, 151, 152, 153}
+NOT_YET = {38, 79, 80, 81, 85, 87, 88, 136, 139, 142, 144, 146, 148, 149,
+           150, 151, 152, 153}
 BOTH = 0x240                            # light and heavy together
 
 
@@ -383,6 +384,22 @@ class c_original_tests(unittest.TestCase):
         self._own(9, 68)
         self._own(22, 83)
 
+    def test_the_winds_of_chi_chi(self):
+        self._own(10, 73)
+        self._own(10, 74)
+
+    def test_a_wind_sees_the_fan_and_another(self):
+        from blasts_oracle import compare_shot, waved
+        burst = RECORDS[0x4AFF70]
+        for eye in (None, (20.0, 12.0, -30.0)):
+            for heavy, record in enumerate((0x4AE4E0, 0x4AE528)):
+                for seed in range(2):
+                    with self.subTest(eye=eye, heavy=heavy, seed=seed):
+                        self.assertIn(GONE, compare_shot(
+                            self.m_elf, c_lengths(), 0x3BC2F0, record, seed,
+                            shot=c_gust, level=2, heavy=bool(heavy),
+                            burst=burst, turn_at=waved(eye)))
+
     def test_the_moves_of_gohan(self):
         self._own(5, 19)
         self._own(27, 19)
@@ -435,6 +452,9 @@ class c_original_tests(unittest.TestCase):
                 (0x3C0D60, 0x4AF068, dict(
                     shot=c_stalks, heavy=True, level=2)),
                 (0x3C2F80, 0x4AF698, dict(shot=c_shot)),
+                (0x3C4370, 0x4AFCE0, dict(shot=c_eye, level=2)),
+                (0x3C67B0, 0x4AFF70, dict(
+                    shot=c_twister, level=3, pitch=0.0)),
                 (0x3AEA60, 0x4ACEF0, dict(shot=c_column)),
                 (0x3AEA60, 0x4ACFC8, dict(shot=c_column, level=3)),
                 (0x3BB0B0, 0x4AE2E8, dict(
