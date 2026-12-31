@@ -4,6 +4,7 @@ import math
 import os
 from pathlib import Path
 import random
+from types import SimpleNamespace
 import unittest
 
 import numpy as np
@@ -13,6 +14,7 @@ from arika_fight_camera import c_fight_camera
 from arika_fighter import DOWN, JUMP, LIGHT
 from arika_fighter_throws import GRABS
 from arika_game import c_run
+from arika_native_cards import c_card
 from arika_last_fight import CELL, ENDING, ENTER, RING, c_cell_arrives
 from arika_native_fight_data import STARTS
 from arika_native_select_flow import c_native_select_flow
@@ -276,10 +278,24 @@ class c_match_tests(unittest.TestCase):
         self.assertTrue(match.m_rounds.m_slow)
         self.assertEqual(max(map(abs, match.m_trembles.m_far)), 3)
 
-    def _run(self, losers, presses=()):
+    def test_whose_start_leaves_a_scene(self):
+        skips = fight.c_fight._skips
+        seen = lambda who, run=None, computers=(None, None): [
+            skips(SimpleNamespace(
+                m_run=run, m_computers=computers,
+                m_before=SimpleNamespace(m_who=who)), pressed)
+            for pressed in ((fight.START, 0), (0, fight.START), (LIGHT, 0))]
+        self.assertEqual(seen(None), [True, True, False])
+        self.assertEqual(seen(0), [True, False, False])     # one's own
+        self.assertEqual(seen(1), [False, True, False])
+        self.assertEqual(seen(1, computers=(None, 3))[0], True)
+        self.assertEqual(seen(1, run=object())[0], True)
+
+    def _run(self, losers, presses=(), card=None):
         """A match of the original game; `losers` fall in their rounds."""
         run = c_run(5, chooser=random.Random(1))
         run.m_opponents, run.m_stages = (23,) * 7, (3,) * 7
+        run.become(5, card=card)
         match, rounds, seen = fight.c_fight(
             self.m_files, 3, (5, 23), run=run), 0, []
         self.assertIs(match.m_fighters[1].m_computer.m_rating,
@@ -297,6 +313,13 @@ class c_match_tests(unittest.TestCase):
             if asks is not None and presses and asks.m_age % 12 == 11:
                 held, *presses = presses
             match.step((held, 0))
+            if match.m_gains is not None:
+                self.assertIsNotNone(card)
+                self.assertIsNone(match.m_asks)
+                self.assertEqual(match.dark(), 0.0)
+                match.step()
+                self.assertIsNone(match.m_result)       # it waits
+                match.gains_seen()
             if match.m_result is not None:
                 return match, run, rounds, frame
         self.fail('it never ends')
@@ -307,6 +330,18 @@ class c_match_tests(unittest.TestCase):
         self.assertEqual((run.m_place, run.m_times), (1, 0))
         self.assertFalse(match.step())              # nothing begins again
         self.assertEqual(match.m_result, fight.NEXT)
+
+    def test_a_card_learns_from_a_match(self):
+        card = c_card(fighter=5, level=1)
+        match, run, _rounds, _frame = self._run((1, 1), card=card)
+        self.assertEqual((match.m_result, run.m_place), (fight.NEXT, 1))
+        self.assertEqual((card.wins, run.m_record.row), (1, 1))
+        self.assertEqual(run.m_record.perfect, 2)
+        points = card.points
+        self.assertGreater(points, 0)
+        match = self._run((0, 0), (LIGHT,), card)[0]
+        self.assertEqual((match.m_result, card.losses), (fight.SAME, 1))
+        self.assertGreater(card.points, points)
 
     def test_a_match_of_a_game_is_lost(self):
         for presses, result, times in (
@@ -346,7 +381,7 @@ class c_match_tests(unittest.TestCase):
         self.assertTrue(run.over())
         self.assertIsNone(match.m_result)
         for frame in range(100):
-            match.step((LIGHT if frame == 60 else 0, 0))
+            match.step((fight.START if frame == 60 else 0, 0))
         self.assertEqual(match.m_result, fight.NEXT)
 
     def test_missing_files_are_named(self):

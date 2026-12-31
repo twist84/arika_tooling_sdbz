@@ -7,6 +7,7 @@ of each frame, and where the screen leads.
 import argparse
 import copy
 import random
+import struct
 
 from arika_native_cards import CARDS_PER_SAVE
 from arika_native_select import (
@@ -20,15 +21,19 @@ from summoning_oracle import (
 APP, APP_SIZE = 0x3FAEF0, 0x80
 RESET_PLAYERS, FIRST_PLAYER, SECOND_PLAYER = 0x3EAF70, 0x3EB040, 0x3EB2C0
 SET_OPTIONS, DEFAULT_OPTIONS = 0x2AFDB0, 0x2AFE70
-MODE, UNLOCKED, NO_MODEL = 0x32A5E0, 0x32A680, 0x3EF080
-FIGHTERS_3D, SOUND_BANK = 0x3ECDA0, 0x2E4B30
+MODE, UNLOCKED = 0x32A5E0, 0x32A680
+SOUND_BANK, STANDS, SCREEN = 0x2E4B30, 0x621730, 0x4FE500
+STAND_UP = 0xF0D000                     # +164 of a fighter, by itself
 SAVE_SIZE = 4924
 RESULTS = {12: 'ladder', 13: 'stage'}
-# The 3D fighters behind the grid, their files and their voices.
-QUIET = (0x3ECF30, 0x3ECF70, 0x3ED110, 0x3ED3F0, 0x3ED440, 0x3ED480, 0x3EF0D0,
-         0x2E52D0, 0x2E5350, 0x2E54F0, 0x2E5560, 0x2FC320, 0x1D3D70, 0x1E60A0,
-         0x1ED9E0, 0x1EDB00, 0x1ECD30, 0x1ECE50, 0x1F5A60, 0x1F5B10, 0x22CB50,
-         0x22CCE0)
+# Voices, and what the matches keep.
+SILENT = (0x2E52D0, 0x2E5350, 0x2E54F0, 0x2E5560, 0x2FC320, 0x1E60A0,
+          0x1ED9E0, 0x1EDB00, 0x1ECD30, 0x1ECE50, 0x1F5A60, 0x1F5B10, 0x22CB50,
+          0x22CCE0)
+# The 3D fighters behind the grid, for the screens that have none here.
+FIGHTERS_3D, NO_MODEL = 0x3ECDA0, 0x3EF080
+QUIET = SILENT + (0x3ECF30, 0x3ECF70, 0x3ED110, 0x3ED3F0, 0x3ED440, 0x3ED480,
+                  0x3EF0D0, 0x1D3D70)
 
 
 class c_native_select(c_native_app):
@@ -45,10 +50,10 @@ class c_native_select(c_native_app):
             CLOSE_DIALOG: lambda *_: 0, DRAW_DIALOG: lambda *_: 0,
             NEXT_APP: lambda _app, number, *_: setattr(
                 self, 'm_next', RESULTS[number]),
-            MODE: lambda *_: mode, NO_MODEL: lambda *_: -1,
+            MODE: lambda *_: mode,
             UNLOCKED: lambda _save, fighter, *_: int(fighter in fighters),
-            FIGHTERS_3D: lambda *_: 0xF0A000, SOUND_BANK: lambda *_: 0xF0B000,
-            **{address: lambda *_: 0 for address in QUIET}})
+            SOUND_BANK: lambda *_: 0xF0B000, **self._fighters(),
+            **{address: lambda *_: 0 for address in SILENT}})
         ee.call(TEXTS)
         ee.call(NEW_SAVE)
         ee.call(SET_OPTIONS, ee.call(DEFAULT_OPTIONS))
@@ -61,6 +66,42 @@ class c_native_select(c_native_app):
             if second:
                 ee.call(SECOND_PLAYER)
         self.begin(APP, APP_SIZE, player, before)
+
+    def _fighters(self):
+        """The 3D fighters: as numbers, whose files are read at once."""
+        ee, nothing, self.m_there = self.m_ee, lambda *_: 0, [0, 0]
+        kind = self.allocate(0x200, 0)
+        ee.write_int(kind + 164, STAND_UP, 4)
+        screen = self.allocate(0x100, 0)
+        ee.write_int(screen + 108, self.allocate(0x100, 0), 4)
+        ee.write_int(SCREEN, screen, 4)
+
+        def made(_all, number, player, _color, *_):
+            fighter = self.allocate(0x600, 0)
+            ee.write_int(fighter, kind, 4)
+            ee.write_int(fighter + 0x528, number, 4)
+            self.m_there[player] = fighter
+            return fighter
+
+        def gone(_all, fighter, *_):
+            self.m_there = [one * (one != fighter) for one in self.m_there]
+            return 0
+        return {0x1D3D70: lambda _all, player, *_: self.m_there[player],
+                0x1D3D00: gone, 0x1D39A0: made, 0x1D3BA0: nothing,
+                0x1D3C90: nothing, 0x1E7F90: nothing, 0x1EB470: nothing,
+                0x1EB120: lambda *_: 1, 0x1EB150: nothing,
+                0x1CB640: lambda *_: 1, STAND_UP: nothing}
+
+    def stands(self):
+        """Number, costume, state, wait, whether hidden, and who is there."""
+        ee, out = self.m_ee, []
+        for player, there in enumerate(self.m_there):
+            place = STANDS + 16 * player
+            number, color = struct.unpack('<bb', ee.read(place, 2))
+            out.append((number, color, *ee.read(place + 4, 2), bool(
+                ee.word(place + 8) & 16), ee.word(
+                    there + 0x528) if there else 0))
+        return out
 
     def _open_dialog(self, *_):
         self.m_dialog = True
@@ -135,6 +176,13 @@ def compare_select(elf, pads, reload=(), **options):
                 where, native.result(), model.m_result))
         if model.m_result:
             return model.m_result, frame + 1, commands, dialogs
+        places = [(place.m_number, place.m_color, place.m_state,
+                   place.m_waits, place.m_hidden, model.m_stands.number(
+                       player)) for player, place in enumerate(
+                           model.m_stands.m_places)]
+        if native.stands() != places:
+            raise AssertionError('ELF divergence behind the grid, %s: %r != '
+                                 '%r' % (where, native.stands(), places))
         lists = native.draw(), model.draw()
         compare_commands(*lists, where)
         if native.m_dialog != any(name == 'load'

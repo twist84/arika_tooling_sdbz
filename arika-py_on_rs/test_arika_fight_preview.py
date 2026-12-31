@@ -1,4 +1,6 @@
 """The match inside the Main menu tab: keys, mouse and cameras."""
+import contextlib
+import io
 import os
 import random
 import unittest
@@ -19,6 +21,9 @@ else:
     from arika_menu_editor import c_menu_editor
     from arika_fight import CHANGE, GIVE_UP, NEXT, SAME
     from arika_game import c_run
+    from arika_native_cards import c_card
+    from arika_native_gains import c_card_results, c_gains
+    from arika_rewards import c_reward
     from arika_native_loading import ORIGINAL, TRAINING, VERSUS
     from arika_skills import c_skills
 
@@ -36,12 +41,22 @@ class c_nothing:
         self.m_steps, self.m_drawn = [], []
         self.m_fighters = [self, self]
         self.m_rounds = self.m_words = self
-        self.m_result = self.m_finale = None
+        self.m_result = self.m_finale = self.m_gains = self.m_asks = None
         self.m_training = more.get('training')
         self.m_numbers, self.m_computers = (4, 26), (None, None)
 
     def camera(self):
         return self.SEEN
+
+    def tell(self, tally, records):
+        self.m_records = records
+        self.m_tally, self.m_won, self.m_went_on = tally, None, 0
+
+    def winner(self):
+        return getattr(self, 'm_won', None)
+
+    def go_on(self):
+        self.m_won, self.m_went_on = None, self.m_went_on + 1
 
     def letters(self):
         return []
@@ -54,7 +69,7 @@ class c_nothing:
         return 0.0
 
     def pauses(self):
-        return True
+        return self.winner() is None
 
     def white(self):
         return False
@@ -235,6 +250,51 @@ class c_bar_tests(unittest.TestCase):
         self._press('Return', 'Down', 'Down', 'Z', 'Up', 'Z')
         self.assertEqual(led, ['closed', preview.SELECT])
 
+    def test_the_results_of_two_players(self):
+        led, fight = [], self.m_bar.m_fight
+        self.m_bar.leads.disconnect()
+        self.m_bar.leads.connect(led.append)
+        fight.m_tally.count(1)
+        fight.m_won = 1
+        self._press('Right', frames=80)
+        self.assertEqual(fight.m_steps[-1], [0, 0])
+        self.assertEqual([side.m_wins for side in (
+            self.m_bar.m_results.m_sides)], [0, 1])
+        self._press('X', 'Return')              # neither means anything
+        self.assertIsNotNone(self.m_bar.m_results)
+        self._press('Z', frames=40)
+        self.assertIsNone(self.m_bar.m_results)
+        self.assertEqual(fight.m_went_on, 1)
+        fight.m_won = 0
+        self._press('Right', frames=80)
+        self._press('K', 'O', frames=40)        # the other one's keys
+        self.assertEqual(led, [preview.SELECT])
+        self.assertFalse(self.m_bar.playing())
+
+    def test_cards_learn_in_versus(self):
+        cards = [c_card(fighter=4, level=1), None]
+        self.m_editor.fight(3, (4, 26), cards=cards)
+        self.m_bar.m_timer.stop()
+        fight = self.m_bar.m_fight
+        self.assertEqual([bool(one) for one in fight.m_records],
+                         [True, False])
+        fight.m_won = 0
+        self.m_bar.step()
+        self.assertEqual((cards[0].wins, fight.m_records[0].against), (1, 1))
+        for _frame in range(300):
+            self.m_canvas.grab()
+            self.m_bar.step()
+        self.assertEqual(cards[0].wins, 1)          # only once
+
+    def test_how_long_wins_count(self):
+        tally = self.m_bar.m_tally
+        self.m_editor.fight(3, (4, 26), counts_on=True)
+        self.m_bar.m_timer.stop()
+        self.assertIs(self.m_bar.m_fight.m_tally, tally)
+        self.m_editor.fight(3, (4, 26))
+        self.m_bar.m_timer.stop()
+        self.assertIsNot(self.m_bar.m_fight.m_tally, tally)
+
     def _last(self):
         self.m_bar.step()
         return self.m_bar.m_fight.m_steps[-1]
@@ -313,6 +373,37 @@ class c_bar_tests(unittest.TestCase):
         QTest.keyClick(self.m_canvas, C.Qt.Key.Key_Escape)
         self.assertIsNone(self.m_editor.submenu())
         self.assertIn('app 42', self.m_editor.m_navigation_status.text())
+
+    def test_the_gains_of_a_card_are_shown(self):
+        fight, heard = self.m_bar.m_fight, []
+        card = c_card(fighter=4, level=1)
+        fight.m_gains = c_card_results(c_gains(card, c_reward(
+            fought=60, balls=4)), won=False)
+        fight.gains_seen = lambda: setattr(fight, 'm_gains', None)
+        self.m_bar.m_sound.scene = heard.append
+        self.m_bar.step()
+        self.assertIs(self.m_bar.m_results, fight.m_gains)
+        for _frame in range(900):
+            self.m_canvas.grab()
+            self.m_bar.step()
+            if fight.m_gains is None:
+                break
+        self.assertIsNone(self.m_bar.m_results)
+        self.assertEqual(heard, [36])
+
+    def test_an_error_ends_the_match_at_once(self):
+        def fails(_buttons):
+            raise ValueError('no such wall')
+        closed, told = [], io.StringIO()
+        self.m_bar.closed.connect(lambda: closed.append(True))
+        self.m_bar.m_fight.step = fails
+        with contextlib.redirect_stderr(told):
+            for _frame in range(3):
+                self.m_bar.step()
+        self.assertEqual(told.getvalue().count('Traceback'), 1)
+        self.assertEqual(closed, [True])
+        self.assertFalse(self.m_bar.active())
+        self.assertIn('ValueError: no such wall', self.m_bar.m_failed)
 
     def test_the_menu_leads_to_the_match(self):
         self.m_bar.stop()

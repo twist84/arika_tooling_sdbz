@@ -41,9 +41,12 @@ MUSIC = {'menu': ('sqm/menu_in', 'sqm/menu_lp', 0.46),
          22: ('sqm/boss_in', 'sqm/boss_lp', 0.56),
          23: ('sqm/end', None, 0.65), 24: ('sqm/roll', None, 0.54),
          28: ('sqm/gameover', None, 0.55), 29: ('sqm/cont', None, 0.49),
+         17: ('sqm/svival_in', 'sqm/svival_lp', 0.59),
          18: ('sqm/ren_in', 'sqm/ren_lp', 0.59),
+         19: ('sqm/song_in', 'sqm/song_lp', 0.50),
          20: ('sqm/shou_in', 'sqm/shou_lp', 0.54),
-         26: ('sqm/shouri', None, 0.50)}
+         26: ('sqm/shouri', None, 0.50),
+         36: ('sqm/me01', None, 0.70)}         # a Dragon Ball
 # The banks of the wish scene (0x402820).
 WISH_BANKS = {7: 'snd/srnse', 8: 'snd/srnvoi', 15: 'snd/srngal'}
 SIDE = 0.5                          # a centred sound on each side (0x1BA990)

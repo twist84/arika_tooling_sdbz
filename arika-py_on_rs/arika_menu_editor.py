@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
+from arika_controller import MENU as PAD_MENU, c_pad_hub
 from arika_memory_card_preview import c_save_store
 from arika_wish_stage import FIGHTER_BANK
 from arika_menu_sound import (
@@ -34,6 +35,7 @@ from arika_card_screens_preview import (
 from arika_native_cards import c_fade
 from arika_options_menu_preview import c_options_menu_bar
 from arika_fight_preview import SELECT, TITLE, c_fight_bar
+from arika_rounds import c_tally
 from arika_fight_sound import c_fight_sound
 from arika_native_loading import VERSUS
 from arika_menu_frame_match import normalize_reference, rank_samples
@@ -74,6 +76,8 @@ def interpolate_frames(f0, f1, frac):
     if frac >= 1:
         return f1
     return lerp_values(f0, f1, frac)
+
+PAD_WAYS = 'right', 'left', 'up', 'down'        # as `navigate` counts them
 
 
 class c_menu_canvas(W.QWidget):
@@ -430,6 +434,13 @@ class c_menu_editor(W.QWidget):
         self.m_options.m_play = lambda sounds: self.play_sounds(
             sounds, 'menu', OPTION_VOICES)
         self.m_card_screens.m_play = self._card_sounds
+        self.m_pad_label = W.QLabel('')     # who plays with which controller
+        self.m_pad_label.setVisible(False)
+        layout.addWidget(self.m_pad_label)
+        self.m_pads = c_pad_hub(self)
+        self.m_pads.button.connect(self.pad)
+        self.m_pads.plugged.connect(self.show_pads)
+        self.m_options.shakes.connect(self.m_pads.shake)
 
         layers = W.QMenu(self.m_layers)
         for name, attr in (('Background', 'm_background'), ('Motion', 'm_motion'), ('Tint', 'm_tint'),
@@ -777,6 +788,8 @@ class c_menu_editor(W.QWidget):
 
     def open_submenu(self, app_id, mode=None, **more):
         """Show the options menu or a card screen in the main menu's place."""
+        if 'run' not in more:           # 0x3F71E0: new to the select screen
+            self.m_fight.m_tally = c_tally()
         if self.m_playing:
             self.toggle_play()
         self.m_timer.stop()
@@ -807,6 +820,11 @@ class c_menu_editor(W.QWidget):
         self.m_canvas.setFocus()
         return True
 
+    def wait_to_boot(self):
+        """The first screen of the game, which begins when one likes."""
+        self.set_native(True)
+        return self.m_boot.wait()
+
     def close_boot(self):
         """The title is over: the main menu fades in."""
         self.m_stopped = False
@@ -835,7 +853,9 @@ class c_menu_editor(W.QWidget):
             match = bar.m_match
             if self.fight(match['stage'], match['fighters'], [
                     chr(ord('a') + costume) for costume in match['costumes']],
-                    bar.m_mode, match.get('run'), match.get('skills')):
+                    bar.m_mode, match.get('run'), match.get('skills'),
+                    counts_on=True, cards=match.get('cards') if (
+                        bar.m_mode == VERSUS) else (None, None)):
                 return
             bar.m_ending = self.m_fight.m_failed
         if self.m_native_mode:
@@ -857,7 +877,7 @@ class c_menu_editor(W.QWidget):
             self.close_fight()
 
     def fight(self, stage=None, fighters=None, colors='ab', mode=VERSUS,
-              run=None, skills=None):
+              run=None, skills=None, counts_on=False, cards=(None, None)):
         """Play a match in the menu's place; false when it cannot be shown."""
         self.set_native(True)               # also ends an open submenu
         if self.m_playing:
@@ -868,7 +888,7 @@ class c_menu_editor(W.QWidget):
         self.m_fight.m_known = self.m_store.fighters()
         self.m_fight.m_settings = self.m_store.m_settings
         if not self.m_fight.open(
-                stage, fighters, colors, mode, run, skills):
+                stage, fighters, colors, mode, run, skills, counts_on, cards):
             self.update_navigation_status(self.m_fight.m_failed)
             self.resume()
             return False
@@ -1164,7 +1184,7 @@ class c_menu_editor(W.QWidget):
         return state
 
     def _next_input(self):
-        """A press of the way to the goal first, then what is queued."""
+        """A press of the way to the goal, or else what was pressed."""
         runtime = self.m_native_runtime
         if self.m_goal is not None:
             if runtime.m_outer_phase != 2 or runtime.m_pending >= 0:
@@ -1173,11 +1193,18 @@ class c_menu_editor(W.QWidget):
             if direction is not None:
                 return {'input_mask': DIRECTION_MASKS[direction]}
             self.m_goal = None
-        return (self.m_native_input_queue.pop(0)
-                if self.m_native_input_queue else {})
+        queued = {}     # all since the last frame, or during the walk; once
+        for entry in self.m_native_input_queue:
+            queued = {**queued, **entry, 'input_mask': queued.get(
+                'input_mask', 0) | entry.get('input_mask', 0)}
+        self.m_native_input_queue.clear()
+        return queued
 
     def press_play(self):
         """The Play button: a paused menu stays paused when shown again."""
+        if self.m_boot.m_waits:
+            self.m_boot.open()
+            return
         self.toggle_play()
         self.m_stopped = not self.m_playing
         if self.m_stopped:
@@ -1190,8 +1217,31 @@ class c_menu_editor(W.QWidget):
                 self.submenu() is None):
             self.toggle_play()
 
+    def pad(self, player, button, down, again):
+        """A button of a controller, for whatever the canvas shows."""
+        submenu = self.submenu()
+        if submenu is not None:
+            submenu.pad(player, button, down, again)
+            return
+        name = PAD_MENU.get(button)
+        if not down or name is None or self.m_native_mode and again:
+            return                          # the menu wants each press alone
+        if name in PAD_WAYS:
+            self.navigate(PAD_WAYS.index(name))
+        elif name in ('confirm', 'cancel'):
+            self.inspect_route(name == 'cancel')
+
+    def show_pads(self, names):
+        """Tell for a moment who has which controller."""
+        self.m_pad_label.setText('   '.join(
+            'Player %d: %s' % (player + 1, name or 'keyboard')
+            for player, name in enumerate(names)))
+        self.m_pad_label.setVisible(True)
+        C.QTimer.singleShot(5000, self.m_pad_label.hide)
+
     def showEvent(self, event):
         super().showEvent(event)
+        self.m_pads.start()
         self.resume()
 
     def hideEvent(self, event):

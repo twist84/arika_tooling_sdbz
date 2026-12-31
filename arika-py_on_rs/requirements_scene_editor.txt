@@ -3,3 +3,5 @@ wgpu>=0.32,<0.33
 rendercanvas>=2.7,<3
 Pillow>=10
 numpy>=1.24
+PySDL2>=0.9.17,<0.10
+pysdl2-dll>=2.28

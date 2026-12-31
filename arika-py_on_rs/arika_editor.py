@@ -1664,8 +1664,10 @@ class c_scene_editor(W.QMainWindow):
             if not self.m_virtual_files:
                 self.statusBar().showMessage('Open the game files first');return
             self.go_to(4);self.m_menu_tabs.setCurrentWidget(self.m_menu_view)
-        for bar in (self.menuBar(),self.statusBar(),self.findChild(W.QToolBar,'workspace_header'),self.m_menu_tabs.tabBar(),self.m_screen_flow):
+        for bar in (self.menuBar(),self.statusBar(),self.findChild(W.QToolBar,'workspace_header'),self.m_screen_flow):
             if bar is not None:bar.setVisible(not only)
+        details=self.m_screen_flow is None or self.m_screen_flow.m_details.isChecked()
+        self.m_menu_tabs.tabBar().setVisible(not only and details)
         if hasattr(self.m_menu_view,'only_picture'):self.m_menu_view.only_picture(only)
         if only:
             self.showFullScreen()
@@ -1932,6 +1934,7 @@ class c_scene_editor(W.QMainWindow):
         if hasattr(self.m_menu_view, 'load_submenu_assets'):
             self.m_menu_view.load_submenu_assets(self.m_virtual_files)
             self.m_menu_view.load_movie(info_path)
+            self.m_menu_view.wait_to_boot()
 
         # The logo and main-menu tabs share the SAME opened archive in memory.
         # Never launch a separate preview or extract copyrighted files to disk.

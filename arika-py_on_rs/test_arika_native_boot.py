@@ -139,6 +139,27 @@ class c_editor_tests(unittest.TestCase):
         self.assertIsNone(self.m_editor.submenu())
         self.assertEqual(self.m_editor.m_native_runtime.m_outer_phase, 2)
 
+    def test_it_waits_to_be_booted(self):
+        from arika_boot_preview import WAITS
+        for begin in (self.m_editor.boot, self.m_editor.press_play,
+                      lambda: self.m_bar.press('confirm'),
+                      self.m_bar.restart):
+            self.assertTrue(self.m_editor.wait_to_boot())
+            self.assertIs(self.m_editor.submenu(), self.m_bar)
+            self.assertEqual(self.m_bar.m_status.text(), WAITS)
+            self.assertEqual(self.m_bar.m_screen.m_name, 'video')
+            self.assertEqual(self.m_bar.m_screen.fade(), 0.0)
+            still = self.m_bar.m_screen.draw()
+            self.assertTrue(still)
+            self.m_bar.press('down')
+            self.m_bar.hide(), self.m_bar.show()
+            self._run(300)
+            self.assertEqual(self.m_bar.m_screen.draw(), still)
+            self.assertFalse(self.m_bar.m_timer.isActive())
+            begin()
+            self._run(400)
+            self.assertNotEqual(self.m_bar.m_screen.m_name, 'video')
+
     def test_cancel_goes_back_to_a_title_that_waits(self):
         self._run(100)
         self.m_editor.inspect_route(True)

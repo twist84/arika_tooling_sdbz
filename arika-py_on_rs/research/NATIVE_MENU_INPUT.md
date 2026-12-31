@@ -52,3 +52,27 @@ The `+0xD0` float counter is a *selection-audio delay* (GP-relative threshold `6
 ## Scope and remaining source questions
 
 Synthetic tests exercise all masks and priorities, each 20/4 repeat boundary, analog rising edges, two-pad aggregation, opposite masks, and confirm/cancel gates without pretending to supply a gamepad stream. To establish actual controller semantics and end-to-end native parity, trace the upstream producer of pad `+0x1E/+0x22`, the sampling cadence of `0x00336240`, and stick conversion `0x00336640`; then compare interpreted ELF states after each update. The **Qt editor remains in diagnostic mode** pending full lifecycle validation. Do not infer an input delay from the 140-sample preview.
+
+## Which button is which
+
+`0x1097E0` turns the raw buttons into the game's own with the table at `0x439530`, and
+`0x198AF0` keeps them for each pad: held at `+0x1E`, just pressed at `+0x22`.
+
+| Bit | Button | In menus | In matches, at first |
+| --- | --- | --- | --- |
+| 0x1, 0x2, 0x4, 0x8 | up, down, left, right | the same | the same |
+| 0x10 | Start | costume, second player, leaves scenes | pause |
+| 0x20 | Select | load, defaults | both stand still, in Training |
+| 0x40 | Triangle | cancel | strong attack |
+| 0x80 | Cross | confirm | guard |
+| 0x100 | Square | upper indicator on the Layout page | light attack |
+| 0x200 | Circle | lower indicator on the Layout page | jump |
+| 0x400, 0x800, 0x4000, 0x2000 | L1, L2, R2, R1 | - | throw, dash, homing attacks |
+
+- In a match Key Config (`0x22C6C0`) replaces the eight buttons, not the menus' ones.
+- The left stick counts from 0.4 of its way (`0x336640`, `0x1D8AF0`), in matches only
+  while no directional button is held.
+- Start alone leaves the look at the stage (either player's, `0x3F8D00`), an entrance
+  (one's own with two players, `0x3E42D0`), Cell's arrival (`0x3E3B90`), the last film
+  (`0x3F97D0`), "Game Over" (`0x3F9D90`) and the wait after Retry (`0x3E5E04`).
+- Results are hurried by any of 0x3D0: Start, Triangle, Cross, Square or Circle.

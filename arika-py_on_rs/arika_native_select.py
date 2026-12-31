@@ -2,8 +2,8 @@
 
 Two players at most stand on one grid of fighters. `step(pressed, second)`
 takes the buttons of both pads (`start` joins or changes the costume) and
-returns the sounds; `draw` lists the sprites and texts of the frame. The 3D
-fighters that app 10 shows behind this grid are not part of the model.
+returns the sounds; `draw` lists the sprites and texts of the frame, and
+`m_stands` knows which fighters stand behind the grid in 3D.
 `select_oracle.py` runs the original code beside it.
 """
 from arika_native_card_frame import (
@@ -13,6 +13,7 @@ from arika_native_cards import (
     CANCEL, CHOSEN, EMPTY_CARD, c_corner_cursor, c_fade, c_message_window)
 from arika_native_options_data import WHITE
 from arika_native_options_menu import CENTRE, _follow, sprite
+from arika_native_stands import c_stands
 from arika_native_select_data import (
     CELLS, COLOR_ORDER, EMPTY_SQUARE, FIGHTERS, HANDICAP, HOME, LOCKED,
     NEED_CARD, RATINGS, SQUARES, STAGE, USE_CARD)
@@ -47,9 +48,9 @@ class c_fighter_cursor:
         return self.m_cells[self.m_index]
 
     def costume(self):
-        """The costume number behind the chosen colour (0x3F09C0)."""
+        """The costume behind the chosen colour, from 0 (0x3F09C0)."""
         order = COLOR_ORDER.get(self.fighter())
-        return order[self.m_color] if order else 0
+        return order[self.m_color] - 1 if order else 0
 
     def go(self, state, step=0, result=0):
         self.m_state, self.m_step, self.m_result = state, step, result
@@ -481,6 +482,7 @@ class c_card_driver:
             self.m_step = 2
         if self.m_step == 2:
             if frame.is_open():
+                self.m_screen.m_stands.show(self.m_player)
                 self.m_step = 3
         elif self.m_step == 3:
             cursor.recolor(pressed, together)
@@ -616,6 +618,7 @@ class c_native_select_screen:
         self.m_second = False           # Training: choosing the second fighter
         self.m_waits = [0, 0]
         self.m_drivers = c_card_driver(0, self), c_card_driver(1, self)
+        self.m_stands = c_stands()
         self.m_window = c_message_window(hint=True)
         self.m_notice = 0
         self.m_state, self.m_result = self.ARRIVING, None
@@ -651,8 +654,13 @@ class c_native_select_screen:
         self.m_started = True
         self.m_pads = tuple(pressed), tuple(second)
         self.m_grid.update()
+        leaves = self.m_state == self.LEAVING
         (self._arrive, self._choose, self._load, self._leave, self._warn,
          self._finish)[self.m_state]()
+        if not leaves and self.m_state != self.ARRIVING:
+            self.m_stands.step([(cursor.fighter(), cursor.costume()) if (
+                player in self._present()) else (0, 0)
+                for player, cursor in enumerate(self.m_cursors)])
         return tuple(self.m_sounds)
 
     def _arrive(self):
@@ -744,6 +752,7 @@ class c_native_select_screen:
             driver.m_flags &= ~(driver.LOAD | driver.USED)
             if changed and player in self._present():
                 if player == self.m_other and self.m_mode == TRAINING:
+                    self.m_stands.show(player, False)
                     self.m_other, self.m_second = NOBODY, False
                 if had_card:
                     driver.drop_card(self.m_cursors[asked])
@@ -767,6 +776,7 @@ class c_native_select_screen:
         Both players go through the same steps and share the window, which
         therefore moves at twice the speed when two of them are there.
         """
+        self.m_stands.hide()
         for player, cursor in enumerate(self.m_cursors):
             driver = self.m_drivers[player]
             if cursor.m_state == 0:
@@ -821,6 +831,7 @@ class c_native_select_screen:
                 and not self.m_fade.busy()):
             self.m_result = ('ladder' if self.m_other == NOBODY
                              or self.m_mode == TRAINING else 'stage')
+            self.m_stands.hide()
 
     # -- both players ---------------------------------------------------------
 
@@ -889,6 +900,8 @@ class c_native_select_screen:
         """Choose a fighter from the squares (0x3FCF80)."""
         grid, panel = self.m_grid, self.m_grid.m_panels[player]
         together = self.m_other != NOBODY
+        if cursor.fighter() in (0, self.m_stands.number(player)):
+            self.m_stands.show(player, cursor.fighter() != 0)
         if cursor.m_step == 0:
             panel.m_hint = True
             if grid.slide(player, False):
@@ -909,6 +922,7 @@ class c_native_select_screen:
                 cursor.m_step, cursor.m_result = 2, 1
                 grid.ask(player, c_corner_cursor.CHOOSING)
                 panel.m_hint = False
+                self.m_stands.hurry(player)
         elif cursor.m_step == 2:
             if not grid.m_cursors[player].busy():
                 cursor.m_step, self.m_waits[player] = 4, 0
@@ -926,6 +940,7 @@ class c_native_select_screen:
         driver = self.m_drivers[player]
         pressed = self.m_pads[cursor.m_pad]
         if cursor.m_step == 0:
+            self.m_stands.show(player)
             driver.open_list()
             cursor.m_step = 1
         if cursor.m_step == 1:
@@ -959,8 +974,10 @@ class c_native_select_screen:
                     cursor.m_step, self.m_waits[player] = 3, 0
                 else:
                     cursor.go(9)
+                    self.m_stands.hurry(player)
         elif self._rested(player):
             cursor.go(9)
+            self.m_stands.hurry(player)
 
     def _versus(self, player, cursor):
         """Handicap and stage once the fighter is chosen (0x3FD980)."""

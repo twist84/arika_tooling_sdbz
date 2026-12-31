@@ -39,6 +39,7 @@ class c_native_app:
 
     # The buttons that an app reads from the pad itself when they go down.
     EDGES = PRESS_MASKS
+    LEVELS = HELD_MASKS                     # and while they are down
     # Image number in dis/custom.pix -> width and height.
     CUSTOM_SIZES = {**{index: (64, 64) for index in range(20)}, 20: (128, 128),
                     21: (128, 128), 22: (64, 64), 23: (128, 128), 24: (64, 64),
@@ -240,7 +241,7 @@ class c_native_app:
         self.m_pressed, self.m_sounds = (tuple(pressed), tuple(second)), []
         for pad, names in enumerate(self.m_pressed):
             ee.write_int(HELD + 0x100 * pad + 0x1E,
-                         sum(HELD_MASKS.get(name, 0) | DIRECTIONS.get(name, 0)
+                         sum(self.LEVELS.get(name, 0) | DIRECTIONS.get(name, 0)
                              for name in names), 2)
             ee.write_int(HELD + 0x100 * pad + 0x22,
                          sum(self.EDGES.get(name, 0) for name in names), 2)

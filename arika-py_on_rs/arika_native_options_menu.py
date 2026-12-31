@@ -68,6 +68,7 @@ class _c_window:
     def __init__(self, columns=0, rows=0, scale=0.75, gap=0.0, size=None):
         self.m_scale = scale
         self.m_style = 0  # 24 for player two's frame colour
+        self.m_kind = 0   # 32 for the frame that is both players'
         self.m_line = gap + FONT_CELL * scale
         self.m_width, self.m_height = size or (
             columns * ASCII_CELL * scale, 10.0 + rows * self.m_line)
@@ -109,10 +110,11 @@ class _c_window:
         columns = ((64, 72, x - 8.0, 1.0), (72, 73, x, width),
                    (80, 88, x + width, 1.0))
         rows = ((0, 8, y - 8.0, 1.0), (8, 9, y, height),
-                (16, 23, y + height, 1.0))
+                (16, 24 if self.m_kind else 23, y + height, 1.0))
         for column, row in ((1, 1), (0, 0), (1, 0), (2, 0), (0, 1), (2, 1),
                             (0, 2), (1, 2), (2, 2)):
             left, right, px, sx = columns[column]
+            left, right = left + self.m_kind, right + self.m_kind
             top, bottom, py, sy = rows[row]
             top, bottom = top + self.m_style, bottom + self.m_style
             out.append(sprite('window', px, py, 80.0, (left, top, right, bottom),

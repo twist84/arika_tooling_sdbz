@@ -61,7 +61,8 @@ class c_native_select_flow:
             who = self.m_match['fighters'][0], self.m_match['costumes'][0]
             if self.m_run is None:
                 self.m_run = c_run(*who, self.m_level, self.m_chooser)
-            self.m_run.become(*who, self.m_match['skills'][0])
+            self.m_run.become(*who, self.m_match['skills'][0],
+                              self.m_match['cards'][0])
             following = self._ladder()
         if self.m_mode == Z_SURVIVOR and result != 'menu':
             self.m_run = c_survivor(
@@ -91,6 +92,7 @@ class c_native_select_flow:
             costumes=[cursor.costume() for cursor in players],
             skills=[c_skills.of(card) if card.valid else c_skills()
                     for card in cards],
+            cards=[card if card.valid else None for card in cards],
             stage=next((driver.m_stage for driver in screen.m_drivers
                         if driver.m_stage is not None), None))
 
@@ -105,6 +107,7 @@ class c_native_select_flow:
             match['costumes'] = [*match['costumes'], int(
                 other == match['fighters'][0])]
             match['skills'] = [*match['skills'], c_skills()]
+            match['cards'] = [*match['cards'], None]
         if not match['stage']:
             match['stage'] = self.m_chooser.choice(
                 [stage for stage in PLACE_OF if stage not in (0, LAST_STAGE)])

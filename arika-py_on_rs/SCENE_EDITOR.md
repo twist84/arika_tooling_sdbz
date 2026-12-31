@@ -136,3 +136,21 @@ Regression tests cover subtree deletion, node-reference remapping, save/load, Un
 The editor stores user-level preferences in `~/.arika/editor_settings.json` (on Windows, `%USERPROFILE%\\.arika\\editor_settings.json`, for example `C:\\Users\\User\\.arika\\editor_settings.json`). The `.arika` directory is created automatically. The JSON stores up to 12 recent stage and project paths, the last-used open directory for each file type, and the main window geometry/dock layout. Missing or malformed settings are ignored and defaults are used; writes are atomic.
 
 Use **File → Open Recent → Stages** or **File → Open Recent → Projects** to reopen either kind. Existing files are selectable; entries whose files have moved or been deleted are shown disabled. **Clear Recent Files** clears only the recent-file list. Opening a stage, opening or saving a project, and saving a native STG copy update the relevant recent list. A project can also be opened from the command line by passing its `.arika-scene.json` path; other command-line scene paths are treated as STG stages.
+
+## Controllers
+
+The Main menu tab takes game controllers: Xbox, PlayStation, Switch and most
+others that SDL knows. The first one is player 1 and the next is player 2;
+they may be plugged in or out at any time, and the keyboard goes on working.
+They need PySDL2 and pysdl2-dll from `requirements_scene_editor.txt`; without
+those the editor starts as before.
+
+The buttons mean what they mean in the game. In menus Cross (A) confirms and
+Triangle (Y) goes back; Start changes a costume or lets the other player join,
+and Select loads a memory card. Start leaves a scene, each player the own
+entrance, and pauses a match. In matches the buttons are those of Options, Key Config, for each player: at
+first Square (X) and Triangle (Y) attack, Cross (A) guards, Circle (B) jumps,
+L1 throws, L2 dashes, and R1 and R2 are homing attacks. The left stick does
+what the directional buttons do. Buttons only count while the editor is in
+front. A controller shakes when its vibration is turned on in Key Config, but
+not in matches yet.

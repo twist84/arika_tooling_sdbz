@@ -110,8 +110,10 @@ class _c_rows_page(_c_page):
     ROWS = ()
 
     def move(self, pressed):
-        row = (self.m_row + ('down' in pressed) - ('up' in pressed)) % len(
-            self.ROWS)
+        """0x339C40: only three rows and more go round."""
+        row = self.m_row + (-1 if 'up' in pressed else 'down' in pressed)
+        if not 0 <= row < len(self.ROWS):
+            row = row % len(self.ROWS) if len(self.ROWS) > 2 else self.m_row
         if row != self.m_row:
             self.m_row = row
             self.sound(CURSOR_SOUND)
@@ -120,12 +122,11 @@ class _c_rows_page(_c_page):
         if self.m_lock:
             self.m_lock -= 1
             return False
+        if 'cancel' in pressed:
+            return self.back()
         if 'confirm' in pressed:
             self.sound(CONFIRM_SOUND)
             return self.choose(self.m_row)
-        if 'cancel' in pressed:
-            self.sound(CANCEL_SOUND)
-            return self.back()
         self.move(pressed)
         return False
 
@@ -158,6 +159,7 @@ class _c_pause_page(_c_rows_page):
         return False
 
     def back(self):
+        self.sound(CANCEL_SOUND)
         return True
 
     def draw_frame(self, out):
@@ -196,6 +198,7 @@ class _c_ask_page(_c_rows_page):
         return True
 
     def back(self):
+        self.sound(CANCEL_SOUND)
         return True
 
     def draw_frame(self, out):

@@ -18,7 +18,7 @@ from arika_cht import parse_cht
 from arika_fight_body import c_skeleton
 from arika_fight_camera import c_fight_camera, turn
 from arika_fighter import (
-    DOWN, GUARD, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves, step_match)
+    DOWN, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves, step_match)
 from arika_game import OTHER, RETRY, c_continue
 from arika_hits import PARRIES, c_hits, touch
 from arika_last_fight import CELL, RING, c_cell_arrives, c_finale
@@ -27,7 +27,8 @@ from arika_native_fight_data import CHEERS, HEIGHT, START_APART, STARTS
 from arika_native_hit_data import PUSHES
 from arika_native_sound_data import SPARK
 from arika_nimbus import ride
-from arika_rounds import CHEER, LEAVE, SECONDS, WINS, c_rounds
+from arika_rounds import (
+    CHEER, FIGHT, LEAVE, SECONDS, WINS, c_rounds)
 from arika_scene_script import scripts as scene_scripts
 from arika_scenes import (
     LOSER, c_after_a_match, c_before_a_match, c_film, entrance_script,
@@ -46,8 +47,9 @@ COMMON = 'ply/p00/p00x.pmt'                 # motions that all may use
 HOUSE = 'ply/exthit.hit'                    # the floor and walls of Buu's
 SAME_GROUND = {8: 1, 9: 2}                  # the night stages
 STAGES = tuple(STARTS)
-BUTTONS = GUARD | HEAVY | JUMP | LIGHT      # that leave a scene
-CHOOSES = {'up': UP, 'down': DOWN, 'confirm': HEAVY | JUMP | LIGHT}
+START = 0x10                            # leaves a scene; not for fighters
+CHOOSES = {'up': UP, 'down': DOWN, 'confirm': HEAVY | JUMP | LIGHT,
+           'start': START}
 STANDING = 101                              # a motion
 # How a match of a game for one player ends.
 NEXT, SAME, CHANGE, GIVE_UP = 'next', 'same', 'change', 'give up'
@@ -93,13 +95,15 @@ STILL, DARK = 50, 0.35                  # and how bright the stage is then
 class c_motions:
     """The motions of one fighter by their number and variant."""
 
-    def __init__(self, files, number):
-        name = fighter_file(number) + 'act'
+    def __init__(self, files, number, kind='act'):
+        """`kind` is `sel` for the character select, which has its own."""
+        name = fighter_file(number) + kind
+        common = COMMON if kind == 'act' else name + '.pmt'
         banks = [{motion['name'].removesuffix('.mot'): motion for motion in
                   parse_motions(files[source])['motions']}
-                 for source in (name + '.pmt', COMMON)]
+                 for source in (name + '.pmt', common)]
         self.m_bones = {bone['name']: bone['flags'] for bone in
-                        parse_motions(files[COMMON])['bones']}
+                        parse_motions(files[common])['bones']}
         self.m_motions = {}
         for action in parse_cht(files[name + '.cht'])['actions']:
             for variant in action['variants']:
@@ -201,13 +205,22 @@ class c_fight:
                                      for number in numbers)]
         self.m_age, self.m_rules = 0, (seconds, wins, all(
             name in self.m_scenes for name in ends), versus)
-        self.m_pressed = BUTTONS, BUTTONS       # what is held does not count
+        self.m_pressed = (~0, ~0)       # what is held does not count
+        self.m_choices = []             # buttons of a menu, by their names
+        self.m_tally = None                     # with one, results follow
+        self.m_records = None, None             # what cards learn from
         self.restart()
 
     def restart(self):
         """The match from its first round, and what comes before it."""
         self.m_rounds = c_rounds(*self.m_rules) if (
             self.m_training is None) else c_training_rounds(self.m_training)
+        self.m_rounds.m_tally = self.m_tally
+        self.m_gains = None             # what the card of the first one got
+        if getattr(self.m_run, 'm_card', None) is not None:
+            self.m_rounds.m_waits = True
+            self.m_records = self.m_run.m_record, None
+        self._begin_records()
         self.m_rounds.m_starts = [one.begins() for one in self.m_skills]
         self.m_rounds.m_supers = list(self.m_rounds.m_starts)
         for one in self.m_skills:
@@ -471,10 +484,11 @@ class c_fight:
     def _play(self, buttons):
         new = [now & ~old for now, old in zip(buttons, self.m_pressed)]
         self.m_pressed, self.m_clicks = tuple(buttons), []
+        buttons = tuple(held & ~START for held in buttons)
         if self.m_result is not None:
             return False
         if self.m_finale is not None:
-            if self.m_finale.step(bool(new[0] & BUTTONS)):
+            if self.m_finale.step(bool(new[0] & START)):
                 self.m_result = NEXT
             self.m_clicks = self.m_finale.m_sounds
             return True
@@ -482,7 +496,7 @@ class c_fight:
             if self.last_scene() is not None:
                 self.m_clicks = self.m_before.m_sounds
                 self.m_things.broke(self.m_before.m_broken)
-            if self.m_before.step(any(one & BUTTONS for one in new)):
+            if self.m_before.step(self._skips(new)):
                 self.skip()
                 return False
             return True
@@ -540,8 +554,10 @@ class c_fight:
         if self.m_asks is not None:             # no scenes to show
             self._ask(new[0])
             return moved
-        slow = self.m_rounds.m_slow
+        slow, fights = self.m_rounds.m_slow, self.m_rounds.m_phase == FIGHT
         self.m_rounds.step(moved)
+        if any(self.m_records):
+            self._record(moved, fights and self.m_rounds.m_phase != FIGHT)
         if self.m_rounds.m_slow > slow:         # 0x2D5220
             self.m_trembles.start(*KNOCKED_OUT)
         self.m_trembles.step()
@@ -567,6 +583,10 @@ class c_fight:
         if self.m_run is None or self.m_rounds.m_phase != LEAVE:
             return False
         won = self.m_rounds.m_ended
+        if self.m_rounds.stays():                   # 0x3EA0C0, app 28
+            if self.m_gains is None:
+                self.m_gains = self.m_run.gains(won == 0)
+            return True
         if won == 1 and not self.m_run.m_rated:     # 0x3E7774
             self.m_result = GIVE_UP
         elif won == 1:
@@ -587,11 +607,33 @@ class c_fight:
                 self.m_result = NEXT
         return won in (0, 1)
 
+    def _begin_records(self):
+        for record in self.m_records:
+            if record is not None:
+                record.begin()
+
+    def _record(self, moved, over):
+        """What counts for the cards of the two."""
+        for index, record in enumerate(self.m_records):
+            if record is None:
+                continue
+            one, two = self.m_fighters[index], self.m_fighters[1 - index]
+            if moved:
+                record.watch(one.m_news, two.m_news)
+            if over and self.m_rounds.m_winner == index:
+                record.won_round(one.m_health)
+
+    def gains_seen(self):
+        """The results of the card are over; what follows the match?"""
+        self.m_gains, self.m_rounds.m_waits = None, False
+
     def _ask(self, new):
         """Does it go on after a defeat?"""
         asks = self.m_asks
-        self.m_clicks = asks.step([name for name, buttons in CHOOSES.items()
-                                   if new & buttons])
+        pressed = {name for name, buttons in CHOOSES.items() if new & buttons}
+        pressed.update(self.m_choices)
+        self.m_choices.clear()
+        self.m_clicks = asks.step(pressed)
         if asks.m_rises and self.m_after is not None:
             self.m_fighters[0].play(STANDING)
         if asks.m_result is not None:
@@ -600,12 +642,43 @@ class c_fight:
             if self.m_result != GIVE_UP:
                 self.m_run.goes_on()
 
+    def tell(self, tally, records=(None, None)):
+        """Count who wins, and keep the last picture for the results.
+
+        `records` has a `c_record` for each player with a card.
+        """
+        self.m_tally = self.m_rounds.m_tally = tally
+        self.m_records = records
+        self._begin_records()
+
+    def winner(self):
+        """Whose results are to be shown now; None before that."""
+        return self.m_rounds.m_ended if self.m_rounds.stays() else None
+
+    def go_on(self):
+        """0x3E79F0: another match, without the scenes before it."""
+        self.m_rounds.m_goes_on = True
+        self._begin_records()
+
     def pauses(self):
         """May it be paused? Not in a scene, nor once it is won."""
         busy = (self.m_before, self.m_after, self.m_finale, self.m_asks,
                 self.m_result)
         return all(one is None for one in busy) and (
             self.m_rounds.m_phase not in (CHEER, LEAVE))
+
+    def _skips(self, new):
+        """0x3E42D0, 0x3F8D00: whose Start leaves the scene that plays.
+
+        Both players leave the look at the stage, and each the own entrance;
+        who plays alone leaves them all.
+        """
+        both = self.m_run is None and self.m_computers == (None, None)
+        who = self.m_before.m_who
+        if not both:
+            return any(one & START for one in new)
+        return any(one & START for index, one in enumerate(new)
+                   if who in (None, index))
 
     def skip(self):
         """On to the match itself."""

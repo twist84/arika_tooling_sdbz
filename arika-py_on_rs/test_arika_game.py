@@ -101,7 +101,8 @@ class c_screen_tests(unittest.TestCase):
         menu, rises, whites = c_continue(), 0, []
         for frame in range(400):
             pressed = ['down'] if 20 <= frame < 20 + downs else (
-                ['confirm'] if frame == 40 or hurry and frame > 60 else [])
+                ['confirm'] if frame == 40 else ['start'] if (
+                    hurry and frame > 60) else [])
             menu.step(pressed)
             rises += menu.m_rises
             whites.append(menu.m_white)
@@ -140,7 +141,7 @@ class c_screen_tests(unittest.TestCase):
     def test_a_button_ends_the_credits(self):
         credits = c_credits()
         for frame in range(1, 999):
-            credits.step(['confirm'] if frame == 300 else [])
+            credits.step(['start'] if frame == 300 else [])
             if credits.m_over:
                 break
         self.assertEqual(frame, 315)
@@ -149,7 +150,7 @@ class c_screen_tests(unittest.TestCase):
         for button_at, lasts in ((None, 505), (100, 116)):
             screen = c_game_over()
             for frame in range(1, 999):
-                screen.step(['confirm'] if frame == button_at else [])
+                screen.step(['start'] if frame == button_at else [])
                 if screen.m_over:
                     break
             self.assertAlmostEqual(frame, lasts, delta=1)

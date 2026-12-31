@@ -164,14 +164,20 @@ class ScreenFlowWidgetTests(unittest.TestCase):
         self.assertTrue(menu.m_boot_button.isHidden())
         self.assertTrue(menu.m_details.isHidden())
         self.assertTrue(flow.m_tools.isHidden())
+        self.assertTrue(self.m_tabs.tabBar().isHidden())
         flow.m_details.setChecked(True)
         self.assertFalse(flow.m_tools.isHidden())
+        self.assertFalse(self.m_tabs.tabBar().isHidden())
         self.assertFalse(menu.m_comparison_row.isHidden())
         self.m_tabs.setCurrentWidget(self.m_views['title'])
         flow.m_boot.click()                 # no archive: only the tab changes
         self.assertIs(self.m_tabs.currentWidget(), menu)
         self.assertIn('needs an opened archive',
                       menu.m_navigation_status.text())
+        self.m_tabs.setCurrentWidget(self.m_views['title'])
+        flow.m_details.setChecked(False)    # back to the game itself
+        self.assertIs(self.m_tabs.currentWidget(), menu)
+        self.assertTrue(self.m_tabs.tabBar().isHidden())
 
     def test_import_original_ee_trace_does_not_switch_or_run_previews(self):
         flow = self.m_flow

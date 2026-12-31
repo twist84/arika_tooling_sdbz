@@ -57,12 +57,13 @@ class c_native_screen_flow(W.QWidget):
         layout.addWidget(self.m_boot)
         self.m_details = W.QCheckBox('Details')
         self.m_details.setToolTip(
-            'Show the tools for the single screens below: the older tour, '
+            'Show the single screens and their tools: the older tour, '
             'single steps and the import of a debugger trace')
         layout.addWidget(self.m_details)
         self.m_tools = W.QWidget()
         self.m_tools.setVisible(False)
-        self.m_details.toggled.connect(self.m_tools.setVisible)
+        self.m_details.toggled.connect(self._show_details)
+        tabs.tabBar().setVisible(False)
         # One button and one switch for the whole workspace are enough.
         menu = self.m_views['main_menu']
         if hasattr(menu, 'm_details'):
@@ -131,6 +132,13 @@ class c_native_screen_flow(W.QWidget):
         self.m_views['press_start'].m_start_1.clicked.connect(
             self.on_press_start_input)
         self.refresh()
+
+    def _show_details(self, shown):
+        """Without them there is only the game, in the main menu's tab."""
+        self.m_tools.setVisible(shown)
+        self.m_tabs.tabBar().setVisible(shown)
+        if not shown and self.active_screen() != 'main_menu':
+            self._navigate('main_menu', 'Details closed', reset=False)
 
     def boot(self):
         """Boot in the main menu's tab, where the menu then runs."""

@@ -789,7 +789,7 @@ class c_fighter:
         held, before = self.m_seen[0][1], self.m_seen[1][1]
         if self.m_ki < DASH_KI:
             return None
-        if self.m_tap.m_way:
+        if self.m_tap.m_way in DASH_WAYS:           # 0x1D8D10: no corners
             return None if held & GUARD else DASH_WAYS[self.m_tap.m_way]
         if self._together(GUARD | JUMP) or (
                 held & JUMP and held & ~before & GUARD):

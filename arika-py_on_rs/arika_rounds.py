@@ -14,7 +14,21 @@ BEGIN, FIGHT, OVER, WAIT, FADE, CHEER, LEAVE = (
 FADES = 15
 OVER_FOR, MARK_AT, WAIT_FOR = 270, 60, 90
 SLOW, SLOWER, LONG_SHOW = 150, 240, 0x14            # 0x1D0260, 0x30E060
-NOBODY = 2
+NOBODY, MOST_WINS = 2, 99
+
+
+class c_tally:
+    """How often two players won, and nobody, until they leave (0x3EA0C0)."""
+
+    def __init__(self):
+        self.m_wins, self.m_draws = [0, 0], 0
+
+    def count(self, winner):
+        """0x3EC730, 0x3EC7C0"""
+        if winner == NOBODY:
+            self.m_draws = min(MOST_WINS, self.m_draws + 1)
+        else:
+            self.m_wins[winner] = min(MOST_WINS, self.m_wins[winner] + 1)
 
 
 class c_rounds:
@@ -36,6 +50,9 @@ class c_rounds:
         self.m_ended = None                 # who won the match that is over
         self.m_gauges, self.m_supers = [], [0, 0]
         self.m_starts = [0, 0]              # the super gauge at first
+        self.m_tally = None                 # a `c_tally`: then results follow
+        self.m_waits = False                # or for those of a card
+        self.m_goes_on = False
 
     def begin(self, fighters):
         """0x3E8A80: a round of two new fighters."""
@@ -142,6 +159,11 @@ class c_rounds:
         if self.won() is not None and not self.elsewhere():
             self._end()
 
+    def stays(self):
+        """Is this the picture behind the results? A draw has none."""
+        return (self.m_tally is not None or self.m_waits) and (
+            self.m_phase == LEAVE and self.won() != NOBODY)
+
     def elsewhere(self):
         return self.m_scene and self.won() in (0, 1)
 
@@ -158,6 +180,9 @@ class c_rounds:
     def _cheer(self):
         if self.m_words.done() and not self.m_speaks:       # 0x3E57B0
             self._go(LEAVE)
+            self.m_ended = self.won()
+            if self.m_tally is not None:
+                self.m_tally.count(self.m_ended)
 
     def _fade(self):
         if self.m_age >= FADES and self.won() is not None:
@@ -168,8 +193,8 @@ class c_rounds:
 
     def _leave(self):
         """After the match: another one with the same two."""
-        self.m_ended = self.won()
-        if self.m_age >= FADES:
+        if self.m_goes_on or self.m_age >= FADES and not self.stays():
+            self.m_goes_on = False
             self.m_wins, self.m_before = [0, 0], 0
             self.m_supers = list(self.m_starts)
             for fighter in self.m_fighters:
@@ -195,6 +220,8 @@ class c_rounds:
 
     def dark(self):
         """How black the picture is: a round fades in and out."""
+        if self.stays():
+            return 0.0
         part = min(1.0, self.m_age / FADES)
         return 1 - part if self.m_phase == BEGIN or (
             self.m_phase == CHEER and self.elsewhere()) else (

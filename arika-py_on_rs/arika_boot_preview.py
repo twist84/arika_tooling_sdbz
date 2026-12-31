@@ -9,6 +9,7 @@ from pathlib import Path
 from PySide6 import QtCore as C, QtWidgets as W
 
 from arika_native_boot import TEXTURES, c_native_boot
+from arika_controller import MENU as PAD_MENU, taken
 from arika_options_menu_preview import KEYS, SCREEN, c_options_menu_view
 
 BOOT_KEYS = KEYS | {C.Qt.Key.Key_Space: 'start'}
@@ -19,6 +20,8 @@ WORDS = {
     'movie': 'Opening movie: Enter or Space to end it',
     'title': 'Title: Enter or Space to start',
 }
+WAITS = 'Press Boot game or Enter to begin'
+SETTLED = 60                    # frames until the first screen is in sight
 BY_ITSELF = ' (goes on by itself)'
 MOVIE = ('The opening movie was left out: it is MOVIE/OP_USA.SFD on the disc, and '
          'belongs in a MOVIE folder beside INFO.DAT. ')
@@ -99,6 +102,7 @@ class c_boot_bar(W.QWidget):
         self.m_view = c_options_menu_view(TEXTURES)
         self.m_screen, self.m_queue, self.m_said = None, [], None
         self.m_came_from_logos = False
+        self.m_waits = False                # only the first picture, still
         self.m_play = lambda _sounds: None  # called with each frame's sounds
         self.m_movie_path = self.m_movie = None
         self.m_movie_volume = lambda: 1.0
@@ -146,6 +150,7 @@ class c_boot_bar(W.QWidget):
             first, self.m_by_itself.isChecked() if by_itself is None
             else by_itself, movie=self.m_movie_path is not None)
         self._stop_movie()
+        self.m_waits = False
         self.m_came_from_logos, self.m_said = False, None
         self.m_queue.clear()
         self._say()
@@ -154,15 +159,30 @@ class c_boot_bar(W.QWidget):
         self.changed.emit()
         return True
 
+    def wait(self):
+        """Show the first screen, still, until somebody boots the game."""
+        if not self.open(by_itself=False):
+            return False
+        self.m_timer.stop()
+        for _frame in range(SETTLED):
+            self.m_screen.step(())
+        self.m_waits = True
+        self.m_status.setText(WAITS)
+        self.m_status.setToolTip(WAITS)
+        self.changed.emit()
+        return True
+
     def stop(self):
         """Close at once, without a `closed` signal."""
         self.m_timer.stop()
         self._stop_movie()
-        self.m_screen = None
+        self.m_screen, self.m_waits = None, False
         self.m_queue.clear()
         self.setVisible(False)
 
     def skip(self):
+        if self.m_waits:
+            self.open()
         if self.active():
             self.m_screen.skip()
             self._after()
@@ -177,7 +197,7 @@ class c_boot_bar(W.QWidget):
             self.closed.emit()
 
     def _set_by_itself(self, value):
-        if self.active():
+        if self.active() and not self.m_waits:
             self.m_screen.m_by_itself = value
             self.m_said = None
             self._say()
@@ -201,8 +221,11 @@ class c_boot_bar(W.QWidget):
         self.m_status.setToolTip(text)
 
     def press(self, name):
-        """Queue one button press; Enter is Start where only Start counts."""
-        if self.active() and len(self.m_queue) < 8:
+        """Press for the next frame; Enter is Start where only that counts."""
+        if self.m_waits:
+            if name in ('confirm', 'start'):
+                self.open()
+        elif self.active() and len(self.m_queue) < 8:
             if name == 'confirm' and self.m_screen.m_name != 'video':
                 name = 'start'
             self.m_queue.append(name)
@@ -216,14 +239,23 @@ class c_boot_bar(W.QWidget):
             self.press(name)
         return True
 
+    def pad(self, _player, button, down, again):
+        """A button of a controller."""
+        name = PAD_MENU.get(button)
+        if not name or not down or again:
+            return
+        if name != 'confirm' or self.m_waits or (
+                self.m_screen is not None and self.m_screen.m_name == 'video'):
+            self.press(name)                # only Start counts elsewhere
+
     def step(self):
         """One game frame."""
-        if self.m_screen is None:
+        if self.m_screen is None or self.m_waits:
             return
         if self.m_movie is not None and self.m_movie.m_over:
             self.m_screen.m_app.m_ended = True
         self.m_play(self.m_screen.step(
-            (self.m_queue.pop(0),) if self.m_queue else ()))
+            taken(self.m_queue)))
         self._after()
 
     def _after(self):
@@ -262,7 +294,7 @@ class c_boot_bar(W.QWidget):
         super().hideEvent(event)
 
     def showEvent(self, event):
-        if self.active():
+        if self.active() and not self.m_waits:
             self.m_timer.start()
             if self.m_movie is not None:
                 self.m_movie.pause(False)

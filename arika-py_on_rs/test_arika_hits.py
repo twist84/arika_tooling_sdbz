@@ -225,6 +225,15 @@ class c_reaction_tests(unittest.TestCase):
             strike(fighters)
             self.assertNotIn('on_wall', self._kinds(fighters, 60))
 
+    def test_on_a_wall_that_is_not_touched_any_more(self):
+        fighters = pair(a_hit(6, launch=3, rise=30, flags=0x80200),
+                        wall=room(60))
+        two = fighters[1]
+        two.m_side, before = None, two.m_angle
+        two.enter(fight.HIT, (18, None, 0.0))
+        self.assertEqual(two.m_angle, before)
+        self.assertEqual(self._kinds(fighters, 200)[0], 'on_wall')
+
     def test_pressing_buttons_leaves_the_wall_sooner(self):
         frames = []
         for presses in (False, True):
