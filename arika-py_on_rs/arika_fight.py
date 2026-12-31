@@ -202,12 +202,14 @@ class c_fight:
         self.m_age, self.m_rules = 0, (seconds, wins, all(
             name in self.m_scenes for name in ends), versus)
         self.m_pressed = BUTTONS, BUTTONS       # what is held does not count
+        self.m_tally = None                     # with one, results follow
         self.restart()
 
     def restart(self):
         """The match from its first round, and what comes before it."""
         self.m_rounds = c_rounds(*self.m_rules) if (
             self.m_training is None) else c_training_rounds(self.m_training)
+        self.m_rounds.m_tally = self.m_tally
         self.m_rounds.m_starts = [one.begins() for one in self.m_skills]
         self.m_rounds.m_supers = list(self.m_rounds.m_starts)
         for one in self.m_skills:
@@ -599,6 +601,18 @@ class c_fight:
                 asks.m_result, GIVE_UP)
             if self.m_result != GIVE_UP:
                 self.m_run.goes_on()
+
+    def tell(self, tally):
+        """Count who wins, and keep the last picture for the results."""
+        self.m_tally = self.m_rounds.m_tally = tally
+
+    def winner(self):
+        """Whose results are to be shown now; None before that."""
+        return self.m_rounds.m_ended if self.m_rounds.stays() else None
+
+    def go_on(self):
+        """0x3E79F0: another match, without the scenes before it."""
+        self.m_rounds.m_goes_on = True
 
     def pauses(self):
         """May it be paused? Not in a scene, nor once it is won."""

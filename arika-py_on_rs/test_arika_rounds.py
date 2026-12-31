@@ -11,7 +11,7 @@ from arika_fight_screen import (
     COMBO, DIGITS, DRAW, FACES, FINAL, FIRST, GLOW, KNOCKOUT, LENGTHS, PANEL,
     PERFECT, ROUND, TIME_UP, WINNER, c_gauges, c_words, clock)
 from arika_rounds import (
-    CHEER, FIGHT, NOBODY, OVER, SLOW, SLOWER, c_rounds)
+    CHEER, FIGHT, NOBODY, OVER, SLOW, SLOWER, c_rounds, c_tally)
 from arika_skills import c_skills
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
@@ -113,6 +113,24 @@ class c_round_tests(unittest.TestCase):
                 self.assertEqual(rounds.won(), 0)
         self.assertIn((CHEER, WINNER), seen)
         self.assertEqual((rounds.m_wins, rounds.m_before), ([0, 0], 0))
+
+    def test_the_last_picture_stays_for_the_results(self):
+        rounds, pair = c_rounds(wins=1), None
+        rounds.m_tally = tally = c_tally()
+        for pair in play(rounds, lambda _age: (250, 0)):
+            pass
+        self.assertTrue(rounds.stays())
+        self.assertEqual((rounds.m_ended, tally.m_wins), (0, [1, 0]))
+        self.assertEqual((rounds.dark(), rounds.m_next), (0.0, False))
+        rounds.m_goes_on = True
+        rounds.step()
+        self.assertTrue(rounds.m_next)
+        self.assertEqual(rounds.m_wins, [0, 0])
+        for pair in play(rounds, lambda _age: (0, 0), pair=fighters()):
+            if rounds.m_next:
+                break
+        self.assertTrue(rounds.m_next)          # a draw has no results
+        self.assertEqual((tally.m_wins, tally.m_draws), ([1, 0], 1))
 
     def test_nobody_may_win(self):
         rounds = c_rounds()

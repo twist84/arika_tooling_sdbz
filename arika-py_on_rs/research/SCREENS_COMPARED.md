@@ -15,7 +15,7 @@ loads that no code here names.
 | 29, 30 | results of a card, for one player and for two | `0x40A160`, `0x40AAA0` |
 | 31 to 33 | the dragon balls among the results | `0x3EA680`, `0x3EAA70`, `0x3EA560` |
 | 34, 36 | results in Z Survivor | `0x40E7A0`, `0x40F1A0` |
-| 38 | results of Versus | `0x40FF50` |
+| 38 | results of Versus: here but for cards, see `RESULTS.md` | `0x40FF50` |
 | 40 | a picture, "Congratulations!!" (`d03t1001`) | `0x3E33F0` |
 
 ## Parts that are not here

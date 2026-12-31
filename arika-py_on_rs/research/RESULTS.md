@@ -1,0 +1,38 @@
+# The screens after a match
+
+What follows a match is one of the "result" apps of the EU beta. App 28
+(`0x40BAC0`) loads `dis/result.pix`, darkens the picture of the match to a
+half in 30 frames and leads on by the mode (`0x40BC88`):
+
+| Mode | App | Here |
+| --- | --- | --- |
+| Original, one player | 29 (`0x40A160`) | not yet |
+| Original, two players | 30 (`0x40AAA0`) | not yet |
+| Z Survivor | 34 (`0x40E7A0`) | not yet |
+| Versus | 38 (`0x40FF50`) | `c_versus_results` |
+
+`results_oracle.py` runs the original beside `arika_native_results.py` and
+compares both covers, the sounds, every sprite and text of each frame, and
+the answer. The darker picture is a cover of its own (`0x2C08A0`, kinds 3 and
+4) that lies under what is written; the usual one lies over it all.
+
+## Versus
+
+* The sign of who won falls from above and the other rises 10 frames later,
+  each within 10 frames, and both sway for 10 more (`0x34B9F0`).
+* In frame 40 the wins of both and the number of draws are there, and from
+  frame 72 a window asks: Retry, Character Select or Main Menu. Either player
+  answers; Cancel means nothing (`0x35A220`).
+* Wins and draws count up to 99 (`0x3EC730`, `0x3EC7C0`). They stay when other
+  fighters are chosen and are gone once somebody has been in the main menu
+  (`0x3F71E0`).
+* Retry begins with the first round, without the scenes before a match
+  (`0x3E79F0`).
+* After a drawn match there are no results; the next one begins (`0x3E7814`).
+
+The page goes up before down when both are pressed, and only lists of three
+rows and more go round (`0x339C40`). The question of the pause menu shares
+that code; ours went round until now.
+
+Not here yet: what a fighter with a card has gained (`0x38AD40`, `0x38B920`)
+comes between the signs and the window.

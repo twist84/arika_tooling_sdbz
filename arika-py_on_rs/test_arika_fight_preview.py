@@ -43,6 +43,15 @@ class c_nothing:
     def camera(self):
         return self.SEEN
 
+    def tell(self, tally):
+        self.m_tally, self.m_won, self.m_went_on = tally, None, 0
+
+    def winner(self):
+        return getattr(self, 'm_won', None)
+
+    def go_on(self):
+        self.m_won, self.m_went_on = None, self.m_went_on + 1
+
     def letters(self):
         return []
 
@@ -54,7 +63,7 @@ class c_nothing:
         return 0.0
 
     def pauses(self):
-        return True
+        return self.winner() is None
 
     def white(self):
         return False
@@ -234,6 +243,36 @@ class c_bar_tests(unittest.TestCase):
         self.m_bar.m_timer.stop()
         self._press('Return', 'Down', 'Down', 'Z', 'Up', 'Z')
         self.assertEqual(led, ['closed', preview.SELECT])
+
+    def test_the_results_of_two_players(self):
+        led, fight = [], self.m_bar.m_fight
+        self.m_bar.leads.disconnect()
+        self.m_bar.leads.connect(led.append)
+        fight.m_tally.count(1)
+        fight.m_won = 1
+        self._press('Right', frames=80)
+        self.assertEqual(fight.m_steps[-1], [0, 0])
+        self.assertEqual([side.m_wins for side in (
+            self.m_bar.m_results.m_sides)], [0, 1])
+        self._press('X', 'Return')              # neither means anything
+        self.assertIsNotNone(self.m_bar.m_results)
+        self._press('Z', frames=40)
+        self.assertIsNone(self.m_bar.m_results)
+        self.assertEqual(fight.m_went_on, 1)
+        fight.m_won = 0
+        self._press('Right', frames=80)
+        self._press('K', 'O', frames=40)        # the other one's keys
+        self.assertEqual(led, [preview.SELECT])
+        self.assertFalse(self.m_bar.playing())
+
+    def test_how_long_wins_count(self):
+        tally = self.m_bar.m_tally
+        self.m_editor.fight(3, (4, 26), counts_on=True)
+        self.m_bar.m_timer.stop()
+        self.assertIs(self.m_bar.m_fight.m_tally, tally)
+        self.m_editor.fight(3, (4, 26))
+        self.m_bar.m_timer.stop()
+        self.assertIsNot(self.m_bar.m_fight.m_tally, tally)
 
     def _last(self):
         self.m_bar.step()

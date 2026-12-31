@@ -127,10 +127,13 @@ class c_fade:
         self.m_target, self.m_step = self.m_value, 0.0
 
     def start(self, covered, frames=15, value=-1.0):
-        """Fade to black or back, from `value` unless that is negative."""
+        """Fade to black, back or, with a number, in part.
+
+        It goes on from where it is unless `value` is given.
+        """
         if value >= 0.0:
             self.m_value = value
-        self.m_target = 1.0 if covered else 0.0
+        self.m_target = float(covered)
         self.m_step = _single((self.m_target - self.m_value) / frames)
 
     def busy(self):
