@@ -3,6 +3,7 @@ import math
 import os
 from pathlib import Path
 import struct
+from types import SimpleNamespace
 import unittest
 
 import arika_blasts as blasts
@@ -120,6 +121,21 @@ class c_throw_tests(unittest.TestCase):
             play(fighters, [0])
         self.assertNotEqual(fighters[0].m_state, THROWS)
 
+    def _grabs_out_of(self, reaction):
+        fighters = pair()
+        one, two = fighters
+        two.m_side = [1.0, 0.0, 0.0], (-1.0, 0.0, 0.0), 0
+        two.enter(reactions.HIT, (reaction, SimpleNamespace(
+            m_stun=0, m_push=0, m_launch=0, m_flags=0, m_block=0), 0.0))
+        states = play(fighters, [0, 0, BOTH] + [0] * 14)
+        return (THROWS, HELD) in states
+
+    def test_the_helpless_can_be_grabbed(self):
+        """Whoever is stuck on a wall, or dazed on its feet."""
+        for reaction in (reactions.ON_WALL, 10, 11):
+            self.assertTrue(self._grabs_out_of(reaction), reaction)
+        self.assertFalse(self._grabs_out_of(0))     # a mere flinch
+
     def test_a_blow_comes_before_a_grab(self):
         fighters = pair()
         fighters[1].m_moves.m_hits[200, 0] = [a_hit(first=3, last=20)]
@@ -209,7 +225,7 @@ class c_throw_tests(unittest.TestCase):
             mask = sum(word << 32 * place for place, word in enumerate(
                 words(at, 4)))
             self.assertEqual(wanted, {state for state in range(83)
-                                      if mask >> state & 1})
+                                      if mask >> state & 1} - {31})
         for index, bounce in enumerate(reactions.BOUNCES):
             for one, two in zip(bounce, words(0x4A0D90 + 12 * index, 3, 'f')):
                 self.assertAlmostEqual(one, two, 5)
@@ -247,6 +263,27 @@ class c_throw_tests(unittest.TestCase):
 
 
 @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
+class c_who_is_grabbed_tests(unittest.TestCase):
+    def test_each_state_and_reaction(self):
+        """0x30D180, for a grab, a long arm and a ride."""
+        from stage_break_oracle import c_break_oracle
+        ee = c_break_oracle(Path(ELF).read_bytes())
+        one, two = ee.allocate(0x2000), ee.allocate(0x2000)
+        ee.write_int(two + 0x24, 0x40000, 4)
+        for more, reached in ((0, set()), (0x89040, throws.FLYING),
+                              (0x81040, throws.RIDDEN)):
+            for state in range(83):
+                for reaction in range(29) if state == reactions.HIT else (
+                        0,):
+                    ee.write_int(two + 0x538, state, 4)
+                    ee.write_int(two + 0x69C, reaction, 4)
+                    theirs = ee.call(0x30D180, one, two, 0, more) & 0xFF
+                    self.assertEqual(bool(theirs), state in throws.GRABBED or (
+                        state == reactions.HIT and reaction in (
+                            throws.HELPLESS | reached)), (state, reaction))
+
+
+@unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
 class c_original_tests(unittest.TestCase):
     """Every fighter throws; which way, and from where, takes turns."""
 
@@ -268,6 +305,24 @@ class c_original_tests(unittest.TestCase):
                     elf, both, frames=290, script=script, positions=(
                         (-5, 0, 0), (5, 0, 0)), meets=near,
                     moves=[moves(one) for one in both])
+        self.assertLessEqual({GRABS, THROWS, HELD, reactions.HIT}, seen)
+
+    def test_a_dazed_one(self):
+        """A blow dazes, and the grab after it takes hold."""
+        from fighter_oracle import compare
+
+        class c_dazes(c_grabs):
+            def get(self, key, default=()):
+                return [a_hit(kind=10, damage=1, first=3, last=6)] if (
+                    key[0] == 200) else super().get(key, default)
+        seen = compare(
+            Path(ELF).read_bytes(), (1, 2), frames=180,
+            script=lambda index, frame: 0 if index else (
+                LIGHT if frame == 2 else BOTH if 90 <= frame < 93 else 0),
+            positions=((-5, 0, 0), (5, 0, 0)), meets=lambda one, two, _hit: (
+                math.dist(one.m_position, two.m_position) < 40),
+            moves=[c_moves(number, c_throw_lengths(), None, c_dazes(),
+                           c_turns()) for number in (1, 2)])
         self.assertLessEqual({GRABS, THROWS, HELD, reactions.HIT}, seen)
 
     def test_1_to_5(self):

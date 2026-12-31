@@ -70,6 +70,11 @@ struct Out {
  if color.a < thing.limit.x { discard; }
  return color * thing.color;
 }
+@fragment fn line(in: Out) -> @location(0) vec4<f32> {
+ if (in.color.a * textureSample(picture, smooth_sampler, in.uv).a
+  < thing.limit.x) { discard; }
+ return thing.color;
+}
 '''
 
 
@@ -232,17 +237,16 @@ class c_actor:
                 batch = self.m_renderer.batch(
                     positions, uvs, colors, ids, texture)
                 batch.update(node=index, name=document['meshes'][
-                    node['mesh']]['name'])
+                    node['mesh']]['name'], positions=positions, uvs=uvs,
+                    colors=colors, ids=ids)
                 if part.get('targets'):
-                    batch.update(positions=positions, uvs=uvs, colors=colors,
-                                 morph=self._array(
-                                     part['targets'][0]['POSITION']))
+                    batch.update(morph=self._array(
+                        part['targets'][0]['POSITION']))
                 if 'skin' in node and 'JOINTS_0' in names:
                     skin = document['skins'][node['skin']]
                     batch.update(
                         joints=self._array(names['JOINTS_0'], 'i4'),
                         weights=self._array(names['WEIGHTS_0']),
-                        positions=positions, uvs=uvs, colors=colors,
                         bones=skin['joints'], binds=[
                             np.reshape(matrix, (4, 4)).T for matrix in
                             self.m_reader.accessor(
@@ -314,10 +318,22 @@ class c_actor:
         for batch in self.m_batches:
             if 'bones' not in batch or shown and batch['name'] not in shown:
                 continue
-            bones = np.stack([self.m_worlds[bone] @ bind for bone, bind in zip(
-                batch['bones'], batch['binds'])])
-            self.m_renderer.write(batch, arika_webgpu.skin_vertices(
-                batch.get('bent', batch['positions']), batch['joints'], batch['weights'], bones))
+            bones = np.stack([self.m_worlds[bone] for bone in batch[
+                'bones']]) @ np.stack(batch['binds'])
+            if 'shares' not in batch:               # it checks them, too
+                arika_webgpu.skin_vertices(
+                    batch['positions'], batch['joints'], batch['weights'],
+                    bones)
+                batch['shares'] = (batch['weights'] / batch['weights'].sum(
+                    1, keepdims=True)).astype('f4')
+            # How each corner moves, which the line around it needs, too.
+            batch['moves'] = np.einsum(
+                'nk,nkij->nij', batch['shares'], bones[:, :3].astype('f4')[
+                    batch['joints']])
+            batch['moved'] = np.einsum(
+                'nij,nj->ni', batch['moves'][:, :, :3], batch.get(
+                    'bent', batch['positions'])) + batch['moves'][:, :, 3]
+            self.m_renderer.write(batch, batch['moved'])
 
 
 class c_renderer:
@@ -351,6 +367,8 @@ class c_renderer:
             for name, *kind in (
                 ('solid', 'one-minus-src-alpha', True),
                 ('front', 'one-minus-src-alpha', True, 'back'),
+                ('line', 'one-minus-src-alpha', True, 'front', 'less-equal',
+                 'add', 'line'),
                 ('clear', 'one-minus-src-alpha', False),
                 ('clear front', 'one-minus-src-alpha', False, 'back'),
                 ('light', 'one', False),
@@ -377,7 +395,7 @@ class c_renderer:
             usage=usage.RENDER_ATTACHMENT)
 
     def _pipeline(self, shader, layout, blend, solid, cull='none',
-                  test='less-equal', operation='add'):
+                  test='less-equal', operation='add', entry='fs'):
         attributes, offset = [], 0
         for location, count in enumerate((3, 2, 4)):
             attributes.append(dict(shader_location=location, offset=offset,
@@ -394,7 +412,7 @@ class c_renderer:
             depth_stencil=dict(
                 format='depth24plus', depth_write_enabled=solid,
                 depth_compare=test),
-            fragment=dict(module=shader, entry_point='fs', targets=[dict(
+            fragment=dict(module=shader, entry_point=entry, targets=[dict(
                 format='rgba8unorm', blend=dict(color=mix, alpha=dict(
                     src_factor='one', dst_factor='one',
                     operation='add')))]))

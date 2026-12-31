@@ -1870,18 +1870,23 @@ class c_house(c_shot):
     def __init__(self, *arguments, **more):
         super().__init__(*arguments, **more)
         self.m_solid, self.m_life, self.m_shown = False, self.LASTS, 0.0
+        self.m_lit = True                   # its light goes on
         self.m_grown, self.m_stands, self.m_faced = 0.0, False, self.m_yaw
+
+    def lies(self):
+        return self.m_place, self.m_faced, 0.0, 1.0
 
     def start(self, place):
         super().start(self.m_owner.reach(
             self.m_target, 'Ground', (0.0, 0.0, 0.0)))
         self.m_from = self.m_place
-        self.flare('eff/e26/e26388')
+        self.m_owner.m_flares.append(          # 0x3D8F60: and then the next
+            ('eff/e26/e26388', self, 0, 1))
         self.m_owner.sound_far(0, True)
 
     def fly(self):
         if self.m_owner.m_state in self.LOST or self.m_life <= 0:
-            self.m_state, self.m_stands = FADES, False
+            self.m_state, self.m_stands, self.m_lit = FADES, False, False
             self.flare('eff/e26/e26388', 2)
             return
         self.m_grown = min(1.0, self.m_age / self.GROWS)

@@ -180,21 +180,30 @@ More of them:
   is; with more she rises, and is led from then on (`0x226960`).
 - Kind 136 of 9 (`0x222CC0`, shot `0x3CEA70`): a whip of five pieces on the right hand,
   as wide and long as it was charged, for up to 60 frames. The outer three pieces have
-  another hit than the inner two (`0x4FC778`). What gathers at the hand is not shown.
+  another hit than the inner two (`0x4FC778`). At the hand a glow beats until then (`0x32AF70`).
 - Kind 38 of 12 and 27 (`0x204A10`, `0x204C70`): a cut that leaps; a button around frame
   24 (heavy 30) makes it a dive, 60 degrees steep with light and 35 with heavy, rolling
   for 44 frames with up to two more hits. Flag `0x100000` ends it too; what sets that is
-  not known. The light around 12 (`0x3CE740`) is not shown.
+  not known. (`0x3CE740` runs the streak of the sword.)
 - Kind 151 of 26 (`0x2302D0`, shot `0x3D8B40`): six walls around the opponent and a floor
   (`ply/exthit.hit`), from 35 frames on until 600. Their marks let the owner through
   (`0x3D94D0`, `0x2FFBB0`) and all shots. A hit or throw of the owner ends it (`0x3D9220`),
   and there is one at a time, also with two of 26 (`0x230680`).
-  The second part of its light (group 1, `0x3D8F60`) is not shown.
+  Its light has three parts: it comes, goes on until the end (`0x3D8F60`), and goes.
 
 What bears blows is a list of six (`0x1F0B70`): kinds of hits, 1 for shots and 2 for
 the rest, and how many, or -1. Each one shakes the picture (`0x1F0D80`) and is counted
 (`0x1F0E30`); that of cards is over after one. Move 56 of 30 has it until its hit ends.
-The colours that show all this are not here.
+The line around the fighter shows it: blue against one kind, red against both
+(`0x47C4E0`), and the body lights up in blue or red when it takes one (`0x47C500`).
+
+Body and line have seven slots each for their colours (`0x1F1970`, `0x1F19A0`): how many
+frames a colour comes, stays and goes. The first slot in use counts (`0x1F1DE0`).
+Slot 4 is for moves: charged discs, the drill and the lunge of 85 turn red, whoever is
+in the ball of 68 purple. Slot 6 gilds body and line of a Super Saiyan (`0x2DE7D0`).
+The line is black else, and 0.025 to 0.2 wide by the distance to the camera (`0x2F4070`).
+How the microcode makes it was not read; `arika_outline.py` draws the model once more, a
+little larger and from inside.
 
 While 143 and 83 go on, the camera of the match keeps its direction (`0x3C8` flag 1,
 `0x2B3B00`). A hit with the flag `0x1000000` that comes before the hands is no blow.
@@ -226,5 +235,5 @@ card from four others.
 
 - The other own moves of cards.
 - What the computer does to make use of a skill.
-- The colour of a fighter whose skill began, and the words beside the gauge.
+- The words beside the gauge when a skill begins.
 - The place in the hand of the senzu bean, and the sounds of Krillin with it.

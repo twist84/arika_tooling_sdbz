@@ -10,8 +10,9 @@ import math
 import numpy as np
 
 from arika_beams import BONES, FLIES as BEAMS, GONE as OVER
+from arika_launch import c_launch
 from arika_native_sound_data import LANDS, SPARK
-from arika_shots import follow
+from arika_shots import c_shot, follow
 
 FLIES, WAITS, FADES, GONE = 'flies', 'waits', 'fades', 'gone'
 # Of light and heavy ones: units in a frame, and how many frames (0x4AD910).
@@ -91,6 +92,7 @@ def apart(start, end, one, two):
 
 class c_flash:
     """0x3D0CF0: the parts "Fi.." stay where a blast began, for a moment."""
+    m_lasts = FLASHES
 
     def __init__(self, blast):
         self.m_number, self.m_kind = blast.m_number, blast.m_kind
@@ -241,7 +243,8 @@ class c_blasts:
                         fighter, BONES.get(heavy.m_bone, 'Ground'),
                         heavy.m_offset))
                     self.m_beams.append(heavy)
-                    self.m_flashes.append(c_flash(heavy))
+                    self.m_flashes.append(c_launch(heavy) if isinstance(
+                        heavy, c_shot) else c_flash(heavy))
                     continue
                 mine = sum(one.m_owner is fighter for one in self.m_blasts)
                 if mine < MOST and fighter.m_other is not None:
@@ -254,7 +257,7 @@ class c_blasts:
         for flash in self.m_flashes:
             flash.m_age += 1
         self.m_flashes = [one for one in self.m_flashes
-                          if one.m_age < FLASHES]
+                          if one.m_age < one.m_lasts]
         for blast in self.m_blasts:
             blast.step()
             if blast.m_flash is not None:
