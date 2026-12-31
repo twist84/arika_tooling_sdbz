@@ -29,6 +29,7 @@ from arika_native_sound_data import (
     COMMON, CRY, EFFECT, LIES, OWN, SPARK, VOICE)
 from arika_native_shot_data import RECORDS
 from arika_shots import c_disc, c_shot
+from arika_skills import c_skills
 from arika_stage_walls import side_of
 from arika_sword import DRAWN, FADES, GLOWS, RISES, SHEATHED
 from stage_break_oracle import STACK, c_break_oracle
@@ -108,8 +109,8 @@ def number_of(value):
 
 
 class c_native_fighter:
-    def __init__(self, ee, moves, position):
-        self.m_ee, self.m_moves = ee, moves
+    def __init__(self, ee, moves, position, shared=0):
+        self.m_ee, self.m_moves, self.m_shared = ee, moves, shared
         self.m_drawn = self.m_glows = False         # the sword
         allocate, write, number = ee.allocate, ee.write_int, moves.m_number
         self.m_at = at = allocate(0x1D00)
@@ -203,6 +204,9 @@ class c_native_fighter:
         ee, number = self.m_ee, self.m_moves.m_number
         mine, (row, count) = ee.word(self.m_at + 0x186C), ROWS[number]
         kinds = [kind for kind, _commands in c_specials(number).m_moves]
+        for place in range(20):
+            if self.m_shared >> place & 1:
+                ee.call(0x1EBA30, mine, self.m_at, 0x49F720 + 44 * place)
         for place in range(row, row + 44 * count, 44):
             if ee.word(place) - 137 in kinds:
                 ee.call(0x1EBA30, mine, self.m_at, place)
@@ -372,7 +376,7 @@ class c_native_fighter:
 
 
 class c_native_match:
-    def __init__(self, elf, moves, positions, floor, wall):
+    def __init__(self, elf, moves, positions, floor, wall, shared=0):
         self.m_ee = ee = c_break_oracle(elf)
         classes = self._constructors()
         for place in [*(ee.word(STATES + 4 * state) for state in range(83)), *(
@@ -498,7 +502,7 @@ class c_native_match:
         ee.write_int(self.m_blast, 0x4F50A0, 4)
         for offset in (0x594, 0x598):
             ee.write_int(self.m_blast + offset, ee.allocate(0x200), 4)
-        self.m_fighters = [c_native_fighter(ee, *pair)
+        self.m_fighters = [c_native_fighter(ee, *pair, shared)
                            for pair in zip(moves, positions)]
         one, two = self.m_fighters
         self.m_line, manager = ee.allocate(0x100), ee.allocate(0x100)
@@ -988,12 +992,14 @@ def read_attacks(elf, number, slots):
 def compare(elf, numbers=(2, 29), seed=0, frames=600, positions=(
         (-15, 0, 0), (15, 0, 0)), lengths=None, script=None, floor=flat_floor,
             wall=None, trails=None, steer=None, hits=None,
-            meets=None, pose=None, blasts=None, moves=None, gauge=0):
+            meets=None, pose=None, blasts=None, moves=None, gauge=0,
+            shared=0):
     chooser = random.Random(seed)
     if moves is None:
         moves = [c_moves(number, lengths, trails, hits) for number in numbers]
-    native = c_native_match(elf, moves, positions, floor, wall)
-    fighters = [c_fighter(*pair, floor, wall) for pair in zip(moves, positions)]
+    native = c_native_match(elf, moves, positions, floor, wall, shared)
+    fighters = [c_fighter(*pair, floor, wall, c_skills(shared=shared))
+                for pair in zip(moves, positions)]
     fighters[0].m_other, fighters[1].m_other = fighters[1], fighters[0]
     for left, fighter in zip(native.m_fighters, fighters):
         fighter.m_first = True              # replaced in the original

@@ -5,8 +5,8 @@ of the opponents. `test_arika_skills.py` compares the numbers with the original.
 
 A card has six sets of skills (`arika_native_skill_data.py`). Raised stats
 (`0x1EDFB0`), its own system skills (`0x1EDE90`) and inherited ones (`0x1EDF20`) are
-here. Moves of its own (`0x1EDD70`), super moves of others (`0x1EDE00`) and swords
-(`0x1EE040`) are not yet.
+here, and so are the moves for everybody (`0x1EDE00`). Moves of its own (`0x1EDD70`)
+and swords (`0x1EE040`) are not yet.
 
 ## Raised stats (`0x1CE368`)
 
@@ -47,6 +47,21 @@ stands, falls or recovers (`0x1F0580`). They last until the end of the round:
 | Infinite rage | | | | 50 and 50 |
 | Enhanced force | 10 | 10 | 10 | |
 
+## Moves for everybody (`0x49F720`)
+
+A card can teach 20 moves to any fighter. 17 of them are special moves that another
+fighter has without a card, and run the same code. They need light and heavy
+together and are always heavy. By their rank (105 to 130) they are asked before the
+own special moves and after the supers. The three others:
+
+- Counter Break is the parry of Vegeta with motions for everybody (328).
+- Wolf's Fang Fist (`0x233CA0`): five blows. The next button, three times light and
+  then heavy, has to come between two frames; pressed too early nothing follows.
+- Flame Pillar (`0x233860`) is not here yet.
+
+Each fighter has its own shouts for them (`0x47CBC0`). The command list of the pause
+menu shows them before the supers (`0x33C6D0`).
+
 ## The opponents (`0x3E8300`)
 
 In the original game and in Z Survivor each opponent has a card, one of 13 for every
@@ -55,6 +70,7 @@ card from four others.
 
 ## Open
 
-- The moves of cards. What the computer does to make use of a skill.
+- The own moves of cards, and the Flame Pillar.
+- What the computer does to make use of a skill.
 - The colour of a fighter whose skill began, and the words beside the gauge.
 - The place in the hand of the senzu bean, and the sounds of Krillin with it.
