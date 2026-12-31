@@ -12,11 +12,13 @@ import random
 
 from arika_game import LEVELS, c_run
 from arika_native_cards import c_card_background
-from arika_native_select import NOBODY, ORIGINAL, c_native_select_screen
+from arika_native_select import (
+    NOBODY, ORIGINAL, Z_SURVIVOR, c_native_select_screen)
 from arika_native_select_data import FIGHTERS, LOCKED
 from arika_native_stage_select import (
     LAST_STAGE, PLACE_OF, c_native_ladder_screen,
     c_native_stage_select_screen)
+from arika_survivor import c_survivor
 
 
 class c_native_select_flow:
@@ -61,6 +63,10 @@ class c_native_select_flow:
             else:
                 self.m_run.become(*who)
             following = self._ladder()
+        if self.m_mode == Z_SURVIVOR and result != 'menu':
+            self.m_run = c_survivor(
+                self.m_match['fighters'][0], self.m_match['costumes'][0],
+                self.m_chooser)
         if isinstance(before, (c_native_ladder_screen,
                                c_native_stage_select_screen)):
             self.m_match['stage'] = before.m_map.m_stage
