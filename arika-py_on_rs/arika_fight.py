@@ -23,7 +23,8 @@ from arika_game import OTHER, RETRY, c_continue
 from arika_hits import PARRIES, c_hits, touch
 from arika_last_fight import CELL, RING, c_cell_arrives, c_finale
 from arika_models import parse_motions
-from arika_native_fight_data import CHEERS, HEIGHT, START_APART, STARTS
+from arika_native_fight_data import (
+    CHEERS, HEIGHT, SECOND_CHEERS, SECOND_STARTS, START_APART, STARTS)
 from arika_native_hit_data import PUSHES
 from arika_native_sound_data import SPARK
 from arika_nimbus import ride
@@ -39,6 +40,8 @@ from arika_skills import c_skills
 from arika_speech import (
     ARRIVES, HAS_LOST, HAS_WON, SCENE, c_face, face_programs, line_file, pick)
 from arika_stage_walls import house, read_walls
+from arika_stage_areas import (
+    AREAS, c_area_change, may_follow, sends_away)
 from arika_stages import parse_hit, parse_stg
 from arika_training import c_partner, c_training_rounds
 from arika_tremble import KNOCKED_OUT, c_trembles
@@ -55,11 +58,11 @@ STANDING = 101                              # a motion
 NEXT, SAME, CHANGE, GIVE_UP = 'next', 'same', 'change', 'give up'
 
 
-def stage_files(stage):
+def stage_files(stage, area='a'):
     """Names of the layout and walls, and of the models and pictures."""
     ground = SAME_GROUND.get(stage, stage)
-    return ('stg/s%02d/s%02da' % (ground, ground),
-            'stg/s%02d/s%02da' % (stage, stage))
+    return ('stg/s%02d/s%02d%s' % (ground, ground, area),
+            'stg/s%02d/s%02d%s' % (stage, stage, area))
 
 
 def fighter_file(number):
@@ -68,9 +71,11 @@ def fighter_file(number):
 
 def needed(stage, numbers, skills=None):
     """The files without which the match cannot be shown."""
-    ground, looks = stage_files(stage)
-    names = [ground + '.stg', ground + '.hit', looks + '.mdl', looks + '.pix',
-             COMMON]
+    names = [COMMON]
+    for area in AREAS.get(stage, 'a'):
+        ground, looks = stage_files(stage, area)
+        names += [ground + '.stg', ground + '.hit', looks + '.mdl',
+                  looks + '.pix']
     for index, number in enumerate(numbers):
         taught = (skills[index].m_shared, skills[index].m_own) if (
             skills) else ()
@@ -160,7 +165,6 @@ class c_fight:
                    if name not in files]
         if missing:
             raise ValueError('not in the archive: ' + ', '.join(missing))
-        ground = stage_files(stage)[0]
         self.m_stage, self.m_numbers = stage, tuple(numbers)
         self.m_run, self.m_training = run, training
         if training is not None:
@@ -170,10 +174,16 @@ class c_fight:
         self.m_computers = tuple(computers)
         if versus is None:
             versus = computers[0] is not None or computers[1] is None
-        scene = parse_stg(files[ground + '.stg'])
-        self.m_walls = read_walls(scene, parse_hit(files[ground + '.hit']))
+        self.m_grounds = []             # walls and things of each area
+        for area in AREAS.get(stage, 'a'):
+            ground = stage_files(stage, area)[0]
+            scene = parse_stg(files[ground + '.stg'])
+            self.m_grounds.append((
+                read_walls(scene, parse_hit(files[ground + '.hit'])),
+                c_stage_things(scene, stage)))
+        self.m_area, self.m_leaves, self.m_dawn = 0, None, None
+        self.m_walls, self.m_things = self.m_grounds[0]
         self.m_built = parse_hit(files[HOUSE]) if HOUSE in files else None
-        self.m_things = c_stage_things(scene, stage)
         self.m_planet = c_planet() if stage == PLANET else None
         self.m_motions = {number: c_motions(files, number)
                           for number in set(numbers)}
@@ -185,9 +195,8 @@ class c_fight:
             for number in numbers]
         if training is not None:
             self.m_walls.m_crates = training.crates()
-        starts = STARTS[stage]
-        self.m_start = starts[start % len(starts)]
-        self.m_places = self._places(self.m_start)
+        self.m_which = start
+        self.m_places = self._places(self._start())
         scripts = [stage_script(stage)] + [
             entrance_script(number) for number in numbers]
         ends = [LOSER] + [winner_script(number) for number in numbers]
@@ -226,8 +235,11 @@ class c_fight:
         for one in self.m_skills:
             one.m_eaten = False
         self.m_result = self.m_asks = self.m_finale = None
-        self.m_things.repair()
-        self.m_walls.m_broken = self.m_things.m_broken
+        for self.m_walls, self.m_things in reversed(self.m_grounds):
+            self._repair()
+        if self.m_area:
+            self.m_area = 0
+            self.m_places = self._places(self._start())
         self.m_clicks = []                      # what a menu sounds like
         if self.m_run is not None:
             self.m_run.m_rating.begin_match(self.m_run.stronger())
@@ -306,6 +318,7 @@ class c_fight:
     def _begin(self, rated=True):
         """A round: both back to where they began."""
         self.m_after, self.m_still, self.m_film = None, 0, None
+        self.m_leaves = self.m_dawn = None
         self._set_up(self.m_places)
         self.m_camera, self.m_trembles = (
             c_fight_camera(self.m_fighters), c_trembles())
@@ -335,16 +348,59 @@ class c_fight:
         self.m_faces = [c_face(programs) for programs in self.m_talks]
         for fighter in self.m_fighters:
             fighter.m_reach = self._hand
+            fighter.m_asks = partial(self._sends_away, fighter)
         self._computers()
         for fighter in self.m_fighters:
             fighter.begin()
         for skeleton in self.m_skeletons:
             skeleton.restart()
         self._pose()
+        self._begin_blasts()
+
+    def _begin_blasts(self):
         self.m_blasts = c_blasts(
             self.m_fighters, self._hand, self._body, self._blow,
             self.m_walls.strike, self._hurt)
         self.m_houses = []
+
+    def _start(self):
+        """Where a round begins: a line of the area."""
+        lines = (SECOND_STARTS if self.m_area else STARTS)[self.m_stage]
+        return lines[self.m_which % len(lines)]
+
+    def _sends_away(self, two, hit, one):
+        """0x1CC954: does this blow end in the other area?"""
+        return len(self.m_grounds) > 1 and sends_away(
+            self.m_stage, self.m_area, hit, one, two, self._ground_below)
+
+    def _ground_below(self, fighter):
+        """0x3002D0: the flags of what is below."""
+        x, y, z = fighter.m_position
+        stop = self.m_walls.floor((x, y + 0.5, z), (x, y - 1000.0, z), 0.1)
+        return 0 if stop is None else stop.m_flags
+
+    def _leave_area(self):
+        """0x2AD780: the scene in which both go to the other area."""
+        for two in self.m_fighters:
+            sent, two.m_sent = two.m_sent, False
+            if sent and self.m_leaves is None and may_follow(
+                    two.m_other, two) and (
+                        self.m_training is not None or (
+                            self.m_rounds.m_left > 0)):
+                self._cut()
+                self.m_leaves = c_area_change(
+                    two.m_other, two, self.m_area, self.m_camera, self._pose)
+
+    def _go_over(self):
+        """0x23B140: walls, floors and things are now those of the other."""
+        self.m_area = self.m_leaves.m_area
+        self.m_walls, self.m_things = self.m_grounds[self.m_area]
+        self.m_walls.m_houses = []
+        self.m_places = self._places(self._start())
+        for side, fighter in enumerate(self.m_fighters):
+            fighter.m_floor = self.m_walls.floor
+            fighter.m_wall = partial(self.m_walls.wall, side=side)
+        self._begin_blasts()
 
     def train(self, what=None):
         """The pause menu changed something, or resets the numbers."""
@@ -366,7 +422,7 @@ class c_fight:
             return
         self.m_walls.m_crates = asked
         self._repair()
-        self.m_places = self._places(self.m_start)
+        self.m_places = self._places(self._start())
         rounds = self.m_rounds
         counts, history = rounds.m_counts, rounds.m_history
         self._begin()
@@ -429,10 +485,11 @@ class c_fight:
     def _end(self):
         """0x3E5160: the winner's scene has a place of its own."""
         shown = self.m_rounds.shown()
+        cheers = SECOND_CHEERS if self.m_area else CHEERS
         self.m_walls.move({})
         if self.m_planet is not None:
             self.m_planet.reset((0.0, 0.0, 0.0))
-        self._set_up([self._ground(*CHEERS[self.m_stage][index != shown])
+        self._set_up([self._ground(*cheers[self.m_stage][index != shown])
                       for index in range(2)])
         won = shown == self.m_rounds.won()
         self.m_says = shown, HAS_WON if won else HAS_LOST
@@ -514,6 +571,19 @@ class c_fight:
                 self._choose_lines()
                 self._begin()
             return True
+        if self.m_leaves is not None:
+            self.m_things.rest()
+            self.m_trembles.step()
+            over = self.m_leaves.step()
+            if self.m_leaves.m_area != self.m_area:
+                self._go_over()
+            self.m_clicks = self.m_leaves.m_sounds
+            if over:
+                self.m_leaves, self.m_dawn = None, self.m_leaves.m_veil
+            return True
+        if self.m_dawn is not None:             # it is still getting light
+            self.m_dawn.step()
+            self.m_dawn = self.m_dawn if self.m_dawn.busy() else None
         if self.m_still:                        # 0x2D54B0: during a super
             self.m_still -= 1
             self._roll_film()
@@ -530,6 +600,7 @@ class c_fight:
         if moved:
             step_match(self.m_fighters, buttons, self.m_camera, self._meets,
                        self._pose, self.m_blasts, self._smash)
+            self._leave_area()
             self.m_things.turn()
             self._houses()
             for fighter in self.m_fighters:
@@ -662,8 +733,8 @@ class c_fight:
 
     def pauses(self):
         """May it be paused? Not in a scene, nor once it is won."""
-        busy = (self.m_before, self.m_after, self.m_finale, self.m_asks,
-                self.m_result)
+        busy = (self.m_before, self.m_after, self.m_finale, self.m_leaves,
+                self.m_asks, self.m_result)
         return all(one is None for one in busy) and (
             self.m_rounds.m_phase not in (CHEER, LEAVE))
 
@@ -690,7 +761,8 @@ class c_fight:
         """The game's, whichever is on."""
         scene = self.m_before or self.m_finale or self.m_after
         return scene.camera() if scene is not None else (
-            self.m_trembles.shaken((self.m_film or self.m_camera).camera()))
+            self.m_trembles.shaken((
+                self.m_leaves or self.m_film or self.m_camera).camera()))
 
     def film(self, index, which):
         """0x1D9730: a camera of one's own, from where it is now."""
@@ -734,7 +806,10 @@ class c_fight:
     def dark(self):
         if self.m_asks is not None:
             return self.m_asks.m_shade
-        return (self.m_before or self.m_finale or self.m_rounds).dark()
+        if self.m_dawn is not None:
+            return self.m_dawn.m_value
+        return (self.m_before or self.m_finale or self.m_leaves or
+                self.m_rounds).dark()
 
     def white(self):
         """Is that veil white?"""

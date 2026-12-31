@@ -532,6 +532,8 @@ class c_fighter:
         self.m_slams, self.m_slammed, self.m_mashed = [False, False], False, 0
         self.m_side = self.m_ground = None          # what stopped it last
         self.m_walled = False
+        self.m_carried = False              # flag 0x20: to the other area
+        self.m_asks, self.m_sent = None, False      # does a hit do that?
         self.m_stop, self.m_stops = 0, []           # still after a hit
         self.m_later = None                         # what follows that
         self.m_level = self.m_hit = 0               # which of a blow's hits
@@ -928,6 +930,7 @@ class c_fighter:
         self.m_parried = False
         if state in (RECOVER, LIE, *ESCAPES):
             self.m_blown = self.m_slammed = self.m_dazed = False
+            self.m_carried = False
         if before == HIT:                           # 0x1CD410
             self.m_slams, self.m_glow = [False, False], None
         if state == SPECIAL:
@@ -1395,6 +1398,8 @@ class c_fighter:
                 self.bears()
                 self.m_skills.absorbs()
             else:
+                self.m_sent = not flew and self.m_asks is not None and (
+                    self.m_asks(hit, one))          # 0x1CC954
                 self.enter(HIT, (kind, hit, angle))
                 if kind == LAUNCHED_HIGH:
                     self.m_blown = True

@@ -318,6 +318,11 @@ STARTS = {
     12: ((-15.0, 0.1, 15.0, 0.1),),
 }
 STARTS.update({8: STARTS[1], 9: STARTS[2], 11: STARTS[1]})
+# And in the second area of a stage (the other word at 0x485EF0).
+SECOND_STARTS = {
+    3: (_MIDDLE,),
+    4: (_MIDDLE, (-71.5, 347.8, -79.3, 323.8), (303.1, -114.1, 311.1, -145.8),
+        (-278.9, 30.1, -304.0, 9.1))}
 
 # After a match: x and z of who is shown and of the other (0x485DF0, by stage
 # from 0x485EF0; only stages 3 to 5 have another place once they broke).
@@ -328,3 +333,5 @@ CHEERS = {
     6: ((0.0, 76.2), (0.0, 91.2)), 7: ((390.0, 0.0), (410.0, 0.0)),
     10: ((15.0, 0.0), (15.0, 0.0)), 12: ((15.0, 0.0), (15.0, 0.0))}
 CHEERS.update({8: CHEERS[1], 9: CHEERS[2], 11: CHEERS[1]})
+SECOND_CHEERS = {3: ((-13.1, -216.9), (-8.0, -150.5)),
+                 4: ((303.1, -114.1), (311.1, -145.8))}
