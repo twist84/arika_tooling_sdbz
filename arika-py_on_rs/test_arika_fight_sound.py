@@ -174,6 +174,7 @@ class c_sound_tests(unittest.TestCase):
         out, place = c_heard(), [0]
         fight, match = a_fight(pair(), stage=3), sound.c_fight_sound(out)
         fight.m_run = SimpleNamespace(
+            m_rated=True,
             last=lambda: place[0] == 6, stronger=lambda: place[0] in (2, 5))
 
         def hears():

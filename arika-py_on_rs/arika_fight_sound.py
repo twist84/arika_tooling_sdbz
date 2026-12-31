@@ -29,6 +29,7 @@ STAGES = {0: 1, 1: 2, 2: 3, 3: 4, 4: 7, 5: 8, 6: 10, 7: 11, 8: 12, 9: 13,
           10: 14, 11: 15, 12: 16}
 RIVALS = {frozenset((1, 2)): 18, frozenset((5, 22)): 20}
 STRONGER = {2: 20, 5: 18}       # opponents of one player, by their place
+SURVIVING, SURVIVES = 17, {2: 20, 5: 18, 8: 20, 9: 19}      # in Z Survivor
 VICTORY, ENTRANCES, BOSS = 26, 21, 22                   # 0x3E6CF0, 0x3E6D20
 ENDING, CREDITS, GAME_OVER, ASKING = 23, 24, 28, 29
 
@@ -162,6 +163,8 @@ class c_fight_sound:
         words = fight.m_rounds.m_words
         if words.m_what == WINNER or fight.m_after is not None:
             return None if words.m_value == LOST else VICTORY
+        if run is not None and not run.m_rated:             # 0x23A7F4
+            return SURVIVES.get(run.m_place, SURVIVING)
         if run is not None:             # one player has another rule
             stage = STAGES.get(fight.m_stage, 1)
             return STRONGER.get(run.m_place, stage) if (

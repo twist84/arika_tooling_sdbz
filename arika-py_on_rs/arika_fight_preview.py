@@ -20,11 +20,14 @@ from arika_native_loading import (
     NEXT_STAGE, ORIGINAL, SURVIVOR, TRAINING, VERSUS, shown_fighter)
 from arika_options_menu_preview import SCREEN, c_options_menu_view
 from arika_pause import (
-    GOES_ON, MENU, TEXTURES, c_pause, c_training_pause)
+    GOES_ON, MENU, TEXTURES as PAUSE_TEXTURES, c_pause, c_training_pause)
+from arika_survivor import (
+    TEXTURES as SURVIVOR_TEXTURES, c_challenger, c_survivor, c_wheel)
 from arika_training import STAGE, c_training
 from arika_wish_view import HEIGHT
 
 ALONE = ORIGINAL, SURVIVOR              # against the computer
+TEXTURES = PAUSE_TEXTURES | SURVIVOR_TEXTURES
 # Where a match of a game for one player leads to.
 LADDER, SELECT, TITLE = 'ladder', 'select', 'title'
 GAME, FREE, EYES = 'game', 'free', 'eyes'
@@ -501,7 +504,8 @@ class c_fight_bar(W.QWidget):
         self.m_menu = c_pause([
             number if watched or rank is None else None
             for number, rank in zip(
-                fight.m_numbers, fight.m_computers)], self.m_settings, player)
+                fight.m_numbers, fight.m_computers)], self.m_settings, player,
+            isinstance(self.m_run, c_survivor))
         return True
 
     def _step_menu(self):
@@ -577,6 +581,11 @@ class c_fight_bar(W.QWidget):
                 c_credits(self.m_known))
             self.setVisible(True)
             self.m_timer.start()
+        elif isinstance(run, c_survivor):
+            self.stop()
+            self.m_run, self.m_over = run, c_wheel(run)
+            self.setVisible(True)
+            self.m_timer.start()
         else:
             self.stop()
             self.m_run = run
@@ -584,6 +593,9 @@ class c_fight_bar(W.QWidget):
 
     def _step_over(self):
         """The credits, then 0x3F9D90; then the title comes again."""
+        if isinstance(self.m_over, (c_wheel, c_challenger)):
+            self._step_between()
+            return
         rolls = isinstance(self.m_over, c_credits)
         self.m_sound.scene(CREDITS if rolls else GAME_OVER)
         self.m_over.step(['confirm'] if any(self.buttons()) else ())
@@ -593,6 +605,20 @@ class c_fight_bar(W.QWidget):
         elif self.m_over.m_over:
             self.stop()
             self.leads.emit(TITLE)
+        self.changed.emit()
+
+    def _step_between(self):
+        """Z Survivor: a prize, perhaps the shadow of the last one, a match."""
+        over, run = self.m_over, self.m_run
+        self.m_sound.scene(None)
+        over.step(['confirm'] if any(self.buttons()) else ())
+        self.m_sound.click(over.m_sounds)
+        if over.m_over and isinstance(over, c_wheel) and run.last():
+            self.m_over = c_challenger(run)
+        elif over.m_over:
+            match = run.match()
+            self.open(match['stage'], match['fighters'], self.m_colors,
+                      self.m_mode, run)
         self.changed.emit()
 
     def _step_loading(self):
@@ -624,6 +650,9 @@ class c_fight_bar(W.QWidget):
             if self.m_letters.ready():
                 self.m_letters.paint(
                     painter, self.m_over.letters(), smooth=smooth)
+            if isinstance(self.m_over, (c_wheel, c_challenger)):
+                painter.fillRect(SCREEN, G.QColor.fromRgbF(
+                    0.0, 0.0, 0.0, self.m_over.shade()))
         elif self.m_picture is not None:
             painter.setRenderHint(
                 G.QPainter.RenderHint.SmoothPixmapTransform, smooth)

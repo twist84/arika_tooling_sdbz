@@ -24,6 +24,9 @@ TEXTURES = {'window': OPTIONS_TEXTURES['window'],
 ROWS = ('Command List', 'Key Config', 'Character Select', 'Main Menu',
         'Return to Game')                                   # 0x4FC140
 DIMMED = 0.4, 0.4, 0.4, 1.0             # 0x4A60E0
+# In Z Survivor (0x3390AC).
+GOES_BACK = 'When back to Character Select', 'When back to Main Menu'
+LOST = 'Progress will be lost.'
 QUESTIONS = 'return to character select?', 'return to main menu?'
 HINT, HINT_SIZE = '(Commands are listed for facing right)', 0.65
 GREY = 0x40 / 255, 0x40 / 255, 0x40 / 255, 1.0
@@ -173,8 +176,9 @@ class _c_ask_page(_c_rows_page):
     ASIDE = 106.0
 
     def __init__(self, menu, player):
-        super().__init__(menu, _c_title_window(0x22, 2, 78, player),
-                         message=False)
+        self.m_loses = menu.m_loses             # what was won so far
+        super().__init__(menu, _c_title_window(
+            0x22, 2, 98 if self.m_loses else 78, player), message=False)
         self.m_kind = 0
 
     def begin(self):
@@ -199,8 +203,8 @@ class _c_ask_page(_c_rows_page):
 
     def draw_rows(self, out):
         window, line = self.m_window, self.m_window.m_line
-        for index, text in enumerate(('Quit game and', QUESTIONS[
-                self.m_kind])):
+        for index, text in enumerate((GOES_BACK[self.m_kind], LOST) if (
+                self.m_loses) else ('Quit game and', QUESTIONS[self.m_kind])):
             window.text(out, text, index, align='centre',
                         offset=-4 - 2 * line)
         x = window.m_x
@@ -513,8 +517,9 @@ class _c_no_title:
 class c_pause:
     """`step` until `m_result` is set and `done()`."""
 
-    def __init__(self, numbers, settings=None, player=0):
+    def __init__(self, numbers, settings=None, player=0, loses=False):
         """`numbers` are the fighters, None for one that a computer plays."""
+        self.m_loses = loses
         self.m_numbers = tuple(numbers)
         self.m_settings = settings or default_settings()
         self.m_second, self.m_sounds, self.m_events = frozenset(), [], []
