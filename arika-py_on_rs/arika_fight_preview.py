@@ -12,7 +12,8 @@ from arika_fight import (
     c_free_camera, needed)
 from arika_fight_overlay import c_overlay
 from arika_fight_view import c_fight_view
-from arika_controller import HURRY, MENU as PAD_MENU, fight_buttons
+from arika_controller import (
+    HURRY, MENU as PAD_MENU, fight_buttons, taken)
 from arika_fighter import AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP
 from arika_fight_sound import CREDITS, GAME_OVER, c_fight_sound
 from arika_game import c_credits, c_game_over
@@ -516,7 +517,8 @@ class c_fight_bar(W.QWidget):
         elif self.m_results is not None:
             (self.m_others if player else self.m_pressed).append('start')
         elif not self.pause(player):
-            self.m_starts[player] = True
+            # Only for a scene that runs, not for what is still to come.
+            self.m_starts[player] = self.m_loading is None
 
     def _menu_button(self, player, name, down, again):
         """For what lies over the match; false when there is nothing."""
@@ -594,8 +596,7 @@ class c_fight_bar(W.QWidget):
     def _step_menu(self):
         menu = self.m_menu
         sounds = menu.step(*(
-            [keys.pop(0)] if keys else () for keys in (
-                self.m_pressed, self.m_others)))
+            taken(keys) for keys in (self.m_pressed, self.m_others)))
         self.m_sound.click(sounds)
         if menu.done():
             self.m_menu = None
@@ -688,7 +689,7 @@ class c_fight_bar(W.QWidget):
             self.m_pressed.clear()
             self.m_results = self.m_fight.m_gains
         for sound in self.m_results.step(
-                [self.m_pressed.pop(0)] if self.m_pressed else ()):
+                taken(self.m_pressed)):
             if sound[0] == MUSIC:
                 self.m_sound.scene(sound[1])
             else:
@@ -701,8 +702,7 @@ class c_fight_bar(W.QWidget):
         """0x3E7980: again, other fighters, or the main menu."""
         results = self.m_results
         self.m_sound.click(results.step(*(
-            [keys.pop(0)] if keys else () for keys in (
-                self.m_pressed, self.m_others))))
+            taken(keys) for keys in (self.m_pressed, self.m_others))))
         if results.m_result == AGAIN:
             self.m_results = None
             self.m_fight.go_on()
@@ -759,7 +759,7 @@ class c_fight_bar(W.QWidget):
         over, run = self.m_over, self.m_run
         self.m_sound.scene(None)
         if isinstance(over, c_challenger):
-            over.step([self.m_pressed.pop(0)] if self.m_pressed else ())
+            over.step(taken(self.m_pressed))
         else:
             self.m_pressed.clear()
             over.step(['confirm'] if any(self.buttons()) else ())

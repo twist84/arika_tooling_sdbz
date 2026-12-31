@@ -9,7 +9,7 @@ from pathlib import Path
 from PySide6 import QtCore as C, QtWidgets as W
 
 from arika_native_boot import TEXTURES, c_native_boot
-from arika_controller import MENU as PAD_MENU
+from arika_controller import MENU as PAD_MENU, taken
 from arika_options_menu_preview import KEYS, SCREEN, c_options_menu_view
 
 BOOT_KEYS = KEYS | {C.Qt.Key.Key_Space: 'start'}
@@ -221,7 +221,7 @@ class c_boot_bar(W.QWidget):
         self.m_status.setToolTip(text)
 
     def press(self, name):
-        """Queue one button press; Enter is Start where only Start counts."""
+        """Press for the next frame; Enter is Start where only that counts."""
         if self.m_waits:
             if name in ('confirm', 'start'):
                 self.open()
@@ -255,7 +255,7 @@ class c_boot_bar(W.QWidget):
         if self.m_movie is not None and self.m_movie.m_over:
             self.m_screen.m_app.m_ended = True
         self.m_play(self.m_screen.step(
-            (self.m_queue.pop(0),) if self.m_queue else ()))
+            taken(self.m_queue)))
         self._after()
 
     def _after(self):

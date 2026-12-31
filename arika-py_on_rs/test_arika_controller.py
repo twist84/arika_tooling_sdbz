@@ -1,5 +1,6 @@
 """Controllers: what their buttons mean, and a pretended one through SDL."""
 import os
+from types import SimpleNamespace
 import unittest
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
@@ -182,6 +183,29 @@ class c_editor_tests(unittest.TestCase):
         self._hold({'cross'}, {'start'})
         bar.step()
         self.assertEqual(seen, [(('confirm',), ('start',))])
+
+    def test_a_press_counts_for_one_frame(self):
+        presses = ['down', 'down', 'confirm']
+        self.assertEqual(controller.taken(presses), ('down', 'confirm'))
+        self.assertEqual(controller.taken(presses), ())
+        bar, seen = self.m_editor.m_card_screens, []
+        bar.m_view.ready = lambda: True
+        self.assertTrue(self.m_editor.open_submenu(10, 1))
+        bar.m_timer.stop()
+        bar.m_screen.step = lambda *pads: seen.append(pads) or ()
+        for _time in range(6):                      # while one frame lasts
+            self._hold({'down'}, (), 0.5)
+            self._hold()
+        bar.step()
+        bar.step()
+        self.assertEqual(seen, [(('down',), ()), ((), ())])
+
+    def test_start_while_loading_does_not_wait(self):
+        bar = self._match()
+        bar.m_loading = SimpleNamespace(press=lambda: None)
+        self._hold({'start'})
+        self.assertEqual(bar.m_starts, [False, False])
+        bar.m_loading = None
 
     def test_who_has_which(self):
         self.m_editor.show_pads(['Pad', None])

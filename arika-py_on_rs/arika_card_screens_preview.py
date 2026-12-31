@@ -12,7 +12,7 @@ from arika_memory_card_preview import (
     c_card_slots, c_dialog_host, c_save_store)
 from arika_native_card_data import ALL_BALLS, TEXTURES as CARD_TEXTURES
 from arika_native_cards import c_card
-from arika_controller import MENU as PAD_MENU
+from arika_controller import MENU as PAD_MENU, taken
 from arika_game import LEVELS
 from arika_loading_preview import c_loading
 from arika_native_loading import SHENRON as SHENRON_PICTURE, SHENRON_STAGE
@@ -219,7 +219,7 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
         self.m_status.setToolTip(text)
 
     def press(self, name):
-        """Queue one button press; each frame takes one."""
+        """Press a button for the next frame."""
         if self.m_loading is not None:
             self.m_loading.press()
         elif self.active() and len(self.m_queue) < 8:
@@ -260,11 +260,10 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
                 self._begin_wish(loading.m_result, loading.m_error)
             self.changed.emit()
             return
-        pads = [(queue.pop(0),) if queue else () for queue in (
-            self.m_queue, self.m_queue_2)]
+        pads = [taken(self.m_queue), taken(self.m_queue_2)]
         if self.m_app_id != SELECT_APP_ID:  # either controller will do
-            pads = pads[0] or pads[1], ()
-        if self.step_dialog(pads[0] or pads[1]):
+            pads = pads[0] + pads[1], ()
+        if self.step_dialog(pads[0] + pads[1]):
             pads = (), ()
         if self.m_app_id != SELECT_APP_ID:
             sounds = self.m_screen.step(pads[0])

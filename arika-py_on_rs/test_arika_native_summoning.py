@@ -233,6 +233,7 @@ class c_editor_tests(unittest.TestCase):
         self.m_editor.inspect_route()
         self._frames(40)
         self.m_editor.navigate(2)
+        self._frames(1)
         self.m_editor.inspect_route()
         self._frames(90)
         self.assertIs(self.m_editor.submenu(), self.m_bar)

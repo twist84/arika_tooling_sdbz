@@ -631,8 +631,8 @@ class c_fight:
         """Does it go on after a defeat?"""
         asks = self.m_asks
         pressed = {name for name, buttons in CHOOSES.items() if new & buttons}
-        if self.m_choices:
-            pressed.add(self.m_choices.pop(0))
+        pressed.update(self.m_choices)
+        self.m_choices.clear()
         self.m_clicks = asks.step(pressed)
         if asks.m_rises and self.m_after is not None:
             self.m_fighters[0].play(STANDING)

@@ -42,6 +42,16 @@ WAITS, AGAIN = 20, 4                    # frames until a direction repeats
 FAST, SLOW = 8, 1000                    # ms between two looks
 
 
+def taken(presses):
+    """All that was pressed since the last frame; it counts in this one only.
+
+    What a menu does not take while it moves is not to come afterwards.
+    """
+    names = tuple(dict.fromkeys(presses))
+    presses.clear()
+    return names
+
+
 def fight_buttons(names, settings, player):
     """What is held in a match, by the player's Key Config."""
     keys, held = settings['keys'][player], 0

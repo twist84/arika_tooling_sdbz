@@ -12,7 +12,7 @@ from PIL import Image
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
 import arika_ffon
-from arika_controller import MENU as PAD_MENU
+from arika_controller import MENU as PAD_MENU, taken
 from arika_memory_card_preview import (
     c_card_slots, c_dialog_host, c_save_store)
 from arika_native_fight_gauges import TEXTURES as GAUGE_TEXTURES
@@ -330,7 +330,7 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
                 self.m_settings['narration'] = 0
 
     def press(self, name):
-        """Queue one button press; each frame takes one."""
+        """Press a button for the next frame."""
         if self.active() and len(self.m_queue) < 8:
             self.m_queue.append(name)
 
@@ -370,9 +370,8 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
             return
         pressed = {name for name, button in self.m_holds.items()
                    if button.isChecked()} | self.m_pad_holds
-        second = {self.m_queue_2.pop(0)} if self.m_queue_2 else set()
-        if self.m_queue:
-            pressed.add(self.m_queue.pop(0))
+        second = set(taken(self.m_queue_2))
+        pressed.update(taken(self.m_queue))
         if self.step_dialog(pressed | second):
             pressed = set()
             second = set()

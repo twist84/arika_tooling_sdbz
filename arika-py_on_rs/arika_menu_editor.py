@@ -1184,7 +1184,7 @@ class c_menu_editor(W.QWidget):
         return state
 
     def _next_input(self):
-        """A press of the way to the goal first, then what is queued."""
+        """A press of the way to the goal, or else what was pressed."""
         runtime = self.m_native_runtime
         if self.m_goal is not None:
             if runtime.m_outer_phase != 2 or runtime.m_pending >= 0:
@@ -1193,8 +1193,12 @@ class c_menu_editor(W.QWidget):
             if direction is not None:
                 return {'input_mask': DIRECTION_MASKS[direction]}
             self.m_goal = None
-        return (self.m_native_input_queue.pop(0)
-                if self.m_native_input_queue else {})
+        queued = {}     # all since the last frame, or during the walk; once
+        for entry in self.m_native_input_queue:
+            queued = {**queued, **entry, 'input_mask': queued.get(
+                'input_mask', 0) | entry.get('input_mask', 0)}
+        self.m_native_input_queue.clear()
+        return queued
 
     def press_play(self):
         """The Play button: a paused menu stays paused when shown again."""
