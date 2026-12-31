@@ -16,7 +16,8 @@ from arika_last_fight import c_film, c_mesh, c_way, turned_by
 from arika_nimbus import ride
 from arika_scenes import c_scene_camera, c_veil
 
-AREAS = {3: 'ab', 4: 'ab'}              # the letters of their files
+# The letters of their files; stage 5 has two looks (`arika_ruin.py`).
+AREAS = {3: 'ab', 4: 'ab', 5: 'aa'}
 AIR, FALL, JUMP, HIT = 1, 34, 15, 36
 ATTACK, HOMES_HARD = 53, 27
 KNOCKED = 6, 7                          # kinds of hits that throw one far
@@ -44,7 +45,7 @@ def sends_away(stage, area, hit, one, two, floor):
 
     `floor(fighter)` has the flags of the ground below somebody.
     """
-    if stage not in AREAS or two.m_carried or two.m_slammed or (
+    if stage not in SCENES or two.m_carried or two.m_slammed or (
             two.m_stance != AIR):
         return False
     if stage == 3:                              # 0x279850

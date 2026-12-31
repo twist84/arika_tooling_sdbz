@@ -530,7 +530,8 @@ def read_walls(scene, hit):
             one = named.get(reference['name'])
             if one is not None:
                 objects.append(place(one, hit, world, reference['flags']))
-                objects[-1].m_part = part_of(names, parents, index)
+                objects[-1].m_part = scene.get('parts', {}).get(
+                    index) or part_of(names, parents, index)
                 objects[-1].m_control, objects[-1].m_halves = control, half
                 objects[-1].m_crate = crate_of(names, parents, index)
                 if node['parent'] != scene['stage_root']:

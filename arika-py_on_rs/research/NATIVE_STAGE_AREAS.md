@@ -54,6 +54,24 @@ questions of the stages for random blows.
 The area stays for the next round, with starting lines of its own, and for the scene of
 the winner (the second word of each stage at `0x485EF0`). A new match begins in the first.
 
-## Not there yet
+## Stage 5
 
-- Stage 5 has a second state with the same layout (`0x26E4AC`).
+One layout has both looks (`0x270150` looks the pieces up): those with `an` in their
+names are of the first, those with `bn` and the obstacles `HitBncy` of the second. In the
+first (`0x26E520`) all 27 groups `Figm` are at 0, in the second (`0x26ED00`) most are at
+their places. **Correction:** until now both looks were shown at once, so that the ground
+of the second hid the fighters.
+
+- What breaks counts (`0x2708F0` at `0x4FCEE0`): trees 1, houses 3, rocks 5. From 10 on
+  the next round is in the second look (`0x26E470`); what broke stays broken.
+- There 14 groups begin on the ground and rise in five steps while a round is fought
+  (`0x26F830`; seconds to wait and to rise at `0x4881D0`: 13 and 7, 4 and 3, 2 and 5, 5 and
+  8, 8 and 5; which, at `0x4881B0`). This goes on in the round after.
+- The picture trembles all the time (row 3, 0.2), more every 120 to 179 frames (row 4,
+  0.65), and when a step is up (row 5, 2.15).
+- The water `_1UV?nsgmk19` has eight pictures for 20 frames each, in the ruins for 10;
+  four pieces of the first look have four.
+
+`test_arika_ruin.py` compares a minute of it with the original code. Not there yet: the
+dust along the pieces that rise (`0x296800`), and the sky, which turns by 0.14 degrees in
+a second.

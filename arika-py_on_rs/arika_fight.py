@@ -40,6 +40,7 @@ from arika_skills import c_skills
 from arika_speech import (
     ARRIVES, HAS_LOST, HAS_WON, SCENE, c_face, face_programs, line_file, pick)
 from arika_stage_walls import house, read_walls
+from arika_ruin import ALWAYS, STAGE as RUIN, c_ruin, layouts
 from arika_stage_areas import (
     AREAS, SCENES, may_follow, sends_away)
 from arika_stages import parse_hit, parse_stg
@@ -174,13 +175,17 @@ class c_fight:
         self.m_computers = tuple(computers)
         if versus is None:
             versus = computers[0] is not None or computers[1] is None
-        self.m_grounds = []             # walls and things of each area
-        for area in AREAS.get(stage, 'a'):
+        self.m_grounds, self.m_ruin = [], None  # walls and things by area
+        for area in AREAS.get(stage, 'a')[:1 if stage == RUIN else 2]:
             ground = stage_files(stage, area)[0]
-            scene = parse_stg(files[ground + '.stg'])
-            self.m_grounds.append((
-                read_walls(scene, parse_hit(files[ground + '.hit'])),
-                c_stage_things(scene, stage)))
+            scene, hits = parse_stg(files[ground + '.stg']), parse_hit(
+                files[ground + '.hit'])
+            looks, things = layouts(scene) if stage == RUIN else (
+                scene,), c_stage_things(scene, stage)
+            self.m_grounds += [(read_walls(look, hits), things)
+                               for look in looks]
+            if stage == RUIN:
+                self.m_ruin = c_ruin(looks[1])
         self.m_area, self.m_leaves, self.m_dawn = 0, None, None
         self.m_walls, self.m_things = self.m_grounds[0]
         self.m_built = parse_hit(files[HOUSE]) if HOUSE in files else None
@@ -237,6 +242,8 @@ class c_fight:
         self.m_result = self.m_asks = self.m_finale = None
         for self.m_walls, self.m_things in reversed(self.m_grounds):
             self._repair()
+        if self.m_ruin is not None:
+            self.m_ruin.restart()
         if self.m_area:
             self.m_area = 0
             self.m_places = self._places(self._start())
@@ -319,9 +326,21 @@ class c_fight:
         """A round: both back to where they began."""
         self.m_after, self.m_still, self.m_film = None, 0, None
         self.m_leaves = self.m_dawn = None
+        falls = self.m_ruin is not None and not self.m_area and (
+            self.m_ruin.ruined())
+        if falls:                               # 0x26E470: where both are
+            self.m_area = 1                     # was told before that
+            self.m_walls = self.m_grounds[1][0]
+            self.m_walls.m_broken = self.m_things.m_broken
+            self.m_places = [self._ground(x, z)
+                             for x, _y, z in self.m_places]
         self._set_up(self.m_places)
+        if falls:
+            self.m_places = self._places(self._start())
         self.m_camera, self.m_trembles = (
             c_fight_camera(self.m_fighters), c_trembles())
+        if self.m_ruin is not None and self.m_area:
+            self.m_trembles.start(*ALWAYS)
         if self.m_planet is not None:
             self.m_planet.reset(self.m_camera.m_target)
         self.m_rounds.begin(self.m_fighters)
@@ -332,8 +351,13 @@ class c_fight:
             if hasattr(self.m_run, 'enters'):
                 self.m_run.enters(self.m_fighters[0])
 
+    def lifts(self):
+        """Pieces of the ground that are not where the file has them."""
+        return self.m_ruin.parts() if self.m_area and (
+            self.m_ruin is not None) else {}
+
     def _set_up(self, places):
-        self.m_walls.move({})
+        self.m_walls.move(self.lifts())
         self.m_fighters = [c_fighter(
             c_moves(number, self.m_motions[number].lengths(),
                     self.m_motions[number].trails(),
@@ -378,6 +402,16 @@ class c_fight:
         x, y, z = fighter.m_position
         stop = self.m_walls.floor((x, y + 0.5, z), (x, y - 1000.0, z), 0.1)
         return 0 if stop is None else stop.m_flags
+
+    def _crumbles(self):
+        """Stage 5: what broke counts, and in the ruins the ground moves."""
+        for node, *_rest in self.m_things.m_struck:
+            self.m_ruin.broke(self.m_things.m_nodes[node]['state_control'][
+                'handler_index'])
+        if self.m_area:
+            for quake in self.m_ruin.step(self.m_rounds.m_phase == FIGHT):
+                self.m_trembles.start(*quake)
+            self.m_walls.move(self.lifts())
 
     def _leave_area(self):
         """0x2AD780: the scene in which both go to the other area."""
@@ -486,7 +520,7 @@ class c_fight:
         """0x3E5160: the winner's scene has a place of its own."""
         shown = self.m_rounds.shown()
         cheers = SECOND_CHEERS if self.m_area else CHEERS
-        self.m_walls.move({})
+        self.m_walls.move(self.lifts())
         if self.m_planet is not None:
             self.m_planet.reset((0.0, 0.0, 0.0))
         self._set_up([self._ground(*cheers[self.m_stage][index != shown])
@@ -602,6 +636,8 @@ class c_fight:
                        self._pose, self.m_blasts, self._smash)
             self._leave_area()
             self.m_things.turn()
+            if self.m_ruin is not None:
+                self._crumbles()
             self._houses()
             for fighter in self.m_fighters:
                 ride(fighter)

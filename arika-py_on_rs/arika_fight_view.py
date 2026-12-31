@@ -31,7 +31,8 @@ from arika_outline import c_outline
 from arika_planet import part_of
 from arika_stage_background import STAGE_CLASS_RGB
 from arika_stage_break_preview import c_stage_break_preview
-from arika_stage_areas import MODEL as EDGE_MODEL
+from arika_ruin import STAGE as RUIN, flow, flows, layouts
+from arika_stage_areas import AREAS, MODEL as EDGE_MODEL
 from arika_stages import build_stage_gltf, parse_stg
 from arika_sight import c_sight
 from arika_shots import (
@@ -355,19 +356,25 @@ class c_fight_view:
     def _ground(self, files, area):
         """What is drawn of one area of the stage."""
         fight, render = self.m_fight, self.m_renderer
-        ground, looks = stage_files(fight.m_stage, 'ab'[area])
+        ground, looks = stage_files(
+            fight.m_stage, AREAS.get(fight.m_stage, 'a')[area])
+        scene = parse_stg(files[ground + '.stg'])
+        if fight.m_stage == RUIN:
+            scene = layouts(scene)[area]
         document, _report = build_stage_gltf(
-            Path(ground + '.stg'), scene=parse_stg(files[ground + '.stg']),
+            Path(ground + '.stg'), scene=scene,
             model_data=files[looks + '.mdl'], texture_data=files[
                 looks + '.pix'])
         document, breaks = document.to_document(), None
         document['scenes'], document['scene'] = document['scenes'][:1], 0
         if fight.m_planet is None:
-            breaks = c_breaks(parse_stg(
-                files[ground + '.stg']), document, '%02d' % fight.m_stage)
+            breaks = c_breaks(scene, document, '%02d' % fight.m_stage)
+        rises = scene.get('parts', {})
         whose = self._part(document) if fight.m_planet is not None else (
             self._piece(document, breaks.m_whose, {
-                RING: COME_AND_GO, 3: ('_1ksea',)}.get(fight.m_stage, ())))
+                RING: COME_AND_GO, 3: ('_1ksea',),
+                RUIN: {*rises.values(), *flows(scene)}}.get(
+                    fight.m_stage, ())))
         stage = c_actor(render, document, True, whose)
         # The same in smaller pieces, for where something fades.
         last, groups = self._groups(
@@ -381,12 +388,14 @@ class c_fight_view:
         colors = STAGE_CLASS_RGB['CStage%02d' % fight.m_stage]
         sky = [value / 255 for value in colors[area]]
         return (stage, breaks, groups, apart, sky,
-                c_sight(fight.m_grounds[area][0]))
+                c_sight(fight.m_grounds[area][0]), rises,
+                {whose(index): part for index, part in rises.items()})
 
     def _show(self, area):
         self.m_area = area
         (self.m_stage, self.m_breaks, self.m_groups, self.m_apart,
-         self.m_sky, self.m_sight) = self.m_grounds[area]
+         self.m_sky, self.m_sight, self.m_rises,
+         self.m_lifted) = self.m_grounds[area]
 
     @staticmethod
     def _piece(document, breaks, names):
@@ -690,7 +699,11 @@ class c_fight_view:
             self.m_sight.clear()
         if self.m_breaks is not None:
             self.m_breaks.m_preview.update()
-            worlds = self.m_stage.m_worlds
+            worlds, lifts = self.m_stage.m_worlds, self.m_fight.lifts()
+            if lifts:
+                worlds = {index: lifts[self.m_rises[index]] @ world if (
+                    self.m_rises.get(index) in lifts) else world
+                    for index, world in worlds.items()}
             self.m_breaks.shake(self.m_fight.shaken(), worlds)
             struck = self.m_fight.struck()
             if struck:
@@ -713,8 +726,11 @@ class c_fight_view:
             gone |= self.m_breaks.gone(
                 last.m_broken if hasattr(last, 'm_broken') else (
                     fight.m_broken), fight.m_walls.m_crates)
-            parts = self.m_breaks.shifts()
-        faint, light = [], fight.light()
+            parts, lifts = dict(self.m_breaks.shifts()), fight.lifts()
+            for piece, name in self.m_lifted.items() if lifts else ():
+                if name in lifts:
+                    parts[piece] = lifts[name] @ parts.get(piece, np.eye(4))
+        faint, light, ruins = [], fight.light(), fight.m_stage == RUIN
         tint = light, light, light, 1.0
         seen = {} if camera is not None else self.m_sight.m_seen
         much = {group: min((seen[one] for one in above if one in seen),
@@ -730,7 +746,8 @@ class c_fight_view:
             apart = self.m_apart[batch['name'], batch['picture'], piece] if (
                 fading) else {}
             if fading.isdisjoint(apart):
-                render.draw(batch, place, tint, 'front', 0.5)
+                render.draw(batch, place, tint, 'front', 0.5, flow(
+                    piece, fight.m_age) if ruins else (0, 0))
                 continue
             for group, one in apart.items():
                 if group in fading:
