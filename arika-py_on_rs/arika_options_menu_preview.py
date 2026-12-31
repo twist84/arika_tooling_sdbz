@@ -12,6 +12,7 @@ from PIL import Image
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
 import arika_ffon
+from arika_controller import MENU as PAD_MENU
 from arika_memory_card_preview import (
     c_card_slots, c_dialog_host, c_save_store)
 from arika_native_fight_gauges import TEXTURES as GAUGE_TEXTURES
@@ -201,6 +202,7 @@ KEYS = {
     C.Qt.Key.Key_Return: 'confirm', C.Qt.Key.Key_Enter: 'confirm',
     C.Qt.Key.Key_Escape: 'cancel', C.Qt.Key.Key_S: 'select',
 }
+PAD_HOLDS = {'square': 'upper', 'circle': 'lower'}
 HOLD_KEYS = {C.Qt.Key.Key_U: 'upper', C.Qt.Key.Key_L: 'lower'}
 HELP = 'Arrows, Enter, Escape. Click the picture to use the keys.'
 # What each narrator says for the voice volume (0x4A4D10).
@@ -218,6 +220,7 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
 
     changed = C.Signal()
     closed = C.Signal()
+    shakes = C.Signal(int)                  # vibration is on for this player
 
     def __init__(self, parent=None, store=None):
         super().__init__(parent)
@@ -225,7 +228,8 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
         self.m_screen = None
         self.m_store = store or c_save_store()
         self.m_left = False
-        self.m_queue = []
+        self.m_queue, self.m_queue_2 = [], []       # of both controllers
+        self.m_pad_holds = set()
         self.m_timer = C.QTimer(self)
         self.m_timer.setInterval(1000 // 60)
         self.m_timer.timeout.connect(self.step)
@@ -288,7 +292,8 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
             return False
         self.m_screen = c_native_options_screen(self.m_settings)
         self.m_screen.m_menu.m_waits, self.m_left = True, False
-        self.m_queue.clear()
+        for some in (self.m_queue, self.m_queue_2, self.m_pad_holds):
+            some.clear()
         self._apply_unlocked()
         self._say(HELP)
         self.setVisible(True)
@@ -301,7 +306,8 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
         self.m_timer.stop()
         self.m_screen = None
         self.drop_dialog()
-        self.m_queue.clear()
+        for some in (self.m_queue, self.m_queue_2, self.m_pad_holds):
+            some.clear()
         for button in self.m_holds.values():
             button.setChecked(False)
         self.setVisible(False)
@@ -344,23 +350,50 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
             self.press(name)
         return True
 
+    def pad(self, player, button, down, again):
+        """A button of a controller; two are held on the Layout page."""
+        held = PAD_HOLDS.get(button)
+        if held and not down:
+            self.m_pad_holds.discard(held)
+        elif held and self._holds():
+            self.m_pad_holds.add(held)
+            return
+        name = PAD_MENU.get(button)
+        if name is None or not down or name == 'start':
+            return
+        if player == 0:
+            self.press(name)
+        elif self.active() and len(self.m_queue_2) < 8:
+            self.m_queue_2.append(name)
+
+    def _holds(self):
+        """Does this page look at buttons that are held?"""
+        menu = self.m_screen.m_menu
+        return menu.m_manager.m_page is menu.m_pages['layout']
+
     def step(self):
         """One game frame."""
         if self.m_screen is None:
             return
         pressed = {name for name, button in self.m_holds.items()
-                   if button.isChecked()}
+                   if button.isChecked()} | self.m_pad_holds
+        second = {self.m_queue_2.pop(0)} if self.m_queue_2 else set()
         if self.m_queue:
             pressed.add(self.m_queue.pop(0))
-        if self.step_dialog(pressed):
+        if self.step_dialog(pressed | second):
             pressed = set()
+            second = set()
         state = self.m_screen.m_state
         if self.m_second.isChecked() and self.m_screen.m_menu.reads_second():
             sounds = self.m_screen.step((), pressed)
-        else:
-            sounds = self.m_screen.step(pressed)
+        elif self.m_screen.m_menu.reads_second():
+            sounds = self.m_screen.step(pressed, second)
+        else:                               # either controller will do
+            sounds = self.m_screen.step(pressed | second)
         self.m_play(sounds)
-        for name, _value in self.m_screen.m_events:
+        for name, value in self.m_screen.m_events:
+            if name == 'vibrate':
+                self.shakes.emit(value)
             if name == 'voice_sample':
                 self.m_play(((8, VOICE_SAMPLES[self.m_settings['narration']]),))
             if name in ('save', 'load'):

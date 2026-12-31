@@ -11,6 +11,7 @@ from arika_fight import (
     CHANGE, GIVE_UP, NEXT, SAME, STAGES, c_fight, c_free_camera, needed)
 from arika_fight_overlay import c_overlay
 from arika_fight_view import c_fight_view
+from arika_controller import MENU as PAD_MENU, fight_buttons
 from arika_fighter import AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP
 from arika_fight_sound import CREDITS, GAME_OVER, c_fight_sound
 from arika_game import c_credits, c_game_over
@@ -22,6 +23,7 @@ from arika_native_gains import (
     MUSIC, TEXTURES as GAIN_TEXTURES, gains_of_two)
 from arika_native_loading import (
     NEXT_STAGE, ORIGINAL, SURVIVOR, TRAINING, VERSUS, shown_fighter)
+from arika_native_options_menu import default_settings
 from arika_native_results import (
     AGAIN, MENU as TO_MENU, TEXTURES as RESULT_TEXTURES, c_versus_results)
 from arika_options_menu_preview import SCREEN, c_options_menu_view
@@ -74,7 +76,8 @@ HELP = ('Player 1: arrows, Space jumps, X guards, Z and V attack. Player 2:'
         'C changes the camera. Free camera: drag to turn, Shift'
         ' drag to move, wheel to zoom, W A S D Q E to fly. Any button '
         'leaves a scene before the match. Enter opens the pause menu, M '
-        'that of player 2; P stops the picture, Escape leaves.')
+        'that of player 2; P stops the picture, Escape leaves. Controllers '
+        'have the buttons of Options, Key Config.')
 LOADING = 'Loading. A button goes on as soon as it is done, Escape leaves.'
 NIGHT = {8: 1, 9: 2}
 
@@ -97,6 +100,7 @@ class c_fight_bar(W.QWidget):
         self.m_files, self.m_fight, self.m_view = {}, None, None
         self.m_picture, self.m_failed, self.m_overlay = None, '', None
         self.m_free, self.m_held, self.m_drag = c_free_camera(), set(), None
+        self.m_pads = set(), set()              # what controllers hold
         self.m_colors, self.m_busy, self.m_loading = 'ab', False, None
         self.m_run = self.m_over = None         # of the original game
         self.m_menu = None                      # the pause menu
@@ -476,27 +480,16 @@ class c_fight_bar(W.QWidget):
             elif self.m_menu.m_player == player:
                 self.m_pressed.append('start')
             return True
-        if isinstance(self.m_over, c_challenger) and key in MENU_KEYS:
-            if down and not event.isAutoRepeat():
-                self.m_pressed.append(MENU_KEYS[key])
-            return True
-        if self.m_results is not None and key != Key.Key_Escape and (
-                key in MENU_KEYS | MENU_KEYS_2):
-            name = MENU_KEYS.get(key) or MENU_KEYS_2[key]   # of either player
-            if down and (not event.isAutoRepeat() or name in ('up', 'down')):
-                (self.m_pressed if key in MENU_KEYS else (
-                    self.m_others)).append(name)
-            return True
-        if self.m_menu is not None and key in MENU_KEYS | MENU_KEYS_2:
-            both = MENU_KEYS, MENU_KEYS_2
-            mine = both[self.m_menu.m_player].get(key)
-            other = both[1 - self.m_menu.m_player].get(key)
-            if down and mine and (not event.isAutoRepeat() or (
-                    mine in ('up', 'down'))):
-                self.m_pressed.append(mine)
-            elif down and other in ('up', 'down'):      # of the other's list
-                self.m_others.append(other)
-            return True
+        if self.m_menu is not None or not (
+                self.m_results is not None and key == Key.Key_Escape):
+            # Escape is there for both; it closes the menu that is open.
+            names = [keys.get(key) for keys in (MENU_KEYS, MENU_KEYS_2)]
+            if self.m_menu is not None and self.m_menu.m_player:
+                names[0] = names[0] if names[1] is None else None
+            for player, name in enumerate(names):
+                if name is not None and self._menu_button(
+                        player, name, down, event.isAutoRepeat()):
+                    return True
         if any(key in keys for keys in KEYS) or key in FLY:
             if not event.isAutoRepeat():
                 (self.m_held.add if down else self.m_held.discard)(key)
@@ -517,6 +510,47 @@ class c_fight_bar(W.QWidget):
         else:
             return False
         return True
+
+    def _menu_button(self, player, name, down, again):
+        """For what lies over the match; false when there is nothing."""
+        again = again and name not in ('up', 'down')
+        if isinstance(self.m_over, c_challenger):
+            if down and not again and player == 0:
+                self.m_pressed.append(name)
+        elif self.m_menu is not None:
+            if player == self.m_menu.m_player:
+                if down and not again:
+                    self.m_pressed.append(name)
+            elif down and name in ('up', 'down'):       # of the other's list
+                self.m_others.append(name)
+        elif self.m_results is not None:
+            if down and not again:
+                (self.m_others if player else self.m_pressed).append(name)
+        else:
+            return False
+        return True
+
+    def pad(self, player, button, down, again):
+        """A button of a controller."""
+        if not again:
+            (self.m_pads[player].add if down else (
+                self.m_pads[player].discard))(button)
+        if down and self.m_loading is not None:
+            self.m_loading.press()
+        if button == 'start':
+            if down and self.m_menu is None and self.m_results is None:
+                self.pause(player)
+            elif down and self.m_menu is not None and (
+                    self.m_menu.m_player == player):
+                self.m_pressed.append('start')
+            return
+        name = PAD_MENU.get(button)
+        if name is not None and name != 'select' and self._menu_button(
+                player, name, down, again):
+            return
+        if button == 'select' and down and self.m_fight is not None and (
+                self.m_fight.m_training is not None):
+            self.m_fight.back()
 
     def pause(self, player=0):
         """0x3E7A20: the menu, once the scenes before the match are over."""
@@ -570,8 +604,11 @@ class c_fight_bar(W.QWidget):
         self.m_drag = None
 
     def buttons(self):
+        settings = self.m_settings or default_settings()
         return [sum(button for key, button in keys.items()
-                    if key in self.m_held) for keys in KEYS]
+                    if key in self.m_held) | fight_buttons(
+                        self.m_pads[player], settings, player)
+                for player, keys in enumerate(KEYS)]
 
     def step(self):
         """One game frame."""

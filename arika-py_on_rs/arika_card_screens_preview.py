@@ -12,6 +12,7 @@ from arika_memory_card_preview import (
     c_card_slots, c_dialog_host, c_save_store)
 from arika_native_card_data import ALL_BALLS, TEXTURES as CARD_TEXTURES
 from arika_native_cards import c_card
+from arika_controller import MENU as PAD_MENU
 from arika_game import LEVELS
 from arika_loading_preview import c_loading
 from arika_native_loading import SHENRON as SHENRON_PICTURE, SHENRON_STAGE
@@ -83,7 +84,7 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
         self.m_screen = None
         self.m_app_id = self.m_mode = None
         self.m_ending, self.m_match = '', None
-        self.m_queue = []
+        self.m_queue, self.m_queue_2 = [], []       # of both controllers
         self.m_wish_files, self.m_wish_view = {}, None
         self.m_stand_files, self.m_stands_view = {}, None
         self.m_flat = False                 # no 3D fighters can be drawn
@@ -190,6 +191,7 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
             control.setVisible(app_id == SELECT_APP_ID)
         self.m_second.setChecked(False)
         self.m_queue.clear()
+        self.m_queue_2.clear()
         self.m_title.setText(title)
         self._say(HELP)
         self.setVisible(True)
@@ -203,6 +205,7 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
         self.m_screen = self.m_picture = self.m_loading = None
         self.drop_dialog()
         self.m_queue.clear()
+        self.m_queue_2.clear()
         self.setVisible(False)
 
     def _restart(self, value):
@@ -236,6 +239,16 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
             self.press(name)
         return True
 
+    def pad(self, player, button, down, _again):
+        """A button of a controller."""
+        name = PAD_MENU.get(button)
+        if name is None or not down:
+            return
+        if player == 0 or self.m_loading is not None:
+            self.press(name)
+        elif self.active() and len(self.m_queue_2) < 8:
+            self.m_queue_2.append(name)
+
     def step(self):
         """One game frame."""
         if self.m_screen is None:
@@ -247,8 +260,11 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
                 self._begin_wish(loading.m_result, loading.m_error)
             self.changed.emit()
             return
-        pads = (self.m_queue.pop(0),) if self.m_queue else (), ()
-        if self.step_dialog(pads[0]):
+        pads = [(queue.pop(0),) if queue else () for queue in (
+            self.m_queue, self.m_queue_2)]
+        if self.m_app_id != SELECT_APP_ID:  # either controller will do
+            pads = pads[0] or pads[1], ()
+        if self.step_dialog(pads[0] or pads[1]):
             pads = (), ()
         if self.m_app_id != SELECT_APP_ID:
             sounds = self.m_screen.step(pads[0])

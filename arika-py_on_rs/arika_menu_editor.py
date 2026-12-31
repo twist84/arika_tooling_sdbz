@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
+from arika_controller import MENU as PAD_MENU, c_pad_hub
 from arika_memory_card_preview import c_save_store
 from arika_wish_stage import FIGHTER_BANK
 from arika_menu_sound import (
@@ -75,6 +76,8 @@ def interpolate_frames(f0, f1, frac):
     if frac >= 1:
         return f1
     return lerp_values(f0, f1, frac)
+
+PAD_WAYS = 'right', 'left', 'up', 'down'        # as `navigate` counts them
 
 
 class c_menu_canvas(W.QWidget):
@@ -431,6 +434,13 @@ class c_menu_editor(W.QWidget):
         self.m_options.m_play = lambda sounds: self.play_sounds(
             sounds, 'menu', OPTION_VOICES)
         self.m_card_screens.m_play = self._card_sounds
+        self.m_pad_label = W.QLabel('')     # who plays with which controller
+        self.m_pad_label.setVisible(False)
+        layout.addWidget(self.m_pad_label)
+        self.m_pads = c_pad_hub(self)
+        self.m_pads.button.connect(self.pad)
+        self.m_pads.plugged.connect(self.show_pads)
+        self.m_options.shakes.connect(self.m_pads.shake)
 
         layers = W.QMenu(self.m_layers)
         for name, attr in (('Background', 'm_background'), ('Motion', 'm_motion'), ('Tint', 'm_tint'),
@@ -1203,8 +1213,31 @@ class c_menu_editor(W.QWidget):
                 self.submenu() is None):
             self.toggle_play()
 
+    def pad(self, player, button, down, again):
+        """A button of a controller, for whatever the canvas shows."""
+        submenu = self.submenu()
+        if submenu is not None:
+            submenu.pad(player, button, down, again)
+            return
+        name = PAD_MENU.get(button)
+        if not down or name is None or self.m_native_mode and again:
+            return                          # the menu wants each press alone
+        if name in PAD_WAYS:
+            self.navigate(PAD_WAYS.index(name))
+        elif name in ('confirm', 'cancel'):
+            self.inspect_route(name == 'cancel')
+
+    def show_pads(self, names):
+        """Tell for a moment who has which controller."""
+        self.m_pad_label.setText('   '.join(
+            'Player %d: %s' % (player + 1, name or 'keyboard')
+            for player, name in enumerate(names)))
+        self.m_pad_label.setVisible(True)
+        C.QTimer.singleShot(5000, self.m_pad_label.hide)
+
     def showEvent(self, event):
         super().showEvent(event)
+        self.m_pads.start()
         self.resume()
 
     def hideEvent(self, event):

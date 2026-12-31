@@ -9,6 +9,7 @@ from pathlib import Path
 from PySide6 import QtCore as C, QtWidgets as W
 
 from arika_native_boot import TEXTURES, c_native_boot
+from arika_controller import MENU as PAD_MENU
 from arika_options_menu_preview import KEYS, SCREEN, c_options_menu_view
 
 BOOT_KEYS = KEYS | {C.Qt.Key.Key_Space: 'start'}
@@ -237,6 +238,12 @@ class c_boot_bar(W.QWidget):
         if down and not event.isAutoRepeat():
             self.press(name)
         return True
+
+    def pad(self, _player, button, down, again):
+        """A button of a controller."""
+        name = PAD_MENU.get(button)
+        if name and down and not again:
+            self.press(name)
 
     def step(self):
         """One game frame."""
