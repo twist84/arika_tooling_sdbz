@@ -5,8 +5,11 @@ from arika_faces import EXPRESSION_STATES, BEHAVIOR_AMPLITUDES, PAIRS
 from arika_models import require
 
 
-def f32(value):
-    return struct.unpack('<f', struct.pack('<f', value))[0]
+_FLOAT = struct.Struct('<f')
+
+
+def f32(value, pack=_FLOAT.pack, unpack=_FLOAT.unpack):
+    return unpack(pack(value))[0]
 
 
 def add(a,b):

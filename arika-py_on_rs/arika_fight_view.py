@@ -19,14 +19,14 @@ from arika_beams import JOINTS, LOOK, c_beam
 from arika_blasts import OWN_SPIN, SPIN, SWELL, SWELLS, THROWERS, look
 from arika_dat import container, tim2_rgba
 from arika_effects import ADDS, CLEAR, DARKENS, SOLID
-from arika_fight_body import MIDDLE
+from arika_fight_body import MIDDLE, turned
 from arika_fight import c_eyes, fighter_file, stage_files
 from arika_fight_flashes import MODEL, c_flashes
 from arika_last_fight import MODELS as LAST_MODELS, PIECES as COME_AND_GO, RING
 from arika_launch import c_launch
 from arika_limbs import CHICHI, STAFF, TAIL, staff
 from arika_fighter_specials import GLOWS
-from arika_models import build_gltf, local_matrix, parse_model
+from arika_models import build_gltf, parse_model
 from arika_outline import c_outline
 from arika_planet import part_of
 from arika_stage_background import STAGE_CLASS_RGB
@@ -98,9 +98,7 @@ class c_body:
         self.m_upright = np.linalg.inv(head[:3, :3])
         self.restart()
 
-    @staticmethod
-    def _matrix(place):
-        return np.array(local_matrix(place), float)
+    _matrix = staticmethod(turned)
 
     def express(self, shows):
         """Bend the face: one of six pairs, and how far to its second end."""
