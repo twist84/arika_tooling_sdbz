@@ -264,6 +264,7 @@ class c_stage_walls:
         everything, self.m_gone, self.m_broken = list(objects), set(), set()
         self.m_objects = [one for one in everything if self._whole(one)]
         self.m_crates = frozenset()     # those that are there
+        self.m_houses = []              # what fighters put up, and whose
         self.m_marked = all(one.m_flags & NOT_FIGHTERS for one in (
             self.m_objects) if one.m_kind & FLOOR)
         self.m_kinds, self.m_parts, self.m_moved = {}, {}, {}
@@ -387,9 +388,15 @@ class c_stage_walls:
             spot = touch
         return None if spot is None else (spot, normal)
 
+    def _built(self, kind, side):
+        """0x3D94D0: its owner goes through the walls of a house."""
+        return [one for owner, objects in self.m_houses for one in objects
+                if one.m_kind & kind and (kind == FLOOR or owner != side)]
+
     def floor(self, start, end, radius=1.5):
         start, end, found = tuple(start), tuple(end), None
-        for one in self._around(FLOOR, start, end, radius):
+        for one in self._around(FLOOR, start, end, radius) + (
+                self._built(FLOOR, None)):
             if not self._spared(one, NOT_FIGHTERS) and one.near(start, end, radius):
                 stop = one.rest(start, end, radius)
                 if stop is not None:
@@ -397,13 +404,16 @@ class c_stage_walls:
                     found = c_stop(*stop, one.m_flags)
         return found
 
-    def wall(self, start, end, radius=3.5):
+    def wall(self, start, end, radius=3.5, side=None):
         """Up to three passes: faces, faces again, then edges alone."""
         start, end = tuple(start), tuple(end)
         goal, hit, touch, normal = end, None, end, (0.0, 0.0, 0.0)
         near = [(one, set(range(len(one.m_polygons)))) for one in
                 self._around(WALL, start, end, radius)
-                if not self._spared(one, NOT_FIGHTERS)]
+                if not self._spared(one, NOT_FIGHTERS)] + [
+                    (one, set(range(len(one.m_polygons))))
+                    for one in self._built(WALL, side)
+                    if one.near(start, end, radius)]
         edges, corner, flags = [], False, 0
         for turn in range(2):
             for one, left in near:
@@ -528,6 +538,15 @@ def read_walls(scene, hit):
         waiting += [(child, world, control, half)
                     for child in reversed(node['children'])]
     return c_stage_walls(objects)
+
+
+def house(hit, spot, yaw):
+    """0x3D94D0: the floor and the walls that Buu puts up."""
+    world = np.eye(4)
+    world[0, 0] = world[2, 2] = math.cos(yaw)
+    world[0, 2], world[2, 0] = math.sin(yaw), -math.sin(yaw)
+    world[:3, 3] = spot
+    return [place(one, hit, world, NOT_SHOTS) for one in hit['objects']]
 
 
 def place(one, hit, world, flags=0):

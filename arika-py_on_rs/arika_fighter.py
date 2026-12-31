@@ -485,6 +485,7 @@ class c_fighter:
         self.m_waves, self.m_eye = False, None      # her winds see it
         self.m_clouds = []                  # under her feet
         self.m_worn = None                  # a light that it dashes in
+        self.m_house = None                 # what it put up around the other
         self.m_ball = None                  # one that it may call back
         self.m_grown = 1.0                  # how much larger it is now
         self.m_unseen = False               # flag 0x100, in a move

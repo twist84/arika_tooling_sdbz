@@ -185,6 +185,11 @@ More of them:
   24 (heavy 30) makes it a dive, 60 degrees steep with light and 35 with heavy, rolling
   for 44 frames with up to two more hits. Flag `0x100000` ends it too; what sets that is
   not known. The light around 12 (`0x3CE740`) is not shown.
+- Kind 151 of 26 (`0x2302D0`, shot `0x3D8B40`): six walls around the opponent and a floor
+  (`ply/exthit.hit`), from 35 frames on until 600. Their marks let the owner through
+  (`0x3D94D0`, `0x2FFBB0`) and all shots. A hit or throw of the owner ends it (`0x3D9220`),
+  and there is one at a time, also with two of 26 (`0x230680`).
+  The second part of its light (group 1, `0x3D8F60`) is not shown.
 
 What bears blows is a list of six (`0x1F0B70`): kinds of hits, 1 for shots and 2 for
 the rest, and how many, or -1. Each one shakes the picture (`0x1F0D80`) and is counted

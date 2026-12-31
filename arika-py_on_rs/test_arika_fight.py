@@ -16,9 +16,13 @@ from arika_game import c_run
 from arika_last_fight import CELL, ENDING, ENTER, RING, c_cell_arrives
 from arika_native_fight_data import STARTS
 from arika_native_select_flow import c_native_select_flow
+from arika_native_shot_data import RECORDS
+from arika_native_special_data import CARD_MOVES
 from arika_rounds import FIGHT, LEAVE
 from arika_scenes import (
     LOSER, entrance_script, film_script, stage_script, winner_script)
+from arika_shots import c_house
+from arika_skills import c_skills
 
 ARCHIVE = os.environ.get('SDBZ_EU_BETA_DATA')       # folder of INFO.DAT
 HAS_WGPU = importlib.util.find_spec('wgpu') is not None
@@ -160,6 +164,40 @@ class c_match_tests(unittest.TestCase):
         match.step()
         self.assertEqual(match.camera(), steady())
         self.assertTrue(match.m_trembles.m_running)
+
+    def test_a_house_holds_the_other_one(self):
+        """The walls of Buu's move 151: he goes through them himself."""
+        own = [[row[0] for row in CARD_MOVES[26]].index(151)]
+        skills = [c_skills(own=1 << own[0]), c_skills()]
+        files = {**self.m_files, **read_files(
+            fight.needed(3, (26, 23), skills))}
+        match = fight.c_fight(files, 3, (26, 23), skills=skills)
+        while match.m_rounds.m_phase != FIGHT:
+            match.step()
+        one, two = match.m_fighters
+        built = c_house(one, RECORDS[0x4B0010], [None] * 16, 0, level=0,
+                        look='e26388')
+        match.m_blasts.m_beams.append(built)
+        built.start(None)
+        for _frame in range(built.GROWS + 1):
+            match.step()
+        self.assertEqual(len(match.m_walls.m_houses), 1)
+        x, y, z = two.m_position
+        for angle in (0.3, 2.0, 4.0):
+            ways = 50 * math.sin(angle), 50 * math.cos(angle)
+            goal = x + ways[0], y, z + ways[1]
+            self.assertIsNotNone(two.m_wall((x, y, z), goal, 3.5))
+            far = two.m_wall((x, y, z), goal, 3.5)
+            self.assertLess(math.hypot(far[0] - x, far[2] - z), 36)
+            stop = one.m_wall((x, y, z), goal, 3.5)
+            free = match.m_walls.wall((x, y, z), goal, 3.5, side=0)
+            self.assertEqual(stop, free)
+            self.assertTrue(stop is None or math.hypot(
+                stop[0] - x, stop[2] - z) > 36)
+        built.m_life = 0
+        match.step()
+        match.step()
+        self.assertEqual(match.m_walls.m_houses, [])
 
     def test_a_super_has_its_own_camera(self):
         """From where it is to beside the fighter, and back again."""

@@ -17,9 +17,9 @@ from arika_native_special_data import (
     CARD_MOVES, RANKS, SHARED, SPECIALS)
 from arika_shots import (
     GONE, c_bent, c_big_bang, c_big_burst, c_called, c_charged, c_column,
-    c_eye, c_fire, c_guided, c_gust, c_kiai, c_lance, c_outburst, c_ring,
-    c_shell, c_shot, c_sphere, c_spirit, c_splinter, c_splits, c_stalks,
-    c_strewn, c_tall_burst, c_twister, c_whip, flares, models)
+    c_eye, c_fire, c_guided, c_gust, c_house, c_kiai, c_lance, c_outburst,
+    c_ring, c_shell, c_shot, c_sphere, c_spirit, c_splinter, c_splits,
+    c_stalks, c_strewn, c_tall_burst, c_twister, c_whip, flares, models)
 from arika_skills import c_skills
 from stage_break_oracle import c_break_oracle
 from test_arika_fighter import c_lengths
@@ -29,7 +29,7 @@ from test_arika_specials import (
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
-NOT_YET = {151}
+NOT_YET = set()
 BOTH = 0x240                            # light and heavy together
 BOTH_TOGETHER = LIGHT | HEAVY
 
@@ -563,6 +563,43 @@ class c_original_tests(unittest.TestCase):
                     self.assertAlmostEqual(
                         ee.read_float(at + offset), mine, 4)
         self.assertEqual(frame, 7 + 8 + 15 + 14)
+
+    def test_a_house(self):
+        self._own(26, 151)
+
+    def test_how_a_house_stands(self):
+        """0x3D9220: how large and clear it is, and until when."""
+        thrower, = self._thrower()
+        thrower.m_flares, thrower.m_position = [], (0.0, 0.0, 0.0)
+        thrower.reach = lambda *_: (0.0, 0.0, 0.0)
+        thrower.sound_far = lambda *_: None
+        ee, one = c_break_oracle(self.m_elf), c_house(
+            thrower, RECORDS[0x4B0010], [None] * 16, 0, level=0)
+        one.start((0.0, 0.0, 0.0))
+        at, owner, model = (ee.allocate(size) for size in (
+            0x700, 0x2000, 0x400))
+        ee.write_int(at + 0x4F8, owner, 4)
+        ee.write_int(at + 0x5D4, model, 4)
+        ee.write_float(at + 0x534, one.LASTS)
+        built, gone = [], []
+        ee.m_stubs.update({
+            0x1D07E0: lambda *_: self._one(ee), 0x20FA00: lambda *_: 0,
+            0x19D620: lambda *_: 0, 0x1BE200: lambda *_: 0,
+            0x3D94D0: lambda *_: built.append(1) or 0,
+            0x3CF980: lambda *_: gone.append(1) or 0})
+        for frame in range(1, 700):
+            ee.call(0x3D9220, at, at)
+            ee.write_float(at + 0x534, ee.read_float(at + 0x534) - 1)
+            one.step()
+            self.assertEqual(bool(gone), one.m_state == 'fades', frame)
+            if gone:
+                break
+            self.assertEqual(bool(built), one.m_stands, frame)
+            self.assertAlmostEqual(
+                ee.read_float(at + 0x5EC), one.m_grown, 4)
+            self.assertAlmostEqual(
+                ee.read_float(at + 0x5F4), one.m_shown, 4)
+        self.assertEqual(frame, one.LASTS + 1)
 
     @staticmethod
     def _one(ee):

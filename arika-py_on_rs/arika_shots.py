@@ -69,13 +69,14 @@ TAUGHT_MODELS = {
     80: 'e11317', 81: 'e12318', 82: 'e12319', 85: 'e25322', 88: 'e26325',
     90: 'e11379', 133: 'e01370', 135: 'e02372', 136: 'e09373', 137: 'e03253',
     139: 'e10376', 142: 'e11379', 143: 'e12349', 144: 'e22381',
-    145: 'e02340', 152: 'e29389', (2, 66): 'e02303', (4, 66): 'e04314'}
+    145: 'e02340', 151: 'e26388', 152: 'e29389', (2, 66): 'e02303',
+    (4, 66): 'e04314'}
 TAUGHT_FLARES = {
     57: 'eff/e27/e27294', 78: 'eff/e04/e04315', 79: 'eff/e11/e11316',
     85: 'eff/e25/e25322', 86: 'eff/e01/e01323', 87: 'eff/e26/e26324',
     88: 'eff/e26/e26325', 89: 'eff/e00/e00326', 133: 'eff/e01/e01370',
     141: 'eff/e04/e04378', 148: 'eff/e23/e23385', 149: 'eff/e23/e23386',
-    153: 'eff/e27/e27390', (2, 66): 'eff/e02/e02303',
+    151: 'eff/e26/e26388', 153: 'eff/e27/e27390', (2, 66): 'eff/e02/e02303',
     (4, 66): 'eff/e04/e04314'}
 
 
@@ -1856,6 +1857,42 @@ class c_whip(c_shot):
 
     def shows(self, _name):
         return False                                # `_draw_whip` does
+
+
+class c_house(c_shot):
+    """0x3D8B40, 0x3D9220: comes down around the other one, who cannot leave.
+
+    Its walls stop everybody but its owner, and its floor carries both.
+    """
+    FADE, LOST, SIZE, GROWS, LASTS = 0.05, (50, 51), 1.5, 35, 600
+    CLEAR, SLOWER, TURNS, SLOWS = 45, 40, math.radians(5), math.radians(2.5)
+
+    def __init__(self, *arguments, **more):
+        super().__init__(*arguments, **more)
+        self.m_solid, self.m_life, self.m_shown = False, self.LASTS, 0.0
+        self.m_grown, self.m_stands, self.m_faced = 0.0, False, self.m_yaw
+
+    def start(self, place):
+        super().start(self.m_owner.reach(
+            self.m_target, 'Ground', (0.0, 0.0, 0.0)))
+        self.m_from = self.m_place
+        self.flare('eff/e26/e26388')
+        self.m_owner.sound_far(0, True)
+
+    def fly(self):
+        if self.m_owner.m_state in self.LOST or self.m_life <= 0:
+            self.m_state, self.m_stands = FADES, False
+            self.flare('eff/e26/e26388', 2)
+            return
+        self.m_grown = min(1.0, self.m_age / self.GROWS)
+        self.m_stands = self.m_age >= self.GROWS
+        self.m_shown = min(1.0, self.m_age / self.CLEAR)
+        self.m_yaw += self.TURNS if self.m_age < self.SLOWER else self.SLOWS
+        self.m_size = (self.SIZE * self.m_grown, self.SIZE,
+                       self.SIZE * self.m_grown)
+
+    def pieces(self):
+        return []
 
 
 class c_ring(c_shot):

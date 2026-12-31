@@ -5,6 +5,7 @@
 camera of their own: `c_free_camera` goes anywhere, `c_eyes` looks out of a
 fighter's head. The match does not notice.
 """
+from functools import partial
 import math
 
 import numpy as np
@@ -32,16 +33,17 @@ from arika_scenes import (
     LOSER, c_after_a_match, c_before_a_match, c_film, entrance_script,
     film_script, stage_script, winner_script)
 from arika_planet import STAGE as PLANET, c_planet
-from arika_shots import flares, model, models
+from arika_shots import c_house, flares, model, models
 from arika_skills import c_skills
 from arika_speech import (
     ARRIVES, HAS_LOST, HAS_WON, SCENE, c_face, face_programs, line_file, pick)
-from arika_stage_walls import read_walls
+from arika_stage_walls import house, read_walls
 from arika_stages import parse_hit, parse_stg
 from arika_training import c_partner, c_training_rounds
 from arika_tremble import KNOCKED_OUT, c_trembles
 
 COMMON = 'ply/p00/p00x.pmt'                 # motions that all may use
+HOUSE = 'ply/exthit.hit'                    # the floor and walls of Buu's
 SAME_GROUND = {8: 1, 9: 2}                  # the night stages
 STAGES = tuple(STARTS)
 BUTTONS = GUARD | HEAVY | JUMP | LIGHT      # that leave a scene
@@ -77,6 +79,8 @@ def needed(stage, numbers, skills=None):
         if number in THROWERS:
             ball = look(number, THROWERS[number])
             names += [ball + '.mdl', ball + '.pix']
+        if 'e26388' in models(number, *taught):
+            names.append(HOUSE)
         for shot in models(number, *taught):
             names += [model(shot) + '.mdl', model(shot) + '.pix']
         for flare in flares(number, *taught):
@@ -164,6 +168,7 @@ class c_fight:
             versus = computers[0] is not None or computers[1] is None
         scene = parse_stg(files[ground + '.stg'])
         self.m_walls = read_walls(scene, parse_hit(files[ground + '.hit']))
+        self.m_built = parse_hit(files[HOUSE]) if HOUSE in files else None
         self.m_things = c_stage_things(scene, stage)
         self.m_planet = c_planet() if stage == PLANET else None
         self.m_motions = {number: c_motions(files, number)
@@ -308,9 +313,10 @@ class c_fight:
                     self.m_motions[number].trails(),
                     self.m_hits[number].m_hits,
                     self.m_motions[number].turns()), place,
-            self.m_walls.floor, self.m_walls.wall, skills)
-            for number, place, skills in zip(
-                self.m_numbers, places, self.m_skills)]
+            self.m_walls.floor, partial(self.m_walls.wall, side=side), skills)
+            for side, (number, place, skills) in enumerate(zip(
+                self.m_numbers, places, self.m_skills))]
+        self.m_walls.m_houses = []
         one, two = self.m_fighters
         one.m_other, two.m_other = two, one
         self.m_faces = [c_face(programs) for programs in self.m_talks]
@@ -325,6 +331,7 @@ class c_fight:
         self.m_blasts = c_blasts(
             self.m_fighters, self._hand, self._body, self._blow,
             self.m_walls.strike, self._hurt)
+        self.m_houses = []
 
     def train(self, what=None):
         """The pause menu changed something, or resets the numbers."""
@@ -422,6 +429,18 @@ class c_fight:
             self.m_lines[shown][1],
             self._line(*self.m_says))
 
+    def _houses(self):
+        """0x3D94D0: they stand from the frame on when they are as large."""
+        standing = [shot for shot in self.m_blasts.m_beams if (
+            isinstance(shot, c_house) and shot.m_stands)]
+        if [one for one, _objects in self.m_houses] != standing:
+            self.m_houses = [(shot, house(
+                self.m_built, shot.m_place, shot.m_faced))
+                for shot in standing] if self.m_built else []
+            self.m_walls.m_houses = [
+                (self.m_fighters.index(shot.m_owner), objects)
+                for shot, objects in self.m_houses]
+
     def _places(self, line):
         """0x23AC90: to both sides of the middle of a line.
 
@@ -498,6 +517,7 @@ class c_fight:
             step_match(self.m_fighters, buttons, self.m_camera, self._meets,
                        self._pose, self.m_blasts, self._smash)
             self.m_things.turn()
+            self._houses()
             for fighter in self.m_fighters:
                 ride(fighter)
                 for shake in fighter.m_shakes:

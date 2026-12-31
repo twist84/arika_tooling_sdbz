@@ -28,11 +28,11 @@ from arika_shots import (
     c_bursts, c_cage, c_called, c_charged, c_circler, c_column, c_comet,
     c_corner, c_cross, c_dashes, c_disc, c_drill, c_eye, c_fire, c_first,
     c_flash_down, c_flash_of_a_fist, c_gale, c_globe, c_grows, c_guided,
-    c_gust, c_howl, c_kiai, c_lance, c_left_behind, c_lengthens, c_loaded,
-    c_lob, c_lump, c_mine, c_outburst, c_past, c_print, c_pulses, c_ray,
-    c_returns, c_ring, c_rises, c_seeker, c_shell, c_shot, c_shout, c_shouted,
-    c_spat, c_spirit, c_spit, c_splits, c_stalks, c_strewn, c_under, c_wave,
-    c_wheel, c_whip, c_worn, model)
+    c_gust, c_house, c_howl, c_kiai, c_lance, c_left_behind, c_lengthens,
+    c_loaded, c_lob, c_lump, c_mine, c_outburst, c_past, c_print, c_pulses,
+    c_ray, c_returns, c_ring, c_rises, c_seeker, c_shell, c_shot, c_shout,
+    c_shouted, c_spat, c_spirit, c_spit, c_splits, c_stalks, c_strewn,
+    c_under, c_wave, c_wheel, c_whip, c_worn, model)
 from arika_skills import ALL_HITS
 from arika_sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
@@ -6612,6 +6612,43 @@ def rolls(fighter, heavy):
 
 
 
+
+def builds(fighter, _heavy):
+    """0x2302D0, 0x2303C0: shuts the other one in a house for ten seconds."""
+    fighter.halt()
+    fighter.face()
+    fighter.play(slot_of(fighter, 151), 0, 0.02)
+    fighter.keep_safe(9)
+    waits = [(4, None), (10, 'house'), (35, 18), (38, 0), (44, 0)]
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        if waits:
+            if fighter.m_action.frame < waits[0][0]:
+                continue
+            frame, what = waits.pop(0)
+            if what is None:
+                fighter.spend(FOR_SUPERS)
+                fighter.stop_time('Head')
+                fighter.sound(33, VOICE)
+            elif what == 'house':
+                fighter.m_house = shoot(
+                    fighter, c_house, 0x4B0010, 0, level=0,
+                    look='e26388')
+            else:
+                fighter.sound(*(what, VOICE) if frame == 35 else (what,))
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+def _no_house(fighter):
+    """0x230680: there is one at a time."""
+    return all(one.m_house is None or one.m_house.m_state == 'gone'
+               for one in (fighter, fighter.m_other))
+
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -6667,13 +6704,14 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            139: wheel,
            136: whip,
            38: rolls,
+           151: builds,
            147: blast_flurry,
            210: parry}                          # 10, as a card teaches it
 ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC
 FOR_SUPERS = 80                         # of the super gauge
 SUPERS = {103, 104, 105, 106, 107, 108, 109, 111, 112, 114, 115, 116, 118,
           119, 120, 134, 135, 136, 139, 141, 142, 146, 147, 148, 149, 150,
-          152, 153}
+          151, 152, 153}
 ALL_OF_IT = {117, 133, 137, 144, 145, (5, 104)}   # an ultimate one takes 240
 VANISHES = 'eff/e09/e09249'
 GLOWS = 'eff/e01/e01243', 'eff/e01/e01240', VANISHES
@@ -6690,5 +6728,6 @@ NEEDS = {69: lambda fighter: not (                  # 0x213420
          84: lambda fighter: not (
              fighter.m_state == SPECIAL and fighter.m_kind == 84),
          134: lambda fighter: not fighter.m_super_form,
+         151: _no_house,
          148: lambda fighter: not fighter.m_quick,
          149: lambda fighter: not fighter.m_bears}
