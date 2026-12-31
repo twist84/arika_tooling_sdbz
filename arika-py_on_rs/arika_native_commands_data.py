@@ -216,3 +216,6 @@ COMMANDS = {
         ('Majin Rendan', (14, 30, 1, 31, 3, 30, 1, 31)),
         ('Masougeki', (10, 30, 1, 31)),
         ('Bukiri Maha', (14, 14, 30, 1, 31)))}
+# How many of them are supers, at the end; what a card taught comes before.
+LAST = {1: 2, 2: 2, 3: 1, 4: 1, 5: 3, 9: 1, 10: 1, 11: 1, 12: 2, 22: 1, 23:
+        1, 24: 2, 25: 1, 26: 1, 27: 1, 28: 1, 29: 1, 30: 1}

@@ -9,7 +9,7 @@ from arika_native_speech_data import LINES
 from arika_pause import (
     GOES_ON, HIGH, MENU, ROWS, SEEN, SELECT, SHADE, _c_ask_page,
     _c_commands_page, _c_keys_page, _c_pause_page, c_command_list, c_pause,
-    draw_command)
+    draw_command, moves_of)
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 
@@ -101,6 +101,12 @@ class c_pause_tests(unittest.TestCase):
                                 (1, 0), (1, 0)])
         self.assertTrue(moves.scroll(-1))
         self.assertEqual(HIGH, 64)
+
+    def test_what_a_card_taught_comes_before_the_supers(self):
+        names = [name for name, _command in moves_of(1, 1 << 1 | 1 << 18)]
+        own = [name for name, _command in COMMANDS[1]]
+        self.assertEqual(names, [
+            *own[:-2], 'G. Slicer', "Wolf's Fang Fist", *own[-2:]])
 
     def test_a_command_ends_at_the_right(self):
         out = []

@@ -5,12 +5,13 @@ page of the options menu, and draws in the same way.
 """
 import math
 
-from arika_native_commands_data import COMMANDS, PIECES
+from arika_native_commands_data import COMMANDS, LAST, PIECES
 from arika_native_options_data import TEXTURES as OPTIONS_TEXTURES, WHITE
 from arika_native_options_menu import (
     ARROW, CANCEL_SOUND, CENTRE, CONFIRM_SOUND, CURSOR_SOUND, OPENING,
     SHOWN, _c_keys_page, _c_manager, _c_page, _c_settings_page, _c_window,
     default_settings, sprite, text_width)
+from arika_native_skill_data import FIRST_SKILLS, SKILL_TEXTS
 from arika_training import (
     AFTER_ESCAPE, AFTER_GUARD, AFTER_HIT, AFTER_RISING, ESCAPING, GUARDING,
     NEVER, NOTHING, RISING, ROOM)
@@ -217,12 +218,21 @@ class _c_ask_page(_c_rows_page):
         window.m_x = x
 
 
+def moves_of(number, shared=0):
+    """0x33C3B0: those of a fighter, and what its card taught."""
+    moves = COMMANDS.get(number, ())
+    own = len(moves) - LAST.get(number, 0)
+    return (*moves[:own], *(
+        (SKILL_TEXTS[text][0], command) for place, (text, command) in (
+            enumerate(FIRST_SKILLS)) if shared >> place & 1), *moves[own:])
+
+
 class c_command_list:
     """The moves of one fighter, four at a time (0x33C310, 0x33CFB0)."""
 
-    def __init__(self, x, y, number, player):
+    def __init__(self, x, y, number, player, shared=0):
         self.m_x, self.m_y, self.m_style = x, y, 24 * player
-        self.m_moves = COMMANDS.get(number, ())
+        self.m_moves = moves_of(number, shared)
         self.m_first = self.m_next = 0
         self.m_down, self.m_phase, self.m_age, self.m_off = True, 0, 0, 0
 
@@ -283,9 +293,11 @@ class _c_commands_page(_c_page):
 
     def open(self):
         self.m_window.set_phase(OPENING)
-        self.m_lists = [c_command_list(x, 112.0, number, player)
-                        for player, (x, number) in enumerate(zip(
-                            (12.0, 260.0), self.m_menu.m_numbers))]
+        self.m_lists = [
+            c_command_list(x, 112.0, number, player, shared)
+            for player, (x, number, shared) in enumerate(zip(
+                (12.0, 260.0), self.m_menu.m_numbers,
+                self.m_menu.m_shared))]
 
     def run(self, pressed):
         if self.m_lock:
@@ -519,7 +531,7 @@ class c_pause:
 
     def __init__(self, numbers, settings=None, player=0, loses=False):
         """`numbers` are the fighters, None for one that a computer plays."""
-        self.m_loses = loses
+        self.m_loses, self.m_shared = loses, (0, 0)     # moves by cards
         self.m_numbers = tuple(numbers)
         self.m_settings = settings or default_settings()
         self.m_second, self.m_sounds, self.m_events = frozenset(), [], []
