@@ -15,8 +15,8 @@ from arika_native_special_data import (
     CARD_MOVES, RANKS, SHARED, SPECIALS)
 from arika_shots import (
     GONE, c_bent, c_big_bang, c_big_burst, c_called, c_charged, c_column,
-    c_eye, c_fire, c_guided, c_gust, c_kiai, c_shot, c_spirit, c_stalks,
-    c_twister, flares, models)
+    c_eye, c_fire, c_guided, c_gust, c_kiai, c_shell, c_shot, c_spirit,
+    c_splinter, c_splits, c_stalks, c_twister, flares, models)
 from arika_skills import c_skills
 from test_arika_fighter import c_lengths
 from test_arika_hits import a_hit
@@ -25,8 +25,8 @@ from test_arika_specials import (
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
-NOT_YET = {38, 79, 80, 81, 85, 87, 88, 136, 139, 142, 144, 146, 148, 149,
-           150, 151, 152, 153}
+NOT_YET = {38, 81, 85, 87, 88, 136, 139, 142, 144, 146, 148, 149, 150, 151,
+           152, 153}
 BOTH = 0x240                            # light and heavy together
 
 
@@ -400,6 +400,18 @@ class c_original_tests(unittest.TestCase):
                             shot=c_gust, level=2, heavy=bool(heavy),
                             burst=burst, turn_at=waved(eye)))
 
+    def test_the_shells_of_11(self):
+        self._own(11, 79)
+        self._own(11, 80)
+
+    def test_a_shell_splits_at_a_word(self):
+        from blasts_oracle import compare_shot, told
+        for seed in range(2):
+            self.assertTrue(compare_shot(
+                self.m_elf, c_lengths(), 0x3D43B0, 0x4B10E0, 2 * seed,
+                shot=c_splits, burst=RECORDS[0x4B1128],
+                turn_at=told(0x3D53E0)) - {GONE})
+
     def test_the_moves_of_gohan(self):
         self._own(5, 19)
         self._own(27, 19)
@@ -452,6 +464,13 @@ class c_original_tests(unittest.TestCase):
                 (0x3C0D60, 0x4AF068, dict(
                     shot=c_stalks, heavy=True, level=2)),
                 (0x3C2F80, 0x4AF698, dict(shot=c_shot)),
+                (0x3D43B0, 0x4B1050, dict(
+                    shot=c_splits, burst=RECORDS[0x4B1098])),
+                (0x3D4160, 0x4B1390, dict(
+                    shot=c_shell, burst=RECORDS[0x4B13D8])),
+                *((0x3D6BE0, 0x4B1098, dict(
+                    shot=c_splinter, level=2, index=index,
+                    course=(0.2, 1.1))) for index in range(4)),
                 (0x3C4370, 0x4AFCE0, dict(shot=c_eye, level=2)),
                 (0x3C67B0, 0x4AFF70, dict(
                     shot=c_twister, level=3, pitch=0.0)),

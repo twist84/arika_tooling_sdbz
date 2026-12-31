@@ -138,6 +138,13 @@ Two winds of 10, which her own move 23 sees while it flies:
 - Kind 74 (`0x215590`): she waves, and four frames later (`0x3BC950`) that of move 23 is
   a tall one, 85 high (`0x3C6890`).
 
+Two of 11:
+
+- Kind 79 (`0x22B2A0`, shot `0x3D4480`): after 30 or 42 frames, or when light or heavy
+  is pressed, it splits into four (`0x3D53E0`). They begin 45 degrees up, down, left
+  and right, and are straight again after 30 frames (`0x3D6550`).
+- Kind 80 (`0x22B6B0`, shot `0x3D4230`): bursts wherever it ends, like the bomb.
+
 While 143 and 83 go on, the camera of the match keeps its direction (`0x3C8` flag 1,
 `0x2B3B00`). A hit with the flag `0x1000000` that comes before the hands is no blow.
 

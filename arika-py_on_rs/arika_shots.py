@@ -65,13 +65,15 @@ TAUGHT_MODELS = {
     8: 'e02245', 14: 'e09251', 17: 'e03254', 19: 'e05256', 22: 'e10346',
     31: 'e04268', 35: 'e11272', 40: 'e22276', 63: 'e01300', 64: 'e01301',
     65: 'e02302', 67: 'e09304', 68: 'e09305', 69: 'e03306', 70: 'e03307',
-    71: 'e05308', 72: 'e05309', 73: 'e10310', 74: 'e10311', 82: 'e12319',
-    90: 'e11379', 133: 'e01370', 135: 'e02372', 137: 'e03253', 143: 'e12349',
-    145: 'e02340', (2, 66): 'e02303', (4, 66): 'e04314'}
+    71: 'e05308', 72: 'e05309', 73: 'e10310', 74: 'e10311', 79: 'e11316',
+    80: 'e11317', 82: 'e12319', 90: 'e11379', 133: 'e01370', 135: 'e02372',
+    137: 'e03253', 143: 'e12349', 145: 'e02340', (2, 66): 'e02303',
+    (4, 66): 'e04314'}
 TAUGHT_FLARES = {
-    57: 'eff/e27/e27294', 78: 'eff/e04/e04315', 86: 'eff/e01/e01323',
-    89: 'eff/e00/e00326', 133: 'eff/e01/e01370', 141: 'eff/e04/e04378',
-    (2, 66): 'eff/e02/e02303', (4, 66): 'eff/e04/e04314'}
+    57: 'eff/e27/e27294', 78: 'eff/e04/e04315', 79: 'eff/e11/e11316',
+    86: 'eff/e01/e01323', 89: 'eff/e00/e00326', 133: 'eff/e01/e01370',
+    141: 'eff/e04/e04378', (2, 66): 'eff/e02/e02303',
+    (4, 66): 'eff/e04/e04314'}
 
 
 def _taught(table, number, shared, own):
@@ -1522,6 +1524,97 @@ class c_blown(c_field):
         super().fly()
         if self.m_life <= 0:
             self.m_state = ENDS
+
+
+class c_shell_burst(c_blown):
+    """0x3D3610, where a shell ends."""
+    PARTS_BY = ((('BdAB',), None, 0x4B0CB0, 0x4B0D30),)
+
+    def shows(self, name):
+        return name == 'BdAB'
+
+
+class c_shell(c_shot):
+    """0x3D4230, 0x3D8460: bursts wherever it ends."""
+
+    def __init__(self, *arguments, burst, **more):
+        super().__init__(*arguments, **more)
+        self.m_burst = burst
+
+    def shows(self, name):
+        return name == 'BdAA'
+
+    def fly(self):
+        super().fly()
+        if self.m_state == FADES:
+            self._goes_off()
+
+    def meet(self, stage=False, body=False):
+        super().meet(stage, body)
+        self._goes_off()
+
+    def _goes_off(self):
+        self.m_state, self.m_solid = ENDS, False
+        self.m_after.append(c_shell_burst(
+            self.m_owner, self.m_burst, self.m_hits, self.m_bone,
+            level=self.m_began + 1, waits=10, look=self.m_look, pitch=0.0))
+        self.m_owner.sound_far(33)
+
+
+class c_splinter(c_shot):
+    """0x3D6CB0, 0x3D6550: turned aside at first, and straight again."""
+    ASIDE = (45, 0), (0, 45), (-45, 0), (0, -45)
+    STRAIGHT = 30
+
+    def __init__(self, *arguments, index, course, **more):
+        super().__init__(*arguments, pitch=course[0], **more)
+        self.m_course, self.m_aside = course, [
+            math.radians(angle) for angle in self.ASIDE[index]]
+
+    def shows(self, name):
+        return name in ('BdAB', 'Hdaa', 'BdBE')
+
+    def fly(self):
+        left = max(0.0, 1 - self.m_age / self.STRAIGHT)
+        self.m_pitch, self.m_yaw = (
+            way + angle * left for way, angle in zip(
+                self.m_course, self.m_aside))
+        super().fly()
+
+
+class c_splits(c_shot):
+    """0x3D4480, 0x3D53E0: into four, at a word or at its end."""
+    SEEN = 'eff/e11/e11316'
+
+    def __init__(self, *arguments, burst, **more):
+        super().__init__(*arguments, **more)
+        self.m_burst = burst
+
+    def start(self, place):
+        super().start(place)
+        self.flare(self.SEEN, 1, True)
+
+    def shows(self, name):
+        return name in ('BdAA', 'Hdaa', 'BdBE')
+
+    def fly(self):
+        """0x3D6060"""
+        if self.m_owner.presses(0x140):             # light or heavy
+            self.m_from = self.m_place
+            self.m_state = FADES
+        else:
+            super().fly()
+        if self.m_state == FADES:
+            self._splits()
+
+    def _splits(self):
+        self.m_solid = False
+        self.flare(self.SEEN)
+        self.m_after += [c_splinter(
+            self.m_owner, self.m_burst, self.m_hits, self.m_bone,
+            level=self.m_began + 1, look=self.m_look, index=index,
+            course=(self.m_pitch, self.m_yaw)) for index in range(4)]
+        self.m_owner.sound_far(32)
 
 
 class c_wave(c_shot):

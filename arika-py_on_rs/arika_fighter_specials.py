@@ -29,8 +29,9 @@ from arika_shots import (
     c_corner, c_cross, c_dashes, c_disc, c_drill, c_eye, c_fire, c_first,
     c_flash_down, c_gale, c_globe, c_grows, c_guided, c_gust, c_howl, c_kiai,
     c_left_behind, c_lengthens, c_lob, c_lump, c_mine, c_past, c_print,
-    c_pulses, c_ray, c_returns, c_rises, c_seeker, c_shot, c_shout, c_shouted,
-    c_spat, c_spirit, c_spit, c_stalks, c_under, c_wave, c_worn, model)
+    c_pulses, c_ray, c_returns, c_rises, c_seeker, c_shell, c_shot, c_shout,
+    c_shouted, c_spat, c_spirit, c_spit, c_splits, c_stalks, c_under, c_wave,
+    c_worn, model)
 from arika_sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8
@@ -418,7 +419,7 @@ GREAT = (c_beam_kind(3.0, 4.0, 4.0, 2.0, most=10),
 # What is around one: the effect, on which bone, how far out, which group.
 GATHERS = 'eff/e01/e01240', 'RForearm', 3.5, 1
 HEAD, MIDDLE, LEFT_ARM, LEFT_HAND, RIGHT_ARM = 7, 5, 11, 12, 14
-RIGHT_HAND, AT_FEET = 15, 4             # of `BONES`
+RIGHT_HAND, AT_FEET, CHEST = 15, 4, 8   # of `BONES`
 
 
 def shouts(fighter, which=0, other=-1):
@@ -5666,6 +5667,37 @@ def waves_fan(fighter, heavy):
 
 
 
+
+def shells(fighter, heavy):
+    """0x22B2A0, 0x22B6B0: one that splits into four, or one that bursts."""
+    splits = fighter.m_kind == 79
+    fighter.face()
+    fighter.play(slot_of(fighter, fighter.m_kind), 3 * heavy, 0.02)
+    says(fighter, 20 if splits else 21)
+    fighter.gain(3 if splits else 4)
+    thrown = False
+    while True:
+        yield
+        fighter.advance()
+        fighter.drift()
+        if not thrown:
+            if fighter.m_action.frame >= (16 if splits else 20):
+                thrown = True
+                record = (0x4B1050 if splits else 0x4B1390) + 144 * heavy
+                more = dict(burst=RECORDS[record + 72])
+                if splits:
+                    shoot(fighter, c_splits, record, CHEST, (2.0, 10.0, -3.0),
+                          look='e11316', **more)
+                    fighter.sound(34)
+                else:
+                    shoot(fighter, c_shell, record, AT_FEET, (3.0, 10.0, 6.0),
+                          look='e11317', **more)
+                    fighter.sound(31)
+        elif fighter.m_action.m_finished:
+            fighter.come_to_rest()
+
+
+
 SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            9: flurry, 10: parry, 11: ride, 12: vanish, 13: cutter,
            14: rising, 15: reach_out, 16: breath, 17: mine, 18: masenko_beam,
@@ -5704,6 +5736,8 @@ SCRIPTS = {3: wave(3), 4: rise, 5: rush, 6: trade, 7: volley, 8: fan,
            143: finishing_burst,
            73: standing_wind,
            74: waves_fan,
+           79: shells,
+           80: shells,
            147: blast_flurry,
            210: parry}                          # 10, as a card teaches it
 ESCAPES_FOR = 11                        # frames nothing hits it, 0x4F80CC

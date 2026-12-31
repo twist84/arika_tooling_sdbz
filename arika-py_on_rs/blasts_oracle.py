@@ -285,6 +285,18 @@ def waved(eye=None):
     return 20, (set_up,), (sees,)
 
 
+def told(address):
+    """What `turn_at` needs for a button; `address` is how it then ends."""
+    def set_up(ee, pad):
+        ee.write_int(pad - 0x20 + 0x10, 0x40, 2)
+        ee.m_stubs.update({0x1CB9E0: lambda *_: pad - 0x20,
+                           address: lambda *_: 0})
+
+    def hears(ours):
+        ours.m_owner.presses = lambda _buttons: True
+    return 9, (set_up,), (hears,)
+
+
 def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
                  frames=220, weight=None, wide=60, turn_at=None, **more):
     """One of `arika_shots.py`: it flies, is steered and meets somebody.
@@ -314,6 +326,14 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
         place = native.m_pieces = native.m_ee.allocate(32)
         native.m_ee.write_int(place, place + 16, 4)
         native.m_ee.write_int(place + 4, more['index'], 4)
+    if 'course' in more:                            # whose part, and which
+        place, parent = (native.m_ee.allocate(size) for size in (16, 0xA00))
+        native.m_ee.write_int(parent, SHELL, 4)
+        native.m_ee.write(parent + 0x30, struct.pack('<4f', *hand, 1))
+        native.m_ee.write(parent + 0x2C0, struct.pack(
+            '<4f', *more['course'], 0, 1))
+        native.m_ee.write(place, struct.pack('<2I', parent, more['index']))
+        native.m_pieces = place
     if 'bend' in more or 'burst' in more and 'power' in more:
         place = native.m_pieces = native.m_ee.allocate(64)
         native.m_ee.write(place, struct.pack(
@@ -348,6 +368,7 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
         m_position=[chance.uniform(-wide, wide), chance.uniform(6, 36),
                     chance.uniform(-wide, wide)], m_angle=angle, m_state=54,
         m_attack=None, m_flares=[], m_waves=False, m_eye=None,
+        presses=lambda _buttons: False,
         sound_far=lambda *_: None,
         m_seen=[(0, 0)], m_moves=SimpleNamespace(m_number=number, m_height=6))
         for number in (1, 3)]
