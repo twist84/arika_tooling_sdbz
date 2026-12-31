@@ -459,6 +459,15 @@ class c_original_scene_tests(unittest.TestCase):
                     self.assertLess(self.compare(
                         film_script(number), which, which=which), 50)
 
+    def test_the_match_takes_the_camera_back(self):
+        from fighter_oracle import compare_hand_over
+        from test_arika_fighter import c_lengths
+        for apart in (24, 90):
+            for side in (1, -1):
+                compare_hand_over(self.m_elf, c_lengths(), apart, (
+                    (26.4 * side - apart / 2, 9.4, 29.8 * side),
+                    (4.9 - apart / 2, 11.9, -0.3 * side), 0.0, 30.0))
+
     def test_supers_1(self):
         self.films(NUMBERS[::2])
 

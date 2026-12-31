@@ -920,6 +920,37 @@ class c_native_camera:
         self.m_ee.call(0x2B2EC0, self.m_at, self.m_scene)
 
 
+def compare_hand_over(elf, lengths, apart, other, frames=80):
+    """0x2B3130: the match goes on from the camera of a script."""
+    places = (-apart / 2, 0, 0), (apart / 2, 0, 0)
+    moves = [c_moves(number, lengths) for number in (1, 2)]
+    match = c_native_match(elf, moves, places, flat_floor, None)
+    fighters = [c_fighter(*pair) for pair in zip(moves, places)]
+    fighters[0].m_other, fighters[1].m_other = fighters[::-1]
+    camera, native = c_fight_camera(fighters), c_native_camera(match)
+    ee = match.m_ee
+    scene, (eye, target, roll, view) = ee.allocate(0x400), other
+    way = [(b - a) / math.dist(eye, target) for a, b in zip(eye, target)]
+    for offset, values in ((0x150, (*eye, 1)), (0x160, (*target, 1)),
+                           (0x180, (*way, 0)),
+                           (0x1A4, (math.radians(roll),)),
+                           (0x1C8, (math.radians(view),))):
+        ee.write(scene + offset, struct.pack('<%df' % len(values), *values))
+    ee.call(0x2B3130, native.m_at, scene)
+    camera.take_over(other)
+    seen = []
+    for frame in range(frames):
+        eye, target, roll, view = camera.camera()
+        left, right = native.state(), (*eye, *target, roll, view)
+        if max(abs(a - b) for a, b in zip(left, right)) > 0.02:
+            raise AssertionError('frame %d: camera %r, not %r' % (
+                frame, left, right))
+        seen.append(right)
+        camera.step()
+        native.step()
+    return seen
+
+
 def of_model(fighter):
     return dict(
         state=fighter.m_state, position=fighter.m_position,

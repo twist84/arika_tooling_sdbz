@@ -99,7 +99,7 @@ class c_hand_over_tests(unittest.TestCase):
         steady = camera.camera()
         other = (-12.0, 14.0, 33.0), (1.0, 9.0, 5.0), 4.0, 25.0
         camera.take_over(other)
-        for one, two_ in zip(camera.camera(), other):
+        for one, two_ in zip(camera.camera(), (*other[:3], steady[3])):
             np.testing.assert_allclose(one, two_, atol=1e-6)
         for _frame in range(200):
             camera.step()

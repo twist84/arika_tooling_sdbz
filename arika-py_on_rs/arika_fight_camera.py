@@ -103,7 +103,7 @@ class c_fight_camera:
 
     def take_over(self, camera):
         """0x2B3130: go on from where another camera is."""
-        eye, target, roll, self.m_view = camera
+        eye, target, roll, _view = camera           # keeps its own
         way = np.subtract(eye, target)
         self.m_target = np.array(target, float)
         self.m_distance = max(1e-3, float(np.linalg.norm(way)))
