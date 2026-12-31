@@ -15,7 +15,7 @@ import numpy as np
 TRACKS, TRACK_SIZE, NAMES = 0x20, 144, 8
 SPEED, STEP, VALUE = 1, 2, 4            # what a key of a curve sets
 FLAT, FACING = 0, 1                     # how a copy is turned (0x4AA8A0)
-CLEAR, ADDS, DARKENS = 1, 2, 3          # how it is mixed in (0x4630F0)
+SOLID, CLEAR, ADDS, DARKENS = range(4)  # how it is mixed in (0x4630F0)
 AXES = {'x': (0, (1, 0, 0)), 'y': (1, (0, 1, 0)), 'z': (2, (0, 0, 1))}
 # About which axes a new copy is turned, by the shape (0x4CCB90), and in which
 # order the shapes draw their lots.
@@ -69,7 +69,7 @@ class c_emitter:
         self.m_offset = offset
         self.m_name, self.m_life = name, word(4)
         self.m_mode = word(8)
-        if self.m_mode not in (CLEAR, ADDS, DARKENS):
+        if self.m_mode not in (SOLID, CLEAR, ADDS, DARKENS):
             raise ValueError('blend %d is not reproduced' % self.m_mode)
         self.m_hides = word(0xC) == 3       # behind what is nearer
         self.m_cells = word(0x1C), word(0x20)

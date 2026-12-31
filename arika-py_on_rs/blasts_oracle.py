@@ -18,7 +18,7 @@ from arika_beams import (
 from arika_shots import (
     ENDS as SHOT_ENDS, FADES as SHOT_FADES, FLIES as SHOT_FLIES,
     GONE as SHOT_GONE, HITS as SHOT_HITS, c_bomb, c_called, c_charged,
-    c_dashes, c_seeker, c_shot, c_shot_kind)
+    c_dashes, c_seeker, c_shot, c_shot_kind, c_strewn)
 from arika_fighter import c_moves, flat_floor
 from fighter_oracle import STARTS_OF_SHOTS, THROWN_BLASTS, c_native_match
 from stage_break_oracle import STACK, c_break_oracle
@@ -265,11 +265,45 @@ def thrown_up(pitch, speed, pull, brake=0.0):
     return set_up
 
 
+def waved(eye=None):
+    """What `turn_at` needs so that a wind sees the fan or a standing one."""
+    def set_up(ee, _pad):
+        cell, other = ee.allocate(16), ee.allocate(0xA00)
+        ee.write_int(cell, eye is None, 4)
+        ee.write_int(other, SHELL, 4)
+        ee.write(other + 0x30, struct.pack('<4f', *(eye or (0, 0, 0)), 1))
+        ee.m_stubs.update({
+            0x2D9750: lambda *_: cell, 0x3C4B40: lambda *_: 0,
+            0x2D96F0: lambda *_: 0 if eye is None else other,
+            0x1CD6D0: lambda *_: 0})
+
+    def sees(ours):
+        ours.m_owner.m_waves = eye is None
+        ours.m_owner.m_eye = eye and SimpleNamespace(
+            m_state=SHOT_FLIES, m_place=np.array(eye, float),
+            grow=lambda: None)
+    return 20, (set_up,), (sees,)
+
+
+def told(address):
+    """What `turn_at` needs for a button; `address` is how it then ends."""
+    def set_up(ee, pad):
+        ee.write_int(pad - 0x20 + 0x10, 0x40, 2)
+        ee.m_stubs.update({0x1CB9E0: lambda *_: pad - 0x20,
+                           address: lambda *_: 0})
+
+    def hears(ours):
+        ours.m_owner.presses = lambda _buttons: True
+    return 9, (set_up,), (hears,)
+
+
 def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
-                 frames=220, weight=None, wide=60, turn_at=None, **more):
+                 frames=220, weight=None, wide=60, turn_at=None,
+                 alone=False, **more):
     """One of `arika_shots.py`: it flies, is steered and meets somebody.
 
     `turn_at` has a frame, what the original calls then, and a method.
+    When it is alone, it meets nobody.
     """
     chance = random.Random(seed)
     angle = chance.uniform(-3, 3)
@@ -294,6 +328,14 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
         place = native.m_pieces = native.m_ee.allocate(32)
         native.m_ee.write_int(place, place + 16, 4)
         native.m_ee.write_int(place + 4, more['index'], 4)
+    if 'course' in more:                            # whose part, and which
+        place, parent = (native.m_ee.allocate(size) for size in (16, 0xA00))
+        native.m_ee.write_int(parent, SHELL, 4)
+        native.m_ee.write(parent + 0x30, struct.pack('<4f', *hand, 1))
+        native.m_ee.write(parent + 0x2C0, struct.pack(
+            '<4f', *more['course'], 0, 1))
+        native.m_ee.write(place, struct.pack('<2I', parent, more['index']))
+        native.m_pieces = place
     if 'bend' in more or 'burst' in more and 'power' in more:
         place = native.m_pieces = native.m_ee.allocate(64)
         native.m_ee.write(place, struct.pack(
@@ -302,6 +344,8 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
                 '<2If', place + 16, 1, more['power']))
     elif 'power' in more:                           # of 120 frames
         native.m_pieces = int(more['power'] * 120)
+    if shot is c_strewn:
+        native.m_pieces = more['index']
     if 'back' in more:
         native.m_pieces = more['back'].m_at
     ee, one = native.m_ee, native.m_match.m_fighters[0]
@@ -314,6 +358,10 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
     pad = ee.allocate(0x40)
     for place in turn_at[1] if turn_at else ():
         ee.m_stubs.pop(place, None)
+    if shot is c_strewn:                            # the floor is at 0
+        ee.m_stubs[0x3002D0] = lambda at, *_: ee.write(
+            at + 0x380, ee.read(at + 0x30, 4) + bytes(4) + ee.read(
+                at + 0x38, 8))
     if shot is c_charged:                           # no room for another
         ee.m_stubs[0x1CD6D0] = lambda *_: 0
     if shot is c_called:                            # 0x1CD7F0
@@ -327,7 +375,8 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
     pair = [SimpleNamespace(
         m_position=[chance.uniform(-wide, wide), chance.uniform(6, 36),
                     chance.uniform(-wide, wide)], m_angle=angle, m_state=54,
-        m_attack=None, m_flares=[],
+        m_attack=None, m_flares=[], m_waves=False, m_eye=None,
+        presses=lambda _buttons: False, floor_below=lambda _place: 0.0,
         sound_far=lambda *_: None,
         m_seen=[(0, 0)], m_moves=SimpleNamespace(m_number=number, m_height=6))
         for number in (1, 3)]
@@ -377,11 +426,11 @@ def compare_shot(elf, lengths, control, data, seed, shot=c_shot, level=1,
                 else:
                     ee.call(place, native.m_control, native.m_at)
             for name in turn_at[2]:
-                getattr(ours, name)()
+                name(ours) if callable(name) else getattr(ours, name)()
             ee.write_int(native.m_at + 0x5A0, ee.word(      # steered now?
                 native.m_at + 0x5A0) & ~0x400 | ours.m_flags & 0x400, 4)
         if ours.m_state == SHOT_FLIES and ours.m_solid and frame and (
-                chance.random() < 0.05):
+                chance.random() < 0.05 * (not alone)):
             stage = chance.random() < 0.3
             if stage:
                 ee.write_int(native.m_at + 0x5A0, ee.word(

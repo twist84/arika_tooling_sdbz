@@ -18,6 +18,7 @@ CAUGHT, SHEATHED, DRAWN, RISES, WAITS, CALLED, FALLS = 0, 1, 2, 4, 8, 16, 32
 GLOWS, FADES = 0x40, 0x80               # the streak, at the same place
 SPEED, FRAMES = 4.5, 15                 # 0x4F95A0, 0x4F95A4, 0x4F95A8
 HAND, BACK = 'RHand', 'WeaponNull'      # what it hangs on
+LEFT = 'LHand'                          # the second one of 27 (0x36106C)
 # The streak (0x2EC280): where it begins on the blade, and how long it is.
 GRIP, LENGTH = (1.25, 0.0, 1.0), 9.0
 TIP = GRIP[0], GRIP[1], GRIP[2] + LENGTH
@@ -96,6 +97,7 @@ class c_sword:
         self.m_state, self.m_age, self.m_place = SHEATHED, 0, None
         self.m_tip = TIP
         self.m_streak, self.m_way, self.m_other = c_streak(), -1, False
+        self.m_both = False                     # one in each hand
 
     def change(self):
         """0x361240: to his other sword, and back."""
@@ -117,7 +119,7 @@ class c_sword:
         if what == CALLED:
             self.m_state |= CALLED
             return
-        self.m_state = what
+        self.m_state, self.m_both = what, False
         self.m_way = -1 if what in (SHEATHED, DRAWN) else 0
         if what == SHEATHED:
             self.m_streak.end()

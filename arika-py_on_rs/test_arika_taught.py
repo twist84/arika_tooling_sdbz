@@ -3,10 +3,12 @@ import math
 import os
 from pathlib import Path
 import struct
+from types import SimpleNamespace
 import unittest
 
 from arika_fighter import (
-    DOWN, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves, flat_floor)
+    AHEAD, BACK, DOWN, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves,
+    flat_floor)
 from arika_fighter_specials import SCRIPTS, SHOUTS, SPECIAL, c_specials
 from arika_native_fight_data import FIGHTERS
 from arika_native_shot_data import RECORDS
@@ -15,8 +17,11 @@ from arika_native_special_data import (
     CARD_MOVES, RANKS, SHARED, SPECIALS)
 from arika_shots import (
     GONE, c_bent, c_big_bang, c_big_burst, c_called, c_charged, c_column,
-    c_fire, c_guided, c_kiai, c_shot, c_spirit, c_stalks, flares, models)
+    c_eye, c_fire, c_guided, c_gust, c_house, c_kiai, c_lance, c_outburst,
+    c_ring, c_shell, c_shot, c_sphere, c_spirit, c_splinter, c_splits,
+    c_stalks, c_strewn, c_tall_burst, c_twister, c_whip, flares, models)
 from arika_skills import c_skills
+from stage_break_oracle import c_break_oracle
 from test_arika_fighter import c_lengths
 from test_arika_hits import a_hit
 from test_arika_specials import (
@@ -24,9 +29,9 @@ from test_arika_specials import (
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The own moves of cards that are not here yet.
-NOT_YET = {38, 73, 74, 79, 80, 81, 85, 87, 88, 136, 139, 142, 144, 146, 148,
-           149, 150, 151, 152, 153}
+NOT_YET = set()
 BOTH = 0x240                            # light and heavy together
+BOTH_TOGETHER = LIGHT | HEAVY
 
 
 class c_longer(c_long):
@@ -383,6 +388,260 @@ class c_original_tests(unittest.TestCase):
         self._own(9, 68)
         self._own(22, 83)
 
+    def test_the_winds_of_chi_chi(self):
+        self._own(10, 73)
+        self._own(10, 74)
+
+    def test_a_wind_sees_the_fan_and_another(self):
+        from blasts_oracle import compare_shot, waved
+        burst = RECORDS[0x4AFF70]
+        for eye in (None, (20.0, 12.0, -30.0)):
+            for heavy, record in enumerate((0x4AE4E0, 0x4AE528)):
+                for seed in range(2):
+                    with self.subTest(eye=eye, heavy=heavy, seed=seed):
+                        self.assertIn(GONE, compare_shot(
+                            self.m_elf, c_lengths(), 0x3BC2F0, record, seed,
+                            shot=c_gust, level=2, heavy=bool(heavy),
+                            burst=burst, turn_at=waved(eye)))
+
+    def test_the_shells_of_11(self):
+        self._own(11, 79)
+        self._own(11, 80)
+
+    def test_a_shell_splits_at_a_word(self):
+        from blasts_oracle import compare_shot, told
+        for seed in range(2):
+            self.assertTrue(compare_shot(
+                self.m_elf, c_lengths(), 0x3D43B0, 0x4B10E0, 2 * seed,
+                shot=c_splits, burst=RECORDS[0x4B1128],
+                turn_at=told(0x3D53E0)) - {GONE})
+
+    def test_three_more_supers(self):
+        self._own(11, 142)
+        self._own(28, 146)
+        self._own(29, 152)
+
+    def test_a_mine_lies_and_goes_off(self):
+        from blasts_oracle import compare_shot
+        for index in range(5):
+            self.assertIn('ends', compare_shot(
+                self.m_elf, c_lengths(), 0x3D46D0, 0x4B14B0, index,
+                shot=c_strewn, index=index, burst=RECORDS[0x4B14F8],
+                frames=400, alone=True))
+
+    def _changed(self, kind, then, other=lambda _frame: 0):
+        """23 is quick, or bears blows; what follows."""
+        place, row = next((place, row[2][0]) for place, row in enumerate(
+            CARD_MOVES[23]) if row[0] == kind)
+        begins = enter([way & ~0x20 for way in row[2:-1]], LIGHT) + [0] * 70
+        return self._compare(None, 23, begins + (then or begins), other=other,
+                             own=1 << place)
+
+    def test_a_kick_that_bears_a_blow(self):
+        from fighter_oracle import compare
+        row = next(row for kind, rows in SPECIALS[30] for row in rows
+                   if kind == 56)
+        for start in (2, 6):
+            script = enter([way & ~0x20 for way in row[2:-1]], LIGHT) + (
+                [0] * 90)
+            self.assertIn(SPECIAL, compare(
+                self.m_elf, (30, 1), frames=len(script), lengths=c_long(),
+                positions=((-5, 0, 0), (5, 0, 0)), hits=c_shot_hits(),
+                meets=near, blasts=shots, script=lambda index, frame: (
+                    LIGHT * (0 <= frame - start < 2) if index else (
+                        script[frame]))))
+
+    def test_23_is_quick(self):
+        self._changed(148, [AHEAD] * 40 + [BACK] * 40 + [UP] * 30)
+        self._changed(148, None)                    # not twice
+
+    def test_23_bears_blows(self):
+        def strikes(frame):
+            return LIGHT if frame > 80 and frame % 24 < 2 else (
+                BACK if frame > 60 else 0)
+        self.assertNotIn(36, self._changed(149, [0] * 200, strikes))
+        self.assertIn(36, self._changed(148, [0] * 200, strikes))
+        self._changed(149, None)
+
+    def test_two_moves_of_buu(self):
+        self._own(26, 87)
+        self._own(26, 88)
+
+    def test_who_is_shut_in(self):
+        self._flare(13, 0)
+        self._flare(13, 3)
+        self._flare(13, 0, True)
+
+    def test_breaking_out_of_a_blow(self):
+        from fighter_oracle import compare
+        place = next(place for place, row in enumerate(CARD_MOVES[22]) if (
+            row[0] == 144))
+        turns = [way for way in (UP, AHEAD, DOWN, BACK) * 12 for _ in '12']
+        script = [0] * 8 + [way | BOTH_TOGETHER * (frame % 8 < 2)
+                            for frame, way in enumerate(turns)] + [0] * 150
+        for gauge, begins in ((240, True), (230, False)):
+            seen = compare(
+                self.m_elf, (22, 1), frames=len(script), lengths=c_long(),
+                positions=((-5, 0, 0), (5, 0, 0)), hits=c_shot_hits(),
+                meets=near, blasts=shots, gauge=gauge, own=1 << place,
+                script=lambda index, frame: (
+                    LIGHT * (frame in (2, 3, 32, 33)) if index else (
+                        script[frame])))
+            self.assertEqual(SPECIAL in seen, begins)
+
+    def test_a_pile_driver(self):
+        self._caught(23, 150)
+        self._caught(23, 150, True)
+
+    def test_a_whirl(self):
+        """Led by a direction, and with none."""
+        place, row = next((place, row[2][0]) for place, row in enumerate(
+            CARD_MOVES[27]) if row[0] == 153)
+        ways = [way & ~0x20 for way in row[2:-1]]
+        for then in ([AHEAD] * 60 + [UP] * 60, [BACK | DOWN] * 60, []):
+            seen = self._compare(None, 27, enter(ways, LIGHT) + (
+                [0] * 30 + then + [0] * 260)[:300], own=1 << place)
+            self.assertIn(SPECIAL, seen)
+
+    def test_a_wheel(self):
+        """Many presses let her rise, some keep it up, and none ends it."""
+        place, row = next((place, row[2][0]) for place, row in enumerate(
+            CARD_MOVES[10]) if row[0] == 139)
+        ways = [way & ~0x20 for way in row[2:-1]]
+        for then in ([LIGHT, 0, HEAVY, 0] * 45, [
+                LIGHT, 0, 0, 0, 0, 0, 0] * 25 + [0] * 5, [0] * 180):
+            script = enter(ways, LIGHT) + [0] * 30 + [
+                one | AHEAD for one in then] + [0] * 260
+            seen = self._compare(None, 10, script[:400], own=1 << place)
+            self.assertIn(SPECIAL, seen)
+
+    def test_a_whip(self):
+        self._own(9, 136)
+
+    def test_how_a_whip_swings(self):
+        """0x3CF100: how wide it is, how it bends and when it hurts."""
+        ee, whip = c_break_oracle(self.m_elf), c_whip(
+            *self._thrower(), RECORDS[0x4B0AB0], [None] * 16, 4, level=2)
+        at, owner, cell, model = (ee.allocate(size) for size in (
+            0x700, 0x2000, 16, 0x400))
+        solid, nodes = [False], [ee.allocate(0x100) for _each in range(7)]
+        for place, value in ((0x4F8, owner), (0x594, model), (0x5DC, cell)):
+            ee.write_int(at + place, value, 4)
+        for index, node in enumerate(nodes):
+            ee.write_int(at + 0x5C0 + 4 * index, node, 4)
+        ee.write_int(at, 0xF80000, 4)               # a class of nothing
+        ee.m_stubs.update({0xF80100 + offset: lambda *_: 0
+                           for offset in (0x40, 0x54)})
+        for offset in (0x40, 0x54):
+            ee.write_int(0xF80000 + offset, 0xF80100 + offset, 4)
+        ee.write_float(at + 0x5F4, whip.BENDS)
+        ee.write_float(at + 0x5F8, whip.BENDS)
+        gone = []
+
+        def turns(value):
+            solid[0] = value
+            return 0
+        ee.m_stubs.update({
+            0x1D07E0: lambda *_: self._one(ee), 0x3CF460: lambda *_: 0,
+            0x3D0FD0: lambda *_: turns(True),
+            0x3D1020: lambda *_: turns(False),
+            0x3CF980: lambda *_: gone.append(True) or 0})
+        ee.write_int(cell + 4, 1, 4)
+        for frame in range(60):
+            if frame == 7:
+                whip.let_go(0.5)
+                ee.write_float(cell, 0.5)
+                ee.write_int(cell + 4, 0, 4)
+            whip.step()
+            ee.call(0x3CF100, at, at)
+            self.assertEqual(bool(gone), whip.m_state == 'gone')
+            if gone:
+                break
+            self.assertEqual(solid[0], whip.m_solid)
+            for offset, mine in ((0x5E8, whip.m_wide), (0x5F8, whip.m_bend)):
+                if whip.m_most is not None:
+                    self.assertAlmostEqual(
+                        ee.read_float(at + offset), mine, 4)
+        self.assertEqual(frame, 7 + 8 + 15 + 14)
+
+    def test_a_house(self):
+        self._own(26, 151)
+
+    def test_how_a_house_stands(self):
+        """0x3D9220: how large and clear it is, and until when."""
+        thrower, = self._thrower()
+        thrower.m_flares, thrower.m_position = [], (0.0, 0.0, 0.0)
+        thrower.reach = lambda *_: (0.0, 0.0, 0.0)
+        thrower.sound_far = lambda *_: None
+        ee, one = c_break_oracle(self.m_elf), c_house(
+            thrower, RECORDS[0x4B0010], [None] * 16, 0, level=0)
+        one.start((0.0, 0.0, 0.0))
+        at, owner, model = (ee.allocate(size) for size in (
+            0x700, 0x2000, 0x400))
+        ee.write_int(at + 0x4F8, owner, 4)
+        ee.write_int(at + 0x5D4, model, 4)
+        ee.write_float(at + 0x534, one.LASTS)
+        built, gone = [], []
+        ee.m_stubs.update({
+            0x1D07E0: lambda *_: self._one(ee), 0x20FA00: lambda *_: 0,
+            0x19D620: lambda *_: 0, 0x1BE200: lambda *_: 0,
+            0x3D94D0: lambda *_: built.append(1) or 0,
+            0x3CF980: lambda *_: gone.append(1) or 0})
+        for frame in range(1, 700):
+            ee.call(0x3D9220, at, at)
+            ee.write_float(at + 0x534, ee.read_float(at + 0x534) - 1)
+            one.step()
+            self.assertEqual(bool(gone), one.m_state == 'fades', frame)
+            if gone:
+                break
+            self.assertEqual(bool(built), one.m_stands, frame)
+            self.assertAlmostEqual(
+                ee.read_float(at + 0x5EC), one.m_grown, 4)
+            self.assertAlmostEqual(
+                ee.read_float(at + 0x5F4), one.m_shown, 4)
+        self.assertEqual(frame, one.LASTS + 1)
+
+    @staticmethod
+    def _one(ee):
+        ee.m_floats[0] = 0x3F800000
+        return 0
+
+    @staticmethod
+    def _thrower():
+        one = SimpleNamespace(m_angle=0.0, m_state=54, m_moves=(
+            SimpleNamespace(m_number=9)))
+        one.m_other = one
+        return (one,)
+
+    def test_a_leap_and_a_dive(self):
+        """From the floor and the air, with each button and with none."""
+        for number, button, leap in (
+                (12, LIGHT, 0), (12, HEAVY, 1), (12, 0, 1),
+                (27, LIGHT, 1), (27, HEAVY, 0)):
+            place, row = next((place, row[2][0]) for place, row in enumerate(
+                CARD_MOVES[number]) if row[0] == 38)
+            ways = [way & ~0x20 for way in row[2:-1]]
+            script = ([JUMP] * 3 + [0] * 14) * leap + enter(
+                ways, HEAVY if leap else LIGHT, after=0) + [0] * 4 + [
+                    button, 0, 0, 0] * 12 + [0] * 200
+            seen = self._compare(None, number, script[:260], own=1 << place)
+            self.assertIn(SPECIAL, seen)
+
+    def test_a_loaded_shot(self):
+        self._own(12, 81)
+
+    def test_a_lunge_and_a_feint(self):
+        """Into a jump and a dash, but only at first."""
+        self._own(24, 85)
+        place, row = next((place, row[2][0]) for place, row in enumerate(
+            CARD_MOVES[24]) if row[0] == 85)
+        ways = [way & ~0x20 for way in row[2:-1]]
+        for then, state in (([JUMP] * 4, 15), (
+                [AHEAD] * 3 + [0] * 4 + [AHEAD] * 4, 18)):
+            seen = self._compare(None, 24, enter(ways, LIGHT) + (
+                [0] * 40 + then + [0] * 90), own=1 << place)
+            self.assertIn(state, seen)
+
     def test_the_moves_of_gohan(self):
         self._own(5, 19)
         self._own(27, 19)
@@ -435,6 +694,24 @@ class c_original_tests(unittest.TestCase):
                 (0x3C0D60, 0x4AF068, dict(
                     shot=c_stalks, heavy=True, level=2)),
                 (0x3C2F80, 0x4AF698, dict(shot=c_shot)),
+                (0x3AF6E0, 0x4AD320, dict(shot=c_outburst, lasts=48)),
+                (0x3DB4B0, 0x4B1E80, dict(shot=c_ring)),
+                (0x3DB4B0, 0x4B1EC8, dict(shot=c_ring, heavy=True)),
+                (0x3A97F0, 0x4AC3C0, dict(
+                    shot=c_sphere, power=0, pitch=0.0)),
+                (0x3DD840, 0x4B21C0, dict(shot=c_lance)),
+                (0x3D7000, 0x4B14F8, dict(
+                    shot=c_tall_burst, level=2, pitch=0.0)),
+                (0x3D43B0, 0x4B1050, dict(
+                    shot=c_splits, burst=RECORDS[0x4B1098])),
+                (0x3D4160, 0x4B1390, dict(
+                    shot=c_shell, burst=RECORDS[0x4B13D8])),
+                *((0x3D6BE0, 0x4B1098, dict(
+                    shot=c_splinter, level=2, index=index,
+                    course=(0.2, 1.1))) for index in range(4)),
+                (0x3C4370, 0x4AFCE0, dict(shot=c_eye, level=2)),
+                (0x3C67B0, 0x4AFF70, dict(
+                    shot=c_twister, level=3, pitch=0.0)),
                 (0x3AEA60, 0x4ACEF0, dict(shot=c_column)),
                 (0x3AEA60, 0x4ACFC8, dict(shot=c_column, level=3)),
                 (0x3BB0B0, 0x4AE2E8, dict(

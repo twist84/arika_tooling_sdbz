@@ -74,7 +74,7 @@ class c_skills:
     def reset(self):
         """0x1CB260: at the begin of a round."""
         self.m_awake = False                        # with little health
-        self.m_armour = 0
+        self.m_armour = self.m_absorbs = 0  # how many blows, or 0: all
         self.m_opens, self.m_cancelled = False, 0   # what a super leads to
         self.m_escapes = 0                  # frames to go on out of a guard
 
@@ -129,6 +129,17 @@ class c_skills:
     def stands(self, kind, shot):
         """0x1F0AD0: is it hit like this without being moved?"""
         return kind in ARMOURED and bool(self.m_armour & (1 if shot else 2))
+
+    def armour(self, kinds, blows=0):
+        """0x1F0B70"""
+        self.m_armour, self.m_absorbs = kinds, blows
+
+    def absorbs(self):
+        """0x1F0E30: one less, if they are counted."""
+        if self.m_absorbs:
+            self.m_absorbs -= 1
+            if not self.m_absorbs:
+                self.m_armour = 0
 
     def drains(self, count):
         """0x1E50B8"""

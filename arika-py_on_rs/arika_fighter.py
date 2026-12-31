@@ -93,6 +93,7 @@ STEERED = 74                    # straight up: may still be moved sideways
 CROUCH_FRAMES, LANDING_FRAMES = 3, 4
 WALK_FASTER = 1.15
 MORE_POWER, MORE_SPEED = 0.3, 0.5       # 0x4F9918: powered up
+QUICK = 3.0                             # 0x4F9614
 NEAR, FAR, CEILING = 4.0, 100.0, 250.0
 BEHIND, TURN_NEAR, TURN_STEP = 1.745329, 5.0, 0.1221731    # 100 and 7 degrees
 CATCH, CATCH_FALL = 3.5, 0.1    # how close to the floor one comes down to it
@@ -481,8 +482,10 @@ class c_fighter:
         self.m_tail = None                  # of Cell, while it reaches out
         self.m_staff = None                 # of Chi-Chi: how long it is
         self.m_fan = False                  # of Chi-Chi, in her hand
+        self.m_waves, self.m_eye = False, None      # her winds see it
         self.m_clouds = []                  # under her feet
         self.m_worn = None                  # a light that it dashes in
+        self.m_house = None                 # what it put up around the other
         self.m_ball = None                  # one that it may call back
         self.m_grown = 1.0                  # how much larger it is now
         self.m_unseen = False               # flag 0x100, in a move
@@ -496,6 +499,8 @@ class c_fighter:
         self.m_hung = ()                    # the hits of its motion
         self.m_glides = self.m_parried = False      # of Frieza, Vegeta
         self.m_boosts = [0, 0]              # frames of more power, and speed
+        self.m_quick = self.m_bears = 0     # frames of two moves of 23
+        self.m_no_way_out = False           # flag 0x40 of a reaction
         self.m_touch = None                 # what a move does when it hits
         self.m_out = []                     # shots it has to wait for
         self.m_cues, self.m_whistles = [], []       # those of its motion
@@ -599,6 +604,11 @@ class c_fighter:
             self._choose()
         if moves:
             self.m_boosts = [max(0, left - 1) for left in self.m_boosts]
+            self.m_quick = max(0, self.m_quick - 1)     # 0x2F1340
+            if self.m_bears:
+                self.m_bears -= 1
+                if not self.m_bears:
+                    self.m_skills.armour(0)
             self._update()
         if self.m_wait > 0:                         # 0x1D2950
             self.m_wait -= 1
@@ -826,6 +836,14 @@ class c_fighter:
         else:
             self.enter(state, argument)
 
+    def _combo_over(self):
+        if self.m_combo > 1:
+            self.m_news.append(('combo', self.m_combo))
+            self.m_other.rate(1)                    # 0x1C9A70
+        if self.m_combo and self.m_health > 0 and self.m_computer:
+            self.m_computer.m_careful = CAREFUL_FOR         # 0x1CBEEC
+        self.m_combo = 0
+
     def enter(self, state, argument=None):
         """0x1CBD10"""
         self.m_later = None
@@ -866,6 +884,7 @@ class c_fighter:
         self.m_phase, self.m_bob = 0, 0.0
         self._skills(state, before)
         if state == RECOVER and before not in REACTIONS:
+            self._combo_over()                      # of one who bore it
             return
         if state == HOVER:                          # 0x1DAAD0
             self.halt()
@@ -885,17 +904,12 @@ class c_fighter:
             if before in (CATCHES, KEEPS):
                 self.m_caught = False
         if state not in (HIT, HELD):                # 0x47B940
-            if self.m_combo > 1:
-                self.m_news.append(('combo', self.m_combo))
-                self.m_other.rate(1)                # 0x1C9A70
-            if self.m_combo and self.m_health > 0 and self.m_computer:
-                self.m_computer.m_careful = CAREFUL_FOR     # 0x1CBEEC
-            self.m_combo = 0
+            self._combo_over()
         if state not in (HIT, GUARDED, HELD):       # 0x47B950
             self.m_news.append(('free',))
         self.m_stop, self.m_stops, self.m_tumble = 0, [], 0.0
         self.m_clutch = self.m_touch = self.m_tail = self.m_staff = None
-        self.m_fan = False
+        self.m_fan = self.m_waves = False
         self.m_parried = False
         if state in (RECOVER, LIE, *ESCAPES):
             self.m_blown = self.m_slammed = self.m_dazed = False
@@ -1000,10 +1014,11 @@ class c_fighter:
     def _skills(self, state, before):
         """0x1E0550, 0x312780, 0x1F0580: those that depend on the state."""
         skills = self.m_skills
-        skills.m_armour = SHOTS_ONLY if state in HOMES_IN and skills.knows(
+        card = SHOTS_ONLY if state in HOMES_IN and skills.knows(
             'shield sprint') else ALL_HITS if (
                 state == ATTACK and before in DASHES and skills.knows(
                     'armor strike')) else 0
+        skills.armour(*((ALL_HITS, 0) if self.m_bears else (card, 1)))
         if state != SPECIAL:
             skills.m_opens, skills.m_cancelled = False, 0
         skills.m_escapes = GUARD_CANCEL if state == GUARDED else 0
@@ -1360,6 +1375,8 @@ class c_fighter:
                 self.m_skills.stands(hit.m_kind, bool(hit.m_flags & 0x80)))
             if stands:                              # 0x1CD598
                 self.stop(hit.m_stop)
+                self.shake(2, 0.5)                  # 0x1F0D80
+                self.m_skills.absorbs()
             else:
                 self.enter(HIT, (kind, hit, angle))
                 if kind == LAUNCHED_HIGH:
@@ -1654,8 +1671,9 @@ class c_fighter:
         angle = self.m_angle + turn
         speed = self.m_moves.m_speeds[which] * (
             HOVER_FASTER if self.m_stance == HOVERING else WALK_FASTER)
-        speed *= 1 + (MORE_SPEED if self.m_boosts[1] else (
-            self.m_skills.faster(self.m_stance == HOVERING)))
+        speed *= 1 + (QUICK if self.m_quick else MORE_SPEED if (
+            self.m_boosts[1]) else self.m_skills.faster(
+                self.m_stance == HOVERING))
         if self._heavier():
             speed *= 1 + HEAVIER
         self.halt()
@@ -1734,6 +1752,12 @@ class c_fighter:
         self.m_grounded = spot is not None
         if spot is not None:
             self.m_position = spot
+
+    def floor_below(self, place, far=60.0):
+        """0x3002D0: how high the floor is there, if any."""
+        x, y, z = place
+        stop = self.m_floor([x, y + 0.5, z], [x, y - far, z])
+        return None if stop is None else stop[1]
 
     def _find_floor(self, reach):
         """0x2FFE90: a ball goes from where one was to below one's feet."""

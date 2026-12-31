@@ -117,6 +117,7 @@ class c_skill_tests(unittest.TestCase):
             one.take(a_hit(m_flags=0x80 * shot), two, 0.0)
             self.assertLess(one.m_health, before)
             self.assertEqual(one.m_state == HIT, not shot)
+            self.assertFalse(skills.stands(0, True))        # only once
 
     def test_a_senzu_bean(self):
         skills = c_skills(system=('senzu bean',))

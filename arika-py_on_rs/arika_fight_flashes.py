@@ -131,10 +131,10 @@ class c_flashes:
             return
         name, bone, out, group = fighter.m_glow
         model = MODEL if name.startswith('eff/e00/') else name + 'z'
-        if self.m_glows.get(index, (None,) * 4)[3] != name:
+        if self.m_glows.get(index, (None,) * 4)[3] != (name, group):
             data = self.m_files.get(name + '.ebz')
             self.m_glows[index] = [None if data is None else c_effect(
-                data, 1 << group, self.m_chooser), None, model, name]
+                data, 1 << group, self.m_chooser), None, model, (name, group)]
         mine = self.m_glows[index]
         mine[1] = turned(fighter.reach(fighter, bone, out if isinstance(
             out, tuple) else (out, 0.0, 0.0)),

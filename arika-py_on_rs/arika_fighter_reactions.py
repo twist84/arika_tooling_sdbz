@@ -28,6 +28,9 @@ ON_WALL, OFF_FLOOR = 18, 19
 # 0x316F20: how long, and what every three presses add to that; the motion on
 # the ground, the effect with its bone and how far above it is, and the cry.
 DAZED_FOR, SHAKES_OFF = 120, 2
+# 0x371D70: by a move of Buu; how long, a press, and what sets one free.
+SHUT_IN, SHUT_FOR, FREES, FREE_AT = 13, 180, 4, 102
+SHUTS = 'eff/e26/e26325'
 DAZES = {10: (170, 'eff/e00/e00018', 'Ground', 12.0, 4),
          11: (169, 'eff/e00/e00016', 'Chest', 0.0, 5)}
 # How to get up: at once, forward, back, to the sides (0x4C11B0).
@@ -62,6 +65,10 @@ EXPOSED = 12                            # when blown away, 0x4F9810
 RISE_SAFE, FLINCH_SAFE = 12, 11         # then nobody grabs one for a while
 
 
+# Out of which one may not break: flag 0x40 of 0x1F5440.
+NO_WAY_OUT = {THROWN, BOUNCED, CAGED, FLOORED, *DAZES}
+
+
 def react(fighter, state, argument):
     """The script of one of the states 36 to 42 and 44."""
     if state == HELD:
@@ -69,6 +76,10 @@ def react(fighter, state, argument):
     if state == HIT:
         kind, hit, angle = argument
         fighter.m_reaction = kind
+        if kind in NO_WAY_OUT:                      # 0x1F5440
+            fighter.m_no_way_out = True
+        elif kind not in (SLAMMED, SENT_DOWN):      # as before
+            fighter.m_no_way_out = False
         if kind == SKIPS:
             return skip(fighter, hit, angle)
         if kind == LANDED:
@@ -87,6 +98,8 @@ def react(fighter, state, argument):
             return sent_down(fighter, hit)
         if kind == FLOORED:
             return floored(fighter)
+        if kind == SHUT_IN:
+            return shut_in(fighter, hit, angle)
         if kind in DAZES:
             return dazed(fighter, kind, hit, angle)
         if kind in FLINCHES:
@@ -144,6 +157,64 @@ def flinch(fighter, kind, hit, angle):
             fighter.m_next, fighter.m_after = RECOVER, FLINCH_SAFE
         elif still > 0:
             still -= 1
+
+
+def shut_in(fighter, hit, angle):
+    """0x371940, 0x371D70: until it frees itself; each press helps."""
+    slot = 171 if fighter.m_stance == GROUND else 471
+    pushed(fighter, angle, *PUSHES[hit.m_push])
+    still, phase, time, frees = STUNS[hit.m_stun], 0, 0, 0
+    computer = fighter.m_computer
+    waits = None if computer is None else 2 * (29 - (
+        fighter.m_rating.m_skill if fighter.m_rating else 0))
+    fighter.play(slot, blend=0.02)
+    fighter.m_glow = SHUTS, 'Ground', (0.0, 12.5, 0.0), 0
+    presses, = fighter.expect((0x3CF,) * 9)         # 0x4FA540
+    fighter.cry(4)
+    fighter.sound(1)
+    while True:
+        yield
+        time += 1
+        if time >= SHUT_FOR:
+            fighter.play(101, blend=0.17)
+            fighter.m_glow = None
+            fighter.m_next, fighter.m_after = RECOVER, RISE_SAFE
+            continue
+        speed = 1.0
+        if phase == 1 and presses.m_count > 0:
+            presses.m_count -= 1
+            frees, speed = frees + FREES, float(FREES)
+        fighter.advance(speed)
+        if still > 0:
+            still -= 1
+        else:
+            fighter.drift()
+        if phase == 0:
+            if fighter.m_action.frame >= 30 and (
+                    fighter.m_glow and fighter.m_glow[3] == 0):
+                fighter.m_glow = SHUTS, 'Ground', (0.0, 12.5, 0.0), 1
+                fighter.sound(2)
+            if waits is not None:
+                waits -= 1
+                if waits <= 0:
+                    presses.m_count = 1
+            if presses.m_count > 0:
+                phase = 1
+                presses, = fighter.expect((0x3CF,) * 9)
+                fighter.play(slot, 1, 0.02)
+                fighter.m_glow = SHUTS, 'Ground', (0.0, 12.5, 0.0), 2
+        elif phase == 1:
+            frees += 1
+            if frees >= FREE_AT:
+                phase = 2
+                fighter.play(slot, 3, 0.02)
+                fighter.m_glow = None
+                fighter.m_flares.append((SHUTS, (
+                    fighter.reach(fighter, 'Ground', (0.0, 12.5, 0.0)),
+                    fighter.m_angle, 0.0, 1.0), 3))
+                fighter.sound(3)
+        elif fighter.m_action.m_finished:
+            fighter.m_next, fighter.m_after = RECOVER, RISE_SAFE
 
 
 def dazed(fighter, kind, hit, angle):
@@ -370,7 +441,8 @@ def caged(fighter):
 def bounce(fighter, which, damage):
     """0x315A90, 0x315BD0: hits the floor and is thrown up by it."""
     slammed = fighter.m_reaction == SLAMMED
-    along, up, pull = BOUNCES[1 if slammed else which]
+    quiet = which is None                           # of a pile driver
+    along, up, pull = BOUNCES[0 if quiet else 1 if slammed else which]
     fighter.m_careful = True
     fighter.keep_safe()
     phase = 0
@@ -386,7 +458,9 @@ def bounce(fighter, which, damage):
             fighter.m_speed = [-along * x, up, -along * z]
             fighter.m_pull = [0.0, pull, 0.0]
             fighter.play(177, 0, 0.02)
-            if slammed:                             # 0x313560
+            if quiet:
+                pass
+            elif slammed:                           # 0x313560
                 fighter.m_other.sound(RINGS[which])
                 fighter.shake(1, 1.0)               # 0x2F03F0
             else:                                   # 0x315F30

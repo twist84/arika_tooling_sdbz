@@ -130,6 +130,72 @@ of `spt/ply/plNN.spt`:
   and both buttons (`0x481B10`) until the last blow hits harder. Then a third of the
   speed for 30 frames (`0x2D5220`).
 
+Two winds of 10, which her own move 23 sees while it flies:
+
+- Kind 73 (`0x215150`, shot `0x3C4450`): one that comes to stand, 0.07 slower in each
+  frame. The one of move 23 waits 10 frames and flies into it (`0x3BCAF0`); then the
+  standing one is 0.2 larger and hits once more, up to three times (`0x3C4B40`).
+- Kind 74 (`0x215590`): she waves, and four frames later (`0x3BC950`) that of move 23 is
+  a tall one, 85 high (`0x3C6890`).
+
+Two of 11:
+
+- Kind 79 (`0x22B2A0`, shot `0x3D4480`): after 30 or 42 frames, or when light or heavy
+  is pressed, it splits into four (`0x3D53E0`). They begin 45 degrees up, down, left
+  and right, and are straight again after 30 frames (`0x3D6550`).
+- Kind 80 (`0x22B6B0`, shot `0x3D4230`): bursts wherever it ends, like the bomb.
+
+Three supers for 80 of the gauge:
+
+- Kind 142 of 11 (`0x22C030`, shot `0x3D47A0`): five mines, 25 degrees apart. They
+  fall, lie for 240 frames, blink for 40 and go off (`0x3D5D10`), or at a touch. The
+  burst hurts for 35 frames, 5, 15 and 25 above the mine in turn (`0x3D77D0`).
+- Kind 146 of 24, 25 and 28 (`0x228C60`): blows out of the motion alone. Not here: out
+  of another move (flag `0x800000`, `0x1FA450`) the speed is kept.
+- Kind 152 of 29 (`0x232310`, shot `0x3DD910`): grows for ten frames to 50 long.
+
+Two of 23 for 80 of the gauge; the one ends the other, and none begins again before
+it is over:
+
+- Kind 148 (`0x2294C0`): 1 + 3 times as fast on foot for 600 frames (`0x2F00E0`).
+- Kind 149 (`0x2298B0`): for 480 frames blows hurt but do not move him (`0x2F0260`).
+
+More of them:
+
+- Kind 144 of 22 (`0x227ED0`): takes all of the gauge and begins only while he is hit
+  (`0x2281F0`), but not when flag `0x40` is set (`0x1F5440`), as when thrown or dazed.
+- Kind 88 of 26 (`0x22FAA0`, shot `0x3DB590`): whom it hits is shut in, reaction 13
+  (`0x371940`), for 180 frames; each press takes 4 off the 102 that set him free.
+- Kind 87 of 26 (`0x22F320`): is gone for two frames, and falls from 30 above.
+- Kind 85 of 24, 25 and 28 (`0x219E20`): in frames 8 to 17 of its motion a dash, a
+  jump or a walk breaks it off (`0x21A7D0`).
+- Kind 150 of 23 (`0x229D00`, `0x229F50`): up with the other one, 45 degrees round in
+  each frame and down. That slam makes no sound of its own.
+- Kind 81 of 12 (`0x216420`, shot `0x3C82E0`): charged for up to 64 frames, which makes
+  the burst larger (`0x3A98C0`); up or down held turn it by 30 degrees.
+- Kind 153 of 27 (`0x2371F0`, `0x237310`): spins for 116 frames with a blow in each 9;
+  the held direction, seen from the way to the opponent, leads him (`0x237930`).
+- Kind 139 of 10 (`0x225C70`, `0x225F10`): turns the staff for 30 frames, and up to
+  five times more. No press in one ends it, up to 3 let it sink and 4 to 6 keep it as it
+  is; with more she rises, and is led from then on (`0x226960`).
+- Kind 136 of 9 (`0x222CC0`, shot `0x3CEA70`): a whip of five pieces on the right hand,
+  as wide and long as it was charged, for up to 60 frames. The outer three pieces have
+  another hit than the inner two (`0x4FC778`). What gathers at the hand is not shown.
+- Kind 38 of 12 and 27 (`0x204A10`, `0x204C70`): a cut that leaps; a button around frame
+  24 (heavy 30) makes it a dive, 60 degrees steep with light and 35 with heavy, rolling
+  for 44 frames with up to two more hits. Flag `0x100000` ends it too; what sets that is
+  not known. The light around 12 (`0x3CE740`) is not shown.
+- Kind 151 of 26 (`0x2302D0`, shot `0x3D8B40`): six walls around the opponent and a floor
+  (`ply/exthit.hit`), from 35 frames on until 600. Their marks let the owner through
+  (`0x3D94D0`, `0x2FFBB0`) and all shots. A hit or throw of the owner ends it (`0x3D9220`),
+  and there is one at a time, also with two of 26 (`0x230680`).
+  The second part of its light (group 1, `0x3D8F60`) is not shown.
+
+What bears blows is a list of six (`0x1F0B70`): kinds of hits, 1 for shots and 2 for
+the rest, and how many, or -1. Each one shakes the picture (`0x1F0D80`) and is counted
+(`0x1F0E30`); that of cards is over after one. Move 56 of 30 has it until its hit ends.
+The colours that show all this are not here.
+
 While 143 and 83 go on, the camera of the match keeps its direction (`0x3C8` flag 1,
 `0x2B3B00`). A hit with the flag `0x1000000` that comes before the hands is no blow.
 

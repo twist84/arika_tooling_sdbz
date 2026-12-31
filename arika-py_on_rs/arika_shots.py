@@ -65,13 +65,19 @@ TAUGHT_MODELS = {
     8: 'e02245', 14: 'e09251', 17: 'e03254', 19: 'e05256', 22: 'e10346',
     31: 'e04268', 35: 'e11272', 40: 'e22276', 63: 'e01300', 64: 'e01301',
     65: 'e02302', 67: 'e09304', 68: 'e09305', 69: 'e03306', 70: 'e03307',
-    71: 'e05308', 72: 'e05309', 82: 'e12319', 90: 'e11379', 133: 'e01370',
-    135: 'e02372', 137: 'e03253', 143: 'e12349', 145: 'e02340',
-    (2, 66): 'e02303', (4, 66): 'e04314'}
+    71: 'e05308', 72: 'e05309', 73: 'e10310', 74: 'e10311', 79: 'e11316',
+    80: 'e11317', 81: 'e12318', 82: 'e12319', 85: 'e25322', 88: 'e26325',
+    90: 'e11379', 133: 'e01370', 135: 'e02372', 136: 'e09373', 137: 'e03253',
+    139: 'e10376', 142: 'e11379', 143: 'e12349', 144: 'e22381',
+    145: 'e02340', 151: 'e26388', 152: 'e29389', (2, 66): 'e02303',
+    (4, 66): 'e04314'}
 TAUGHT_FLARES = {
-    57: 'eff/e27/e27294', 78: 'eff/e04/e04315', 86: 'eff/e01/e01323',
-    89: 'eff/e00/e00326', 133: 'eff/e01/e01370', 141: 'eff/e04/e04378',
-    (2, 66): 'eff/e02/e02303', (4, 66): 'eff/e04/e04314'}
+    57: 'eff/e27/e27294', 78: 'eff/e04/e04315', 79: 'eff/e11/e11316',
+    85: 'eff/e25/e25322', 86: 'eff/e01/e01323', 87: 'eff/e26/e26324',
+    88: 'eff/e26/e26325', 89: 'eff/e00/e00326', 133: 'eff/e01/e01370',
+    141: 'eff/e04/e04378', 148: 'eff/e23/e23385', 149: 'eff/e23/e23386',
+    151: 'eff/e26/e26388', 153: 'eff/e27/e27390', (2, 66): 'eff/e02/e02303',
+    (4, 66): 'eff/e04/e04314'}
 
 
 def _taught(table, number, shared, own):
@@ -738,6 +744,24 @@ class c_worn:
 
     def seen(self, _name):
         return [(self.AHEAD, self.SPIN * self.m_age, (1.0, 1.0, 1.0), 1.0)]
+
+
+class c_wheel(c_worn):
+    """0x2264A0: what a turning staff looks like, around her."""
+    TURNS, UP = math.radians(30), 18.0      # 0x4F83E8
+    m_pitch = 0.0
+
+    @property
+    def m_place(self):
+        return tuple(self.m_fighter.reach(
+            self.m_fighter, 'Ground', (0.0, self.UP, 0.0)))
+
+    @property
+    def m_yaw(self):
+        return self.m_fighter.m_angle + self.TURNS * self.m_age
+
+    def seen(self, _name):
+        return [(0.0, 0.0, (1.0, 1.0, 1.0), 1.0)]
 
 
 class c_curve:
@@ -1524,6 +1548,461 @@ class c_blown(c_field):
             self.m_state = ENDS
 
 
+class c_shell_burst(c_blown):
+    """0x3D3610, where a shell ends."""
+    PARTS_BY = ((('BdAB',), None, 0x4B0CB0, 0x4B0D30),)
+
+    def shows(self, name):
+        return name == 'BdAB'
+
+
+class c_shell(c_shot):
+    """0x3D4230, 0x3D8460: bursts wherever it ends."""
+
+    def __init__(self, *arguments, burst, **more):
+        super().__init__(*arguments, **more)
+        self.m_burst = burst
+
+    def shows(self, name):
+        return name == 'BdAA'
+
+    def fly(self):
+        super().fly()
+        if self.m_state == FADES:
+            self._goes_off()
+
+    def meet(self, stage=False, body=False):
+        super().meet(stage, body)
+        self._goes_off()
+
+    def _goes_off(self):
+        self.m_state, self.m_solid = ENDS, False
+        self.m_after.append(c_shell_burst(
+            self.m_owner, self.m_burst, self.m_hits, self.m_bone,
+            level=self.m_began + 1, waits=10, look=self.m_look, pitch=0.0))
+        self.m_owner.sound_far(33)
+
+
+class c_splinter(c_shot):
+    """0x3D6CB0, 0x3D6550: turned aside at first, and straight again."""
+    ASIDE = (45, 0), (0, 45), (-45, 0), (0, -45)
+    STRAIGHT = 30
+
+    def __init__(self, *arguments, index, course, **more):
+        super().__init__(*arguments, pitch=course[0], **more)
+        self.m_course, self.m_aside = course, [
+            math.radians(angle) for angle in self.ASIDE[index]]
+
+    def shows(self, name):
+        return name in ('BdAB', 'Hdaa', 'BdBE')
+
+    def fly(self):
+        left = max(0.0, 1 - self.m_age / self.STRAIGHT)
+        self.m_pitch, self.m_yaw = (
+            way + angle * left for way, angle in zip(
+                self.m_course, self.m_aside))
+        super().fly()
+
+
+class c_splits(c_shot):
+    """0x3D4480, 0x3D53E0: into four, at a word or at its end."""
+    SEEN = 'eff/e11/e11316'
+
+    def __init__(self, *arguments, burst, **more):
+        super().__init__(*arguments, **more)
+        self.m_burst = burst
+
+    def start(self, place):
+        super().start(place)
+        self.flare(self.SEEN, 1, True)
+
+    def shows(self, name):
+        return name in ('BdAA', 'Hdaa', 'BdBE')
+
+    def fly(self):
+        """0x3D6060"""
+        if self.m_owner.presses(0x140):             # light or heavy
+            self.m_from = self.m_place
+            self.m_state = FADES
+        else:
+            super().fly()
+        if self.m_state == FADES:
+            self._splits()
+
+    def _splits(self):
+        self.m_solid = False
+        self.flare(self.SEEN)
+        self.m_after += [c_splinter(
+            self.m_owner, self.m_burst, self.m_hits, self.m_bone,
+            level=self.m_began + 1, look=self.m_look, index=index,
+            course=(self.m_pitch, self.m_yaw)) for index in range(4)]
+        self.m_owner.sound_far(32)
+
+
+class c_tall_burst(c_shot):
+    """0x3D70E0, 0x3D79C0: where a mine goes off; higher in each frame."""
+    STAYS, m_rises, HURTS = True, None, 35
+    HIGHS = 5.0, 15.0, 25.0                 # 0x3D77D0
+
+    def start(self, place):
+        super().start(place)
+        self.m_owner.sound_far(33)
+
+    def rise(self):
+        return self.m_level
+
+    def shows(self, name):
+        return name in ('BdBA', 'BdAB', 'BdBB')
+
+    def part(self, _name):
+        large = min(1.0, self.m_age / 5)
+        return 0.0, (large,) * 3, max(0.0, 1 - self.m_age / self.HURTS)
+
+    def fly(self):
+        self.m_from = self.m_place
+        self.m_solid = self.m_age < self.HURTS
+        if self.m_life <= 0:
+            self.m_state = ENDS
+
+    def pieces(self):
+        middle = self.m_place + (
+            0.0, self.HIGHS[max(0, self.m_age - 1) % 3], 0.0)
+        return [(middle, middle)]
+
+
+class c_strewn(c_falling):
+    """0x3D47A0, 0x3D5D10: a mine that falls, lies, blinks and goes off."""
+    PULL, NEAR_FLOOR, LIES, BLINKS = -0.08, 4.0, 240, 40
+    m_lies = False
+    m_rises, WAYS = None, tuple(
+        math.radians(angle) for angle in (-50, -25, 0, 25, 50))
+
+    def __init__(self, *arguments, index, burst, **more):
+        super().__init__(*arguments, pitch=math.radians(-50),
+                         turn=self.WAYS[index], **more)
+        self.m_burst, self.m_phase, self.m_time = burst, 0, 0
+
+    def fired(self):
+        return (*super().fired()[:-2], 0.0, 0.0)    # turns itself
+
+    def rise(self):
+        return self.m_level
+
+    def shows(self, name):
+        return name == 'BdAA' and not (
+            self.m_phase == 2 and self.m_time // 5 % 2)
+
+    def fly(self):
+        if self.m_phase == 0:
+            super().fly()
+            floor = self.m_owner.floor_below(self.m_place)
+            if floor is not None and self.m_place[1] - floor <= (
+                    self.NEAR_FLOOR):
+                self.m_phase, self.m_life = 1, self.LIES
+                self.m_place[1] = floor + 1
+                self.m_deaf, self.m_lies = 999, True    # only seen so
+                self.m_owner.sound_far(41)
+            elif self.m_state == FADES:
+                self._goes_off()
+            return
+        self.m_from, self.m_deaf = self.m_place, 999
+        if self.m_phase == 1:
+            if self.m_life <= 0:
+                self.m_phase = 2
+        else:
+            self.m_time += 1
+            if self.m_time >= self.BLINKS:
+                self._goes_off()
+
+    def meet(self, stage=False, body=False):
+        super().meet(stage, body)
+        self._goes_off()
+
+    def _goes_off(self):
+        """0x3D8280"""
+        self.m_state, self.m_solid = ENDS, False
+        self.m_after.append(c_tall_burst(
+            self.m_owner, self.m_burst, self.m_hits, self.m_bone,
+            level=self.m_began + 1, look=self.m_look, pitch=0.0))
+
+
+class c_lance(c_shot):
+    """0x3DD910, 0x3DDE20: longer and longer, and it goes through."""
+    STAYS, m_rises = True, None
+    WIDER, LONGER = 0.19, 0.49
+
+    def __init__(self, *arguments, **more):
+        super().__init__(*arguments, spin=20, **more)
+        self.m_size = (0.1,) * 3
+
+    def rise(self):
+        return self.m_level + (self.m_count == self.m_data.m_count)
+
+    def fly(self):
+        if self.m_age > 10:
+            self.m_size = 2.0, 2.0, 5.0
+        elif self.m_age > 1:
+            wide = 0.1 + self.WIDER * (self.m_age - 1)
+            self.m_size = wide, wide, 0.1 + self.LONGER * (self.m_age - 1)
+        super().fly()
+
+    def pieces(self):
+        """0x3DD9A0"""
+        return [(self.m_place + self.ahead() * 10 * self.m_size[2],
+                 self.m_place)]
+
+
+class c_whip(c_shot):
+    """0x3CEA70, 0x3CF100: five pieces that hang on the hand and swing."""
+    STAYS, m_rises, LOST = True, None, 36
+    PART, GROWS, LASTS, SHRINKS = 38.18076, 8, 15, 15
+    BENDS, CALMS = math.radians(40), math.radians(40) / 60
+    SWINGS, LEVELS = 2 * math.pi / 100, (2, 2, 3, 3, 3)     # 0x4FC778
+
+    def __init__(self, *arguments, **more):
+        super().__init__(*arguments, **more)
+        self.m_most, self.m_wide, self.m_time = None, 0.0, 0
+        self.m_phase, self.m_solid = 'waits', False
+        self.m_swung, self.m_bends, self.m_bend = 0, self.BENDS, self.BENDS
+
+    def let_go(self, width):
+        self.m_most = width
+
+    def rise(self):
+        return self.m_level
+
+    def step(self):
+        self.m_age += 1
+        self.m_from = self.m_place
+        if self.m_state == GONE:
+            return
+        if self.m_owner.m_state == self.LOST:
+            self.m_state, self.m_solid = GONE, False
+        elif self.m_most is None:
+            self.m_solid = False
+        else:
+            self._swing()
+
+    def _swing(self):
+        if self.m_phase == 'waits':
+            self.m_phase, self.m_solid = 'grows', True
+        if self.m_phase == 'grows':
+            self.m_time += 1
+            self.m_wide = self.m_most * math.sin(
+                math.pi / 2 * self.m_time / self.GROWS)
+            if self.m_time >= self.GROWS:
+                self.m_phase, self.m_time = 'lasts', 0
+        elif self.m_phase == 'lasts':
+            self.m_time += 1
+            if self.m_time >= self.LASTS:
+                self.m_phase, self.m_time = 'shrinks', 0
+                self.m_solid = False
+        else:
+            self.m_time += 1
+            if self.m_time >= self.SHRINKS:
+                self.m_state = GONE
+                return
+            self.m_wide = self.m_most * (1 - math.sin(
+                math.pi / 2 * self.m_time / self.SHRINKS))
+        self.m_swung += 1
+        self.m_bends = max(0.0, self.m_bends - self.CALMS)
+        self.m_bend = self.m_bends * math.cos(self.SWINGS * self.m_swung)
+
+    def joints(self):
+        """Where they are, by the hand: along it, and to the side."""
+        far = side = 0.0
+        out = [(far, side)]
+        for index in range(len(self.LEVELS)):
+            far += self.PART * math.cos(index * self.m_bend)
+            side += self.PART * math.sin(index * self.m_bend)
+            out.append((far, side))
+        return [np.array(self.m_owner.reach(self.m_owner, 'RHand', (
+            self.m_wide * far, 0.0, 2 + self.m_wide * side)))
+                for far, side in out]
+
+    def bones(self):
+        """0x3CF460: the places of its joints, for the picture."""
+        def turn(axis, angle):
+            out, (one, two) = np.eye(4), [(1, 2), (2, 0), (0, 1)][axis]
+            out[one, one] = out[two, two] = math.cos(angle)
+            out[two, one] = math.sin(angle)
+            out[one, two] = -out[two, one]
+            return out
+
+        def ahead(x, z=0.0):
+            out = np.eye(4)
+            out[0, 3], out[2, 3] = x, z
+            return out
+        hand, middle = np.eye(4), np.array(self.m_owner.reach(
+            self.m_owner, 'RHand', (0.0, 0.0, 0.0)))
+        for axis in range(3):
+            hand[:3, axis] = self.m_owner.reach(
+                self.m_owner, 'RHand', np.eye(3)[axis]) - middle
+        hand[:3, 3], quarter = middle, math.pi / 2
+        out = {'BdBA': hand @ ahead(0.0, 2.0) @ turn(1, quarter) @ turn(
+            2, quarter) @ np.diag((1.0, self.m_wide, self.m_wide, 1.0))}
+        out['SkRoot'] = out['SkBA'] = last = out['BdBA'] @ turn(1, -quarter)
+        for letter in 'BCDEF':
+            last = out['SkB' + letter] = last @ ahead(self.PART) @ turn(
+                2, self.m_bend)
+        out['SkBG'] = last @ ahead(self.PART)
+        return out
+
+    def pieces(self):
+        """0x3CED20"""
+        if self.m_most is None or self.m_state == GONE:
+            return []
+        joints = self.joints()
+        return list(zip(joints, joints[1:]))
+
+    def shows(self, _name):
+        return False                                # `_draw_whip` does
+
+
+class c_house(c_shot):
+    """0x3D8B40, 0x3D9220: comes down around the other one, who cannot leave.
+
+    Its walls stop everybody but its owner, and its floor carries both.
+    """
+    FADE, LOST, SIZE, GROWS, LASTS = 0.05, (50, 51), 1.5, 35, 600
+    CLEAR, SLOWER, TURNS, SLOWS = 45, 40, math.radians(5), math.radians(2.5)
+
+    def __init__(self, *arguments, **more):
+        super().__init__(*arguments, **more)
+        self.m_solid, self.m_life, self.m_shown = False, self.LASTS, 0.0
+        self.m_grown, self.m_stands, self.m_faced = 0.0, False, self.m_yaw
+
+    def start(self, place):
+        super().start(self.m_owner.reach(
+            self.m_target, 'Ground', (0.0, 0.0, 0.0)))
+        self.m_from = self.m_place
+        self.flare('eff/e26/e26388')
+        self.m_owner.sound_far(0, True)
+
+    def fly(self):
+        if self.m_owner.m_state in self.LOST or self.m_life <= 0:
+            self.m_state, self.m_stands = FADES, False
+            self.flare('eff/e26/e26388', 2)
+            return
+        self.m_grown = min(1.0, self.m_age / self.GROWS)
+        self.m_stands = self.m_age >= self.GROWS
+        self.m_shown = min(1.0, self.m_age / self.CLEAR)
+        self.m_yaw += self.TURNS if self.m_age < self.SLOWER else self.SLOWS
+        self.m_size = (self.SIZE * self.m_grown, self.SIZE,
+                       self.SIZE * self.m_grown)
+
+    def pieces(self):
+        return []
+
+
+class c_ring(c_shot):
+    """0x3DB590, 0x3DBB50: spins, and follows to the sides or up and down."""
+    SPREAD, WHIRS = 6.0, 15
+
+    def __init__(self, *arguments, heavy=False, **more):
+        super().__init__(*arguments, **more)
+        self.m_heavy, self.m_long, self.m_time = heavy, 0.5, 0
+
+    def fly(self):
+        self.m_long = min(1.25, self.m_long + 0.025)
+        self.m_time -= 1
+        if self.m_time <= 0:
+            self.m_time = self.WHIRS
+            self.m_owner.sound_far(22)
+        x, y, z = self._goal() - self.m_place
+        if math.hypot(x, z) >= NEAR:
+            how = self.m_data.m_turns, self.m_data.m_widest
+            if self.m_heavy:
+                self.m_pitch = follow(self.m_pitch, math.atan2(
+                    -y, math.hypot(x, z)), *how)
+            else:
+                self.m_yaw = follow(self.m_yaw, math.atan2(x, z), *how)
+        super().fly()
+
+    def part(self, _name):
+        return (math.pi / 2 if self.m_heavy else 0.0), (
+            0.5, 0.5, self.m_long), 1.0
+
+    def pieces(self):
+        """0x3DB720: it is as wide as it is long, on one axis."""
+        far = self.SPREAD * self.m_long
+        if self.m_heavy:
+            side = np.array((
+                math.sin(self.m_pitch) * math.sin(self.m_yaw),
+                math.cos(self.m_pitch),
+                math.sin(self.m_pitch) * math.cos(self.m_yaw)))
+        else:
+            side = np.array((math.cos(self.m_yaw), 0.0, -math.sin(
+                self.m_yaw)))
+        return [*super().pieces(), (self.m_place, self.m_place + far * side),
+                (self.m_place, self.m_place - far * side)]
+
+
+class c_sphere(c_shot):
+    """0x3A98C0, 0x3A9C40: what is left of a charged one; it stays."""
+    STAYS, m_rises, GROWS, HURTS_FROM = True, None, 10, 10
+
+    def __init__(self, *arguments, power=0, heavy=False, **more):
+        super().__init__(*arguments, **more)
+        self.m_most = (0.5 if heavy else 0.35) * self.m_data.m_looks + (
+            0.4 * power / 100)
+        self.m_solid = False
+
+    def start(self, place):
+        super().start(place)
+        self.m_solid = False
+        self.m_owner.sound_far(8)
+
+    def rise(self):
+        return self.m_level
+
+    def _now(self):
+        return self.m_most * math.sin(math.pi / 2 * min(
+            1.0, self.m_age / self.GROWS))
+
+    def fly(self):
+        if self.m_age == self.HURTS_FROM:
+            self.m_solid = True
+        self.m_size = (self._now(),) * 3
+        super().fly()
+
+    def shows(self, name):
+        return name.startswith(('BdC', 'BdD', 'BlAC', 'BlAB'))
+
+    def radii(self):
+        return (self.m_data.m_wide * self._now(),)
+
+
+class c_loaded(c_shot):
+    """0x3C82E0, 0x3C86F0: down, or up a little; it bursts where it ends."""
+    ASIDE = {1: math.pi / 6, 2: -math.pi / 6, 0: 0.0}
+
+    def __init__(self, *arguments, power, aside=0, heavy=False, burst=None,
+                 **more):
+        super().__init__(*arguments, **more)
+        self.m_power, self.m_heavy, self.m_burst = power, heavy, burst
+        self.m_yaw += self.ASIDE[aside]
+
+    def shows(self, name):
+        return name in ('BdAA', 'BdBB', 'BdBA', 'BlAA')
+
+    def fly(self):
+        super().fly()
+        if self.m_state == FADES:
+            self._goes_off()
+
+    def meet(self, stage=False, body=False):
+        super().meet(stage, body)
+        self._goes_off()
+
+    def _goes_off(self):
+        self.m_state, self.m_solid = ENDS, False
+        self.m_after.append(c_sphere(
+            self.m_owner, self.m_burst, self.m_hits, self.m_bone,
+            level=self.m_began, look=self.m_look, pitch=0.0,
+            power=self.m_power, heavy=self.m_heavy))
+
+
 class c_wave(c_shot):
     """0x3BE700: out of a sword; it lies flat, stands up, or both cross."""
     m_rises, LIES = None, (0, 2)        # which of them lie flat
@@ -1669,6 +2148,18 @@ class c_barrier(c_field):
         return self.m_level + (self.m_count == self.m_data.m_count)
 
 
+class c_outburst(c_barrier):
+    """0x3AF740: the same, around somebody who breaks out."""
+
+    def rise(self):
+        return self.m_level
+
+    def start(self, place):
+        super().start(place)
+        if self.m_number == 22:                     # 0x3B0680
+            self.m_owner.sound_far(30, True)
+
+
 class c_flash_down(c_shot):
     """0x3AAD70: out of an arm into the floor, where it bursts."""
     STAYS, m_rises = True, None
@@ -1703,21 +2194,154 @@ class c_crater(c_field):
 class c_gust(c_shot):
     """0x3BC2F0: a wind that a light one speeds up, and a heavy one slows."""
     CHANGES = (0.02, 1.2), (-0.07, 0.3)
+    JOINED = 10.0                           # 0x4FC6B8
 
-    def __init__(self, *arguments, heavy=False, **more):
+    def __init__(self, *arguments, heavy=False, burst=None, **more):
         super().__init__(*arguments, **more)
+        self.m_burst, self.m_does, self.m_phase = burst, None, 0
         self.m_fast, self.m_heavy = self.m_data.m_speed, heavy
 
     def fly(self):
         """0x3BCEC0"""
+        if self.m_does == 'called':
+            return self._bursts()
+        if self.m_owner.m_waves:                    # 0x3BC890, 0x3BCAF0
+            self._does('called')
+            return None
+        eye = self.m_owner.m_eye
+        eye = None if eye is None or eye.m_state not in (FLIES, HITS) else eye
+        if self.m_does == 'joins':
+            return self._joins(eye)
         change, end = self.CHANGES[self.m_heavy]
         self.m_fast += change
         if (end - self.m_fast) * change <= 0:
             self.m_fast = end
-        super().fly()
+        if eye is not None:
+            self._does('joins')
+            return None
+        return super().fly()
+
+    def _does(self, what):
+        self.m_does, self.m_phase = what, 0
+        self.m_from = self.m_place
+        if what == 'called':
+            self.m_fast = 0.0
+
+    def _bursts(self):
+        """0x3BC950: four frames later it is another one."""
+        self.m_from = self.m_place
+        self.m_phase += 1
+        if self.m_phase >= 4:
+            self.m_state, self.m_solid = GONE, False
+            self.m_after.append(c_twister(
+                self.m_owner, self.m_burst, self.m_hits, self.m_bone,
+                level=3, look='e10311', pitch=0.0))
+            self.m_owner.sound_far(7, True)
+
+    def _joins(self, eye):
+        """0x3BCAF0: waits, and then into the one that stands there."""
+        self.m_from = self.m_place
+        if eye is not None and np.linalg.norm(
+                eye.m_place - self.m_place) < self.JOINED:
+            eye.grow()
+            self.m_state, self.m_solid = FADES, False
+            return
+        if self.m_phase == 0:
+            self.m_fast = 0.0
+        self.m_phase += 1
+        if self.m_phase >= 10:
+            most = (math.tau, math.tau) if self.m_phase == 10 else (
+                self.m_data.m_turns, self.m_data.m_widest)
+            if eye is not None:
+                x, y, z = eye.m_place - self.m_place
+                if math.hypot(x, z) >= NEAR:
+                    self.m_pitch = follow(self.m_pitch, math.atan2(
+                        -y, math.hypot(x, z)), *most)
+                    self.m_yaw = follow(self.m_yaw, math.atan2(x, z), *most)
+            if self.m_phase == 10:
+                self.m_fast = 0.8
+            else:
+                self.m_place = self.m_place + self.ahead() * (
+                    self.m_fast * self.m_slower)
+        if self.m_life <= 0:
+            self.m_state, self.m_solid = FADES, False
 
     def _pace(self):
         return self.m_fast
+
+
+class c_eye(c_shot):
+    """0x3C4450: a wind that comes to stand, and others make it larger."""
+    SLOWER, FADE, LARGEST = 0.07, 1 / 60, 4
+    TURNS = {'Bd': 70, 'Bl': 50}            # degrees in a frame
+    m_rises = None
+
+    def __init__(self, *arguments, **more):
+        super().__init__(*arguments, **more)
+        self.m_fast, self.m_large, self.m_wound = self.m_data.m_speed, 1.0, 1
+
+    def rise(self):
+        return self.m_level
+
+    def _pace(self):
+        return self.m_fast
+
+    def fly(self):
+        """0x3C5AE0"""
+        self.m_fast = max(0.0, self.m_fast - self.SLOWER)
+        super().fly()
+
+    def ends(self):
+        if self.m_state in (FLIES, HITS):
+            self.m_state, self.m_solid = FADES, False
+
+    def grow(self):
+        """0x3C4B40"""
+        if self.m_wound < self.LARGEST:
+            self.m_wound += 1
+            if self.m_count > 0:
+                self.m_count += 1
+                self.m_large += 0.2
+                self.m_size = (self.m_large,) * 3
+
+    def part(self, name):
+        tall = 1.5 - 0.025 * self.m_age if self.m_age < 20 else (
+            1.1 + 0.1 * math.cos(self.m_age / 20 * math.pi))
+        return math.radians(self.TURNS.get(name[:2], 0)) * self.m_age, (
+            1.0, tall, 1.0), 1.0
+
+    def shows(self, name):
+        if name.startswith('Bl'):                   # the last ones in turn
+            return self.m_wound >= self.LARGEST and (
+                name == ('BlAA', 'BlAB', 'BlBA', 'BlBB', 'BlBC', 'BlBD',
+                         'BlBE')[self.m_age // 2 % 7])
+        return super().shows(name)
+
+    def start(self, place):
+        super().start(place)
+        self.m_owner.sound_far(6, True)
+
+    def pieces(self):
+        """0x3C49F0: where it is, and higher up a wider one."""
+        up = np.array((0.0, 12.0 * self.m_large, 0.0))
+        return super().pieces() + [
+            (a + up, b + up) for a, b in super().pieces()]
+
+    def radii(self):
+        wide = self.m_data.m_wide * self.m_large
+        return wide, 1.7 * wide
+
+
+class c_twister(c_shot):
+    """0x3C6890: a tall one, where a flying one was when she waved."""
+    HIGH, m_rises = 85.0, None
+
+    def rise(self):
+        return self.m_level
+
+    def pieces(self):
+        """0x3C6B10"""
+        return [(self.m_place + (0.0, self.HIGH, 0.0), self.m_place)]
 
 
 class c_blade(c_returns):
@@ -1909,6 +2533,32 @@ class c_column(c_shot):
     def pieces(self):
         middle = self.m_place + (0.0, self.HIGH, 0.0)
         return [(middle, middle)]
+
+
+class c_flash_of_a_fist:
+    """0x219E20: seen for some frames at the arm, and wider in each."""
+
+    def __init__(self, fighter, look):
+        self.m_fighter, self.m_look, self.m_age = fighter, look, 0
+        self.m_state, self.m_shown, self.m_pitch = FLIES, 1.0, 0.0
+        self.m_spin, self.m_size = (0.0, 0.0, 0.0), (1.0, 1.0, 1.0)
+        self.m_wide, self.m_more = [2.0, 0.5, 1.0], [1.0, 0.1]
+
+    m_place = property(lambda self: self.m_fighter.reach(
+        self.m_fighter, 'RForearm', (3.0, 0.0, 0.0)))
+    m_yaw = property(lambda self: self.m_fighter.m_angle)
+
+    def step(self):
+        self.m_age += 1
+        for axis, faster in enumerate((0.3, 0.2)):
+            self.m_wide[axis] += self.m_more[axis]
+            self.m_more[axis] += faster
+
+    def shows(self, name):
+        return not name.startswith('Fi')
+
+    def seen(self, _name):
+        return [(0.0, 0.0, tuple(self.m_wide), 1.0)]
 
 
 class c_cage:
