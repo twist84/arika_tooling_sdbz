@@ -27,7 +27,8 @@ from arika_native_fight_data import CHEERS, HEIGHT, START_APART, STARTS
 from arika_native_hit_data import PUSHES
 from arika_native_sound_data import SPARK
 from arika_nimbus import ride
-from arika_rounds import CHEER, LEAVE, SECONDS, WINS, c_rounds
+from arika_rounds import (
+    CHEER, FIGHT, LEAVE, SECONDS, WINS, c_rounds)
 from arika_scene_script import scripts as scene_scripts
 from arika_scenes import (
     LOSER, c_after_a_match, c_before_a_match, c_film, entrance_script,
@@ -210,6 +211,10 @@ class c_fight:
         self.m_rounds = c_rounds(*self.m_rules) if (
             self.m_training is None) else c_training_rounds(self.m_training)
         self.m_rounds.m_tally = self.m_tally
+        self.m_gains = None             # what the card of the first one got
+        if getattr(self.m_run, 'm_card', None) is not None:
+            self.m_rounds.m_waits = True
+            self.m_run.m_record.begin()
         self.m_rounds.m_starts = [one.begins() for one in self.m_skills]
         self.m_rounds.m_supers = list(self.m_rounds.m_starts)
         for one in self.m_skills:
@@ -542,8 +547,10 @@ class c_fight:
         if self.m_asks is not None:             # no scenes to show
             self._ask(new[0])
             return moved
-        slow = self.m_rounds.m_slow
+        slow, fights = self.m_rounds.m_slow, self.m_rounds.m_phase == FIGHT
         self.m_rounds.step(moved)
+        if self.m_rounds.m_waits:
+            self._record(moved, fights and self.m_rounds.m_phase != FIGHT)
         if self.m_rounds.m_slow > slow:         # 0x2D5220
             self.m_trembles.start(*KNOCKED_OUT)
         self.m_trembles.step()
@@ -569,6 +576,10 @@ class c_fight:
         if self.m_run is None or self.m_rounds.m_phase != LEAVE:
             return False
         won = self.m_rounds.m_ended
+        if self.m_rounds.stays():                   # 0x3EA0C0, app 28
+            if self.m_gains is None:
+                self.m_gains = self.m_run.gains(won == 0)
+            return True
         if won == 1 and not self.m_run.m_rated:     # 0x3E7774
             self.m_result = GIVE_UP
         elif won == 1:
@@ -588,6 +599,19 @@ class c_fight:
             else:
                 self.m_result = NEXT
         return won in (0, 1)
+
+    def _record(self, moved, over):
+        """What counts for the card of the first one."""
+        one, two = self.m_fighters
+        record = self.m_run.m_record
+        if moved:
+            record.watch(one.m_news, two.m_news)
+        if over and self.m_rounds.m_winner == 0:
+            record.won_round(one.m_health)
+
+    def gains_seen(self):
+        """The results of the card are over; what follows the match?"""
+        self.m_gains, self.m_rounds.m_waits = None, False
 
     def _ask(self, new):
         """Does it go on after a defeat?"""

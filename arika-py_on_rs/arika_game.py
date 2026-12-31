@@ -5,15 +5,18 @@ which the computer fights (0x1C9790 to 0x1C9C20), `c_continue` the menu after a
 defeat (app 27), `c_credits` what rolls after the last victory (0x3E2AF0) and
 `c_game_over` the last screen (app 41).
 """
+import copy
 import random
 
 from arika_fight_screen import OVER_WORDS, sprite
 from arika_rounds import WINS
 from arika_skills import c_skills, preset
 from arika_native_credits_data import HEADING, ROWS as CREDITS
+from arika_native_gains import c_card_results, c_gains
 from arika_native_game_data import OPPONENTS, RUNS, STRONGER
 from arika_native_options_menu import (
     CONFIRM_SOUND, CURSOR_SOUND, _c_manager, _c_page, _c_window, text_width)
+from arika_rewards import c_record, opponent_card, reward
 
 LEVELS = 1, 3, 5, 8                 # easy to very hard (0x4CBA80)
 # The least and the most by level; ten are one of skill (0x474D10, 0x474D20).
@@ -106,6 +109,7 @@ class c_run:
         self.m_rating = c_rating(level, chooser)
         self.m_place = self.m_times = 0
         self.m_known = ()               # the fighters that are free
+        self.m_card, self.m_record = None, c_record()
 
     def last(self):
         """Is this the last opponent (0x3EBAB0)?"""
@@ -141,10 +145,23 @@ class c_run:
         self.m_times += 1
         self.m_rating.goes_on(self.m_times)
 
-    def become(self, number, costume=0, skills=None):
+    def become(self, number, costume=0, skills=None, card=None):
         """Another fighter goes on against the same opponents."""
         self.m_number, self.m_costume = number, costume
         self.m_skills = skills
+        if card is not self.m_card:
+            self.m_card, self.m_record = card, c_record()
+
+    def gains(self, won):
+        """0x3E9B10: the card learns from this match; what the screen shows."""
+        before, place = copy.copy(self.m_card), self.m_place
+        got = reward(self.m_card, opponent_card(
+            self.m_opponents[place], self.skills()[1].m_which, before,
+            self.m_chooser), self.m_record, won,
+            place if self.stronger() else None, self.m_chooser)
+        before.points, before.rank = got.points, got.rank
+        return c_card_results(c_gains(before, got), place + won, won,
+                              place + won >= OPPONENTS)
 
 
 class _c_continue_page(_c_page):

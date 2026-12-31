@@ -18,6 +18,7 @@ from arika_loading_preview import c_loading
 from arika_native_card_data import FIGHTERS
 from arika_native_computer_data import SKILLS
 from arika_native_fight_data import STARTS
+from arika_native_gains import MUSIC, TEXTURES as GAIN_TEXTURES
 from arika_native_loading import (
     NEXT_STAGE, ORIGINAL, SURVIVOR, TRAINING, VERSUS, shown_fighter)
 from arika_native_results import (
@@ -32,7 +33,8 @@ from arika_training import STAGE, c_training
 from arika_wish_view import HEIGHT
 
 ALONE = ORIGINAL, SURVIVOR              # against the computer
-TEXTURES = PAUSE_TEXTURES | SURVIVOR_TEXTURES | RESULT_TEXTURES
+TEXTURES = (PAUSE_TEXTURES | SURVIVOR_TEXTURES | RESULT_TEXTURES |
+            GAIN_TEXTURES)
 # Where a match of a game for one player leads to.
 LADDER, SELECT, TITLE = 'ladder', 'select', 'title'
 GAME, FREE, EYES = 'game', 'free', 'eyes'
@@ -609,6 +611,8 @@ class c_fight_bar(W.QWidget):
     def _after_step(self):
         if self.m_fight.m_result is not None:
             self._follow(self.m_fight.m_result)
+        elif self.m_fight.m_gains is not None:
+            self._step_gains()
         elif self.m_results is not None:
             self._step_results()
         elif self.m_fight.winner() is not None:
@@ -617,6 +621,21 @@ class c_fight_bar(W.QWidget):
                 self.m_fight.winner(), self.m_tally.m_wins,
                 self.m_tally.m_draws)
         self.changed.emit()
+
+    def _step_gains(self):
+        """What the card has gained by this match."""
+        if self.m_results is None:
+            self.m_pressed.clear()
+            self.m_results = self.m_fight.m_gains
+        for sound in self.m_results.step(
+                [self.m_pressed.pop(0)] if self.m_pressed else ()):
+            if sound[0] == MUSIC:
+                self.m_sound.scene(sound[1])
+            else:
+                self.m_sound.click([sound])
+        if self.m_results.m_result is not None:
+            self.m_results = None
+            self.m_fight.gains_seen()
 
     def _step_results(self):
         """0x3E7980: again, other fighters, or the main menu."""

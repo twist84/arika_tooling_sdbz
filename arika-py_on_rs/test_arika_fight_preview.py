@@ -21,6 +21,9 @@ else:
     from arika_menu_editor import c_menu_editor
     from arika_fight import CHANGE, GIVE_UP, NEXT, SAME
     from arika_game import c_run
+    from arika_native_cards import c_card
+    from arika_native_gains import c_card_results, c_gains
+    from arika_rewards import c_reward
     from arika_native_loading import ORIGINAL, TRAINING, VERSUS
     from arika_skills import c_skills
 
@@ -38,7 +41,7 @@ class c_nothing:
         self.m_steps, self.m_drawn = [], []
         self.m_fighters = [self, self]
         self.m_rounds = self.m_words = self
-        self.m_result = self.m_finale = None
+        self.m_result = self.m_finale = self.m_gains = None
         self.m_training = more.get('training')
         self.m_numbers, self.m_computers = (4, 26), (None, None)
 
@@ -354,6 +357,23 @@ class c_bar_tests(unittest.TestCase):
         QTest.keyClick(self.m_canvas, C.Qt.Key.Key_Escape)
         self.assertIsNone(self.m_editor.submenu())
         self.assertIn('app 42', self.m_editor.m_navigation_status.text())
+
+    def test_the_gains_of_a_card_are_shown(self):
+        fight, heard = self.m_bar.m_fight, []
+        card = c_card(fighter=4, level=1)
+        fight.m_gains = c_card_results(c_gains(card, c_reward(
+            fought=60, balls=4)), won=False)
+        fight.gains_seen = lambda: setattr(fight, 'm_gains', None)
+        self.m_bar.m_sound.scene = heard.append
+        self.m_bar.step()
+        self.assertIs(self.m_bar.m_results, fight.m_gains)
+        for _frame in range(900):
+            self.m_canvas.grab()
+            self.m_bar.step()
+            if fight.m_gains is None:
+                break
+        self.assertIsNone(self.m_bar.m_results)
+        self.assertEqual(heard, [36])
 
     def test_an_error_ends_the_match_at_once(self):
         def fails(_buttons):

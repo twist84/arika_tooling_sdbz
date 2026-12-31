@@ -51,6 +51,7 @@ class c_rounds:
         self.m_gauges, self.m_supers = [], [0, 0]
         self.m_starts = [0, 0]              # the super gauge at first
         self.m_tally = None                 # a `c_tally`: then results follow
+        self.m_waits = False                # or for those of a card
         self.m_goes_on = False
 
     def begin(self, fighters):
@@ -160,8 +161,8 @@ class c_rounds:
 
     def stays(self):
         """Is this the picture behind the results? A draw has none."""
-        return self.m_tally is not None and self.m_phase == LEAVE and (
-            self.won() != NOBODY)
+        return (self.m_tally is not None or self.m_waits) and (
+            self.m_phase == LEAVE and self.won() != NOBODY)
 
     def elsewhere(self):
         return self.m_scene and self.won() in (0, 1)

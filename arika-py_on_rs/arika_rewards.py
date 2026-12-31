@@ -9,6 +9,7 @@ import random
 import struct
 
 from arika_native_card_data import ALL_BALLS, YOUNG_LEVEL, YOUNG_PLACES
+from arika_native_cards import c_card
 
 MOST_POWER, MOST_COUNT = 10 ** 12 - 1, 99999
 FOUGHT, SPECIAL, MANY_HITS = 150, 12, 126           # 0x1ED660, 0x1ED6F0
@@ -38,6 +39,13 @@ PRIZES = {
     5: ((5, 8, 3), (10, 7, 2), (15, 6, 1), (100, 5, 0), (200, 4, 0),
         (300, 3, 0), (70, 2, 0), (100, 1, 0), (200, 0, 0))}
 
+# The cards of the opponents (0x475450): level, wins, losses and power.
+OPPONENTS = (
+    (1, 20, 30, 1000), (2, 40, 40, 20000), (3, 52, 43, 40000),
+    (4, 81, 44, 60000), (5, 98, 42, 80000), (5, 116, 39, 100000),
+    (6, 170, 30, 120000), (7, 200, 35, 1000000), (7, 360, 40, 1500000),
+    (8, 460, 40, 2000000), (7, 360, 40, 1500000), (8, 460, 40, 2000000))
+
 
 def _single(value):
     return struct.unpack('<f', struct.pack('<f', value))[0]
@@ -59,6 +67,12 @@ class c_record:
     def begin(self):
         """0x1ECDE0: another match."""
         self.perfect = self.first = self.narrow = self.combo = 0
+
+    def watch(self, own, others):
+        """The news of both fighters in one frame."""
+        self.first += sum(what == 'first' for what, *_rest in own)
+        self.combo = max([self.combo] + [
+            rest[0] for what, *rest in others if what == 'hits'])
 
     def won_round(self, health):
         self.perfect += health >= 250
@@ -176,6 +190,15 @@ def _power(card, other, alone, won, prize):
     if 0 < amount < 1:
         amount = 1.0
     return int(_single(amount + more)), int(more)
+
+
+def opponent_card(number, which, card, chooser=random):
+    """0x3E8300: it brings a Dragon Ball that `card` lacks (0x30E5A0)."""
+    level, wins, losses, power = OPPONENTS[which]
+    lacks = [ball for ball in range(7) if not card.balls >> ball & 1]
+    return c_card(
+        fighter=number, level=level, wins=wins, losses=losses, power=power,
+        balls=1 << chooser.choice(lacks) if lacks else 0)
 
 
 def draw_prize(card, other, place, chooser=random):

@@ -6,7 +6,7 @@ half in 30 frames and leads on by the mode (`0x40BC88`):
 
 | Mode | App | Here |
 | --- | --- | --- |
-| Original, one player | 29 (`0x40A160`) | not yet |
+| Original, one player | 29 (`0x40A160`) | `c_card_results` |
 | Original, two players | 30 (`0x40AAA0`) | not yet |
 | Z Survivor | 34 (`0x40E7A0`) | not yet |
 | Versus | 38 (`0x40FF50`) | `c_versus_results` |
@@ -56,4 +56,21 @@ original with random cards and dice. Both cards learn, whoever wins.
   and gives 1.5 to 3 times the experience, 2 to 4 times the points on top, or
   1 to 3 balls.
 
-These rules are not connected to the matches yet.
+## Original, one player
+
+Without a card there is nothing to see: app 29 ends in its first frame. With
+one, `c_card_results` shows them after a victory and also before the question
+that follows a defeat, which calls it the final result.
+
+* The battle points slide in, then the experience; the points count up in 60
+  frames, and what the roulette adds follows in a line of its own.
+* The bar fills in 30 frames for each reason: the match, wins in a row, how
+  one fought, and the roulette. It goes on from nought with each rank.
+* The Dragon Balls come last, those of the roulette after the others. Without
+  one from the opponent those of the roulette are not shown (`0x3593F0`).
+* A button hurries each step. After 180 frames the screen leaves by itself.
+
+`gains_oracle.py` plays a random match with a random card and compares each
+frame. The chosen card itself changes; it is written to a memory card only
+where the menus save. Not here: the balls that fly in 3D (`0x309200`), the
+turning roulette itself, and what Z Survivor and two players give a card.

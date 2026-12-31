@@ -159,5 +159,7 @@ class c_skills:
 def preset(number, place, stronger, chooser, survivor=False):
     """0x3E8300: what the card of an opponent on the way has."""
     which = chooser.choice(DRAWN) if stronger else PLACES[survivor][place]
-    return c_skills(*(sum(1 << one for one in ones)
-                      for ones in CARDS[number][which]))
+    skills = c_skills(*(sum(1 << one for one in ones)
+                        for ones in CARDS[number][which]))
+    skills.m_which = which
+    return skills
