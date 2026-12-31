@@ -11,7 +11,8 @@ ranks and prizes beside it.
   marked as stronger (`0x4B24C0`).
 - The tenth is one of 11, 26, 27, 28, 29 and 30 (`0x4FC7D8`). Only who had the best
   rank when the ninth match began meets it (`0x22D2D0`); for others it is over
-  after nine.
+  after nine. It is a shadow in a window that asks whether one accepts (app 35,
+  `0x35A360`; the words are message `0x125`). With No it is over as well.
 - All matches are in stage 6. How skilled the computer is only depends on the place
   (`NATIVE_FIGHT_COMPUTER.md`), not on how one plays (`0x1C9960`).
 
@@ -48,6 +49,6 @@ Each of its seven balls draws one of two or three prizes, with better chances by
 - Cards: what is earned for one (app 36), the prizes for it, the dragon balls, and
   the cards that the opponents bring (`0x3E8300`). These prizes do nothing yet.
 - Which moves count 3 and which 2 is a guess: here the supers count 3.
-- How long the shadow of the last one is shown, where the first stamp of the rank is,
-  and what is behind these screens; here it is black.
+- Where the first stamp of the rank is, a moving picture above the question
+  (`0x35AC60`), and what is behind these screens; here it is black.
 - The third line of the question in the pause menu, if there is one.

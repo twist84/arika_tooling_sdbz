@@ -147,15 +147,26 @@ class c_wheel_tests(unittest.TestCase):
         self.assertEqual(drawn, {'result', 'balls', 'ball light', 'prizes'})
         self.assertEqual(wheel.m_stamps, 5)
 
-    def test_the_challenger(self):
-        run = run_of(9)
-        shown = c_challenger(run)
-        for _frame in range(CHALLENGE):
-            self.assertFalse(shown.m_over)
-            shown.step()
-        self.assertTrue(shown.m_over)
-        self.assertEqual(shown.letters()[0][1],
-                         'shadow %d' % run.m_opponents[9])
+    def test_the_challenger_asks(self):
+        for keys, answer in ((('confirm',), True), (('down', 'confirm'), False),
+                             (('down', 'up', 'confirm'), True),
+                             (('cancel',), False)):
+            run = run_of(9)
+            shown = c_challenger(run)
+            for _frame in range(30):
+                shown.step()
+            drawn = shown.letters()
+            self.assertIn('shadow %d' % run.m_opponents[9],
+                          [one[1] for one in drawn])
+            self.assertLessEqual({*CHALLENGE, 'Yes', 'No'}, {
+                one[4] for one in drawn if one[0] == 'text'})
+            for key in keys:
+                self.assertFalse(shown.m_over)
+                shown.step([key])
+            for _frame in range(30):
+                shown.step()
+            self.assertTrue(shown.m_over)
+            self.assertEqual(shown.m_answer, answer)
 
 
 class c_flow_tests(unittest.TestCase):
@@ -239,6 +250,13 @@ class c_original_tests(unittest.TestCase):
                 self.assertEqual([ee.word(out + 4 * index)
                                   for index in range(7)], run.prizes())
         ee.m_stubs = {}
+
+    def test_the_words_of_the_challenge(self):
+        self.assertEqual(self._at(0x4FA370, '<4h'), (0, 0, 213, 32))
+        self.assertEqual(self._at(0x4FA378, '<4h'), (0, 32, 152, 32))
+        for index, text in enumerate((*CHALLENGE, 'Yes', 'No')):
+            place = self.m_ee.word(0x4FC238 + 4 * index)
+            self.assertEqual(self.m_ee.read(place, len(text)).decode(), text)
 
     def test_every_prize_has_a_use(self):
         known = {0, 1, 2, *HEALTHS, *SUPERS, *POWERS, *FROM_CARDS}

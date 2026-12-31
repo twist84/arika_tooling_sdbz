@@ -451,6 +451,10 @@ class c_fight_bar(W.QWidget):
             elif self.m_menu.m_player == player:
                 self.m_pressed.append('start')
             return True
+        if isinstance(self.m_over, c_challenger) and key in MENU_KEYS:
+            if down and not event.isAutoRepeat():
+                self.m_pressed.append(MENU_KEYS[key])
+            return True
         if self.m_menu is not None and key in MENU_KEYS | MENU_KEYS_2:
             both = MENU_KEYS, MENU_KEYS_2
             mine = both[self.m_menu.m_player].get(key)
@@ -611,10 +615,16 @@ class c_fight_bar(W.QWidget):
         """Z Survivor: a prize, perhaps the shadow of the last one, a match."""
         over, run = self.m_over, self.m_run
         self.m_sound.scene(None)
-        over.step(['confirm'] if any(self.buttons()) else ())
+        if isinstance(over, c_challenger):
+            over.step([self.m_pressed.pop(0)] if self.m_pressed else ())
+        else:
+            self.m_pressed.clear()
+            over.step(['confirm'] if any(self.buttons()) else ())
         self.m_sound.click(over.m_sounds)
         if over.m_over and isinstance(over, c_wheel) and run.last():
             self.m_over = c_challenger(run)
+        elif over.m_over and getattr(over, 'm_answer', True) is False:
+            self.m_over = c_credits(self.m_known)       # 0x3E7740
         elif over.m_over:
             match = run.match()
             self.open(match['stage'], match['fighters'], self.m_colors,

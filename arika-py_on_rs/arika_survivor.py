@@ -9,7 +9,10 @@ import random
 
 from arika_fighter_specials import (
     ALL_OF_IT as GREATEST, SPECIAL, SUPERS as GREAT)
-from arika_native_options_menu import CENTRE, TOP_LEFT, sprite
+from arika_native_options_data import WHITE
+from arika_native_options_menu import (
+    ASCII_CELL, CANCEL_SOUND, CENTRE, CONFIRM_SOUND, CURSOR_SOUND, TOP_LEFT,
+    _c_manager, _c_page, _c_window, sprite)
 from arika_native_survivor_data import (
     FIGHTERS, FROM_CARDS, HEALTHS, LAST, PIECES, POWERS, RANKS, STAGE, STEPS,
     SUPERS, WHEELS)
@@ -32,7 +35,9 @@ GLOW = 1.0, 0.9725, 0.4627, 1.0
 LIGHT = 1.0, 1.0, 1.0, 0.5              # it is added to the ball there
 MIDDLE_LEFT, MIDDLE_RIGHT = 4, 5
 TICK, STOPS = (7, 0x11), (7, 0x12)
-CHALLENGE = 180                         # frames; a guess
+CHALLENGE = ("If you win you'll get double", "the EXP,but if you're defeated",
+             "you'll lose it all.Do you still", 'want to accept the challenge?')
+PAD, MIDDLE_BELOW = 276.0, 7
 TEXTURES = {
     'result': ('dis/result.pix', 1), 'prizes': ('dis/result.pix', 2),
     'balls': ('dis/result.pix', 22), 'ball light': ('dis/result.pix', 23),
@@ -267,28 +272,74 @@ class c_wheel:
             x += wide
 
 
+class _c_challenge_page(_c_page):
+    """0x35A360: is the last one taken on? The words are message 0x125."""
+
+    def __init__(self, menu):
+        width = 0x2F * ASCII_CELL * 0.75
+        super().__init__(menu, _c_window(size=(width, PAD + 56.0)),
+                         message=False)
+        self.m_x = 256 - (width + 16) / 2
+        self.m_y = 224 - (self.m_window.m_height + 16) / 2
+
+    def enter(self, manager, parent, _x, _y, pad):
+        super().enter(manager, parent, self.m_x, self.m_y, pad)
+
+    def run(self, pressed):
+        if 'confirm' in pressed or 'cancel' in pressed:
+            yes = 'confirm' in pressed and not self.m_row
+            self.m_menu.m_answer = yes
+            self.sound(CONFIRM_SOUND if yes else CANCEL_SOUND)
+            return True
+        if 'up' in pressed or 'down' in pressed:
+            self.m_row = 1 - self.m_row
+            self.sound(CURSOR_SOUND)
+        return False
+
+    def draw_rows(self, out):
+        """0x35A4A0, 0x35EE50, 0x35A7D0, 0x35A880"""
+        x, y = self.m_window.m_x, self.m_window.m_y
+        out.append(sprite('shadow %d' % self.m_menu.m_number, x + 217, y + 328,
+                          81, (0, 0, 256, 256), scale=(1.0, 1.25),
+                          anchor=MIDDLE_BELOW))
+        # The beta shows only 152 of the second part, which cuts its end.
+        for left, source in ((76, (0, 0, 213, 32)), (289, (0, 32, 172, 64))):
+            out.append(sprite('result', left, y + 92, 85, source,
+                              anchor=TOP_LEFT))
+        top = y + 5 + PAD
+        for row, text in enumerate(CHALLENGE):
+            out.append(('text', x + 89, top - 139 + 23 * row, 0.75, text,
+                        WHITE))
+        for row, text in enumerate(('Yes', 'No')):
+            out.append(('text', x + 110, top - 14 + 23 * row, 0.75, text,
+                        WHITE))
+        out.append(sprite('window', x + 92, top - 14 + 23 * self.m_row, 86,
+                          (16, 48, 31, 64)))
+
+
 class c_challenger:
-    """The last one is only a shadow until the match."""
+    """The last one is only a shadow until it is taken on (app 35)."""
 
     def __init__(self, run):
         self.m_number = run.m_opponents[run.m_place]
-        self.m_age, self.m_over, self.m_sounds = 0, False, []
+        self.m_over, self.m_answer, self.m_sounds = False, None, []
+        self.m_manager = _c_manager()
+        self.m_manager.start(_c_challenge_page(self), 0.0, 0.0)
+        self.m_manager.update(())
 
-    def step(self, _pressed=()):
-        self.m_age += 1
-        self.m_over = self.m_age >= CHALLENGE
+    def step(self, pressed=()):
+        self.m_sounds = []
+        self.m_manager.update(frozenset(pressed))
+        self.m_over = not (
+            self.m_manager.busy() or self.m_manager.m_switch)
 
     def sprites(self):
         return []
 
     def shade(self):
-        return max(0.0, 1 - min(self.m_age, CHALLENGE - self.m_age) / 15)
+        return 0.0
 
     def letters(self):
-        return [
-            sprite('shadow %d' % self.m_number, 128.0, 60.0, 50,
-                   (0, 0, 256, 256), (4.0, 2.0, 4.0, 1.0), anchor=TOP_LEFT),
-            sprite('result', 256.0, 350.0, 51, (0, 0, 212, 32),
-                   anchor=CENTRE),
-            sprite('result', 256.0, 384.0, 51, (0, 32, 172, 64),
-                   anchor=CENTRE)]
+        out = []
+        self.m_manager.draw(out)
+        return out
