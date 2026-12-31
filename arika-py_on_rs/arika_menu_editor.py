@@ -810,6 +810,11 @@ class c_menu_editor(W.QWidget):
         self.m_canvas.setFocus()
         return True
 
+    def wait_to_boot(self):
+        """The first screen of the game, which begins when one likes."""
+        self.set_native(True)
+        return self.m_boot.wait()
+
     def close_boot(self):
         """The title is over: the main menu fades in."""
         self.m_stopped = False
@@ -1182,6 +1187,9 @@ class c_menu_editor(W.QWidget):
 
     def press_play(self):
         """The Play button: a paused menu stays paused when shown again."""
+        if self.m_boot.m_waits:
+            self.m_boot.open()
+            return
         self.toggle_play()
         self.m_stopped = not self.m_playing
         if self.m_stopped:
