@@ -486,6 +486,7 @@ class c_fighter:
         self.m_ball = None                  # one that it may call back
         self.m_grown = 1.0                  # how much larger it is now
         self.m_unseen = False               # flag 0x100, in a move
+        self.m_keeps_view = False           # 0x3C8: the camera stays there
         self.m_unbeaten = False             # in training
         self.m_endless_ki = self.m_endless_super = False
         self.m_power = self.m_tougher = 0.0     # won in Z Survivor
@@ -848,7 +849,7 @@ class c_fighter:
             self.m_careful = self.m_landed = False
             self.m_presses, self.m_glow, self.m_next = [], None, None
             self.m_worn, self.m_grown = None, 1.0
-            self.m_unseen = False
+            self.m_unseen = self.m_keeps_view = False
             if self.m_ball is not None:             # 0x2133C0
                 self.m_ball.m_steered = False
             self.m_open = False
@@ -878,6 +879,7 @@ class c_fighter:
             self.m_stance = GROUND
         elif before == HIT:
             self.m_careful = self.m_still = False
+            self.m_worn = None                      # 0x3156C0
         elif before in REACTIONS:
             self.m_careful = self.m_still = False
             if before in (CATCHES, KEEPS):
@@ -1189,7 +1191,8 @@ class c_fighter:
             return None
         hit = hits[self.m_hit]
         if self.m_state == GRABS or self.m_clutch is not None:
-            return None if frame < hit.m_first or again else hit
+            return None if frame < hit.m_first or again or (
+                hit.m_flags & NO_BLOW and not hit.m_flags & GRABBING) else hit
         return None if frame < hit.m_first or not hit.m_spheres or (
             not again and hit.m_flags & (FOR_THROWS | HOLDS_NOTHING)) else hit
 

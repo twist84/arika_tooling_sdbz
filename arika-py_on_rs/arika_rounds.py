@@ -49,6 +49,7 @@ class c_rounds:
         for gauges, wins in zip(self.m_gauges, self.m_wins):
             gauges.m_wins = wins
         self.m_phase, self.m_age, self.m_slow = BEGIN, 0, 0
+        self.m_every = 2                            # frames for one
         self.m_left, self.m_winner, self.m_next = self.m_seconds, None, False
         self.m_words = c_words(ROUND, FINAL if self._is_final() else (
             self.m_before))
@@ -69,7 +70,12 @@ class c_rounds:
 
     def moves(self):
         """Half as fast after a knockout: do the fighters move now?"""
-        return not self.m_slow or bool(self.m_slow % 2)
+        return not self.m_slow or self.m_slow % self.m_every == 1
+
+    def slows(self, frames, every):
+        """0x2D5220: a move may ask for it, but not after a knockout."""
+        if not self.m_slow and self.m_phase == FIGHT:
+            self.m_slow, self.m_every = frames, every
 
     def step(self, moved=True):
         """One frame; `moved` tells whether the fighters did."""
@@ -104,6 +110,7 @@ class c_rounds:
             for what, *rest in fighter.m_news:
                 if what == 'hurt' and down[index]:
                     self.m_slow = SLOWER if rest[1] & LONG_SHOW else SLOW
+                    self.m_every = 2
             fighter.m_counts = False
             # Who knocked the other out may still move.
             fighter.m_held = not any(down) or self.m_winner != index

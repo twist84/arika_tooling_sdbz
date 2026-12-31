@@ -64,9 +64,10 @@ def model(name):
 TAUGHT_MODELS = {
     8: 'e02245', 14: 'e09251', 17: 'e03254', 19: 'e05256', 22: 'e10346',
     31: 'e04268', 35: 'e11272', 40: 'e22276', 63: 'e01300', 64: 'e01301',
-    65: 'e02302', 67: 'e09304', 69: 'e03306', 70: 'e03307', 71: 'e05308',
-    72: 'e05309', 82: 'e12319', 90: 'e11379', 133: 'e01370', 135: 'e02372',
-    137: 'e03253', 145: 'e02340', (2, 66): 'e02303', (4, 66): 'e04314'}
+    65: 'e02302', 67: 'e09304', 68: 'e09305', 69: 'e03306', 70: 'e03307',
+    71: 'e05308', 72: 'e05309', 82: 'e12319', 90: 'e11379', 133: 'e01370',
+    135: 'e02372', 137: 'e03253', 143: 'e12349', 145: 'e02340',
+    (2, 66): 'e02303', (4, 66): 'e04314'}
 TAUGHT_FLARES = {
     57: 'eff/e27/e27294', 78: 'eff/e04/e04315', 86: 'eff/e01/e01323',
     89: 'eff/e00/e00326', 133: 'eff/e01/e01370', 141: 'eff/e04/e04378',
@@ -1858,6 +1859,88 @@ class c_charged(c_shot):
             level=self.m_began + 1, look='e03254', pitch=0.0,
             power=self.m_power))
         self.m_owner.sound_far(58)
+
+
+class c_column(c_shot):
+    """0x3AEB30, 0x3AF070: goes off high above the feet."""
+    STAYS, m_rises, HIGH, UPRIGHT = True, None, 70.0, True
+
+    def __init__(self, *arguments, **more):
+        super().__init__(*arguments, **more)
+        self.m_data = data = copy.copy(self.m_data)
+        data.m_radius = data.m_wide = 30.0          # 0x3AEE40
+        data.m_stage = 10.0
+        self.m_shown, self.m_phase = 0.5, 0
+        self.m_sizes = {name: [1.0, 1.0] for name in 'ABCD'}
+        self.m_more = {name: [1.0, 1.0] for name in 'ABCD'}
+
+    def rise(self):
+        return self.m_level + (self.m_count == self.m_data.m_count)
+
+    def fly(self):
+        self.m_from = self.m_place
+        if self.m_life <= 0:
+            self.m_state = GONE
+        elif self.m_phase != 2:
+            self._widens()
+        elif self.m_age >= 45:
+            self.m_phase = 3
+
+    def _widens(self):
+        first = not self.m_phase
+        self.m_shown = max(0.0, self.m_shown - (0.05 if first else 0.0125))
+        for name, more in self.m_more.items():
+            if not first:
+                more[0] -= 0.05
+            for axis in (0, 1):
+                self.m_sizes[name][axis] += more[axis]
+        if first and self.m_age >= 5:
+            self.m_phase, self.m_more = 1, {
+                'A': [0.25, 0.25], 'B': [0.15, 0.1], 'C': [0.15, 0.1],
+                'D': [0.15, 0.5]}
+        elif self.m_age >= {1: 15, 3: 55}.get(self.m_phase, math.inf):
+            self.m_phase += 1
+
+    def part(self, name):
+        across, along = self.m_sizes.get(name[-1], (1.0, 1.0))
+        return 2 * self.m_age, (max(0.0, across),) * 2 + (
+            along,), self.m_shown
+
+    def pieces(self):
+        middle = self.m_place + (0.0, self.HIGH, 0.0)
+        return [(middle, middle)]
+
+
+class c_cage:
+    """0x211A20: a ball, at first over who makes it and then around who is
+    caught."""
+    TURNS = math.radians(2.5)               # about each axis, in a frame
+
+    def __init__(self, fighter, look):
+        self.m_fighter, self.m_look = fighter, look
+        self.m_bone, self.m_offset = 'Ground', (0.0, 11.0, 8.0)
+        self.m_large, self.m_yaw, self.m_pitch = 0.0, 0.0, 0.0
+        self.m_age = 0
+        self.m_state, self.m_shown = FLIES, 1.0
+        self.m_spin, self.m_size = (0.0, 0.0, 0.0), (1.0, 1.0, 1.0)
+
+    m_place = property(lambda self: self.m_fighter.reach(
+        self.m_fighter, self.m_bone, self.m_offset))
+
+    def closes(self, fighter):
+        """Around somebody."""
+        self.m_fighter, self.m_bone = fighter, 'Center'
+        self.m_offset = 0.0, 0.0, 0.0
+
+    def turn(self):
+        self.m_yaw += self.TURNS
+        self.m_pitch += self.TURNS
+
+    def shows(self, name):
+        return self.m_large > 0 and not name.startswith('Fi')
+
+    def seen(self, _name):
+        return [(0.0, 0.0, (self.m_large,) * 3, 1.0)]
 
 
 class c_left_behind(c_shot):

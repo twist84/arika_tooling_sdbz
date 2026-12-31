@@ -513,6 +513,9 @@ class c_fight_view:
         place = self._aimed(matrix, shot) @ place_matrix(
             (0, 0, 0), (*(axis * math.sin(half)), math.cos(half)),
             shot.m_size)
+        if getattr(shot, 'UPRIGHT', False):         # ahead becomes up
+            place = place @ place_matrix((0, 0, 0), (
+                -math.sqrt(0.5), 0, 0, math.sqrt(0.5)))
         facing = self._facing()
         for batch in actor.m_batches:
             if not shot.shows(batch['name']):

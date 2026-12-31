@@ -20,6 +20,7 @@ GRABBED = {*range(32, 36), 43, *range(45, 50), *range(52, 56), 61,
 # Reactions of somebody let go: a flight, onto the back, down, once more up.
 THROWN, FLOORED, SENT_DOWN, SKIPS, BOUNCES = 16, 22, 24, 25, 27
 LANDS = 17
+CAGED = 21                              # in a ball, until the floor
 SLAMMED = 28                            # like BOUNCES, with a ring
 # Reactions out of which a long arm still takes somebody.
 FLYING = {6, 10, 11, 12, 13, 15, 18, 19}

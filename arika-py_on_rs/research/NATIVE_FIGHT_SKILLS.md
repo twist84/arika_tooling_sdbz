@@ -117,6 +117,22 @@ And two of Gohan:
   Each flies in a bow (`0x3C3F90`) to where the opponent was when the move began.
   Ahead or back held makes the next one 1.4 or 0.6 times as fast.
 
+Three take the opponent with their hands and have cameras of their own, scripts 6 to 9
+of `spt/ply/plNN.spt`:
+
+- Kind 68 of 9 (`0x211A20`, `0x212D30`): the opponent is caught in a ball and goes up
+  with him; up and down held turn both, 3 degrees in a frame (`0x2125E0`). Then it is
+  thrown down in the ball, reaction 21 (`0x3155D0`), until the floor.
+  Not here: out of another move (flag `0x4000000`, `0x1FA440`) he keeps his speed.
+- Kind 143 of 12 (`0x227190`, `0x227BC0`): throws the opponent up, and a column
+  (`0x3AEB30`) goes off 70 above his feet. It hits from there with a radius of 30.
+- Kind 83 of 22 (`0x217A80`, `0x218B00`): up, after it, and down. Who enters up, down
+  and both buttons (`0x481B10`) until the last blow hits harder. Then a third of the
+  speed for 30 frames (`0x2D5220`).
+
+While 143 and 83 go on, the camera of the match keeps its direction (`0x3C8` flag 1,
+`0x2B3B00`). A hit with the flag `0x1000000` that comes before the hands is no blow.
+
 ## Moves for everybody (`0x49F720`)
 
 A card can teach 20 moves to any fighter. 17 of them are special moves that another

@@ -512,6 +512,8 @@ class c_fight:
                         self.film(index, *rest)
                     elif what == 'cut':
                         self._cut(index)
+                    elif what == 'slow':
+                        self.m_rounds.slows(*rest, 3)
             if self.m_planet is not None:
                 self.m_planet.step(self.m_camera.m_target)
                 self.m_walls.move(self.m_planet.parts())
