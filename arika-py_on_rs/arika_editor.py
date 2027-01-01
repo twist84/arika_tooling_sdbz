@@ -34,6 +34,8 @@ from arika_start_page import c_start_page
 from arika_window_layout import CENTRE_MINIMUM,fit_shown_tab,reset_docks,scrolling
 from arika_models import local_matrix,multiply
 from arika_scene_state import node_state,hidden_nodes,selection_nodes,transform_locks
+from arika_editor_animation import c_animation_tools
+from arika_editor_stage_state import c_stage_state_tools,c_stage_state_view
 
 NAVIGATION_HELP='MMB orbit · Shift+MMB pan · Ctrl+MMB zoom · Wheel zoom · Home frame all · Numpad . frame selected · Numpad 1/3/7 views · Numpad 5 perspective/ortho'
 
@@ -257,7 +259,7 @@ class c_navigation_gizmo(W.QWidget):
         self.m_viewport.zoom(-(event.angleDelta().y() or event.pixelDelta().y())/1200);event.accept()
 
 
-class c_viewport(QRenderWidget):
+class c_viewport(c_stage_state_view,QRenderWidget):
     selected=C.Signal(int)
     selection_requested=C.Signal(int,bool)
     selection_all=C.Signal(bool)
@@ -272,6 +274,7 @@ class c_viewport(QRenderWidget):
         self.m_selection=set()
         self.m_isolated=None
         self.m_options=dict(grid=True,axes=True,highlight=True,cull=False,background=DEFAULT_BACKGROUND)
+        self.start_stage_state()
         self.m_mode='Textured';self.m_collision=False;self.m_last=None;self.m_press=None;self.m_error=''
         self.m_orthographic=False;self.m_axis_view=False;self.m_dragged=False
         self.m_navigation_start=None;self.m_gizmo_mode='move';self.m_show_gizmo=True;self.m_gizmo_drag=None;self.m_gizmo_hover=None
@@ -305,6 +308,7 @@ class c_viewport(QRenderWidget):
             background=project.background_rgba() if project is not None and hasattr(project,'background_rgba') else None
             self.m_options['background']=background or DEFAULT_BACKGROUND
             self.m_stage_background_key=key
+        self.set_stage_state(project)
         self.m_project=project;self.m_world_cache=None;self.m_upload=True;self.m_geometry=geometry;self.m_fit=fit or self.m_fit;self.request_draw()
 
     def draw_frame(self):
@@ -319,6 +323,7 @@ class c_viewport(QRenderWidget):
                 if hasattr(self.window(),'statusBar'):
                     count=len(self.m_renderer.m_instances)
                     self.window().statusBar().showMessage('WebGPU ready: %d mesh instances. MMB orbit | Shift+MMB pan | Wheel zoom'%count)
+            self.draw_stage_state()
             width,height=self.get_physical_size()
             self.m_renderer.render(width,height,self.m_yaw,self.m_pitch,self.m_center,self.m_distance,self.m_mode,self.m_selection or self.m_selected,self.m_collision,orthographic=self.m_orthographic,isolated=self.m_isolated,options=self.m_options,gizmo=self.gizmo_state())
             self.m_error=''
@@ -362,8 +367,8 @@ class c_viewport(QRenderWidget):
                 if 0<=index<len(nodes):collect(index)
             if not allowed:return
         points=[]
-        hidden=getattr(self.m_renderer,'m_hidden',None)
-        if hidden is None:hidden=hidden_nodes(self.m_project.m_document)
+        # The renderer's copy is only refreshed by the next draw.
+        hidden=self.effective_hidden_nodes()
         scope=None
         if self.m_isolated is not None:
             if self.m_renderer is not None and hasattr(self.m_renderer,'selection_nodes_cached'):
@@ -816,8 +821,7 @@ class c_viewport(QRenderWidget):
             self.m_gizmo_drag=None;self.unsetCursor();self.m_last=None;self.m_press=None;self.m_navigation_start=None;self.request_draw();return
         if e.button()==C.Qt.MouseButton.LeftButton and self.m_press is not None and not self.m_dragged and not self.m_navigation_start and self.m_renderer:
             width,height=self.get_physical_size();index=self.m_renderer.pick(int(e.position().x()*width/max(1,self.width())),int(e.position().y()*height/max(1,self.height())))
-            hidden=getattr(self.m_renderer,'m_hidden',None) if self.m_renderer is not None else None
-            if hidden is None:hidden=hidden_nodes(self.m_project.m_document) if self.m_project else set()
+            hidden=self.effective_hidden_nodes()
             if self.m_isolated is not None and self.m_project:
                 scope=(self.m_renderer.selection_nodes_cached(self.m_isolated)
                     if self.m_renderer is not None and hasattr(self.m_renderer,'selection_nodes_cached')
@@ -834,6 +838,8 @@ class c_viewport(QRenderWidget):
     def wheelEvent(self,e):self.zoom(-(e.angleDelta().y() or e.pixelDelta().y())/1200);e.accept()
     def keyPressEvent(self,e):
         key=e.key();mods=e.modifiers();pad=bool(mods&C.Qt.KeyboardModifier.KeypadModifier)
+        if getattr(self,'m_animation_readonly',False) and key in (C.Qt.Key.Key_Delete,C.Qt.Key.Key_X,C.Qt.Key.Key_G,C.Qt.Key.Key_R,C.Qt.Key.Key_S,C.Qt.Key.Key_T):
+            e.accept();return
         if self.m_gizmo_drag is not None:
             drag=self.m_gizmo_drag
             if key==C.Qt.Key.Key_Escape:
@@ -1171,7 +1177,7 @@ class c_outliner_tree(W.QTreeWidget):
             editor.statusBar().showMessage(str(error))
         event.accept()
 
-class c_scene_editor(W.QMainWindow):
+class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
     def __init__(self):
         super().__init__();self.m_settings=c_editor_settings();self.m_project=None;self.m_project_path=None;self.m_index=None;self.m_material=-1;self.m_items={};self.m_color=[1,1,1,1];self.m_audio=-1
         self.m_transform_orientation='local';self.m_pivot_mode='median';self.m_cursor_location=[0.0,0.0,0.0];self.m_cursor_axes=[[1.,0.,0.],[0.,1.,0.],[0.,0.,1.]];self.m_custom_orientation_axes=None;self.m_snap_steps={'move':1.0,'rotate':15.0,'scale':0.1}
@@ -1180,6 +1186,7 @@ class c_scene_editor(W.QMainWindow):
         self.m_motion_time=0.0;self.m_motion_duration=0.0;self.m_motion_playing=False;self.m_motion_timer=None
         self.m_virtual=False;self.m_virtual_files={};self.m_modified_files=set();self.m_loaded_models=set()
         self.m_font_font=None;self.m_font_data=None
+        self.start_stage_state();self.start_animations()
         self.setWindowTitle('Arika Editor');self.resize(1400,900);self.m_view=c_viewport();self.m_view.selection_requested.connect(self.select_view);self.m_view.selection_all.connect(self.select_all);self.m_view.delete_requested.connect(self.delete_selected);self.m_view.transform_changed.connect(self.sync_selection);self.m_view.gizmo_mode_requested.connect(self.set_gizmo_mode)
         self.m_views=W.QStackedWidget();self.m_views.addWidget(self.m_view);self.m_material_view=c_viewport();self.m_material_view.m_show_gizmo=False;self.m_material_view.m_options.update(grid=False,axes=False);self.m_views.addWidget(self.m_material_view)
         texture_panel=W.QWidget();texture_layout=W.QVBoxLayout(texture_panel);self.m_texture_info=W.QLabel('Choose a texture');texture_layout.addWidget(self.m_texture_info);self.m_texture_view=c_texture_view();texture_layout.addWidget(self.m_texture_view);self.m_views.addWidget(texture_panel)
@@ -1318,6 +1325,7 @@ class c_scene_editor(W.QMainWindow):
         for label,key in [('Floor grid','grid'),('World axes','axes'),('Selection highlight','highlight'),('Backface culling','cull')]:
             action=options.addAction(label);action.setCheckable(True);action.toggled.connect(lambda checked,key=key:self.viewport_option(key,checked));self.m_option_actions[key]=action
         options.addSeparator();self.m_projection_action=options.addAction('Orthographic projection');self.m_projection_action.setCheckable(True);self.m_projection_action.toggled.connect(self.projection)
+        self.build_stage_state_menu(options)
         options.addAction('Stage background…').triggered.connect(self.stage_background)
         options.addAction('Background color…').triggered.connect(self.background_color)
         options.aboutToShow.connect(self.sync_view_controls)
@@ -1416,7 +1424,7 @@ class c_scene_editor(W.QMainWindow):
         self.m_motion_dur=W.QLabel('0:00');mcl.addWidget(self.m_motion_dur)
         mpl.addWidget(mctrl);mpl.addStretch()
         tabs.addTab(motion_panel,'Motion');self.m_properties_tabs=tabs
-        self.m_texture_browser=arika_theme.c_list('The textures of an opened stage, model or project');self.m_texture_browser.setViewMode(W.QListView.ViewMode.IconMode);self.m_texture_browser.setIconSize(C.QSize(64,64));self.m_texture_browser.setGridSize(C.QSize(110,100));self.m_texture_browser.setResizeMode(W.QListView.ResizeMode.Adjust);self.m_texture_browser.currentRowChanged.connect(self.browse_texture)
+        self.m_texture_browser=arika_theme.c_list('The textures of an opened stage, model or project');self.m_texture_browser.setViewMode(W.QListView.ViewMode.IconMode);self.m_texture_browser.setIconSize(C.QSize(64,64));self.m_texture_browser.setGridSize(C.QSize(110,100));self.m_texture_browser.setResizeMode(W.QListView.ResizeMode.Adjust);self.m_texture_browser.currentRowChanged.connect(self.show_browsed_texture);self.m_texture_browser.itemClicked.connect(lambda item:self.browse_texture(self.m_texture_browser.row(item)));self.m_texture_browser.itemActivated.connect(lambda item:self.browse_texture(self.m_texture_browser.row(item)))
         dock=W.QDockWidget('Properties',self);dock.setObjectName('scene_properties');dock.setWidget(tabs);self.addDockWidget(C.Qt.DockWidgetArea.RightDockWidgetArea,dock);self.m_properties_dock=dock
         self.splitDockWidget(self.m_outliner_dock,dock,C.Qt.Orientation.Vertical)
         self.m_assets_dock=W.QDockWidget('Textures',self);self.m_assets_dock.setObjectName('scene_assets');self.m_assets_dock.setWidget(self.m_texture_browser);self.addDockWidget(C.Qt.DockWidgetArea.BottomDockWidgetArea,self.m_assets_dock)
@@ -1433,6 +1441,7 @@ class c_scene_editor(W.QMainWindow):
         self.m_preview_image=W.QLabel('No preview');self.m_preview_image.setAlignment(C.Qt.AlignmentFlag.AlignCenter)
         self.m_preview_stack=W.QStackedWidget();self.m_preview_stack.addWidget(self.m_preview);self.m_preview_stack.addWidget(self.m_preview_image)
         dockp=W.QDockWidget('Preview',self);dockp.setObjectName('preview_dock');dockp.setWidget(self.m_preview_stack);self.addDockWidget(C.Qt.DockWidgetArea.BottomDockWidgetArea,dockp);self.m_preview_dock=dockp
+        self.build_animation_timeline()
         # --- Script Viewer dock ---
         self.m_script_list=W.QListWidget();self.m_script_list.setSelectionMode(W.QAbstractItemView.SelectionMode.SingleSelection)
         self.m_script_list.currentItemChanged.connect(self._script_selected)
@@ -1467,6 +1476,7 @@ class c_scene_editor(W.QMainWindow):
         file_menu=self.menuBar().addMenu('File')
         file_menu.addAction('Add character…').triggered.connect(self.add_character)
         file_menu.addAction('Add example Goku').triggered.connect(self.add_example_character)
+        file_menu.addAction('Add animated character (MDL/PMT or glTF)…').triggered.connect(self.add_animated_character)
         file_menu.addSeparator()
         for title,shortcut,callback in [('Open…','Ctrl+O',self.open_file),('Open archive…','',self.open_archive),('Open stage…','',self.open_stage),('Open project…','',self.open_project)]:
             action=file_menu.addAction(title);action.triggered.connect(callback)
@@ -1512,6 +1522,30 @@ class c_scene_editor(W.QMainWindow):
                 texture,_=W.QFileDialog.getOpenFileName(self,'Optional character textures (Cancel for untextured)','','Character textures (*.pix)')
                 texture=texture or None
         self.import_character(path,texture)
+
+    def add_animated_character(self):
+        if not self.m_project:
+            self.statusBar().showMessage('Open a stage or project first.');return
+        path,_=W.QFileDialog.getOpenFileName(self,'Import animated character','','Character models (*.mdl *.gltf *.glb)')
+        if not path:return
+        motion_path=None
+        if Path(path).suffix.lower()=='.mdl':
+            motion_path,_=W.QFileDialog.getOpenFileName(self,'Choose character RFSM motions','','RFSM motion packages (*.pmt)')
+            if not motion_path:return
+        try:
+            from arika_scene_characters import load_skinned_character
+            self.stop_animation_preview()
+            character=load_skinned_character(path,motion_path=motion_path)
+            if not character.get('animations'):
+                raise ValueError('This character contains no glTF animation clips')
+            index=self.m_project.add_character(
+                character,Path(path).stem,translation=[self.m_view.m_center[0],0,self.m_view.m_center[2]],
+                skinned=True,
+            )
+            self.populate();self.select_view(index)
+            self.m_animation_dock.show()
+            self.statusBar().showMessage('Animated character imported. Select a clip in the Animation Timeline.')
+        except Exception as error:self.fail(error)
 
     def add_example_character(self):
         import arika_scene_characters as characters
@@ -1622,7 +1656,7 @@ class c_scene_editor(W.QMainWindow):
         reset_docks(
             self,
             right=((self.m_outliner_dock,260),(self.m_properties_dock,440)),
-            bottom=(self.m_assets_dock,self.m_audio_dock,self.m_preview_dock),
+            bottom=(self.m_assets_dock,self.m_audio_dock,self.m_preview_dock,self.m_animation_dock),
             left=(self.m_archive_dock,),
             shown=[dock for dock in self.findChildren(W.QDockWidget) if dock.objectName() in panels])
 
@@ -2789,7 +2823,7 @@ class c_scene_editor(W.QMainWindow):
             self.m_tree_scroll_layout.setContentsMargins(margins)
 
     def populate(self,fit=False):
-        self.work()
+        self.stop_animation_preview();self.work()
         previous=set(self.m_view.m_selection) if not fit else set();active=self.m_index
         self.m_tree.blockSignals(True);self.m_tree.clear();self.m_items={};doc=self.m_project.m_document
         self.m_scene_status.setText('%d objects | %d materials | %d textures | %d audio'%(len(doc.get('nodes',[])),len(doc.get('materials',[])),len(doc.get('textures',[])),len(doc.get('audios',[]))))
@@ -2812,7 +2846,8 @@ class c_scene_editor(W.QMainWindow):
         self.m_materials.blockSignals(False);self.m_view.set_project(self.m_project,fit);self.m_object_view.set_project(self.m_project,True);self.m_index=None;self.m_material=-1;self.m_audio=-1;self.refresh_texture_browser();self.refresh_audio_browser()
         if fit:self.m_view.m_isolated=None
         if doc['materials']:self.m_materials.setCurrentRow(0)
-        self.sync_selection()
+        self.sync_selection();self.refresh_animation_list()
+
     def select_view(self,index,additive=False):
         self.m_tree.blockSignals(True)
         if not additive:self.m_tree.clearSelection()
@@ -2910,7 +2945,8 @@ class c_scene_editor(W.QMainWindow):
         self.m_project.set_node_state(targets,**state)
         for view in (self.m_view,self.m_material_view,self.m_object_view):
             r=getattr(view,'m_renderer',None)
-            if r is not None:r.m_hidden=hidden_nodes(self.m_project.m_document)
+            view.m_authored_hidden=hidden_nodes(self.m_project.m_document)
+            if r is not None:r.m_hidden=view.effective_hidden_nodes()
         self.m_tree.blockSignals(True)
         for index,item in self.m_items.items():
             flags=node_state(self.m_project.m_document,index)
@@ -3414,10 +3450,17 @@ class c_scene_editor(W.QMainWindow):
             item=W.QListWidgetItem(G.QIcon(pix),'%d: %s\n%d x %d'%(i,image.get('name','PIX'),pix.width(),pix.height()));item.setData(C.Qt.ItemDataRole.UserRole,i);self.m_texture_browser.addItem(item)
         self.m_texture_browser.blockSignals(False)
     def browse_texture(self,index):
+        """Open the page of a texture that somebody chose."""
+        if not self.m_project or index<0:return
+        self.show_browsed_texture(index)
+        if self.m_view_mode.currentIndex()!=2:self.m_view_mode.setCurrentIndex(2)
+
+    def show_browsed_texture(self,index):
+        """Only put it there; a list that gets the focus chooses one by itself."""
         if not self.m_project or index<0:return
         image=self.m_project.m_document['images'][self.m_project.m_document['textures'][index]['source']];pix=G.QPixmap();pix.loadFromData(base64.b64decode(image['uri'].split(',',1)[1]))
         self.m_texture_info.setText('Texture %d — %s — %d × %d — wheel zoom / drag pan'%(index,image.get('name','PIX texture'),pix.width(),pix.height()));self.m_texture_view.set_image(pix)
-        if self.m_view_mode.currentIndex()!=2:self.m_view_mode.setCurrentIndex(2)
+
     def refresh_material_preview(self):
         if not self.m_project or self.m_material<0:return
         from types import SimpleNamespace
@@ -3555,6 +3598,7 @@ class c_scene_editor(W.QMainWindow):
         for view in (self.m_view,self.m_object_view):view.m_cursor_location=list(self.m_cursor_location);view.m_cursor_axes=[list(a) for a in self.m_cursor_axes];view.request_draw()
 
     def sync_view_controls(self):
+        self.sync_stage_state_controls()
         view=self.active_view()
         self.m_shading_mode.blockSignals(True);self.m_shading_mode.setCurrentText(view.m_mode);self.m_shading_mode.blockSignals(False)
         self.m_collision_toggle.blockSignals(True);self.m_collision_toggle.setChecked(view.m_collision);self.m_collision_toggle.blockSignals(False)

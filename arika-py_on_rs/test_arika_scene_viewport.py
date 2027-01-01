@@ -15,7 +15,7 @@ class ViewportLoopTests(unittest.TestCase):
         code = r'''
             from PySide6 import QtCore as C, QtWidgets as W
             from types import SimpleNamespace
-            import arika_scene_editor as editor
+            import arika_editor as editor
 
             class Renderer:
                 def __init__(self, canvas):
@@ -38,6 +38,7 @@ class ViewportLoopTests(unittest.TestCase):
             app = W.QApplication([])
             window = editor.c_scene_editor()
             window.show()
+            window.go_to(0)
             project = SimpleNamespace(m_document={})
             window.m_view.set_project(project, fit=True)
             failures = []

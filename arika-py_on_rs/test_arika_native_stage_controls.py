@@ -174,7 +174,7 @@ class NativeStageInitialStateTests(unittest.TestCase):
         os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
         from types import SimpleNamespace
         from PySide6 import QtWidgets as W
-        from arika_scene_editor import c_scene_editor
+        from arika_editor import c_scene_editor
         app=W.QApplication.instance() or W.QApplication([])
         editor=c_scene_editor()
         scene=parse_stg(controlled_stage_fixture())

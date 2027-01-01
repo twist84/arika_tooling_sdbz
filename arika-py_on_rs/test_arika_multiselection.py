@@ -15,7 +15,7 @@ class MultiSelectionTests(unittest.TestCase):
             from pathlib import Path
             import tempfile
             import numpy as np
-            import arika_scene_editor as e
+            import arika_editor as e
             from arika_scene_project import c_scene_project
             from test_arika_stages import scene_project_file
             class Renderer:
@@ -85,9 +85,9 @@ class MultiSelectionTests(unittest.TestCase):
                     assert w.m_project.m_stage.m_data==before, 'Locked transform was applied'
                     w.change_node_state(locked=False)
                     assert not any(f.isReadOnly() for f in w.m_fields)
-                    w.m_items[a].setCheckState(2,C.Qt.CheckState.Checked)
+                    w.m_items[a].setData(2,e.LOCK_ROLE,True)
                     assert all(f.isReadOnly() for f in w.m_fields)
-                    w.m_items[a].setCheckState(1,C.Qt.CheckState.Unchecked)
+                    w.m_items[a].setData(1,e.SHOW_ROLE,False)
                     assert a in hidden_nodes(w.m_project.m_document)
                     view.frame(False);assert abs(view.m_center[0]-100)<1e-5
                     click(a);assert not view.m_selection, 'Hidden object was picked from stale ID buffer'
@@ -97,7 +97,9 @@ class MultiSelectionTests(unittest.TestCase):
                     view.frame(False);assert abs(view.m_center[0])<1e-5
                     click(b);assert not view.m_selection, 'Object outside Local View was picked'
                     view.toggle_local_view();assert view.m_isolated is None
-                except Exception as error:failures.append(repr(error))
+                except Exception:
+                    import traceback
+                    failures.append(traceback.format_exc())
                 app.quit()
             C.QTimer.singleShot(200,check);C.QTimer.singleShot(3000,app.quit)
             app.exec();assert not failures,failures

@@ -15,7 +15,7 @@ class NavigationTests(unittest.TestCase):
             from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
             from types import SimpleNamespace
             import numpy as np
-            from arika_scene_editor import c_viewport
+            from arika_editor import c_viewport
             app=W.QApplication([])
             v=c_viewport();v.resize(800,600)
             left=C.Qt.MouseButton.LeftButton;middle=C.Qt.MouseButton.MiddleButton

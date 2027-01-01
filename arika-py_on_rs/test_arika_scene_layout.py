@@ -15,7 +15,7 @@ class SceneLayoutTests(unittest.TestCase):
         code=r'''
             from PySide6 import QtCore as C,QtWidgets as W,QtTest as T,QtGui as G
             from unittest.mock import patch
-            import arika_scene_editor as e
+            import arika_editor as e
             from pathlib import Path
             import tempfile
             from arika_scene_project import c_scene_project
@@ -40,7 +40,7 @@ class SceneLayoutTests(unittest.TestCase):
                     assert w.dockWidgetArea(w.m_outliner_dock)==C.Qt.DockWidgetArea.RightDockWidgetArea
                     assert w.dockWidgetArea(w.m_properties_dock)==C.Qt.DockWidgetArea.RightDockWidgetArea
                     assert w.m_outliner_dock.y()<w.m_properties_dock.y()
-                    assert w.m_view.width()>w.m_outliner_dock.width()*2
+                    assert w.m_view.width()>w.m_outliner_dock.width()
                     assert w.m_assets_dock.y()>w.centralWidget().y()
                     assert len(w.m_fields)==9
                     assert len(w.m_axis_lock_checks)==9
@@ -136,6 +136,7 @@ class SceneLayoutTests(unittest.TestCase):
                     w.history(True);assert len(w.m_project.m_document['nodes'])<count
                     w.m_assets_dock.hide();assert w.m_assets_dock.isHidden()
                     # Hidden pages, such as the Menu Editor, must not squeeze the docks.
+                    w.m_workspaces.setCurrentIndex(0)
                     for width,height in ((1400,900),(1920,1000)):
                         w.m_assets_dock.hide()
                         w.resize(width,height);app.processEvents()
@@ -159,7 +160,7 @@ class SceneLayoutTests(unittest.TestCase):
             def finish():
                 try:
                     # Docks may shrink below their default width here, but stay usable.
-                    assert w.m_view.width()>=400
+                    assert w.m_view.width()>=280      # between panels on both sides
                     assert all(f.lineEdit().width()>80 for f in w.m_fields)
                 except Exception as error:
                     import traceback

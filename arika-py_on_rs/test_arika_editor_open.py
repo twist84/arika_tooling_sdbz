@@ -2,7 +2,10 @@
 import importlib.util
 import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
+import textwrap
 import unittest
 from unittest import mock
 
@@ -48,6 +51,56 @@ class c_open_tests(unittest.TestCase):
         window.fail.assert_not_called()
         window.m_preview.setPlainText.assert_called_once_with(
             fonts.font_info_text.return_value)
+
+    def test_the_clips_of_a_character_play_and_stop(self):
+        """In a process of its own, as it has a whole window."""
+        code = """
+            from PySide6 import QtWidgets as W
+            app = W.QApplication([])
+            from types import SimpleNamespace as N
+            from unittest import mock
+            import arika_editor as e
+            import arika_editor_animation as a
+            window = e.c_scene_editor()
+            window.show()
+            assert window.m_animation_dock.isHidden()
+            shown = []
+            for view in (window.m_view, window.m_object_view):
+                view.set_project = lambda project, **more: shown.append(project)
+            window.m_project = N(m_document=dict(
+                animations=[dict(name='walk')]), m_changed=False)
+            window.refresh_animation_list()
+            assert [window.m_animation_combo.itemText(index) for index in (
+                range(window.m_animation_combo.count()))][1:] == ['walk']
+            preview = N(m_duration=2.0, seek=lambda at: at, m_project='posed')
+            with mock.patch.object(
+                    a, 'c_animation_preview', return_value=preview):
+                window.m_animation_combo.setCurrentIndex(1)
+            assert shown[-2:] == ['posed'] * 2
+            assert window.m_view.m_animation_readonly
+            assert not window.m_tree.isEnabled()
+            window.m_animation_slider.setValue(500)
+            assert window.m_animation_label.text() == '1.00 / 2.00 s'
+            window.play_animation()
+            assert window.m_animation_timer.isActive()
+            window.stop_animation_preview()
+            assert not window.m_animation_timer.isActive()
+            assert shown[-2:] == [window.m_project] * 2
+            assert window.m_tree.isEnabled()
+            assert not window.m_view.m_animation_readonly
+            print('checked', flush=True)
+            import os
+            os._exit(0)
+        """
+        with tempfile.TemporaryDirectory() as home:
+            result = subprocess.run(
+                [sys.executable, '-c', textwrap.dedent(code)],
+                cwd=Path(__file__).parent, capture_output=True, text=True,
+                timeout=60, env=dict(
+                    os.environ, HOME=home, USERPROFILE=home,
+                    QT_QPA_PLATFORM='offscreen',
+                    ARIKA_PRESENT_METHOD='bitmap'))
+        self.assertIn('checked', result.stdout, result.stderr)
 
 
 if __name__ == '__main__':

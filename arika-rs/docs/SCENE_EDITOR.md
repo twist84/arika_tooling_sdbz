@@ -1,10 +1,10 @@
 # Lightweight WebGPU scene editor
 
-The new editor is `arika_scene_editor.py`. Install Python 3.10+ and dependencies, then launch:
+The editor is `arika_editor.py`. Install Python 3.10+ and dependencies, then launch:
 
 ```sh
 python -m pip install -r requirements_scene_editor.txt
-python arika_scene_editor.py
+python arika_editor.py
 ```
 
 Windows also has `launch_scene_editor.bat`. The old Tk `arika_stage_editor.py` remains available separately.

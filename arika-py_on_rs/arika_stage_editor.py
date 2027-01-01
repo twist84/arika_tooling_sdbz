@@ -325,7 +325,7 @@ class c_stage_editor:
 if __name__=='__main__':
     if '--legacy' not in sys.argv:
         try:
-            from arika_scene_editor import main
+            from arika_editor import main
             sys.exit(main())
         except ModuleNotFoundError as error:
             print('Scene editor dependency missing: '+str(error)+'\nInstall: python -m pip install -r requirements_scene_editor.txt',file=sys.stderr)

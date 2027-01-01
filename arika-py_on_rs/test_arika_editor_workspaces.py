@@ -78,6 +78,11 @@ EDITOR = '''
             go()
             assert window.centralWidget().width() <= 480, name
             assert window.size() == C.QSize(1600, 900), 'the window grew'
+        window.m_preview_dock.show()
+        window.resizeDocks([window.m_preview_dock], [900], way.Vertical)
+        go()
+        assert window.centralWidget().height() <= 320, name
+        assert window.size() == C.QSize(1600, 900), 'the window grew'
         window.reset_layout()
 
     # How one leaves a workspace is how one finds it again.

@@ -70,7 +70,7 @@ Menu geometry is available through `arika_menu_layout.py`: 38 sprite parts and s
 
 Main-menu research is in `research/MAIN_MENU.md`. Run `python arika_menus.py SLES_541.61 main_menu_map.json` to extract the seven-entry navigation/routes, English help descriptions, and recovered sprite tables from the supported ELF. `arika_menu_logic.h` provides partial C++03 navigation/routing logic, including selection-history flags; menu rendering and lifecycle behavior remain unimplemented.
 
-For the material/textured scene editor, launch `arika_scene_editor.py` after installing `requirements_scene_editor.txt`. It uses WebGPU (D3D12/Vulkan/Metal), includes project/glTF material edits, and preserves the native STG transform workflow. See SCENE_EDITOR.md.
+For the material/textured scene editor, launch `arika_editor.py` after installing `requirements_scene_editor.txt`. It uses WebGPU (D3D12/Vulkan/Metal), includes project/glTF material edits, and preserves the native STG transform workflow. See SCENE_EDITOR.md.
 
 Launch `python arika_stage_editor.py` for the Tkinter scene/transform editor and collision-map preview. See STAGE_EDITOR.md.
 
