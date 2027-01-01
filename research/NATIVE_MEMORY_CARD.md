@@ -119,6 +119,9 @@ three later versions, come back byte for byte when they are read and packed agai
 the bits of Buu were added where he has a card, as the beta does when it loads. The first
 8 bytes of the second page of such a card have no right correction; they are not touched.
 
+The other way around, the EU beta in PCSX2 loaded a card file that was made here, with a
+changed character card on it.
+
 
 `tests/memory_card_oracle.py` runs the four original dialogs beside the model with
 random cards, faults, waits and buttons, and with cards that are swapped
