@@ -597,15 +597,6 @@ class Archive:
             replacements_b,
         )
 
-    def extract(self, destination, patterns=(), overwrite=False):
-        patterns_bytes = json.dumps(list(patterns)).encode("utf-8")
-        _lib.arika_archive_extract(
-            self._handle,
-            str(Path(destination)).encode("utf-8"),
-            patterns_bytes,
-            1 if overwrite else 0,
-        )
-
 
 class Entry:
     def __init__(self, index, name, unknown, sector, sectors, size, offset=0):

@@ -280,7 +280,6 @@ class c_stage_break_preview:
 
     def draws(self):
         """Extra meshes to draw: key, mesh index, world matrix, alpha."""
-        nodes = self.m_document['nodes']
         for number, debris, matrix, pieces, carried in self.m_debris:
             if debris.m_hidden:
                 continue

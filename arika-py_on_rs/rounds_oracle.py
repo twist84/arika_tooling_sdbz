@@ -188,7 +188,7 @@ class c_native_screen:
         """
         ee = self.m_ee
         self._words()
-        free, dead, marks, values = [0, 0], [False] * 2, [0, 0], [250, 250]
+        free, marks, values = [0, 0], [0, 0], [250, 250]
         base = 0x700000
         fighters = [base, base + 0x2000]
         group = ENGINE + 0x100

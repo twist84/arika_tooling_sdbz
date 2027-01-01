@@ -2029,7 +2029,6 @@ class c_scene_editor(W.QMainWindow):
                 from arika_scene_characters import load_character, load_skinned_character
                 with tempfile.NamedTemporaryFile(delete=False,suffix='.mdl') as tf:
                     tf.write(data);tf.close();tmp_mdl=tf.name
-                tex_data=None
                 pix=str(Path(path).with_suffix('.pix'))
                 pix_data=self.m_virtual_files.get(pix)
                 if pix_data is None:
@@ -2049,7 +2048,7 @@ class c_scene_editor(W.QMainWindow):
                 except Exception:
                     character=load_character(tmp_mdl,tmp_pix)
                 meshes=character['meshes']
-                match=re.fullmatch(r'p(\d\d)\w*',Path(path).stem);unchecked=other_variants([m.get('name') or '' for m in meshes],int(match[1]) if match else 0);selected=set(range(len(meshes)))-unchecked
+                match=re.fullmatch(r'p(\d\d)\w*',Path(path).stem);unchecked=other_variants([m.get('name') or '' for m in meshes],int(match[1]) if match else 0)
                 all_indices=list(range(len(meshes)))
                 center=self.m_view.m_center
                 if self.m_project is None:
@@ -3252,7 +3251,7 @@ class c_scene_editor(W.QMainWindow):
             name=node.get('name')
             if name:name_to_index[name]=i
         skinned=any(node.get('extras',{}).get('skinned_preview') or 'skin' in node for node in nodes)
-        node_map={};count=len(nodes)
+        node_map={}
         motion_nodes=list(motion.get('nodes',[]))
         has_names=any(mnode.get('name') for mnode in motion_nodes)
         if has_names:

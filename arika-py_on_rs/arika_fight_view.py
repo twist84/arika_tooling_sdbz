@@ -338,9 +338,9 @@ class c_breaks:
     def start(self, struck, worlds):
         """Returns the smoke of what was struck in this frame."""
         puffs = []
-        for number, (node, spot, way, power) in enumerate(struck):
+        for number, (node, spot, toward, power) in enumerate(struck):
             report = self.m_preview.start_break(
-                node, worlds, hit=spot, seed=node + number, direction=way,
+                node, worlds, hit=spot, seed=node + number, direction=toward,
                 power=power)
             puffs += report.get('particles', ())
         return puffs

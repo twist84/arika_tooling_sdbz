@@ -330,7 +330,6 @@ def render_text(font: c_ffon_font, data: bytes, text: str,
                 # A space is an advance, not glyph record zero.
                 x += space_width() + spacing
             first_seg = False
-            first_char = True
             for ch in seg:
                 if ch == " ":
                     continue  # spaces handled as segment separators
@@ -344,7 +343,6 @@ def render_text(font: c_ffon_font, data: bytes, text: str,
                 mask = trimmed.getchannel("A").point(lambda p: 255 if p else 0)
                 img.paste(trimmed.convert("RGB"), (x, y), mask=mask)
                 x += tw + spacing
-                first_char = False
         y += cell_h
     return img
 
@@ -356,7 +354,7 @@ def font_info_text(path: str, font: c_ffon_font, data_len: int) -> str:
         f"Entry: {path}",
         "Kind: font (FFON)",
         f"Size: {data_len} bytes",
-        f"Magic: FFON",
+        "Magic: FFON",
         f"Version: {font.version}",
         f"Unknown @ 0x04: 0x{font.unknown_04:X}",
         f"Unknown @ 0x0C: {font.unknown_0c}",

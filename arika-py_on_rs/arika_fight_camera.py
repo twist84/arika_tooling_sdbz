@@ -140,7 +140,7 @@ class c_fight_camera:
         """0x2B4620: where the camera wants to be."""
         left, right = self._places()
         gap = right - left
-        apart, length = flat(gap), float(np.linalg.norm(gap))
+        apart = flat(gap)
         self.m_goal_distance = 1.52 * max(apart, 40)
         way = math.atan2(self.m_way[0], self.m_way[2])
         yaw = getattr(self, 'm_goal_turn', (0, 0, 0))[1]

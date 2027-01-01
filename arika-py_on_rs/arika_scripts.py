@@ -199,9 +199,7 @@ def decompile(data, command_names=None):
                 # Only scan for arguments if next token is (
                 j = i + 1
                 args = []
-                has_parens = False
                 if j < len(tokens) and tokens[j]['type'] == 4 and tokens[j]['payload'] == 40:
-                    has_parens = True
                     j += 1
                     while j < len(tokens):
                         tj = tokens[j]['type']

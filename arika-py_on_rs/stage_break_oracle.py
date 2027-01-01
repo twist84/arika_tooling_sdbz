@@ -54,7 +54,7 @@ class c_break_oracle(c_stage_damage_oracle):
     # -- scalar additions ---------------------------------------------------
 
     def scalar(self, word):
-        r, f = self.m_registers, self.m_floats
+        r = self.m_registers
         op, fn = word >> 26, word & 63
         rs, rt, rd = word >> 21 & 31, word >> 16 & 31, word >> 11 & 31
         shift = word >> 6 & 31

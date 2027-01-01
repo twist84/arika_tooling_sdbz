@@ -71,7 +71,6 @@ def ams_channels(data):
     if not 0 < channel_size <= pairs * 0x10000 or channel_size % 16:
         raise ValueError('invalid AMS audio length')
     # Physical stereo blocks: 0,2,4,... then ...,5,3,1 in playback order.
-    order = list(range(0, pairs * 2, 2)) + list(range(pairs * 2 - 1, 0, -2))
     result = backend.ams_channels(data)
     left = base64.b64decode(result['left'])
     right = base64.b64decode(result['right'])

@@ -198,10 +198,6 @@ class c_scene_project:
         # compute old worlds before mutation
         old_parents,old_worlds=self._gltf_worlds()
         new_parent_matrix=identity() if parent is None else old_worlds[parent]
-        try:
-            new_parent_inverse=__import__('numpy').linalg.inv(__import__('numpy').asarray(new_parent_matrix,dtype=float)) if False else None
-        except Exception:
-            new_parent_inverse=None
         import numpy as np
         try:new_parent_inverse=np.linalg.inv(np.asarray(new_parent_matrix,dtype=float))
         except np.linalg.LinAlgError:new_parent_inverse=np.eye(4)
@@ -503,7 +499,7 @@ class c_scene_project:
                         continue
                 if added==0:raise ValueError('FPIX contains no extractable textures')
                 return len(textures)-added
-            except Exception as e:
+            except Exception:
                 raise
         try:
             with Image.open(path) as image:

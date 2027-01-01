@@ -38,7 +38,7 @@ class MenuInputTests(unittest.TestCase):
         inp = c_menu_pad_input()
         events = []
         for tick in range(1, 61):
-            frame = inp.step([{'held': 0x8, 'pressed': 0x8 if tick == 1 else 0}, {}])
+            inp.step([{'held': 0x8, 'pressed': 0x8 if tick == 1 else 0}, {}])
             if decode_menu_input(inp.edge_mask(0))[0] == 'direction':
                 events.append(tick)
             if tick == 20:

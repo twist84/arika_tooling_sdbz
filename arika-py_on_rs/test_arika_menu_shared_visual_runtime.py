@@ -25,8 +25,6 @@ class NativeSharedVisualRuntimeTests(unittest.TestCase):
 
     def test_entry_callback_order_and_exact_child_progression(self):
         runtime = self.make_runtime()
-        banner = initialize_banner(self.report['shared_banner'])
-        small = [initialize_small() for _ in range(7)]
         self.assertEqual(runtime.snapshot()['banner']['offset'], (-512.0, 0.0))
         self.assertTrue(all(item['phase'] == 0
                             for item in runtime.snapshot()['small']))

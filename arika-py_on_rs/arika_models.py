@@ -100,22 +100,6 @@ def quaternion_from_matrix(matrix):
     from arika_gizmo import quaternion_from_matrix as _qfm
     return _qfm(matrix)
 
-    result = [None] * len(nodes)
-    visiting = set()
-    def visit(i):
-        require(i not in visiting, 'skeleton parent cycle')
-        if result[i] is not None:
-            return result[i]
-        visiting.add(i)
-        node = nodes[i]
-        parent = identity() if node['parent'] < 0 else visit(node['parent'])
-        result[i] = multiply(parent, local_matrix(node))
-        visiting.remove(i)
-        return result[i]
-    for i in range(len(nodes)):
-        visit(i)
-    return result
-
 
 def world_matrices(nodes):
     """Compute all skeleton world matrices with one native batch call."""

@@ -877,7 +877,7 @@ FAN_HITS = 2, 2, 1, 2, 2
 
 def fan(fighter, heavy):
     """0x1F9250, 0x1F93B0: five shots from one side to the other."""
-    number, kind = fighter.m_moves.m_number, fighter.m_kind
+    kind = fighter.m_kind
     slot, turned = slot_of(fighter, kind), fighter.m_specials.which()
     fighter.face()
     fighter.play(slot, 2 * heavy + 4 * turned, 0.02)
@@ -912,7 +912,7 @@ def final_flash(fighter, _heavy):
     begin, fires, end, sooner = (7, 11, 96, 1.0) if low else (5, 9, 94, 1.5)
     fighter.keep_safe(fires + 1)
     phase = pressed = fired = 0
-    time, waits, pitch, steers = 0.0, 70, 0.0, False
+    time, waits, steers = 0.0, 70, False
     move = fighter.m_attack
     while True:
         yield
