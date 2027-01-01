@@ -1,6 +1,7 @@
 """What fighters say when they arrive, and after a match (0x1ECAD0, 0x1EC0E0).
 
-`c_face` moves the lips with it, and blinks at other times (0x1E6550).
+`c_face` moves the lips with it, and blinks at other times (0x1E6550). In a
+fight it also shows when one is hurt or angry.
 
 Which line it is depends on the opponent and on luck, and is known as soon as
 the match is. A scene waits for its end, also when nobody can hear it.
@@ -14,6 +15,7 @@ from arika.fight.native_speech_data import LINES
 
 ARRIVES, HAS_WON, HAS_LOST = 'arrives', 'has won', 'has lost'
 SCENE = 'scene'             # what Cell says in scenes of his own
+RESTS, HURTS, ANGRY, TEASES = 1, 2, 4, 16           # faces in a fight
 BEGINS = 3                  # the frame of a scene in which it is ready
 BLOCK, SAMPLES = 16, 28     # bytes, and what they are
 
@@ -60,6 +62,16 @@ class c_face:
         kind = self.KINDS.index(when)
         if kind < len(self.m_programs) and lips < len(self.m_programs[kind]):
             self.m_player.start_program(self.m_programs[kind][lips])
+
+    def make(self, faces, super_form=False):
+        """What a fighter did in this frame, and which form it has."""
+        if bool(super_form) != bool(self.m_player.m_super):
+            self.m_player.change_form(super_form)
+        for face, rise, hold, fall in faces:
+            if face == RESTS:
+                self.m_player.return_to_neutral(rise)
+            else:
+                self.m_player.express(face, rise, hold, fall)
 
     def step(self):
         self.m_shows = self.m_player.tick()

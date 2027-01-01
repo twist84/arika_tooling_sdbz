@@ -94,6 +94,18 @@ times as fast for a frame. Then one drops and lies on the face. The floor
 Who flinches or guards with a wall behind stays, and the attacker is pushed away
 instead (`0x318470`, `0x1DF110`), unless the hit has the flag `0x80`.
 
+## Faces
+
+A fighter looks hurt from a hit until it stands again (`0x1CD3B0`, `0x1DD360`) and while
+somebody holds it, and angry in each special move (`0x1E29B0`, until `0x1E2D70`). Both stay
+without an end. Some moves make one for a moment: the five shots to all sides and the five
+lumps of Buu begin with a shout, a giant breathes in, and Krillin sticks out his
+tongue while he waits to vanish (`0x1E6230`). At other times it blinks. A Super Saiyan has a head of its own (`ShapeHeadSAD`), which does not
+blink and has only one other face (`0x1E62B0`, `0x1D5A50`).
+
+`tests/face_oracle.py` runs the original beside it. Open: where the eyes and the head look
+(`0x1E62E0` to `0x1E6440`), and the faces that a few scenes ask for.
+
 ## Not played yet
 
 What skills change. Special moves are in

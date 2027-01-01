@@ -17,6 +17,7 @@ from arika.fight.fighter import (
     c_fighter, c_moves, flat_floor, step_match)
 from arika.fight.fighter_specials import (
     BEAMS, GREAT, SCRIPTS, STRONGER, c_specials)
+from arika.fight.speech import ANGRY, HURTS, RESTS
 from test_hits import a_hit, c_blows, c_lengths, near
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
@@ -356,6 +357,29 @@ class c_special_tests(unittest.TestCase):
             self.assertGreater(self._shoots(number, kind, apart=15.0)[0], 0)
         self.assertEqual(self._shoots(3, 16)[0], 0)         # too far
         self.assertGreater(self._shoots(3, 16, apart=20.0)[0], 0)
+
+    def test_his_fist_is_off_while_it_flies(self):
+        fighters = pair((23, 1), 40.0)
+        blasts, off, faces = shots(fighters), [], ([], [])
+        fighters[0].m_moves.m_hits = c_shot_hits()
+        row = dict(data.SPECIALS[23])[45][0]
+        script = enter([way & ~0x20 for way in row[2:-1]], LIGHT)
+        for buttons in script + [0] * 150:
+            step_match(fighters, (buttons, 0), None, lambda *_: False, None,
+                       blasts)
+            if fighters[0].m_hands_off:
+                off.append(fighters[0].m_action.frame)
+                self.assertEqual(fighters[0].m_hands_off, {'R'})
+            for shot in blasts.m_beams:
+                self.assertEqual(shot.m_carries[0], 'MeshRWeapon')
+            for fighter, seen in zip(fighters, faces):
+                seen += [face for face, *_times in fighter.m_makes]
+                fighter.m_makes = []
+        self.assertEqual((min(off), max(off)), (18, 45))
+        self.assertEqual(faces[0].count(ANGRY), 1)
+        self.assertEqual(faces[0][-1], RESTS)
+        self.assertIn(HURTS, faces[1])
+        self.assertEqual(faces[1][-1], RESTS)
 
     def test_a_blow_stops_a_shot(self):
         for number, kind in ((1, 3), (2, 7)):

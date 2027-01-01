@@ -94,7 +94,7 @@ guarding, adds 10 to the super gauge.
 | 42 | Android 17, 18 | a shot out of one hand |
 | 43 | Android 17, 18 | a kick |
 | 44 | Android 18 | flies at the opponent, takes hold and comes down on top |
-| 45 | Android 16 | a shot out of his arm |
+| 45 | Android 16 | his right fist flies out of the arm |
 | 46 | Android 16 | with the shoulder |
 | 47 | Android 16 | out of the air, straight down; both buttons |
 | 48 | Android 16 | a grab with one, two or three throws |
@@ -175,6 +175,13 @@ up, and a shot follows it. Both buttons reach farthest, once in a round.
 
 How far an arm is raised toward the opponent is only about right: the
 original looks at the chest and the shin, here it is the middle of both.
+
+## The fist of Android 16
+
+`0x20A6F0` copies his part `MeshRWeapon` (`0x2F0550`) and hangs it into the light of the
+shot (`0x3C0110`), a little behind its middle and turned to fly ahead. His right hand is
+not there from frame 18 until 46 (`0x2F0660`). `MeshLWeapon` is loaded and never used:
+at his ki blast the left hand is off until frame 35 (`0x2F1B80`), but no fist flies.
 
 ## The tail of Cell
 

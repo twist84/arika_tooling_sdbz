@@ -8,7 +8,8 @@ import unittest
 from arika.fight import fight_sound as sound
 from arika.fight.native_speech_data import LINES
 from arika.fight.speech import (
-    ARRIVES, BEGINS, HAS_LOST, HAS_WON, c_face, c_speech, face_programs, lasts, line_file, pick)
+    ANGRY, ARRIVES, BEGINS, HAS_LOST, HAS_WON, HURTS, RESTS, c_face, c_speech,
+    face_programs, lasts, line_file, pick)
 from test_scenes import voice
 
 ELF, DATA = (os.environ.get(name) for name in (
@@ -74,6 +75,22 @@ class c_line_tests(unittest.TestCase):
         self.assertGreater(max(moves), 0.5)
         self.assertGreater(len(set(moves)), 10)
         self.assertEqual(set(moves[90:]), {0.0})
+
+    def test_one_is_hurt_or_angry_until_one_rests(self):
+        face = c_face(None, 3)
+        face.m_player.m_blink = False
+        for made, pair, blend in (
+                ((HURTS, 0.0, -1.0, 0.0), 3, 1.0),
+                ((ANGRY, 0.0, -1.0, 0.0), 2, 1.0),
+                ((RESTS, 0.0, -1.0, 0.0), 0, 0.0)):
+            face.make([made])
+            for _frame in range(5):
+                face.step()
+            self.assertEqual((face.m_shows['pair_index'],
+                              face.m_shows['blend']), (pair, blend))
+        face.make([], super_form=True)
+        face.step()
+        self.assertTrue(face.m_shows['super_form'])
 
     def test_the_mixer_hears_it_and_its_end(self):
         heard = []

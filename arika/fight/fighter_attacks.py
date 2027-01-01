@@ -79,7 +79,9 @@ def throw(fighter, heavy):
     """0x312DB0 and those of some fighters: a ki blast."""
     start(fighter, 110 + heavy)
     left = list(leaves(fighter.m_moves.m_number, heavy))
-    silent = True
+    silent, steams = True, fighter.m_moves.m_number == 23
+    if steams:                                      # 0x2F1B80
+        fighter.m_hands_off = {'L'}
     if fighter.m_moves.m_number in SHOUTS_FIRST:
         fighter.shout(SHOOTS)
         silent = False
@@ -90,6 +92,8 @@ def throw(fighter, heavy):
         if silent and fighter.m_action.frame >= 10:
             silent = False
             fighter.shout(SHOOTS)
+        if steams and fighter.m_action.frame >= 35:
+            steams, fighter.m_hands_off = False, set()
         if fighter.m_moves.m_number == 10:          # 0x2DAB50
             fighter.m_fan = 2 <= fighter.m_action.frame < 30
         if is_over(fighter, 4 + heavy):

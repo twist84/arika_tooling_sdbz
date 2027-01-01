@@ -49,7 +49,7 @@ from arika.screens.wish_view import (
 
 HEAD = 'Head'
 # What is on a head, and would hang before one's own eyes.
-GOLDEN = 'MeshHairS'                    # as a Super Saiyan
+GOLDEN, GOLDEN_FACE = 'MeshHairS', 'ShapeHeadSAD'       # as a Super Saiyan
 FAN = 'MeshWeaponC'                     # of Chi-Chi
 ON_HEAD = ('MeshHair', GOLDEN, 'LMeshTentacle', 'RMeshTentacle',
            'MeshTentacle',
@@ -82,6 +82,10 @@ class c_body:
         if number == CHICHI:                        # 0x2D92B0
             self.m_shown |= {*STAFF, FAN}
         self.m_faces, self.m_makes = resolve_faces(model), None
+        # A Super Saiyan has one face, which changes into one other.
+        self.m_golden_faces = resolve_faces(model, GOLDEN_FACE in (
+            self.m_actor.names()))
+        self.m_hands_off = set()
         self.express(None)
         self.m_parents, self.m_order, nodes = {}, [], (
             self.m_actor.m_document['nodes'])
@@ -108,11 +112,13 @@ class c_body:
 
     def express(self, shows):
         """Bend the face: one of six pairs, and how far to its second end."""
-        index, blend, end = (0, 0.0, 0) if shows is None else (
-            shows['pair_index'], shows['blend'], shows['texture_endpoint'])
-        if (index, blend, end) == self.m_makes:
+        index, blend, end, golden = (0, 0.0, 0, False) if shows is None else (
+            shows['pair_index'], shows['blend'], shows['texture_endpoint'],
+            shows['super_form'])
+        if (index, blend, end, golden) == self.m_makes:
             return
-        self.m_makes, face = (index, blend, end), self.m_faces[index]
+        self.m_makes, face = (index, blend, end, golden), (
+            self.m_golden_faces if golden else self.m_faces)[index]
         self.m_face = face['mesh']['name']
         for batch in self.m_actor.m_batches:
             if batch['name'] == self.m_face:
@@ -141,6 +147,7 @@ class c_body:
         self.m_open = hands['left'], hands['right']
         self.m_golden, self.m_flesh = fighter.m_super_form, fighter.m_flesh
         self.m_tint, self.m_line = fighter.m_tint.m_now, fighter.m_line.m_now
+        self.m_hands_off = fighter.m_hands_off
         self.m_swords = set() if fighter.m_sword is None else {
             fighter.m_sword.m_blade} | (
                 {SWORDS[27][0], OTHER[0]} if fighter.m_sword.m_both else set())
@@ -217,9 +224,10 @@ class c_body:
                 worlds[batch['node']] = place
 
     def parts(self, headless=False):
-        shown = self.m_shown | {hand['name'] for hand in (
-            self.m_hands['L'][self.m_open[0]],
-            self.m_hands['R'][self.m_open[1]]) if hand}
+        shown = self.m_shown | {hand['name'] for side, hand in (
+            ('L', self.m_hands['L'][self.m_open[0]]),
+            ('R', self.m_hands['R'][self.m_open[1]])) if (
+                hand and side not in self.m_hands_off)}
         if self.m_flesh:                            # 0x35C370
             shown = shown | {'MeshFlesh'}
         if self.m_golden and GOLDEN in self.m_actor.names():
@@ -242,6 +250,15 @@ class c_body:
                 if 'bones' not in batch:
                     world = world @ actor.m_worlds[batch['node']]
                 falls = np.dot(light, world[:3, :3])
+                self.m_renderer.draw(
+                    batch, matrix @ world, self.m_tint, 'lit', 0.5,
+                    light=falls / (np.linalg.norm(falls) or 1.0))
+
+    def draw_piece(self, name, matrix, world, light):
+        """A part that came off, somewhere else."""
+        falls = np.dot(light, world[:3, :3])
+        for batch in self.m_actor.m_batches:
+            if batch['name'] == name:
                 self.m_renderer.draw(
                     batch, matrix @ world, self.m_tint, 'lit', 0.5,
                     light=falls / (np.linalg.norm(falls) or 1.0))
@@ -705,6 +722,12 @@ class c_fight_view:
         place = self._aimed(matrix, shot) @ place_matrix(
             (0, 0, 0), (*(axis * math.sin(half)), math.cos(half)),
             shot.m_size)
+        if shot.m_carries is not None:              # 0x3C0110
+            name, *lies = shot.m_carries
+            self.m_bodies[self.m_fight.m_fighters.index(
+                shot.m_owner)].draw_piece(name, matrix, self._aimed(
+                    np.eye(4), shot) @ np.diag((*shot.m_size, 1.0)) @ (
+                        place_matrix(*lies)), self.m_falls)
         if getattr(shot, 'UPRIGHT', False):         # ahead becomes up
             place = place @ place_matrix((0, 0, 0), (
                 -math.sqrt(0.5), 0, 0, math.sqrt(0.5)))
@@ -926,8 +949,7 @@ class c_fight_view:
             if fight.m_fighters[index].m_hidden or (
                     fight.m_fighters[index].m_unseen):
                 continue
-            body.express(None if body.m_golden else (
-                fight.m_faces[index].m_shows))
+            body.express(fight.m_faces[index].m_shows)
             shown = body.parts(index == eyes)
             body.draw(shown, matrix, self.m_falls)
             if index != eyes:

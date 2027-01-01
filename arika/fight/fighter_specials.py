@@ -35,6 +35,7 @@ from arika.fight.shots import (
     c_shouted, c_spat, c_spirit, c_spit, c_splits, c_stalks, c_strewn,
     c_under, c_wave, c_wheel, c_whip, c_worn, model)
 from arika.fight.skills import ALL_HITS
+from arika.fight.speech import ANGRY, RESTS, TEASES
 from arika.fight.sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8
@@ -893,6 +894,7 @@ def fan(fighter, heavy):
         elif fighter.m_action.frame >= 20 + 8 * fired:
             if not fired:
                 shouts(fighter, 0, 16)
+                fighter.makes(ANGRY, 0.0, 0.7, 0.25)
             level, record = FAN_HITS[fired], int(heavy)
             if fighter.m_super_form:
                 level, record = 2 * level + 1, record + 2
@@ -1191,10 +1193,13 @@ def death_ball(fighter, _heavy):
 
 # When it may move again (0x47FF10): low and high, light and heavy.
 STEAM = 72, 73, 71, 72
+# What flies, and how it lies in the light: a quarter about x, then about y
+# (0x4AEC10).
+FIST = 'MeshRWeapon', (0.0, 0.0, -1.0), (-0.5, -0.5, -0.5, 0.5)
 
 
 def hell_flash(fighter, heavy):
-    """0x20A430, 0x20A530: out of the arm without its hand."""
+    """0x20A430, 0x20A530: his fist flies out of the arm."""
     low = fighter.m_stance == GROUND
     fighter.face()
     fighter.play(slot_of(fighter, 45), int(heavy), 0.02)
@@ -1208,11 +1213,14 @@ def hell_flash(fighter, heavy):
         frame = fighter.m_action.frame
         if phase == 0 and frame >= 18:
             phase = 1
-            shoot(fighter, c_first, 0x4AEC30 + 72 * heavy, RIGHT_HAND,
-                  look='e23282', spin=50)
+            fist = shoot(fighter, c_first, 0x4AEC30 + 72 * heavy, RIGHT_HAND,
+                         look='e23282', spin=50)
+            fist.m_carries = FIST
+            fighter.m_hands_off = {'R'}
             fighter.sound(27, OWN)
         elif phase == 1 and frame >= 46:
             phase = 2
+            fighter.m_hands_off = set()
         elif phase == 2 and (
                 frame >= end or fighter.m_action.m_finished):
             fighter.come_to_rest()
@@ -4090,6 +4098,8 @@ def lumps(fighter, heavy):
         elif gone < 5:
             if fighter.m_action.frame < next_one:
                 continue
+            if not gone:
+                fighter.makes(ANGRY, 0.0, 0.7, 0.25)
             aside = math.radians(LUMPS_ASIDE[gone]) * (-1 if way else 1)
             fighter.sound(1, OWN)
             shoot(fighter, c_lump, 0x4B1CD0 + 72 * heavy, AT_FEET,
@@ -4923,6 +4933,8 @@ class c_giant:
                     me.m_grown += more / 50
             elif phase == 11 and which == 2:        # 0x2250A0
                 begins, ends = BREATHS[breath]
+                if frame == begins:
+                    me.makes(ANGRY, 0.5, 3.0, 0.5)
                 if breath == 2 and frame == begins - 15:
                     me.sound(says[3], VOICE)
                 if frame >= ends:
@@ -4944,6 +4956,8 @@ class c_giant:
                     me.sound(says[2], VOICE)
                     self.throws()
             elif phase == 12:
+                if frame == 35:
+                    me.makes(ANGRY, 0.5, 2.5, 1.0)
                 if frame >= 42:
                     phase = 21
                     self.hits(0, 'Chest', grip.m_it)
@@ -5109,6 +5123,7 @@ def swoop(fighter, _heavy):
         if phase == 0:
             if fighter.m_action.frame >= 5:
                 phase = 10
+                fighter.makes(TEASES, 0.5)
         elif phase in (10, 11):
             if phase == 10 and fighter.m_action.m_finished:
                 phase = 11
@@ -5122,6 +5137,7 @@ def swoop(fighter, _heavy):
                 fighter.sound(29, OWN)
             elif phase == 11 and fighter.m_action.frame >= WAITS_FOR:
                 phase = 15
+                fighter.makes(RESTS, 2.0)
                 fighter.play(slot, 2, 0.02)
                 fighter.advance()
         elif phase == 15:

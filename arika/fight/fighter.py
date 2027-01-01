@@ -39,6 +39,7 @@ from arika.fight.native_sound_data import (
     OWN_HIT_SOUNDS, SILENT, SPARK, STILL, VOICE, WHISTLE, WHISTLE_BEFORE)
 from arika.stage.native_stage_break_runtime import quaternion_product
 from arika.fight.nimbus import mount
+from arika.fight.speech import ANGRY, HURTS, RESTS
 from arika.fight.tint import BLACK, c_tint
 from arika.motion.pose import sample_native_track
 from arika.fight.skills import (
@@ -566,6 +567,8 @@ class c_fighter:
         self.m_tint, self.m_line = c_tint(), c_tint(BLACK)
         self.m_lined, self.m_gilded = 0, False      # for what the line is
         self.m_flesh = False                        # of 26, in the hand
+        self.m_hands_off = set()                    # of 23, as they fly
+        self.m_makes = []                           # new faces of this frame
         self.m_slot, self.m_action = None, None
         self.play(101)
 
@@ -858,6 +861,15 @@ class c_fighter:
             self.m_computer.m_careful = CAREFUL_FOR         # 0x1CBEEC
         self.m_combo = 0
 
+    def makes(self, face, rise=0.0, hold=-1.0, fall=0.0):
+        """Another face, which comes, stays and goes in so many seconds;
+        with less than nought it stays until the next one.
+
+        One is hurt from a hit until one stands (0x1CD3B0, 0x1DD360) or as
+        long as one is held, and angry in special moves (0x1E29B0).
+        """
+        self.m_makes.append((face, rise, hold, fall))
+
     def enter(self, state, argument=None):
         """0x1CBD10"""
         self.m_later = None
@@ -896,6 +908,9 @@ class c_fighter:
                 state in (STAND, HOVER, FALL, RECOVER))
         self.sword(SHEATHED)                        # 0x2EA380, 0x2EBAD0
         before, self.m_state, self.m_timer = self.m_state, state, 0
+        self.m_hands_off = set()                    # 0x20A6B8, 0x2F1DD8
+        self.makes(HURTS if state in (HIT, LIE, LIE_FACE, HELD) else (
+            ANGRY if state == SPECIAL else RESTS))
         self.m_phase, self.m_bob = 0, 0.0
         self._skills(state, before)
         if state == RECOVER and before not in REACTIONS:
