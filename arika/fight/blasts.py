@@ -14,6 +14,7 @@ from arika.fight.launch import c_drilled, c_launch
 from arika.fight.native_sound_data import LANDS, SPARK
 from arika.fight.shot_blend import ADDS, TAKES, way_of
 from arika.fight.shots import c_drill, c_shot, follow
+from arika.rules import apart
 
 FLIES, WAITS, FADES, GONE = 'flies', 'waits', 'fades', 'gone'
 # Of light and heavy ones: units in a frame, and how many frames (0x4AD910).
@@ -75,20 +76,6 @@ def leaves(number, heavy):
     """At which frames of the blow."""
     first = FRAMES.get(number, 10)
     return (first, SECOND[number]) if heavy and number in SECOND else (first,)
-
-
-def apart(start, end, one, two):
-    """How close two lines come to each other."""
-    a, b, c = end - start, two - one, start - one
-    aa, bb, ab = a @ a, b @ b, a @ b
-    ac, bc, det = a @ c, b @ c, aa * bb - ab * ab
-    best = math.inf
-    s = max(0.0, min(1.0, (ab * bc - bb * ac) / det)) if det > 1e-9 else 0.0
-    for part in (s, 0.0, 1.0):
-        t = max(0.0, min(1.0, (ab * part + bc) / bb)) if bb > 1e-9 else 0.0
-        part = max(0.0, min(1.0, (ab * t - ac) / aa)) if aa > 1e-9 else 0.0
-        best = min(best, float(np.linalg.norm(c + a * part - b * t)))
-    return best
 
 
 class c_flash:

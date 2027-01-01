@@ -4,7 +4,6 @@ import unittest
 
 import numpy as np
 
-from arika.fight.fight_body import many_turned, turned
 from arika.formats.face_player import f32
 from arika.rules import blend_quaternion, lerp_vector
 from arika.screens.wish_view import ALONE, product
@@ -34,13 +33,6 @@ class c_quicker_tests(unittest.TestCase):
         away = [-part for part in two]
         self.assertEqual(blend_quaternion(one, away, 0.25),
                          blend_quaternion(one, two, 0.25))
-
-    def test_many_matrices_at_once(self):
-        places = [dict(translation=self.some(3), rotation=self.some(4),
-                       scale=self.some(3)) for _ in range(9)]
-        np.testing.assert_allclose(
-            many_turned(places), [turned(place) for place in places],
-            atol=1e-12)
 
     def test_a_product_in_pieces(self):
         maker = np.random.default_rng(1)

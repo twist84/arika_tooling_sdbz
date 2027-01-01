@@ -313,6 +313,11 @@ impl Pose {
         out
     }
 
+    /// Back to how all bones rest.
+    pub fn rest(&mut self) {
+        self.bones.clone_from(&self.rest);
+    }
+
     fn moving(&self) -> impl Iterator<Item = usize> + '_ {
         (0..self.names.len()).filter(|&index| self.masks[index] & (PLACE | TURN | SIZE) != 0)
     }

@@ -8,8 +8,8 @@ each rule is in one place.
 | --- | --- | --- |
 | Floors, walls, what shots and blows meet | `arika/stage/stage_walls.py` | `walls.rs` |
 | Poses: tracks, blending, two sources | `arika/motion/pose.py` | `pose.rs` |
-| Bones in the world, and what of them hits and is hit | `arika/fight/fight_body.py` | next |
-| Clocks of actions, commands | `arika/motion`, `arika/fight/commands.py` | |
+| Bones in the world, the head that turns, balls that hit | `arika/fight/fight_body.py`, `gaze.py`, `limbs.py` | `bones.rs`, `gaze.rs` |
+| Clocks of actions, commands, limbs that grow | `arika/motion`, `arika/fight/commands.py`, `limbs.py` | next |
 | Fighters, blows, throws, moves, shots | `arika/fight` | |
 | The match, rounds, the computer, the camera | `arika/fight` | |
 | Menus, screens, boot | `arika/menu`, `arika/screens`, `arika/boot` | |
@@ -24,6 +24,6 @@ How a layer moves:
 Floats are rounded in the same order as before. Two things to know:
 
 - `sum` of Python 3.12 and later adds floats more precisely than `+` does.
-- The matrix library of numpy rounds as the processor likes. Where Python used it to take
-  houses along with the planet of stage 12, the last bits were not the same on each computer.
-  Now they are.
+- The matrix library of numpy rounds as the processor likes. Where Python used it, for bones
+  and for the houses on the planet of stage 12, the last bits were not the same on each
+  computer. Now they are. To compare, Python's version has to multiply in the plain order.

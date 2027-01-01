@@ -13,7 +13,8 @@ from arika.fight import fighter as fight
 from arika.fight import native_hit_data as data
 from arika.fight.fighter import (
     AHEAD, BACK, DOWN, GUARD, JUMP, LIGHT, UP, c_fighter, c_moves)
-from arika.formats.hits import c_hit, c_hits, touch
+from arika.formats.hits import c_hit, c_hits
+from arika.rules import touch
 from arika.stage.stage_walls import c_stop
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')

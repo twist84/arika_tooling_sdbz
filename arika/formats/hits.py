@@ -3,7 +3,6 @@
 `cht.py` reads the names of the motions there; this reads what hangs on
 them (0x2AC930, 0x2ADCE0, 0x1CF410). See `research/NATIVE_FIGHT_HITS.md`.
 """
-import math
 import struct
 
 
@@ -118,18 +117,3 @@ class c_hits:
                     mask, _two, first, last, _five, _six = struct.unpack_from(
                         '<6H', self.m_data, self._take(12))
                     self.m_rests[key].append((mask, first, last))
-
-
-def touch(one, two):
-    """0x2AE460: where spheres of a blow meet spheres of a body, or None.
-
-    Both sides are lists of a middle and a radius in the world. The place is on
-    the skin of the body, towards the blow.
-    """
-    for middle, radius in one:
-        for other, wide in two:
-            far = math.dist(middle, other)
-            if far <= radius + wide:
-                return tuple(other + (middle - other) * (
-                    min(1.0, wide / far) if far else 1.0))
-    return None

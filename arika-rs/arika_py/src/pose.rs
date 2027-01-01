@@ -26,7 +26,7 @@ fn sized<const N: usize>(value: &Bound<'_, PyAny>) -> PyResult<[f64; N]> {
     numbers(value)
 }
 
-fn bone(from: &Bound<'_, PyAny>) -> PyResult<Bone> {
+pub fn bone(from: &Bound<'_, PyAny>) -> PyResult<Bone> {
     Ok(Bone {
         place: sized(&item(from, "translation")?)?,
         turn: sized(&item(from, "rotation")?)?,
@@ -185,20 +185,15 @@ fn apply_bone_pair<'py>(
     as_dict(py, &out.map_err(wrong)?)
 }
 
-/// The pose of a skeleton, which goes from motion to motion.
-#[pyclass(name = "c_native_pose", module = "arika.rules")]
-struct PyNativePose {
-    pose: Pose,
-    /// By its id each motion that was used. It is held, so its id stays taken.
-    motions: HashMap<usize, (Py<PyAny>, Motion)>,
-    /// The pose of now for Python, once somebody asked for it.
-    shown: Option<Py<PyDict>>,
-}
+/// By its id each motion that was used. It is held, so its id stays taken.
+#[derive(Default)]
+pub struct Motions(HashMap<usize, (Py<PyAny>, Motion)>);
 
-impl PyNativePose {
-    fn learn(&mut self, motion: &Bound<'_, PyAny>) -> PyResult<usize> {
+impl Motions {
+    /// Reads a motion once, for the bones that are named.
+    pub fn learn(&mut self, motion: &Bound<'_, PyAny>, names: &[String]) -> PyResult<usize> {
         let id = motion.as_ptr() as usize;
-        if self.motions.contains_key(&id) {
+        if self.0.contains_key(&id) {
             return Ok(id);
         }
         let mut out = Motion {
@@ -214,14 +209,29 @@ impl PyNativePose {
                 continue;
             }
             let name: String = item(&node, "name")?.extract()?;
-            if self.pose.names.contains(&name) {
+            if names.contains(&name) {
                 out.bones.insert(name, tracks(&item(&node, "tracks")?)?);
             }
         }
-        self.motions.insert(id, (motion.clone().unbind(), out));
+        self.0.insert(id, (motion.clone().unbind(), out));
         Ok(id)
     }
 
+    pub fn of(&self, id: usize) -> &Motion {
+        &self.0[&id].1
+    }
+}
+
+/// The pose of a skeleton, which goes from motion to motion.
+#[pyclass(name = "c_native_pose", module = "arika.rules")]
+struct PyNativePose {
+    pose: Pose,
+    motions: Motions,
+    /// The pose of now for Python, once somebody asked for it.
+    shown: Option<Py<PyDict>>,
+}
+
+impl PyNativePose {
     fn show<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         let out = PyDict::new(py);
         for (name, bone) in self.pose.names.iter().zip(&self.pose.bones) {
@@ -244,7 +254,7 @@ impl PyNativePose {
         }
         Ok(Self {
             pose: Pose::new(bones),
-            motions: HashMap::new(),
+            motions: Motions::default(),
             shown: None,
         })
     }
@@ -289,7 +299,7 @@ impl PyNativePose {
         second_time: Option<f64>,
         fraction: Option<f64>,
     ) -> PyResult<()> {
-        let id = self.learn(motion)?;
+        let id = self.motions.learn(motion, &self.pose.names)?;
         let second = second_time
             .map(|time| {
                 fraction
@@ -299,7 +309,7 @@ impl PyNativePose {
             .transpose()?;
         self.shown = None;
         self.pose
-            .apply(&self.motions[&id].1, time, weight, blend_active, second)
+            .apply(self.motions.of(id), time, weight, blend_active, second)
             .map_err(wrong)
     }
 
@@ -317,12 +327,13 @@ impl PyNativePose {
         weight: f64,
         blend_active: bool,
     ) -> PyResult<()> {
-        let (first, second) = (self.learn(first_motion)?, self.learn(second_motion)?);
+        let first = self.motions.learn(first_motion, &self.pose.names)?;
+        let second = self.motions.learn(second_motion, &self.pose.names)?;
         self.shown = None;
         self.pose
             .apply_sources(
-                (&self.motions[&first].1, first_time),
-                (&self.motions[&second].1, second_time),
+                (self.motions.of(first), first_time),
+                (self.motions.of(second), second_time),
                 fraction,
                 weight,
                 blend_active,
@@ -331,10 +342,10 @@ impl PyNativePose {
     }
 
     fn apply_animated(&mut self, motion: &Bound<'_, PyAny>, time: f64) -> PyResult<()> {
-        let id = self.learn(motion)?;
+        let id = self.motions.learn(motion, &self.pose.names)?;
         self.shown = None;
         self.pose
-            .apply_animated(&self.motions[&id].1, time)
+            .apply_animated(self.motions.of(id), time)
             .map_err(wrong)
     }
 }
