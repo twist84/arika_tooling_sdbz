@@ -47,6 +47,7 @@ from arika_stage_walls import house, read_walls
 from arika_ruin import ALWAYS, STAGE as RUIN, c_ruin, layouts
 from arika_stage_areas import (
     AREAS, SCENES, may_follow, sends_away)
+from arika_stage_flows import copies
 from arika_stages import parse_hit, parse_stg
 from arika_training import c_partner, c_training_rounds
 from arika_tremble import KNOCKED_OUT, c_trembles
@@ -208,6 +209,7 @@ class c_fight:
         self.m_built = parse_hit(files[HOUSE]) if HOUSE in files else None
         self.m_planet = c_planet() if stage == PLANET else None
         self.m_bystanders = bystanders(stage)
+        self.m_copies = copies(stage)           # lightning, water and smoke
         self.m_motions = {number: c_motions(files, number)
                           for number in set(numbers)}
         self.m_hits = {number: c_hits(files[fighter_file(number) + 'act.cht'])
@@ -618,6 +620,8 @@ class c_fight:
         broke = [self.m_things.m_nodes[node]['state_control'][
             'primary_name'] for node, *_rest in self.m_things.m_struck] if (
                 self.m_bystanders) else ()
+        for other in self.m_copies:
+            other.step()
         for other in self.m_bystanders:
             if self.m_planet is not None:
                 other.carry(self.m_planet.parts()[BALL])

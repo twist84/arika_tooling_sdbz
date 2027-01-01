@@ -36,6 +36,7 @@ from arika_stage_background import STAGE_CLASS_RGB
 from arika_stage_break_preview import c_stage_break_preview
 from arika_ruin import STAGE as RUIN, flow, flows, layouts
 from arika_stage_areas import AREAS, MODEL as EDGE_MODEL
+from arika_stage_flows import SKY, moved, sky_turn
 from arika_stages import build_stage_gltf, parse_stg
 from arika_shot_blend import layers, way
 from arika_sight import c_sight
@@ -375,6 +376,7 @@ class c_fight_view:
         self.m_renderer = render = c_renderer(scale)
         self.m_grounds = [self._ground(files, area) for area in range(
             len(fight.m_grounds))]
+        self.m_copied = {}                  # the pieces of `m_copies`
         self._show(fight.m_area)
         self.m_bodies = [
             c_body(render, files, number, skeleton,
@@ -497,6 +499,22 @@ class c_fight_view:
         for root in document['scenes'][0]['nodes']:
             mark(root, None)
         return whose.get
+
+    def _draw_copies(self, matrix, tint):
+        """Lightning, water and smoke that are in several places."""
+        for one in self.m_fight.m_copies:
+            key = self.m_area, one.m_name
+            if key not in self.m_copied:
+                meshes = self.m_stage.m_document['meshes']
+                self.m_copied[key] = self.m_stage.mesh(next(
+                    index for index, mesh in enumerate(meshes)
+                    if mesh['name'] == one.m_name))
+            facing = self._facing() if one.FACES else np.eye(4)
+            for place, turn, shift in one.seen():
+                world = matrix @ place_matrix(place, turn) @ facing
+                for batch in self.m_copied[key]:
+                    self.m_renderer.draw(
+                        batch, world, tint, 'solid', 0.5, shift)
 
     def _draw_last(self, matrix, last):
         """What only the two scenes of the last match have."""
@@ -861,23 +879,29 @@ class c_fight_view:
                            default=1.0)
                 for group, above in self.m_groups.items()} if seen else {}
         fading = {group for group, part in much.items() if part < 1}
+        spin = sky_turn(fight.m_stage, fight.m_age)
+        spin = None if spin is None else place_matrix((0, 0, 0), spin)
         for batch in self.m_stage.m_batches:
             piece = batch['part']
             if piece in gone:
                 continue
             place = parts.get(piece)
             place = matrix if place is None else matrix @ place
+            shift = flow(piece, fight.m_age) if ruins else moved(
+                batch['name'], fight.m_age)
+            if spin is not None and batch['name'] == SKY:
+                place = place @ spin
             apart = self.m_apart[batch['name'], batch['picture'], piece,
                                  batch['both']] if fading else {}
             if fading.isdisjoint(apart):
-                render.draw(batch, place, tint, 'front', 0.5, flow(
-                    piece, fight.m_age) if ruins else (0, 0))
+                render.draw(batch, place, tint, 'front', 0.5, shift)
                 continue
             for group, one in apart.items():
                 if group in fading:
                     faint.append((one, place, much[group]))
                 else:
-                    render.draw(one, place, tint, 'front', 0.5)
+                    render.draw(one, place, tint, 'front', 0.5, shift)
+        self._draw_copies(matrix, tint)
         for one, body in self.m_bystanders:
             if one.AREA == self.m_area:
                 body.draw(matrix, one, tint)

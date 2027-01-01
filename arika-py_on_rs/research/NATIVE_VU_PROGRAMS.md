@@ -44,21 +44,36 @@ the two shapes (`0x4FF4E0`).
 Parts with `UV` in their name. A node keeps the offset at +0x214 and +0x218, and bit 31 of +0x1C8
 says that it has one. `0x1A0CA0` puts it into the matrix at `0x463220`. These write it:
 
-| Stage | Parts | Set up | In each frame |
-| --- | --- | --- | --- |
-| 1, 8, 11 | `_4UVsgmk0500`, `_8UVsgmk0501` | `0x287540`, `0x288870`, `0x29A9D0` | `0x287740`, `0x288A80`, `0x29AB60` |
-| 2, 9 | `_5UVsgmk0801`, `_8AFUVsgmk0800`, `_8AFUVsgmk09` | `0x241960`, `0x259940`, `0x247C70` | `0x241BC0`, `0x259BA0`, `0x248090` |
-| 3 | `_1AFUVsgmk1100` | `0x279520` | `0x2796C0` |
-| 4 | `_1UVsgmk15` | `0x252850` | `0x252A80` |
-| 5 | `_1UVsgmk17`, `_1AFUVsgmk18` to `21`, `_1UVansgmk19`, `_1UVbnsgmk19` | `0x26E130`, `0x270150`, `0x2A40D0` | `0x26F490`, `0x26F830`, `0x273E70`, `0x2744C0`, `0x274AF0`, `0x2750E0`, `0x2A4650` |
-| 7 | `_8UVsgmk28` | table at `0x48B5C8` | `0x290950` |
+| Stage | Part | What it is | How it moves | Where |
+| --- | --- | --- | --- | --- |
+| 1, 8, 11 | `_4UVsgmk0500` | the river | 1/1536 further in each frame | `0x288A80`, `0x287740`, `0x29AB60` |
+| | `_8UVsgmk0501` | the sea | eight places there and back, 10 frames each | |
+| 2, 9 | `_8AFUVsgmk0800`, `_5UVsgmk0801` | a fountain and its basin | eight places, 8 frames | `0x241BC0`, `0x259BA0` |
+| 2 | `_8AFUVsgmk09` | the water of a broken hydrant | four places | `0x248090` |
+| 3 | `_1AFUVsgmk1100` | a fire | four places, 8 frames | `0x2796C0` |
+| 4 | `_1UVsgmk1500`, `01` | the row of souls | four places, 8 frames | `0x252A80` |
+| 5 | `_1UVansgmk19`, `_1UVbnsgmk19` | water | see `arika_ruin.py` | `0x26F490`, `0x26F830` |
 
-Most step through a table of places; those of stages 1, 8 and 11 also flow without a stop.
-Which set-up belongs to which stage was taken from the names of the parts.
+The sky of stages 1 and 11 also turns, by 0.0024 a second; that of stage 8 does not.
+
+Of others the game sets up copies in places of a list:
+
+| Stage | Part | What it is | Where |
+| --- | --- | --- | --- |
+| 5 | `_1UVsgmk1700`, `01` | lightning far away, 8 each at 28 places | `0x273E70` |
+| 5 | `_1AFUVsgmk1800`, `02` | sparks, 8 each at 17 places | `0x2744C0` |
+| 5 | `_1AFUVsgmk1900`, `01` | spouts of water, 8 each at 21 and at 9 places | `0x274AF0`, `0x2750E0` |
+| 7 | `_8UVsgmk2800` to `02` | columns of smoke, 10, which face the camera | `0x290950` |
+
+Lightning waits for 0.1 to 0.2 seconds, shows seven pictures for 2 frames each, and goes to the
+next place where no other one is. A spout shows four for 5 frames each, and is gone for as long;
+the two kinds take turns.
 
 ## Here
 
+- `arika_stage_flows.py` has all of this but for the hydrant and the event of `gm34` in stage 5
+  (`0x2A40D0`, `0x2A4650`, parts `20` and `21`), which was not read.
 - The parts that are seen from both sides (4, 6 and 4, 8) are just those with `AF` in their name,
   like leaves, grass and flags. `arika_wish_view.py` goes by that.
-- Of the textures that move, the water of stage 5 (`_1UVansgmk19`, `_1UVbnsgmk19`) and, in the
-  scene of the wishes, the river and the sea do. The others stand still in matches.
+- When each begins is drawn by lot in the original, too. Those that stay begin with their first
+  place here.

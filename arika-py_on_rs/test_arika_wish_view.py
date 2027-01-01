@@ -5,6 +5,7 @@ import unittest
 
 import numpy as np
 
+import arika_stage_flows as flows
 from arika_wish_stage import c_wish_stage
 import arika_wish_view as view
 
@@ -48,8 +49,8 @@ class c_picture_tests(unittest.TestCase):
         turn, shift = view.drift(view.SKY, 60)
         self.assertAlmostEqual(turn[0][2], 2.4e-3, 6)
         self.assertEqual(shift, (0, 0))
-        self.assertAlmostEqual(view.drift(view.RIVER, 384)[1][1], -0.25)
-        steps = [view.drift(view.SEA, 10 * step)[1] for step in range(15)]
+        self.assertAlmostEqual(view.drift(flows.RIVER, 384)[1][1], -0.25)
+        steps = [view.drift(flows.SEA, 10 * step)[1] for step in range(15)]
         self.assertEqual(steps[:3], [(0, 0), (0.5, 0), (0, 0.25)])
         self.assertEqual(steps[7:9], [(0.5, 0.75), (0, 0.75)])
         self.assertEqual((steps[13], steps[14]), ((0.5, 0), (0, 0)))
