@@ -7,6 +7,7 @@ battle power is too much for it. See `research/NATIVE_SCOUTER.md`.
 import math
 
 from arika_fight_screen import WHITE, sprite
+from arika_native_cards import skill_icons
 from arika_native_select import text_width
 
 READS = 'scouter'
@@ -16,7 +17,9 @@ PICTURES = {READS: 'dis/d01/d01t06.pix', GREEN: 'dis/d02/d02t1003.pix',
             GREEN_BITS: 'dis/d02/d02t1004.pix',
             GREEN_GLASS: 'dis/d02/d02t1005.pix', BLUE: 'dis/d02/d02t1006.pix',
             BLUE_GLASS: 'dis/d02/d02t1008.pix', RED: 'dis/d02/d02t1009.pix',
-            SMOKE: 'dis/d02/d02t1012.pix'}
+            SMOKE: 'dis/d02/d02t1012.pix',
+            'custom34': 'dis/d02/d02t1400.pix',
+            'custom35': 'dis/d02/d02t1401.pix'}
 LENSES, GLASS = (GREEN, BLUE, RED), (GREEN_GLASS, BLUE_GLASS)
 # 0x491460: when each cracks, and when it bursts; the last one never does.
 LIMITS = (900000, 1000000), (4500000, 5000000)
@@ -32,6 +35,9 @@ PLACES = ((3.0, 242.0), 56.0, 56.0, 212.0, 287.0, 328.0, 13.0, 55.0, 1.49), (
     (6.0, 248.0), 30.0, 39.0, 225.0, 298.0, 320.0, -6.0, 28.0, 1.9)
 NAME, POWER, LINE, COMMA = (
     (0, 17, 47, 9), (65, 17, 37, 14), (0, 37, 105, 2), (108, 0, 9, 16))
+# 0x2C7A50: the corner of the signs of the skills, two rows of four.
+SIGNS, LATER_SIGNS = ((30.0, 264.0), 350.0), ((23.0, 270.0), 342.0)
+SIGN, SIGNS_IN, SIGNS_APART, MOST_SIGNS = 24, 60.0, 25.0, 8
 SHARDS = tuple((x, y, 64, 64) for x in (0, 64) for y in (0, 64))
 SHARDS_FROM = (32.0, 280.0), (32.0, 344.0), (160.0, 280.0), (160.0, 344.0)
 SHARDS_GO = (100.0, -150.0), (300.0, -400.0), (180.0, -200.0), (200.0, -50.0)
@@ -180,7 +186,16 @@ class c_scouter:
                 x -= 11.0
             out.append(sprite(READS, x, y, 45.0, rect=(
                 18 + 9 * digit, 0, 9, 16)))
-        return out
+        return out + self._signs()
+
+    def _signs(self):
+        """The skills of the card, and the places that are left."""
+        edges, high = LATER_SIGNS if self.m_grade else SIGNS
+        signs = skill_icons(self.m_card, self.m_card.slots())[:MOST_SIGNS]
+        return [sprite(
+            picture, edges[self.m_side] + SIGNS_IN + index % 4 * SIGNS_APART,
+            high + index // 4 * SIGNS_APART, 45.0, rect=(*corner, SIGN, SIGN))
+                for index, (picture, corner) in enumerate(signs)]
 
     def name(self):
         """The one of the card, as `letters` of a match have it."""

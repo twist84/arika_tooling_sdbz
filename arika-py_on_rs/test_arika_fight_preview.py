@@ -117,12 +117,14 @@ class c_bar_tests(unittest.TestCase):
         for on, mode, versus in ((True, VERSUS, True), (False, 1, False)):
             self.m_bar.m_scenes.setChecked(on)
             skills = [c_skills(('attack',)), c_skills()] if on else None
-            self.m_bar.open(3, (4, 26), 'ab', mode, skills=skills)
+            cards = c_card(name='A', fighter=4), None
+            self.m_bar.open(3, (4, 26), 'ab', mode, skills=skills,
+                            cards=cards)
             self.m_bar.m_timer.stop()
             self.assertEqual(self.m_bar.m_fight.m_more, {
                 'scenes': on, 'versus': versus or None,
                 'computers': [None, None if versus else 0], 'run': None,
-                'training': None, 'skills': skills})
+                'training': None, 'skills': skills, 'cards': cards})
 
     def test_the_computer_plays_as_one_of_ten(self):
         first, second = self.m_bar.m_plays

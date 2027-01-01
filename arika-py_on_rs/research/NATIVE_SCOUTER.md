@@ -13,7 +13,13 @@ waits 70 frames before "Round 1" (`0x3E8E18`). Only a fighter with a card has on
   1,000,000 it bursts after 1.05; the blue one from 4,500,000 and 5,000,000 (`0x491460`).
   The pieces fall at 980 a second squared until 3 seconds have passed.
 
-`arika_scouter.py` does this. Not here: the signs of the skills below the power (`0x2C7A50`,
-`d02t1400`, `d02t1401`), and the scouters of both sides in Versus.
+- The signs of the skills are those of the card screens (`0x2C7A50`), from `d02t1400` and
+  `d02t1401`, in two rows of four.
+- Who has one: a player with a card, and in Original and Z Survivor always the opponent, with
+  the card that it brings (`0x2CC410`, `0x1CAB50`). That one is green whatever its power is, so
+  that of a strong opponent bursts.
+
+`arika_scouter.py` does this. Not here: a card of the player in Z Survivor, which `c_survivor`
+does not know of.
 
 How the pieces turn and where the smoke begins was read from the code; no footage was at hand.

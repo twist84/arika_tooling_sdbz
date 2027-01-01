@@ -8,7 +8,8 @@ from dataclasses import dataclass
 import random
 import struct
 
-from arika_native_card_data import ALL_BALLS, YOUNG_LEVEL, YOUNG_PLACES
+from arika_native_card_data import (
+    ALL_BALLS, FIGHTERS, YOUNG_LEVEL, YOUNG_PLACES)
 from arika_native_cards import c_card
 
 MOST_POWER, MOST_COUNT = 10 ** 12 - 1, 99999
@@ -199,6 +200,16 @@ def opponent_card(number, which, card, chooser=random):
     return c_card(
         fighter=number, level=level, wins=wins, losses=losses, power=power,
         balls=1 << chooser.choice(lacks) if lacks else 0)
+
+
+def brought_card(number, skills):
+    """0x1CAB50: the card of an opponent, with what it has learned."""
+    level, wins, losses, power = OPPONENTS[skills.m_which]
+    return c_card(
+        name=FIGHTERS[number], fighter=number, level=level, wins=wins,
+        losses=losses, power=power, own_skills=skills.m_own,
+        first_skills=skills.m_shared, second_skills=skills.m_stats,
+        third_skills=skills.m_system)
 
 
 def draw_prize(card, other, place, chooser=random):

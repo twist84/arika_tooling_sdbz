@@ -18,13 +18,9 @@ loads that no code here names.
 | 38 | results of Versus: here but for cards, see `RESULTS.md` | `0x40FF50` |
 | 40 | a picture, "Congratulations!!" (`d03t1001`) | `0x3E33F0` |
 
-## Parts that are not here
+## Pictures that are open
 
-| Part | Pictures | Where |
-| --- | --- | --- |
-| the signs of the skills in the scouter at the start of a match, see `NATIVE_SCOUTER.md` | `d02t1400`, `d02t1401` | `0x2C7A50` |
-
-These pictures are loaded, too, and are named nowhere here. Who draws them is open:
+These pictures are loaded and are named nowhere here. Who draws them is open:
 
 - `d01t0703`, `d01t0705`: a soft disc, and four sparks
 - `d02t1209`: the dragon balls, with digits

@@ -1,10 +1,13 @@
 """The scouter at the start of a match."""
+import random
 import unittest
 
 from arika_native_cards import c_card
 from arika_fight_screen import c_words
+from arika_rewards import brought_card
 from arika_rounds import BEGIN, ROUND, c_rounds
 from arika_scouter import RED, SLIDES, STAYS, c_scouter
+from arika_skills import c_skills, preset
 
 
 class c_scouter_tests(unittest.TestCase):
@@ -58,6 +61,26 @@ class c_scouter_tests(unittest.TestCase):
         what, x, _y, size, text, _color = scouter.name()
         self.assertEqual((what, x + 12 * size, text), ('text', 215.0, 'A'))
         self.assertIsNone(self._play(5, power=5)[0].name())
+
+    def test_the_signs_are_those_of_the_card(self):
+        for side, left in ((0, 90.0), (1, 324.0)):
+            scouter = c_scouter(c_card(power=5, fighter=1, own_skills=3), side)
+            for _ in range(40):
+                scouter.step()
+            signs = [one for one in scouter.sprites()
+                     if one.picture.startswith('custom')]
+            self.assertEqual(len(signs), c_card(
+                fighter=1, own_skills=3).slots())
+            self.assertEqual((signs[0].x, signs[0].y), (left, 350.0))
+
+    def test_an_opponent_brings_a_card(self):
+        skills = preset(2, 6, False, random)
+        card = brought_card(2, skills)
+        self.assertEqual((card.name, card.power), ('VEGETA', 120000))
+        self.assertEqual(c_skills.of(card).m_stats, skills.m_stats)
+        self.assertEqual(c_skills.of(card).m_system, skills.m_system)
+        self.assertEqual(c_skills.of(card).m_own, skills.m_own)
+        self.assertEqual(c_scouter(card, 1).m_grade, 0)
 
     def test_the_last_one_is_red(self):
         scouter, _seen = self._play(60, power=5, marks=8)
