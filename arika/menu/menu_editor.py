@@ -9,6 +9,7 @@ from arika.screens.controller import MENU as PAD_MENU, c_pad_hub
 from arika.screens.memory_card_preview import (
     WAYS, c_save_store, choose_card)
 from arika.screens.save_data import ICON, VERSIONS
+from arika.screens.save_editor import c_save_editor
 from arika.screens.wish_stage import FIGHTER_BANK
 from arika.menu.menu_sound import (
     MENU_VOICES, OPTION_VOICES, WISH_BANKS, c_menu_sound)
@@ -459,6 +460,7 @@ class c_menu_editor(W.QWidget):
         self.m_store = store
         self.m_fight.m_saver = store.save_changed
         self.m_fight.m_saved = store.finish
+        self.m_save_editor = None           # made when it is asked for
         self._fill_card_menu()
         self.m_boot.m_play = lambda sounds: self.play_sounds(sounds, None)
         self.m_boot.m_movie_volume = lambda: (
@@ -799,6 +801,8 @@ class c_menu_editor(W.QWidget):
 
         def fill():
             menu.clear()
+            menu.addAction('Save editor\u2026').triggered.connect(
+                lambda _on=False: self.edit_saves())
             for slot, path in enumerate(cards.m_paths):
                 menu.addSection('Slot %d: %s' % (
                     slot + 1, path.name if path else 'made-up card'))
@@ -821,6 +825,20 @@ class c_menu_editor(W.QWidget):
         menu.aboutToShow.connect(fill)
         fill()
         self.m_card_button.setMenu(menu)
+
+    def edit_saves(self):
+        """The window that changes the save on a memory card."""
+        if self.m_save_editor is None:
+            self.m_save_editor = c_save_editor(
+                self.m_card_screens.m_view, self.m_store.m_cards, self)
+        editor = self.m_save_editor
+        path = next((one for one in self.m_store.m_cards.m_paths
+                     if one is not None), None)
+        if editor.m_file is None and path is not None:
+            editor.open(path)
+        editor.show()
+        editor.raise_()
+        editor.activateWindow()
 
     def load_submenu_assets(self, virtual_files):
         """Decode the submenus' pictures and font from an opened archive."""

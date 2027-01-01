@@ -25,17 +25,19 @@ WAYS = ((OPENS, 'Card file\u2026'), (FOLDERS, 'Card folder\u2026'),
 CARD_FILES = 'PS2 memory cards (*.ps2 *.bin *.mc2);;All files (*)'
 
 
+def choose_path(parent, title, way, name=''):
+    """Ask for a card file, a card folder or a new file; empty when not."""
+    if way == FOLDERS:
+        return W.QFileDialog.getExistingDirectory(parent, title)
+    ask, name = (W.QFileDialog.getSaveFileName, name) if way == MAKES else (
+        W.QFileDialog.getOpenFileName, '')
+    return ask(parent, title, name, CARD_FILES)[0]
+
+
 def choose_card(parent, cards, slot, way=OPENS):
     """Ask for a card and put it into a slot; true when that worked."""
-    title = 'Memory card for slot %d' % (slot + 1)
-    if way == FOLDERS:
-        path = W.QFileDialog.getExistingDirectory(parent, title)
-    elif way == MAKES:
-        path, _kind = W.QFileDialog.getSaveFileName(
-            parent, title, 'Mcd%03d.ps2' % (slot + 1), CARD_FILES)
-    else:
-        path, _kind = W.QFileDialog.getOpenFileName(
-            parent, title, '', CARD_FILES)
+    path = choose_path(parent, 'Memory card for slot %d' % (slot + 1), way,
+                       'Mcd%03d.ps2' % (slot + 1))
     if not path:
         return False
     try:
