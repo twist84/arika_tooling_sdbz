@@ -10,8 +10,11 @@ from collections import namedtuple
 import math
 import random
 import struct
+import zlib
 
 import numpy as np
+
+from arika.formats import arcade
 
 TRACKS, TRACK_SIZE, NAMES = 0x20, 144, 8
 SPEED, STEP, VALUE = 1, 2, 4            # what a key of a curve sets
@@ -100,6 +103,40 @@ class c_emitter:
             turn = multiply_turns(turn, _about(
                 axle, base + more * chooser.random()))
         return turn
+
+
+class c_arcade_emitter(c_emitter):
+    """An element of the arcade disc. Its keys always tell everything."""
+
+    def __init__(self, element, name):
+        self.m_name, self.m_life, self.m_mode = (
+            name, element.life, element.mode)
+        self.m_hides, self.m_align = element.depth == 3, element.faces
+        self.m_cells, self.m_times = element.cells, element.times
+        self.m_every, self.m_count = element.every, element.count
+        self.m_reach, self.m_axis = element.reach, element.axis
+        self.m_shape, self.m_spread = element.shape, element.spread
+        self.m_pivot = np.array(element.pivot)
+        every, curves = SPEED | STEP | VALUE, element.curves
+        self.m_path, self.m_drift, self.m_spin, self.m_swing = (
+            {frame: (every, (*key[3:5], *key[:3], 1.0))
+             for frame, key in curves.get(part, {}).items()}
+            for part in ('LMOVE', 'EMOVE', 'LROT', 'EROT'))
+        self.m_size = {
+            frame: (every, (0.0, 0.0, *key[3:6], 1.0, *key[6:9], 1.0,
+                            *key[:3], 1.0))
+            for frame, key in curves.get('LSIZE', {}).items()}
+        self.m_frames = {frame: (every, key) for frame, key in curves.get(
+            'TEXANIM', {}).items()}
+        # Of each corner, but all four of them are alike in every file.
+        self.m_tint = {
+            frame: (every, (0.0, 0.0, *key[5:8], key[4], *key[1:4], key[0]))
+            for frame, key in curves.get('VTXCOL0', {}).items()}
+
+
+def arcade_name(data, element):
+    """What one element of a file is called, unlike those of any other."""
+    return '%08x.%d' % (zlib.crc32(data), element)
 
 
 class c_particle:
@@ -208,9 +245,13 @@ class c_effect:
     """A running effect. `mask` picks the tracks, as in 0x3899D0."""
 
     def __init__(self, data, mask=1, chooser=random):
+        self.m_chooser, self.m_frame = chooser, -1
+        self.m_running = []         # [track, waited, rounds, particles]
+        if data[:4] == arcade.MAGIC:
+            self._of_the_arcade(data, mask)
+            return
         if data[:4] != b' ZBE':
             raise ValueError('not an effect file')
-        self.m_chooser, self.m_frame = chooser, -1
         head, = struct.unpack_from('<I', data, 8)
         self.m_faces = struct.unpack_from('<I', data, 0x10)[0] == 1
         count, = struct.unpack_from('<I', data, 0x1C)
@@ -229,7 +270,18 @@ class c_effect:
                     '<16f', data, at + 16)).reshape(4, 4).T
                 self.m_tracks.append(
                     (start, place, c_emitter(data, offset, names[number])))
-        self.m_running = []         # [track, waited, rounds, particles]
+
+    def _of_the_arcade(self, data, mask):
+        effect, self.m_tracks = arcade.parse_effect(data), []
+        self.m_faces = effect.whole
+        for track in effect.tracks:
+            if track.mask & mask:
+                place = np.eye(4)
+                place[:3, :3] = turn_matrix(track.turn) * track.size
+                place[:3, 3] = track.place
+                self.m_tracks.append((track.start, place, c_arcade_emitter(
+                    effect.elements[track.element],
+                    arcade_name(data, track.element))))
 
     def step(self):
         """One frame; false once nothing is left (0x3905A0, 0x38FE60)."""

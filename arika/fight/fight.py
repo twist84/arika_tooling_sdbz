@@ -16,6 +16,7 @@ from arika.fight.bystanders import bystanders
 from arika.stage.breaks import (
     MOST_THINGS, NEITHER, NO_STAGE, c_stage_things, puff_files)
 from arika.fight.computer import c_computer
+from arika.formats import builds
 from arika.formats.cht import parse_cht
 from arika.fight.fight_body import c_skeleton
 from arika.fight.fight_camera import c_fight_camera, turn
@@ -105,6 +106,20 @@ def needed(stage, numbers, skills=None):
         for flare in flares(number, *taught):
             names += [flare + '.ebz', flare + 'z.mdl', flare + 'z.pix']
     return names + puff_files(stage)
+
+
+def lacking(files, stage, numbers, skills=None):
+    """Those of them that are not there.
+
+    An effect of the arcade disc has its shapes in itself, and not all of the
+    later ones were there.
+    """
+    effects = ('.ebz', 'z.mdl', 'z.pix') if (
+        builds.current() == builds.ARCADE) else ()
+    return [name for name in needed(stage, numbers, skills)
+            if name not in files and not name.endswith(effects)]
+
+
 # How many frames all stand still when a super begins.
 STILL, DARK = 50, 0.35                  # and how bright the stage is then
 
@@ -189,8 +204,7 @@ class c_fight:
         """
         self.m_skills = skills or (run.skills() if run is not None else [
             c_skills() for _number in numbers])
-        missing = [name for name in needed(stage, numbers, self.m_skills)
-                   if name not in files]
+        missing = lacking(files, stage, numbers, self.m_skills)
         if missing:
             raise ValueError('not in the archive: ' + ', '.join(missing))
         self.m_stage, self.m_numbers = stage, tuple(numbers)

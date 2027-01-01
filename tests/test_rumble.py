@@ -44,6 +44,8 @@ class c_rules_tests(unittest.TestCase):
         self.assertEqual(all_of_them[:2], [3, 9])
         self.assertEqual(set(all_of_them), set(FIGHTERS))
         self.assertEqual(len(drawn((3, 3), 30, random.Random(2))), 30)
+        self.assertEqual(sorted(drawn((3,), 4, random.Random(2), (
+            1, 2, 3, 4))), [1, 2, 3, 4])
 
     def test_each_goes_for_who_is_near(self):
         fight = crowd([(0, 0), (20, 0), (100, 0), (120, 0)])

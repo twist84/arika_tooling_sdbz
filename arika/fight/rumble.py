@@ -37,14 +37,14 @@ LEFT_AT = 88.0                          # the line that counts them
 WIDEST = 200.0                          # how far the camera goes away
 
 
-def drawn(first, count, chooser=random):
+def drawn(first, count, chooser=random, among=FIGHTERS):
     """`count` fighters: those that were chosen, and others by chance.
 
-    Nobody comes twice before all have been there.
+    Nobody comes twice before all of them have been there.
     """
     out = list(first)[:count]
     while len(out) < count:
-        left = [one for one in FIGHTERS if one not in out] or list(FIGHTERS)
+        left = [one for one in among if one not in out] or list(among)
         chooser.shuffle(left)
         out += left[:count - len(out)]
     return out

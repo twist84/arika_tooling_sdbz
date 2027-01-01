@@ -48,6 +48,23 @@ the tables by what stands around them.
 
 ## The arcade disc
 
-It has no program that can be read. Its archive opens like the others: 1113 files, with
-12 fighters. Music is in `bgm/`, and effects are in `.eb3` files, whose format was not
-looked at.
+It has no program that can be read, and its archive opens like the others: 1113 files, with
+fighters 1 to 5, 9, 10, 12 and 22 to 25, and stages 0 to 9. Of 11 there are only sounds.
+`arika/formats/arcade.py` gives its files the later names. **Fight** in the Game tab plays
+with them; there are no menus.
+
+- **The rules are those of the later game**, as the program is missing. Only what the files
+  say is from the arcade: models, pictures, motions with their blows, stages and effects.
+- **Motions.** About 70 for each fighter are not there, most of them of moves that cards
+  teach. A move of the later game with more parts goes on with the last one that is there.
+- **Effects** are `.eb3` files: named parts (`EMITTER`, `OBJECT`, `TEXTURE`, `LMOVE`, ...)
+  instead of the packed `.ebz`. All 53 have a later one of the same name. Of the 205
+  emitters in both, the life, blend and size keys are alike in at least 204, and no other
+  field but the picture frames differs in more than 10. That tells what each field means.
+  Each key has everything, and colors stand as alpha, red, green, blue. What is copied is
+  always one square with a picture of its own.
+- **The font** has 3918 letters, 96 for each of 42 rows. Row 1 has narrow kana, the rows
+  after it are JIS rows 1 to 5, and the kanji begin in row 10. 1150 of the 1154 letters of
+  the later font are in it, which shows the order.
+- **Not here:** the scenes before and after a match were only run, not compared with
+  anything; the screens of the arcade game; the second font, `acsystem.fon`.

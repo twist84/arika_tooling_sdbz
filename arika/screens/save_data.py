@@ -77,7 +77,7 @@ def unwrap(data):
 
 def own_folder():
     """How the version in use calls a new save."""
-    return FOLDERS[builds.current()]
+    return FOLDERS.get(builds.current(), FOLDER)
 
 
 def icon_sys(folder=FOLDER):

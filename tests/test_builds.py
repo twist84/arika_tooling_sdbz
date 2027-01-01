@@ -19,6 +19,7 @@ FILES = {
     builds.BETA: {},
     builds.JAPAN: {builds.GOKU_SPEAKS: bytes(362448)},
     builds.EUROPE: {builds.DISPLAY_MODE: b''},
+    builds.ARCADE: {builds.ARCADE_EFFECT: b''},
     builds.USA: {builds.DISPLAY_MODE: b'', builds.GOKU_SPEAKS: bytes(
         builds.ENGLISH_SIZE)}}
 
@@ -98,10 +99,14 @@ class c_builds_tests(unittest.TestCase):
 
     def test_where_the_kanji_are(self):
         from arika.screens.options_menu_preview import _glyph
-        font = SimpleNamespace(columns_per_page=96, char_map=range(40 * 96))
+        font = SimpleNamespace(
+            columns_per_page=96, char_map=range(42 * 96), flags=1)
         # Row 4, and rows 16 and 32 behind the nine that are left out.
         for letter, page, cell in ('\u3042', 4, 2), ('\u4e9c', 7, 1), (
                 '\u8aac', 23, 66):
+            self.assertEqual(_glyph(font, letter), page * 96 + cell)
+        font.flags |= 0x200                     # that of the arcade disc
+        for letter, page, cell in ('\u3042', 5, 2), ('\u4e9c', 10, 1):
             self.assertEqual(_glyph(font, letter), page * 96 + cell)
 
     def test_what_is_chosen_moves_with_the_lines(self):

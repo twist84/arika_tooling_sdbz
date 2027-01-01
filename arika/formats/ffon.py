@@ -30,6 +30,10 @@ class FFONError(ValueError):
     """Raised when data is not a valid FFON font or fails validation."""
 
 
+# A font with narrow kana and more kanji than the later one has.
+ARCADE_LETTERS, ARCADE_COLUMNS = 0x200, 96
+
+
 def read_u32(data: bytes, offset: int) -> int:
     return struct.unpack_from("<I", data, offset)[0]
 
@@ -131,7 +135,9 @@ def parse_ffon(data: bytes) -> c_ffon_font:
         raise FFONError(
             f"Unexpected row stride {row_stride}; expected {expected_stride}")
 
-    columns_per_page = last_column + 1
+    # That of the arcade disc has more letters, and says 158 for the same width.
+    columns_per_page = (ARCADE_COLUMNS if flags & ARCADE_LETTERS else
+                        last_column + 1)
     char_map_count = page_count * columns_per_page
     char_map_size = char_map_count * 2
     glyph_data_offset = CHAR_MAP_OFFSET + char_map_size

@@ -74,7 +74,7 @@ class c_preview_tests(unittest.TestCase):
         cls.m_app = W.QApplication.instance() or W.QApplication([])
 
     def setUp(self):
-        self.m_old = (preview.c_fight, preview.c_fight_view, preview.needed,
+        self.m_old = (preview.c_fight, preview.c_fight_view, preview.lacking,
                       loading.c_options_menu_view)
         self.m_go, self.m_where = threading.Event(), []
         self.m_painted = painted = []
@@ -97,7 +97,7 @@ class c_preview_tests(unittest.TestCase):
             self.m_go.wait(10)
             return c_nothing()
         preview.c_fight, preview.c_fight_view = fight, c_nothing
-        preview.needed = lambda *_: ()
+        preview.lacking = lambda *_: ()
         loading.c_options_menu_view = c_pictures
         self.addCleanup(self._restore)
         self.m_editor = c_menu_editor()
@@ -106,7 +106,7 @@ class c_preview_tests(unittest.TestCase):
 
     def _restore(self):
         self.m_go.set()
-        (preview.c_fight, preview.c_fight_view, preview.needed,
+        (preview.c_fight, preview.c_fight_view, preview.lacking,
          loading.c_options_menu_view) = self.m_old
 
     def _open(self, mode=native.VERSUS):
