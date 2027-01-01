@@ -176,7 +176,6 @@ class c_blast_tests(unittest.TestCase):
         self.assertEqual(two.m_state, ENDS)
 
 
-@unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
 class c_follow_tests(unittest.TestCase):
     def test_what_a_shot_leaves_when_it_meets_something(self):
         """A bomb on the floor is over at once, but its burst is not."""
@@ -192,6 +191,7 @@ class c_follow_tests(unittest.TestCase):
         self.assertEqual(places, [(1, 2, 3)])
 
 
+@unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
 class c_original_tests(unittest.TestCase):
     def setUp(self):
         self.m_elf = Path(ELF).read_bytes()
