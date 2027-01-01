@@ -164,7 +164,7 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
     def saves(self):
         return self.m_store.saves()
 
-    def open(self, app_id, mode=None, run=None, choose=True):
+    def open(self, app_id, mode=None, run=None, choose=True, joined=False):
         """Start a screen; false when its files are not loaded.
 
         `mode` is the main menu's choice among the four that share app 10. A
@@ -182,6 +182,7 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
             self.m_screen = screen(
                 self.cards(), mode, others=self.saves()[1],
                 fighters=self.m_store.fighters(), run=run, choose=choose,
+                joined=joined,
                 level=LEVELS[self.m_store.m_settings['difficulty']],
                 forces=lambda: self.m_forces())
         elif app_id == CUSTOMIZE_APP_ID:

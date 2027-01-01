@@ -158,6 +158,10 @@ class c_native_screen:
                 (65, 10, False): 6, (35, -10, True): 7, (50, 40, False): 8}[
                     skills]
 
+    def in_a_row(self, count, side):
+        self.m_ee.m_stubs.pop(0x309080, None)
+        self.m_ee.call(0x309080, count, side)
+
     def gauges(self, values, seconds):
         """The sprites after another frame with these parts of the gauges."""
         call = self.m_ee.call
@@ -211,6 +215,23 @@ class c_native_screen:
             self.m_ee.call(0x2CFB80, OBJECT)
             out.append(self.m_draws)
             self.m_ee.call(0x2CFCB0, OBJECT, floats=(1.0,))
+        return out
+
+    def challenger(self):
+        """The sprites of each frame while a new one is told of."""
+        self.m_ee.m_stubs.update({
+            0x2FC320: lambda *_: 0, 0x2CD450: lambda *_: 0})
+        self._words()
+        self.m_ee.write_int(OBJECT + 4, 1, 4)
+        self.m_ee.call(0x2D0FB0, OBJECT, 5)
+        out = []
+        while self.m_ee.read_int(OBJECT, 1) & 7:
+            self.m_ee.call(0x2CFCB0, OBJECT, floats=(1.0,))
+            self.m_draws = []
+            self.m_ee.call(0x2CFB80, OBJECT)
+            out.append(self.m_draws)
+            if len(out) > 400:
+                raise AssertionError('it does not end')
         return out
 
     # -- a round ------------------------------------------------------------

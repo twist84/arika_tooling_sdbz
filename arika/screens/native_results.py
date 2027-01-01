@@ -126,7 +126,7 @@ class _c_side:
                 'result', self.m_x + 3, 137 + drop(
                     self.m_age, above=not self.m_lost), 50.0,
                 SIGNS[self.m_lost], anchor=CENTRE))
-        if self.m_counted:
+        if self.m_counted and self.m_wins is not None:
             out.append(sprite('result', self.m_x, 234, 52.0, WIN,
                               anchor=CENTRE))
             digits(out, self.m_wins, self.m_x, 208, 50.0, LARGE)
@@ -172,9 +172,12 @@ class c_versus_results:
                 self.m_leaves = True
                 self.m_fade.start(True, COVERS)
         elif self._tell(pressed, second):
-            self.m_asks = True
-            self.m_manager.start(_c_choice_page(self), 148.0, 274.0)
+            self._told()
         return tuple(self.m_sounds)
+
+    def _told(self):
+        self.m_asks = True
+        self.m_manager.start(_c_choice_page(self), 148.0, 274.0)
 
     def _tell(self, *pads):
         """0x410670: all that is read; true when it is over."""
@@ -211,7 +214,7 @@ class c_versus_results:
     def draw(self):
         out = []
         self.m_manager.draw(out)
-        if self.m_drawn > 1:
+        if self.m_drawn > 1 and self.m_draws is not None:
             out.append(sprite('result', 256, 230, 52.0, DRAW, anchor=CENTRE))
             digits(out, self.m_draws, 256, 210, 51.0, SMALL)
             left, top, right, bottom = BOX
@@ -221,3 +224,18 @@ class c_versus_results:
         for side in self.m_sides:
             side.draw(out)
         return out
+
+
+class c_duel_results(c_versus_results):
+    """After somebody joined a game: nothing is asked, the winner goes on.
+
+    The original has a screen of its own for this (app 30, 0x40AAA0), which
+    says the same elsewhere. That is not followed here yet.
+    """
+
+    def __init__(self, winner, gains=(None, None)):
+        super().__init__(winner, (None, None), None, gains)
+
+    def _told(self):
+        self.m_choice, self.m_leaves = AGAIN, True
+        self.m_fade.start(True, COVERS)

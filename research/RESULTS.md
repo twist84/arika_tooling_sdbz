@@ -7,7 +7,7 @@ half in 30 frames and leads on by the mode (`0x40BC88`):
 | Mode | App | Here |
 | --- | --- | --- |
 | Original, one player | 29 (`0x40A160`) | `c_card_results` |
-| Original, two players | 30 (`0x40AAA0`) | not yet |
+| Original, two players | 30 (`0x40AAA0`) | `c_duel_results`, laid out as in Versus for now |
 | Z Survivor | 34 (`0x40E7A0`) | `c_after_a_match_of_it`, see `NATIVE_Z_SURVIVOR.md` |
 | Versus | 38 (`0x40FF50`) | `c_versus_results` |
 
@@ -78,7 +78,8 @@ that follows a defeat, which calls it the final result.
 
 `tests/gains_oracle.py` plays a random match with a random card and compares each
 frame. The chosen card itself changes; it is written to a memory card only
-where the menus save. Not here: what two players of the original game get.
+where the menus save. Not here: where app 30 writes
+what two players of the original game get. What they get is that of Versus.
 
 No wheel turns in the original game. Only app 37 of Z Survivor makes one
 (`0x354D10`).

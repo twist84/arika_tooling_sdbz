@@ -35,7 +35,7 @@ from arika.screens.card_screens_preview import (
     SCREENS, SELECT_APP_ID, WISH_APP_ID, c_card_screens_bar, example_cards)
 from arika.screens.native_cards import c_fade
 from arika.screens.options_menu_preview import c_options_menu_bar
-from arika.fight.fight_preview import LOGOS, SELECT, TITLE, c_fight_bar
+from arika.fight.fight_preview import JOIN, LOGOS, SELECT, TITLE, c_fight_bar
 from arika.fight.game import LEVELS
 from arika.fight.rounds import c_tally
 from arika.fight.fight_sound import c_fight_sound
@@ -938,7 +938,8 @@ class c_menu_editor(W.QWidget):
                     chr(ord('a') + costume) for costume in match['costumes']],
                     bar.m_mode, match.get('run'), match.get('skills'),
                     counts_on=True, cards=match.get('cards') if (
-                        bar.m_mode == VERSUS) else (None, None)):
+                        bar.m_mode == VERSUS or 'duel' in match) else (
+                            None, None), duel=match.get('duel')):
                 return
             bar.m_ending = self.m_fight.m_failed
         if self.m_native_mode:
@@ -956,7 +957,8 @@ class c_menu_editor(W.QWidget):
             return
         run, self.m_fight.m_run = self.m_fight.m_run, None
         if not self.open_submenu(SELECT_APP_ID, self.m_fight.m_mode, run=run,
-                                 choose=where == SELECT):
+                                 choose=where in (SELECT, JOIN),
+                                 joined=where == JOIN):
             self.close_fight()
 
     def _clear_for_a_match(self):
@@ -970,11 +972,13 @@ class c_menu_editor(W.QWidget):
         self.m_fight.m_settings = self.m_store.m_settings
 
     def fight(self, stage=None, fighters=None, colors='ab', mode=VERSUS,
-              run=None, skills=None, counts_on=False, cards=(None, None)):
+              run=None, skills=None, counts_on=False, cards=(None, None),
+              duel=None):
         """Play a match in the menu's place; false when it cannot be shown."""
         self._clear_for_a_match()
         if not self.m_fight.open(
-                stage, fighters, colors, mode, run, skills, counts_on, cards):
+                stage, fighters, colors, mode, run, skills, counts_on, cards,
+                duel=duel):
             self.update_navigation_status(self.m_fight.m_failed)
             self.resume()
             return False

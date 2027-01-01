@@ -23,7 +23,8 @@ else:
     from arika.fight.fighter import AHEAD, BACK, GUARD, HEAVY, JUMP, LIGHT, UP
     from arika.menu.menu_editor import c_menu_editor
     from arika.fight.fight import CHANGE, GIVE_UP, NEXT, SAME
-    from arika.fight.game import c_run
+    from arika.fight.game import c_duel, c_run
+    from arika.fight.fight_preview import LADDER
     from arika.screens.native_cards import c_card
     from arika.screens.native_gains import c_card_results, c_gains
     from arika.fight.rewards import c_reward
@@ -136,7 +137,32 @@ class c_bar_tests(unittest.TestCase):
             self.assertEqual(self.m_bar.m_fight.m_more, {
                 'scenes': on, 'versus': versus or None,
                 'computers': [None, None if versus else 0], 'run': None,
-                'training': None, 'skills': skills, 'cards': cards})
+                'training': None, 'skills': skills, 'cards': cards,
+                'duel': None})
+
+    def test_somebody_who_joined_goes_on_alone(self):
+        bar, went, run = self.m_bar, [], c_run(4)
+        bar.leads.connect(went.append)
+        duel = c_duel(run)
+        duel.m_match = dict(fighters=[4, 26], costumes=[0, 1], skills=[
+            c_skills(), c_skills()], cards=[None, None])
+        runs, goes_on = [], duel.goes_on
+        duel.goes_on = lambda winner: runs.append(goes_on(winner)) or runs[0]
+        bar.open(3, (4, 26), 'ab', ORIGINAL, duel=duel)
+        bar.m_timer.stop()
+        self.assertEqual(bar.m_fight.m_more['computers'], [None, None])
+        self.assertTrue(bar.m_fight.m_more['versus'])
+        bar.m_fight.m_won = 1
+        for _frame in range(900):
+            bar.step()
+            if went:
+                break
+        bar.m_timer.stop()
+        self.assertEqual(went, [LADDER])
+        self.assertEqual((runs[0].m_number, runs[0].m_row, runs[0].m_pad),
+                         (26, 1, 1))
+        bar.m_run = runs[0]                         # with the own controller
+        self.assertEqual((bar._seat(0), bar._seat(1)), (1, 0))
 
     def demo(self):
         """The ranking at the title, with a fight of nothing after it."""

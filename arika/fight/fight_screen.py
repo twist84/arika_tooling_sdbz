@@ -301,6 +301,22 @@ class c_gauges:
         return out
 
 
+# How many a player has won in a row, in a game that others join (0x307070).
+IN_A_ROW = (10, (216, 60, 20, 32)), (482, (236, 60, 20, 32))
+ROW_DIGITS = _row(60, 11, 11, 5, 11, 10, 11, 10, 11, 10, 11, 10, x=116)
+ROW_Y, MOST_IN_A_ROW = 71, 199
+
+
+def in_a_row(count, side):
+    """Nothing before the first."""
+    if count <= 0:
+        return []
+    x, rect = IN_A_ROW[side]
+    wide = sum(ROW_DIGITS[int(figure)][2] for figure in str(count))
+    return [sprite(DIGITS, x, ROW_Y, 10, 1, 1, rect)] + number(
+        count, ROW_DIGITS, x + 10 - wide / 2, ROW_Y + 16, 11)[0]
+
+
 def clock(seconds):
     """0x3082B0: the frames in the middle and the time; None is endless."""
     out = [sprite(PANEL, 221, 10, 2.0, 1, 1, (0, 0, 71, 71)),
@@ -336,6 +352,7 @@ ROUND, KNOCKOUT, DRAW, PERFECT, TIME_UP, WINNER = (
 LENGTHS = {ROUND: 131, KNOCKOUT: 120, DRAW: 120, PERFECT: 240, TIME_UP: 160,
            WINNER: 260}
 FINAL = -1
+CHALLENGER, TOLD_FOR = (0, 382, 416, 58), 130       # "ENCOUNTED!!"
 # By who looks: after a match of two, then won or lost against the machine.
 WON, LOST = 1, 2
 LETTERS = ((418, 184), (464, 184), (280, 230), (280, 230), (418, 322),
@@ -344,6 +361,30 @@ YOU_WIN = ((280, 184), (326, 184), (372, 184), None, (418, 184), (464, 184),
            (280, 230))
 YOU_LOSE = ((326, 230), (372, 230), (418, 230), None, (464, 230), (372, 230),
             (464, 276), (464, 322))
+
+
+class c_challenger_words:
+    """0x2D1178: somebody joins the game; it lies over everything."""
+
+    SOUND, MUSIC, MUSIC_AT = (3, 0x29), 27, 3
+
+    def __init__(self):
+        self.m_age = -1
+
+    def step(self):
+        self.m_age += 1
+
+    def done(self):
+        return self.m_age >= TOLD_FOR
+
+    def sprites(self):
+        if self.done():
+            return []
+        x = 1008 - 80 * (self.m_age + 7) if self.m_age < 3 else 48
+        if 7 <= self.m_age < 17:
+            x += 4 * (self.m_age % 3)
+        return [sprite(WORDS, x, 168, 101, 1, 1, CHALLENGER, (
+            1.0, 1.0, 1.0, min(1.0, (TOLD_FOR - self.m_age) / 5)))]
 
 
 class c_words:
