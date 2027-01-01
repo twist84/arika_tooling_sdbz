@@ -34,10 +34,6 @@ def read_u32(data: bytes, offset: int) -> int:
     return struct.unpack_from("<I", data, offset)[0]
 
 
-def read_u16(data: bytes, offset: int) -> int:
-    return struct.unpack_from("<H", data, offset)[0]
-
-
 def decode_glyph(data: bytes, offset: int, width: int, height: int,
                  row_stride: int) -> Image.Image:
     """Decode one row-major 4bpp glyph; even x uses the low nibble.

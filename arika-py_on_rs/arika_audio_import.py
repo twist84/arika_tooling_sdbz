@@ -45,12 +45,6 @@ def pitch_for_rate(rate, original_pitch):
     return result
 
 
-def predict(h1, h2, c1, c2):
-    # Truncate toward zero, matching the companion decoder and FFmpeg.
-    value = h1 * c1 + h2 * c2
-    return value // 64 if value >= 0 else -((-value) // 64)
-
-
 def encode_adpcm(samples, first_flag=0, last_flag=0, minimum_frames=1):
     """Search five filters and nearby quantizer scales, retaining decoded history."""
     if not samples:

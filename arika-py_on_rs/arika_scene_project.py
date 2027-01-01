@@ -162,9 +162,6 @@ class c_scene_project:
         new_indices=[mapping[root] for root in roots]
         return dict(count=len(roots),mapping=mapping,new_indices=new_indices,indices=new_indices,new=new_indices)
 
-    def set_node_parent(self,index,parent):
-        return self.reparent_nodes(index,parent)
-
     def reparent_nodes(self,indices,parent):
         nodes=self.m_document.get('nodes',[])
         if isinstance(indices,int):indices=[indices]
@@ -262,12 +259,6 @@ class c_scene_project:
                 nodes[parent].setdefault('children',[]).append(root)
         return dict(count=len(roots))
 
-    def duplicate(self,indices):return self.duplicate_nodes(indices)
-    def copy_nodes(self,indices):return self.duplicate_nodes(indices)
-    def reparent(self,indices,parent):return self.reparent_nodes(indices,parent)
-    def move_nodes(self,indices,parent):return self.reparent_nodes(indices,parent)
-    def set_parent(self,indices,parent):return self.reparent_nodes(indices,parent)
-    def assign_parent(self,indices,parent):return self.reparent_nodes(indices,parent)
 
     def add_character(self,character,name,mesh_indices=None,translation=(0,0,0),hidden_indices=None,skinned=False):
         document,index=merge_character(self.m_document,character,name,mesh_indices,translation,hidden_indices,skinned)

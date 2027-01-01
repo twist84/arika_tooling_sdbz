@@ -415,17 +415,6 @@ def parse_cht(data):
     return json.loads(_call_bytes(_lib.arika_parse_cht, data))
 
 
-def cht_lookup(doc_json, motion_id, variant):
-    return json.loads(
-        _call_ptr(
-            _lib.arika_cht_lookup,
-            json.dumps(doc_json).encode("utf-8"),
-            motion_id,
-            variant,
-        )
-    )
-
-
 def runtime_motion_name(name):
     buf = _lib.arika_runtime_motion_name(name.encode("utf-8"))
     if not buf.ptr:

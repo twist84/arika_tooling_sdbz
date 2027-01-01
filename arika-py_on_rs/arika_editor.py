@@ -2362,9 +2362,6 @@ class c_scene_editor(W.QMainWindow):
         except Exception:
             pass
 
-    def load_virtual(self,path):
-        self.open_virtual(path)
-
     def preview_virtual(self,path,data,kind):
         self.work()
         try:
@@ -3632,10 +3629,6 @@ def main():
             except Exception:
                 pass
     return app.exec()
-
-
-c_arika_editor=c_scene_editor
-c_editor=c_scene_editor
 
 
 if __name__=='__main__':sys.exit(main())

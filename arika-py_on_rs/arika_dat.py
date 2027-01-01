@@ -17,10 +17,6 @@ HEADER = 0x30
 RECORD = 0x30
 
 
-def swap_nibbles(value):
-    return ((value & 15) << 4) | (value >> 4)
-
-
 def decode_info(data):
     return backend.decode_info(data)
 
@@ -117,15 +113,6 @@ class Archive:
             if source:
                 source.close()
         return result
-
-
-def exact_copy(source, output, count):
-    while count:
-        chunk = source.read(min(count, 4 << 20))
-        if not chunk:
-            raise ValueError("unexpected end of input file")
-        output.write(chunk)
-        count -= len(chunk)
 
 
 def extract(archive, destination, patterns=(), overwrite=False):
