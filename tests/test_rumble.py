@@ -11,7 +11,8 @@ from arika.fight.fighter import (
 from arika.fight.fighter_throws import HELD
 from arika.fight.rounds import FIGHT, NOBODY, OVER
 from arika.fight.rumble import (
-    FARTHEST, LIES_FOR, c_rumble, c_rumble_camera, c_rumble_rounds, drawn)
+    FARTHEST, LIES_FOR, OUT_FOR, c_rumble, c_rumble_camera, c_rumble_rounds,
+    drawn, near)
 from arika.screens.native_card_data import FIGHTERS
 from test_fight import ARCHIVE, read_files
 from test_hits import c_lengths
@@ -102,6 +103,22 @@ class c_rules_tests(unittest.TestCase):
         fight.m_rounds._fight()
         self.assertEqual(fight.m_rounds.won(), NOBODY)
 
+    def test_a_computer_comes_back(self):
+        fight = crowd([(0, 0), (20, 0), (0, 300), (20, 300)])
+        one, _two, three, four = fight.m_fighters
+        three.m_other, four.m_other = four, three
+        fight._targets()
+        self.assertIs(three.m_other, four)      # a player goes where it likes
+        three.m_computer = object()
+        fight._targets()
+        self.assertIs(three.m_other, one)
+
+    def test_far_from_a_blast(self):
+        fight = crowd([(0, 0), (20, 0)])
+        one = fight.m_fighters[0]
+        self.assertTrue(near((-90, 0, 0), (90, 0, 0), one, 1))
+        self.assertFalse(near((-90, 0, 0), (-60, 0, 0), one, 1))
+
     def test_a_player_turns_to_another(self):
         fight = crowd([(0, 0), (20, 0), (40, 0)])
         one, two, three = fight.m_fighters
@@ -120,8 +137,15 @@ class c_rules_tests(unittest.TestCase):
 
     def test_what_is_written(self):
         fight = crowd([(0, 0), (20, 0), (10, 110)])
-        self.assertEqual(''.join(
-            letter[4] for letter in fight.letters()), '3 LEFT')
+        def words():
+            return ''.join(letter[4] for letter in fight._count())
+        self.assertEqual(words(), '3 LEFT')
+        fight._leave(fight.m_fighters[2])
+        self.assertEqual(words(), '2 LEFT%s IS OUT' % FIGHTERS[
+            fight.m_fighters[2].m_moves.m_number])
+        for _ in range(OUT_FOR + 1):
+            fight._row()
+        self.assertEqual(words(), '2 LEFT')
         self.assertTrue(fight.m_rounds.sprites())
 
 

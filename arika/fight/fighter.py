@@ -489,6 +489,7 @@ class c_fighter:
         self.m_hidden = False                       # by a scene
         self.m_absent = False                       # not there: `rumble.py`
         self.m_tether = FAR                         # from the opponent
+        self.m_frail = 1.0                          # more of what hurts it
         self.m_reach = None                         # tells where a bone is
         self.m_heard, self.m_sparks = [], []        # sounds, flashes
         self.m_shakes = []                  # the picture: a row, how much
@@ -1499,7 +1500,8 @@ class c_fighter:
 
     def _suffer(self, damage):
         alive = self.m_health
-        self.m_health = max(int(self.m_unbeaten), alive - damage)
+        self.m_health = max(int(self.m_unbeaten), alive - round(
+            damage * self.m_frail))
         if alive and not self.m_health:
             self.sound(BEATEN, CRY)
 

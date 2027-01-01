@@ -14,7 +14,7 @@ import numpy as np
 from arika.fight.blasts import c_blasts
 from arika.fight.computer import c_computer
 from arika.fight.fight import c_fight
-from arika.fight.fight_camera import c_fight_camera, flat
+from arika.fight.fight_camera import c_fight_camera
 from arika.fight.fight_screen import (
     COMBO, DRAW, FIRST, KNOCKOUT, NAME_LETTERS, REVERSAL, WAKES, WHITE,
     c_words, clock, name_letters)
@@ -30,11 +30,16 @@ from arika.screens.native_card_data import FIGHTERS
 LIES_FOR, COMES_AFTER = 150, 50         # frames: who is beaten, and the next
 FROM_ABOVE, ENTERS_NEAR, ROOM = 45.0, 60.0, 15.0
 LOOKS_AGAIN, CLOSER = 90, 0.6           # when another one is a better target
+MIXES = 300                             # the computer looks for somebody else
+FRAIL = 2.5                             # while others wait, all is over sooner
 CAUGHT = HELD, TAKEN
 BUSY = {ATTACK, GRABS, SPECIAL, THROWS, HIT, GUARDED, *CAUGHT, *HOMES_IN}
-FARTHEST = 150.0                        # from the opponent; 100 in a match
+FARTHEST = 110.0                        # from the opponent; 100 in a match
 LEFT_AT = 88.0                          # the line that counts them
 WIDEST = 200.0                          # how far the camera goes away
+EDGE = 0.8                              # of the picture, for all to be in
+OUT_FOR = 120                           # frames that tell who is out
+BODY = 25.0                             # no part of one is further from it
 
 
 def drawn(first, count, chooser=random, among=FIGHTERS):
@@ -50,6 +55,20 @@ def drawn(first, count, chooser=random, among=FIGHTERS):
     return out
 
 
+def near(start, end, fighter, radius):
+    """Can what is between these places touch it at all? Quickly told."""
+    x, y, z = fighter.m_position
+    ax, ay, az = float(start[0]), float(start[1]), float(start[2])
+    bx, by, bz = end[0] - ax, end[1] - ay, end[2] - az
+    px, py, pz = x - ax, y - ay, z - az
+    long = bx * bx + by * by + bz * bz
+    part = max(0.0, min(1.0, (
+        px * bx + py * by + pz * bz) / long)) if long else 0.0
+    px, py, pz = px - bx * part, py - by * part, pz - bz * part
+    return px * px + py * py + pz * pz < (
+        radius + BODY * fighter.m_grown) ** 2
+
+
 class c_rumble_blasts(c_blasts):
     """Shots also meet others than the one they were meant for."""
 
@@ -59,8 +78,9 @@ class c_rumble_blasts(c_blasts):
 
     def meet(self):
         for blast in self.flying():
-            blast.m_target = self._target(blast, lambda one: self._touches(
-                blast, self.m_body(one)))
+            blast.m_target = self._target(blast, lambda one: near(
+                blast.m_from, blast.m_place, one,
+                blast.m_radius) and self._touches(blast, self.m_body(one)))
         super().meet()
 
     def _target(self, shot, meets):
@@ -72,8 +92,11 @@ class c_rumble_blasts(c_blasts):
 
     def _beam_meets(self, beam):
         meant = beam.m_target
-        beam.m_target = self._target(beam, lambda one: self._crosses(
-            beam, self.m_body(one), beam.m_data.m_radius) is not None)
+        pieces = self._wide(beam, beam.m_data.m_radius)
+        beam.m_target = self._target(beam, lambda one: any(
+            near(start, end, one, radius)
+            for (start, end), radius in pieces) and self._crosses(
+                beam, self.m_body(one), beam.m_data.m_radius) is not None)
         super()._beam_meets(beam)
         beam.m_target = meant
 
@@ -95,13 +118,28 @@ class c_rumble_camera(c_fight_camera):
         places = np.array([one.m_position for one in self.m_everybody()])
         if len(places) < 3:
             return
-        low, high = places.min(axis=0), places.max(axis=0)
-        wide = min(WIDEST, 1.52 * flat(high - low))
-        if wide > self.m_goal_distance:
-            self.m_goal_distance = wide
-        middle = (low + high) / 2
-        self.m_goal[0] += (middle[0] - self.m_goal[0]) / 2
-        self.m_goal[2] += (middle[2] - self.m_goal[2]) / 2
+        middle = (places.min(axis=0) + places.max(axis=0)) / 2
+        both = np.array([one.m_position for one in self.m_fighters])
+        goal = np.array((middle[0], self.m_goal[1], middle[2]))
+        needed = self._needs(goal, places)
+        if needed > WIDEST:                     # then at least those two
+            goal = self.m_goal
+            needed = max(self._needs(goal, both), min(
+                WIDEST, self._needs(goal, places)))
+        self.m_goal = goal
+        self.m_goal_distance = max(self.m_goal_distance, needed)
+
+    def _needs(self, goal, places):
+        """How far away the camera has to be for all of them to be seen."""
+        pitch, yaw, _roll = self.m_goal_turn
+        back = np.array((math.cos(pitch) * math.sin(yaw), -math.sin(pitch),
+                         math.cos(pitch) * math.cos(yaw)))
+        right = np.array((math.cos(yaw), 0.0, -math.sin(yaw)))
+        up = np.cross(back, right)
+        high = EDGE * math.tan(math.radians(self.m_goal_view) / 2)
+        gaps = places - goal
+        return float(max(np.max(gaps @ back + np.abs(gaps @ right) / (
+            high * 4 / 3)), np.max(gaps @ back + np.abs(gaps @ up) / high)))
 
 
 class c_rumble_rounds(c_rounds):
@@ -223,9 +261,11 @@ class c_rumble(c_fight):
         for index, one in enumerate(self.m_fighters):
             one.m_absent = index >= self.m_at_once
             one.m_first = True                  # no first attack of many
+            one.m_frail = FRAIL if self.m_queue else 1.0
         for one in self.m_fighters:
             one.m_other = self._nearest(one)
         self.m_watched = self.m_fighters[0]
+        self.m_told, self.m_known = None, {}        # who is out, and bodies
 
     def _nearest(self, fighter, but=None):
         """The best target: near, and not everybody's already."""
@@ -293,6 +333,12 @@ class c_rumble(c_fight):
                 fighter.m_sees = lambda me=fighter: (
                     None, self.m_blasts.of(me.m_other))
 
+    def _body(self, fighter):
+        """The same for a whole frame, as many ask for it."""
+        if id(fighter) not in self.m_known:
+            self.m_known[id(fighter)] = super()._body(fighter)
+        return self.m_known[id(fighter)]
+
     def _posed(self):
         return [(skeleton, one) for skeleton, one in zip(
             self.m_skeletons, self.m_fighters) if not one.m_absent]
@@ -341,6 +387,7 @@ class c_rumble(c_fight):
             fighter.settle()
         self.m_blasts.step()
         self._pose()
+        self.m_known.clear()
         self._blows(inside)
         self._targets()
         self.m_camera.watch(self.pair())
@@ -385,10 +432,17 @@ class c_rumble(c_fight):
             if fighter.m_state in BUSY or self._bound(fighter):
                 continue
             gone = other not in standing
+            if self._strays(fighter):           # all stay in one picture
+                fighter.m_other, self.m_looks[index] = self.m_watched, 0
+                continue
             if not gone and age < LOOKS_AGAIN:
                 continue
-            best = self._nearest(fighter)
+            mixes = fighter.m_computer is not None and age >= MIXES
+            best = self._nearest(fighter, other if mixes else None)
             if best is None or best is other:
+                continue
+            if mixes:                           # or two pairs would remain
+                fighter.m_other, self.m_looks[index] = best, 0
                 continue
             if gone or math.dist(
                     best.m_position, fighter.m_position) < CLOSER * math.dist(
@@ -402,6 +456,13 @@ class c_rumble(c_fight):
             own = [one for one in standing if one.m_computer is None]
             self.m_watched = (own or standing)[0]
 
+    def _strays(self, fighter):
+        """Is it too far from the one whom the camera follows?"""
+        x, _y, z = np.subtract(fighter.m_position, self.m_watched.m_position)
+        return fighter.m_computer is not None and (
+            self.m_watched in self.foes(fighter)) and (
+                math.hypot(x, z) > FARTHEST)
+
     def _mirror(self):
         """Ahead is where its opponent is in the picture."""
         way = self.m_camera.m_way
@@ -413,6 +474,9 @@ class c_rumble(c_fight):
 
     def _row(self):
         """Who is beaten goes, and the next one comes from above."""
+        if self.m_told is not None:
+            name, age = self.m_told
+            self.m_told = (name, age + 1) if age < OUT_FOR else None
         if self.m_rounds.m_phase != FIGHT:
             return
         for index, fighter in enumerate(self.m_fighters):
@@ -435,6 +499,7 @@ class c_rumble(c_fight):
                 standing) else NOBODY)
 
     def _leave(self, fighter):
+        self.m_told = FIGHTERS[fighter.m_moves.m_number], 0
         fighter.m_absent = True
         fighter.clear_news()
         for other in self.standing():
@@ -479,18 +544,25 @@ class c_rumble(c_fight):
         out = []
         for side, fighter in enumerate(self.pair()):
             out += name_letters(side, FIGHTERS[fighter.m_moves.m_number])
-        return out
+        return out + self._count()
 
     def left(self):
         """How many may still win."""
         return len(self.standing()) + self.waiting()
 
+    def _count(self):
+        """Below the clock: how many are left, and who just went."""
+        out, (wide, _y, scale) = [], NAME_LETTERS[1]
+        lines = ['%d LEFT' % self.left()] + (
+            ['%s IS OUT' % self.m_told[0]] if self.m_told is not None else [])
+        for row, text in enumerate(lines):
+            x = 256 - wide * len(text) / 2
+            out += [('text', x + wide * place, LEFT_AT + 18 * row, scale,
+                     letter, WHITE) for place, letter in enumerate(text)]
+        return out
+
     def letters(self):
-        """Below the clock."""
-        text, (wide, _y, scale) = '%d LEFT' % self.left(), NAME_LETTERS[1]
-        x = 256 - wide * len(text) / 2
-        return [('text', x + wide * place, LEFT_AT, scale, letter, WHITE)
-                for place, letter in enumerate(text)]
+        return []
 
     def eyes(self, who):
         """Of a player, or of who is watched once it is out."""

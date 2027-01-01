@@ -14,3 +14,8 @@ more of them on a stage, made of the parts of a match.
   player is out. The camera turns with these two and goes back for the rest.
 - All stay in the first area of a stage, and nobody arrives or cheers in a scene.
   Cameras of moves are left out while more than two are there.
+- While others wait, damage counts 2.5 times, or the last ones would take very long.
+  Every five seconds a computer fighter looks for somebody else, so that not two pairs
+  remain. One that is too far from who is watched comes back.
+- The camera is as far away as all need to be seen, up to a distance of 200. If that
+  is not enough, it keeps to the two of the bars.
