@@ -228,6 +228,8 @@ class c_body:
             ('L', self.m_hands['L'][self.m_open[0]]),
             ('R', self.m_hands['R'][self.m_open[1]])) if (
                 hand and side not in self.m_hands_off)}
+        # All that hangs on the bone `RForearm` or `LForearm` (0x2F1104).
+        shown = shown - {'Mesh%sArm' % side for side in self.m_hands_off}
         if self.m_flesh:                            # 0x35C370
             shown = shown | {'MeshFlesh'}
         if self.m_golden and GOLDEN in self.m_actor.names():
