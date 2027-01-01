@@ -27,7 +27,7 @@ from arika_last_fight import MODELS as LAST_MODELS, PIECES as COME_AND_GO, RING
 from arika_launch import c_launch
 from arika_limbs import CHICHI, STAFF, TAIL, staff
 from arika_fighter_specials import GLOWS
-from arika_models import build_gltf, parse_model
+from arika_models import build_gltf, parse_model, parse_motions
 from arika_outline import c_outline
 from arika_shade import AHEAD, follow
 import arika_shadow
@@ -37,6 +37,7 @@ from arika_stage_break_preview import c_stage_break_preview
 from arika_ruin import STAGE as RUIN, flow, flows, layouts
 from arika_stage_areas import AREAS, MODEL as EDGE_MODEL
 from arika_stages import build_stage_gltf, parse_stg
+from arika_shot_blend import color, way
 from arika_sight import c_sight
 from arika_shots import (
     c_whip, flares, model as shot_model, models as shot_models)
@@ -244,6 +245,49 @@ class c_body:
                     light=falls / (np.linalg.norm(falls) or 1.0))
 
 
+class c_bystander_body:
+    """The model of somebody who watches, and its motions."""
+    LARGE = 30.0                                # more than any of them
+
+    def __init__(self, renderer, files, name, suffix=''):
+        motions = parse_motions(files[name + '.pmt'])['motions']
+        name += suffix
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'model.pix'       # it wants a file
+            path.write_bytes(files[name + '.pix'])
+            document = build_gltf(
+                parse_model(files[name + '.mdl']), motions=motions,
+                texture_path=path, clamp_skin_weights=True)
+        self.m_renderer = renderer
+        self.m_actor = c_actor(renderer, document.to_document())
+        self.m_lasts = {motion['name'].removesuffix('.mot'): motion[
+            'duration'] + 1 / 60 for motion in motions}
+
+    @staticmethod
+    def in_sight(matrix, place):
+        """Whether somebody of this size could be in the picture."""
+        x, y, _z, w = matrix @ (*place, 1.0)
+        edge = w + 2 * c_bystander_body.LARGE
+        return w > -c_bystander_body.LARGE and abs(x) < edge and abs(y) < edge
+
+    def draw(self, matrix, one, tint):
+        if one.m_within is not None:
+            matrix = matrix @ one.m_within
+        if one.m_shown <= 0 or not self.in_sight(matrix, one.m_position):
+            return
+        lasts = self.m_lasts.get(one.m_motion, 0)
+        self.m_actor.pose(one.m_motion, one.m_seconds % lasts if (
+            lasts) else 0.0)
+        self.m_actor.bend(None)
+        world = matrix @ place_matrix(
+            one.m_position, one.m_rotation, (one.SIZE,) * 3)
+        tint = *tint[:3], one.m_shown
+        for batch in self.m_actor.m_batches:
+            self.m_renderer.draw(batch, world if 'bones' in batch else (
+                world @ self.m_actor.m_worlds[batch['node']]),
+                tint, 'front', 0.5 * one.m_shown)
+
+
 class c_breaks:
     """What breaks on the stage: the old half goes, and its pieces fly.
 
@@ -383,6 +427,11 @@ class c_fight_view:
             if name + '.mdl' in files
             for batch in self._model(files, name).m_batches}
         self.m_eyes, self.m_seen = c_eyes(), fight.camera()
+        self.m_bystanders = [
+            (one, c_bystander_body(render, files, one.FILE, one.SUFFIX))
+            for one in fight.m_bystanders if all(
+                one.FILE + end in files for end in (
+                    one.SUFFIX + '.mdl', one.SUFFIX + '.pix', '.pmt'))]
         self.restart()
 
     def _ground(self, files, area):
@@ -559,7 +608,7 @@ class c_fight_view:
         spin = [0.0, 0.0, 0.0, math.cos(turn / 2)]
         spin[axis] = math.sin(turn / 2)
         self.m_renderer.draw(batch, place @ place_matrix(where, spin, size),
-                             (1, 1, 1, clear), 'light', 0.0)
+                             (1, 1, 1, clear), flash.m_way, 0.0)
 
     def _draw_beams(self, matrix):
         """0x3B2CB0: the head, and a body that bends with the joints."""
@@ -603,7 +652,7 @@ class c_fight_view:
                 self.m_renderer.draw(
                     batch, matrix if 'bones' in batch else matrix @ (
                         actor.m_worlds[batch['node']]),
-                    (1, 1, 1, 1), 'light', 0.0)
+                    (1, 1, 1, 1), way(whip, batch['name']), 0.0)
 
     def _draw_gathering(self, matrix, whip):
         """0x32AF70: it beats at the hand while the whip is charged."""
@@ -635,10 +684,11 @@ class c_fight_view:
                 up, ahead = ahead if isinstance(ahead, tuple) else (0, ahead)
                 part = place_matrix((0, 0, 0), (
                     0, 0, math.sin(turn / 2), math.cos(turn / 2)), size)
+                *tint, strong = color(shot, batch['name'])
                 self._draw_part(matrix, place @ place_matrix(
                     (0, up, ahead)) @ actor.m_worlds[batch['node']] @ part,
-                    batch, (*shot.tint(batch['name']), clear * max(
-                        0.0, shot.m_shown)), getattr(shot, 'm_how', 'light'))
+                    batch, (*tint, strong * clear * max(0.0, shot.m_shown)),
+                    way(shot, batch['name']))
 
     def _draw_part(self, matrix, world, batch, color, how='light'):
         if batch['name'].startswith('Bl'):          # always seen from ahead
@@ -660,7 +710,7 @@ class c_fight_view:
             for batch in ball.m_batches:
                 if not batch['name'].startswith('Fi'):
                     self.m_renderer.draw(batch, core @ ball.m_worlds[
-                        batch['node']], color, 'light', 0.0)
+                        batch['node']], color, blast.way(batch['name']), 0.0)
         self._draw_beams(matrix)
         for flash in self.m_fight.m_blasts.m_flashes:
             ball = self.m_shots.get(flash.m_look) or self.m_balls.get(
@@ -676,7 +726,7 @@ class c_fight_view:
                     self.m_renderer.draw(batch, place @ place_matrix(
                         (0, 0, ahead), (0, 0, math.sin(turn / 2),
                                         math.cos(turn / 2)), size),
-                        (1, 1, 1, flash.m_shown), 'light', 0.0)
+                        (1, 1, 1, flash.m_shown), flash.m_way, 0.0)
 
     @staticmethod
     def _part(document):
@@ -827,6 +877,9 @@ class c_fight_view:
                     faint.append((one, place, much[group]))
                 else:
                     render.draw(one, place, tint, 'front', 0.5)
+        for one, body in self.m_bystanders:
+            if one.AREA == self.m_area:
+                body.draw(matrix, one, tint)
         if self.m_breaks is not None:
             self.m_breaks.draw(self.m_stage, matrix)
         if fight.m_leaves is not None:          # 0x23FC20: with the stage

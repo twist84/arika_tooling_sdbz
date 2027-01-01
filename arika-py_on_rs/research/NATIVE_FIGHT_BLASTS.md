@@ -67,10 +67,24 @@ moves (`arika_launch.py`); it is -1 else (`0x3CF87C`). 14 of its 23 kinds were c
 some move only one part, sink, tumble or whirl. 13 was not read. Beams have kinds 2 to
 5, which last as long as the beam and are not here yet: they show the plain one.
 
-All of it adds its light to what is behind it: `0x19D7C0` sets mode 2. That
-field, `+0x1CC` of a model, is a row of three tables at `0x4630F0`: 0 solid,
-1 transparent, 2 adds, 3 takes away. For the blasts of throws of 3 and 22 it
-was not looked up.
+The flash at the hand adds its light to what is behind it, except for kinds 3 and 12, which
+take light away (`0x2BAA50`, `0x2BC4B0`). Kind 3 is not here.
+
+## How a shot goes over what is behind it
+
+`+0x1CC` of a model is a row of three tables at `0x4630F0`: 0 solid, 1 transparent, 2 adds,
+3 takes away. A new model has 1 (`0x19CFC0`), and `0x19D7C0` sets another one for a model or
+a part of it. `arika_shot_blend.py` has what each kind of shot sets, with its address, and
+the colors and strengths (`0x19D690`, `0x19D620`) that do not change. Colors that change
+while a shot flies are not here (`0x3D28A0`, `0x3D4BE0`, `0x3D5D10`, `0x3DDE20`). The burst of
+a bomb is three copies of its part, the first of which takes light away (`0x3D36F0`); one is
+drawn here. For the throw of 22 it was not looked up.
+
+Some show only parts of their model: the shot of 23 into the floor `HdAA` and `HdAB` and its
+burst the other four (`0x3AAE40`, `0x3ABCE0`), and what 3 spits `HdAA` or `HdBA` (`0x3B90D0`,
+`0x3B9CF0`).
+
+Checked beside footage of the original: the rockets of move 67.
 
 ## Not played yet
 

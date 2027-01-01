@@ -47,6 +47,21 @@ def geometry_fixture():
 
 
 class ModelTests(unittest.TestCase):
+    def test_blocks_name_their_material(self):
+        """A mesh tells which of its materials each block has."""
+        data = geometry_fixture()
+        block = bytes(data[0x1A0:])
+        data += block
+        struct.pack_into('<II', data, 48, 8, 4)
+        for order in ((0, 1), (1, 0)):
+            struct.pack_into('<2I', data, 0x40, *order)
+            mesh = model.mesh_geometry(data, [0] * 32, [5, 7], 1)
+            self.assertEqual([part['material'] for part in mesh[
+                'primitives']], [(5, 7)[index] for index in order])
+        struct.pack_into('<2I', data, 0x40, 1, 1)
+        with self.assertRaises(ValueError):
+            model.mesh_geometry(data, [0] * 32, [5, 7], 1)
+
     def test_euler_quaternion_round_trip(self):
         import math
         from arika_models import euler_radians,quaternion

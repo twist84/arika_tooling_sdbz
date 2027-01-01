@@ -12,8 +12,11 @@ import arika_aura
 import arika_shadow
 from arika_beams import GROWS, HITS, WHOLE, c_beam
 from arika_blasts import c_mouth
+from arika_fight_view import c_fight_view
 from arika_fighter import c_fighter
-from arika_shots import c_spirit
+from arika_nimbus import c_nimbus
+from arika_shots import (
+    c_cage, c_flash_of_a_fist, c_spirit, c_wheel, c_worn)
 from arika_stage_walls import c_stop
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
@@ -88,6 +91,7 @@ class c_mouth_tests(unittest.TestCase):
 class c_look_tests(unittest.TestCase):
     def test_the_spirit_bomb_shines_golden(self):
         ball = c_spirit.__new__(c_spirit)
+        ball.m_phase = ball.HELD
         self.assertEqual(ball.tint('BlAB'), (1.0, 1.0, 1.0))
         self.assertEqual(ball.tint('BlBA'), (0.7451, 0.5451, 0.0))
         self.assertEqual([size for _ahead, _turn, size, _clear in ball.seen(
@@ -104,6 +108,32 @@ class c_look_tests(unittest.TestCase):
                 effect=lambda *what, group: told.append((*what, group))),
                 'Head')
             self.assertIn((3, 'Head', group), told)
+
+
+class c_drawn_tests(unittest.TestCase):
+    def test_what_a_fighter_wears_or_holds_is_drawn(self):
+        """They are no shots, but are drawn like one."""
+        fighter = SimpleNamespace(
+            m_position=[0.0, 0.0, 0.0], m_angle=0.0, m_tumble=0.0,
+            m_moves=SimpleNamespace(m_number=10), m_stance=2,
+            reach=lambda *_: (0.0, 0.0, 0.0))
+        cage = c_cage(fighter, 'look')
+        cage.m_large = 1.0
+        cloud = c_nimbus(fighter)
+        cloud.step(fighter)
+        things = (c_worn(fighter, 'look'), c_wheel(fighter, 'look'),
+                  c_flash_of_a_fist(fighter, 'look'), cage, cloud)
+        for thing in things:
+            thing.m_look, drawn = 'look', []
+            actor = SimpleNamespace(
+                m_batches=[{'name': 'BlAA', 'node': 0}],
+                m_worlds=[np.eye(4)])
+            view = SimpleNamespace(
+                m_shots={'look': actor}, _aimed=c_fight_view._aimed,
+                _facing=lambda: np.eye(4),
+                _draw_part=lambda *what: drawn.append(what))
+            c_fight_view._draw_shot(view, np.eye(4), thing)
+            self.assertTrue(drawn, type(thing).__name__)
 
 
 @unittest.skipUnless(ELF, 'needs the ELF of the EU beta')

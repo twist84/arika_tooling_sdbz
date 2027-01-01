@@ -11,6 +11,7 @@ import math
 import numpy as np
 
 from arika_blasts import THROWERS, c_blasts, look
+from arika_bystanders import bystanders
 from arika_breaks import (
     MOST_THINGS, NEITHER, NO_STAGE, c_stage_things, puff_files)
 from arika_computer import c_computer
@@ -34,7 +35,7 @@ from arika_scene_script import scripts as scene_scripts
 from arika_scenes import (
     LOSER, c_after_a_match, c_before_a_match, c_film, entrance_script,
     film_script, stage_script, winner_script)
-from arika_planet import STAGE as PLANET, c_planet
+from arika_planet import BALL, STAGE as PLANET, c_planet
 from arika_shade import color_of
 from arika_shots import c_house, flares, model, models
 from arika_skills import c_skills
@@ -203,6 +204,7 @@ class c_fight:
         self.m_walls, self.m_things = self.m_grounds[0]
         self.m_built = parse_hit(files[HOUSE]) if HOUSE in files else None
         self.m_planet = c_planet() if stage == PLANET else None
+        self.m_bystanders = bystanders(stage)
         self.m_motions = {number: c_motions(files, number)
                           for number in set(numbers)}
         self.m_hits = {number: c_hits(files[fighter_file(number) + 'act.cht'])
@@ -593,7 +595,21 @@ class c_fight:
         moved = self._play(buttons)
         if moved:
             self._faces()
+            self._step_bystanders()
         return moved
+
+    def _step_bystanders(self):
+        """Those beside the fight; some wait for a thing that breaks."""
+        broke = [self.m_things.m_nodes[node]['state_control'][
+            'primary_name'] for node, *_rest in self.m_things.m_struck] if (
+                self.m_bystanders) else ()
+        for other in self.m_bystanders:
+            if self.m_planet is not None:
+                other.carry(self.m_planet.parts()[BALL])
+            if other.AREA == self.m_area:
+                for name in broke:
+                    other.broke(name or '')
+            other.step([one.m_position for one in self.m_fighters])
 
     def _play(self, buttons):
         new = [now & ~old for now, old in zip(buttons, self.m_pressed)]
