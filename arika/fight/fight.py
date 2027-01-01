@@ -10,6 +10,7 @@ import math
 
 import numpy as np
 
+from arika.fight.ball_ring import c_ball_ring
 from arika.fight.blasts import THROWERS, c_blasts, look
 from arika.fight.bystanders import bystanders
 from arika.stage.breaks import (
@@ -277,6 +278,9 @@ class c_fight:
             c_scouter(card, side) for side, card in enumerate(self._cards())
             if card is not None]
         self.m_rounds.m_holds = READS_FOR * bool(self.m_scouters)
+        card = self._cards()[0]                     # 0x3E80C0
+        self.m_ring = c_ball_ring(None if self.m_run is None else (
+            0 if card is None else card.balls))
         self.m_result = self.m_asks = self.m_finale = None
         for self.m_walls, self.m_things in reversed(self.m_grounds):
             self._repair()
@@ -644,7 +648,8 @@ class c_fight:
 
     def _play(self, buttons):
         new = [now & ~old for now, old in zip(buttons, self.m_pressed)]
-        self.m_pressed, self.m_clicks = tuple(buttons), []
+        self.m_pressed = tuple(buttons)
+        self.m_clicks = list(self.m_ring.step())
         buttons = tuple(held & ~START for held in buttons)
         if self.m_result is not None:
             return False
@@ -903,13 +908,19 @@ class c_fight:
         return DARK if self.m_still and self.scene() is None else 1.0
 
     def sprites(self, bars=True):
-        """What is written over the picture: nothing over a scene but words."""
+        """What is written over the picture.
+
+        The gauges stay while the winner is shown and behind the results;
+        only who is asked to go on sees none (0x3E7FE0).
+        """
         if self.m_before is not None or self.m_finale is not None:
             return []
         over = [one for scouter in self.m_scouters
                 for one in scouter.sprites()]
-        return over + (self.m_rounds.sprites() if bars and (
-            self.m_after is None) else self.m_rounds.m_words.sprites())
+        if not bars or self.m_asks is not None:
+            return over + self.m_rounds.m_words.sprites()
+        return over + sorted(self.m_rounds.sprites() + self.m_ring.sprites(),
+                             key=lambda one: one.z)
 
     def letters(self):
         if self.m_training is not None:

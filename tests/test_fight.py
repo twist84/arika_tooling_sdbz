@@ -10,7 +10,9 @@ import unittest
 import numpy as np
 
 from arika.fight import fight
+from arika.fight.ball_ring import STONE
 from arika.fight.fight_camera import c_fight_camera
+from arika.fight.fight_screen import BALLS, PANEL
 from arika.fight.fighter import DOWN, JUMP, LIGHT
 from arika.fight.fighter_throws import GRABS
 from arika.fight.game import c_run
@@ -291,11 +293,20 @@ class c_match_tests(unittest.TestCase):
         self.assertEqual(seen(1, computers=(None, 3))[0], True)
         self.assertEqual(seen(1, run=object())[0], True)
 
+    def _pictures(self, match):
+        return [one.picture for one in match.sprites()]
+
+    def test_balls_of_stone_without_a_game(self):
+        match = fight.c_fight(self.m_files, 3, (5, 23))
+        self.assertEqual([one.rect for one in match.sprites() if (
+            one.picture == BALLS)], [STONE] * 7)
+
     def _run(self, losers, presses=(), card=None):
         """A match of the original game; `losers` fall in their rounds."""
         run = c_run(5, chooser=random.Random(1))
         run.m_opponents, run.m_stages = (23,) * 7, (3,) * 7
         run.become(5, card=card)
+        balls = bin(card.balls).count('1') if card else 0
         match, rounds, seen = fight.c_fight(
             self.m_files, 3, (5, 23), run=run), 0, []
         self.assertIs(match.m_fighters[1].m_computer.m_rating,
@@ -309,6 +320,7 @@ class c_match_tests(unittest.TestCase):
             asks = match.m_asks
             if asks is not None and len(seen) < 200:
                 seen.append(match.dark())
+                self.assertNotIn(PANEL, self._pictures(match))
             held = 0
             if asks is not None and presses and asks.m_age % 12 == 11:
                 held, *presses = presses
@@ -319,6 +331,9 @@ class c_match_tests(unittest.TestCase):
                 self.assertEqual(match.dark(), 0.0)
                 match.step()
                 self.assertIsNone(match.m_result)       # it waits
+                seen_now = self._pictures(match)        # behind it all
+                self.assertEqual(seen_now.count(BALLS), balls)
+                self.assertIn(PANEL, seen_now)
                 match.gains_seen()
             if match.m_result is not None:
                 return match, run, rounds, frame
@@ -332,7 +347,7 @@ class c_match_tests(unittest.TestCase):
         self.assertEqual(match.m_result, fight.NEXT)
 
     def test_a_card_learns_from_a_match(self):
-        card = c_card(fighter=5, level=1)
+        card = c_card(fighter=5, level=1, balls=0b101)
         match, run, _rounds, _frame = self._run((1, 1), card=card)
         self.assertEqual((match.m_result, run.m_place), (fight.NEXT, 1))
         self.assertEqual((card.wins, run.m_record.row), (1, 1))

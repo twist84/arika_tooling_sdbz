@@ -17,6 +17,8 @@ except ImportError:
 else:
     from arika.fight import fight_preview as preview
     from arika.fight.fight_overlay import c_overlay
+    from arika.fight.ball_ring import c_ball_ring
+    from arika.fight.fight_overlay import NAMES
     from arika.fight.fight_screen import DIGITS, sprite
     from arika.fight.fighter import AHEAD, BACK, GUARD, HEAVY, JUMP, LIGHT, UP
     from arika.menu.menu_editor import c_menu_editor
@@ -45,6 +47,7 @@ class c_nothing:
         self.m_result = self.m_finale = self.m_gains = self.m_asks = None
         self.m_training = more.get('training')
         self.m_numbers, self.m_computers = (4, 26), (None, None)
+        self.m_ring = c_ball_ring(0b0010)
 
     def camera(self):
         return self.SEEN
@@ -447,6 +450,10 @@ class c_bar_tests(unittest.TestCase):
         self.assertIsNone(self.m_editor.submenu())
         self.assertIn('app 42', self.m_editor.m_navigation_status.text())
 
+    def test_every_picture_over_a_match_is_kept(self):
+        self.m_bar.load_archive_assets(dict.fromkeys(NAMES.values(), b''))
+        self.assertEqual(set(self.m_bar.m_files), set(NAMES.values()))
+
     def test_the_gains_of_a_card_are_shown(self):
         fight, heard = self.m_bar.m_fight, []
         card = c_card(fighter=4, level=1)
@@ -463,6 +470,7 @@ class c_bar_tests(unittest.TestCase):
                 break
         self.assertIsNone(self.m_bar.m_results)
         self.assertEqual(heard, [36])
+        self.assertEqual(fight.m_ring.m_new, 0b0100)
 
     def test_an_error_ends_the_match_at_once(self):
         def fails(_buttons):
