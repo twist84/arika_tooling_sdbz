@@ -25,6 +25,7 @@ from arika.fight.fighter_throws import (
 from arika.fight.fighter_specials import SPECIAL, actions, c_specials, special
 from arika.formats.hits import (
     FOR_THROWS, GRABBING, HOLDS_NOTHING, NO_BLOW, PARRIES)
+from arika.fight.gaze import AT_ONCE, CARELESS, FINDS, LETS_GO, WATCHES
 from arika.fight.native_computer_data import DAMAGES, DEFENCES
 from arika.fight.native_fight_data import (
     ACTIONS, AGAIN, ATTACK_ENDS, BACK_DASH_SPEED, BARS, BRISK, BRISK_SPEED,
@@ -569,6 +570,7 @@ class c_fighter:
         self.m_flesh = False                        # of 26, in the hand
         self.m_hands_off = set()                    # of 23, as they fly
         self.m_makes = []                           # new faces of this frame
+        self.m_gazes = []               # how its head turns from now on
         self.m_slot, self.m_action = None, None
         self.play(101)
 
@@ -907,7 +909,17 @@ class c_fighter:
             40, *ESCAPES) or self.m_state in (HIT, 39, GUARDED) and (
                 state in (STAND, HOVER, FALL, RECOVER))
         self.sword(SHEATHED)                        # 0x2EA380, 0x2EBAD0
+        if self.m_state in (STAND, TURN) or self.m_state in WALKS:
+            self.m_gazes.append(('rests', LETS_GO))  # 0x1DD9F0, 0x1E3740
         before, self.m_state, self.m_timer = self.m_state, state, 0
+        if state == SPECIAL:                        # 0x1E29B0
+            self.m_gazes.append(('rests', AT_ONCE))
+        elif state == TURN:                         # 0x1E3370
+            self.m_gazes.append(('looks', FINDS))
+        elif state in CARELESS.get(self.m_moves.m_number, ()):
+            self.m_gazes.append(('rests', LETS_GO))  # 0x373920, 0x35BF18
+        elif state == STAND or state in WALKS:      # 0x1DD710, 0x1E3A50
+            self.m_gazes.append(('looks', WATCHES))
         self.m_hands_off = set()                    # 0x20A6B8, 0x2F1DD8
         self.makes(HURTS if state in (HIT, LIE, LIE_FACE, HELD) else (
             ANGRY if state == SPECIAL else RESTS))

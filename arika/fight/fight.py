@@ -20,6 +20,7 @@ from arika.fight.fight_body import c_skeleton
 from arika.fight.fight_camera import c_fight_camera, turn
 from arika.fight.fighter import (
     DOWN, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves, step_match)
+from arika.fight.gaze import LOOKS_AT, c_gaze
 from arika.fight.game import OTHER, RETRY, c_continue
 from arika.formats.hits import PARRIES, c_hits, touch
 from arika.fight.last_fight import CELL, RING, c_cell_arrives, c_finale
@@ -220,6 +221,8 @@ class c_fight:
             files[fighter_file(number) + 'a.mdl'], self.m_motions[number],
             self.m_motions)
             for number in numbers]
+        for skeleton, number in zip(self.m_skeletons, numbers):
+            skeleton.m_gaze = c_gaze(number)
         if training is not None:
             self.m_walls.m_crates = training.crates()
         self.m_which = start
@@ -286,8 +289,8 @@ class c_fight:
         if self.m_run is not None:
             self.m_run.m_rating.begin_match(self.m_run.stronger())
         self._choose_lines()
-        self._begin()
         self.m_before = None
+        self._begin()
         if self.m_scenes and self.m_run is not None and self.m_run.last() and (
                 self.m_stage == RING and self.m_numbers[1] == CELL):
             self.m_before = c_cell_arrives(
@@ -941,9 +944,25 @@ class c_fight:
     def _pose(self):
         for skeleton, fighter in zip(self.m_skeletons, self.m_fighters):
             skeleton.step(fighter)
+        if self.scene() is None:                    # no script turns a head
+            self._look()
+        else:
+            for skeleton in self.m_skeletons:
+                skeleton.m_gaze.reset()
         for fighter in self.m_fighters:
             fighter.carry_sword()
             fighter.color()
+
+    def _look(self):
+        """Each at the other: where its middle is, as high as its head."""
+        where = []
+        for fighter in self.m_fighters:
+            (x, _y, z), (_x, y, _z) = (self._hand(
+                fighter, bone, (0.0, 0.0, 0.0)) for bone in LOOKS_AT)
+            where.append((x, y, z))
+        for skeleton, fighter, target in zip(
+                self.m_skeletons, self.m_fighters, where[::-1]):
+            skeleton.look(fighter, target)
 
     def _meets(self, one, two, hit):
         """0x2ADCE0, 0x2AE460: spheres of a blow on spheres of a body."""

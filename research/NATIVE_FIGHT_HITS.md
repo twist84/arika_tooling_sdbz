@@ -103,8 +103,28 @@ lumps of Buu begin with a shout, a giant breathes in, and Krillin sticks out his
 tongue while he waits to vanish (`0x1E6230`). At other times it blinks. A Super Saiyan has a head of its own (`ShapeHeadSAD`), which does not
 blink and has only one other face (`0x1E62B0`, `0x1D5A50`).
 
-`tests/face_oracle.py` runs the original beside it. Open: where the eyes and the head look
-(`0x1E62E0` to `0x1E6440`), and the faces that a few scenes ask for.
+`tests/face_oracle.py` runs the original beside it. Open: the faces that a few scenes ask
+for.
+
+## Where the head looks
+
+`arika/fight/gaze.py`. The bone `HeadB` turns to the opponent, to where its `Center` is
+but as high as its head (`0x1E6550`, `0x1D5C40`). No motion moves that bone.
+
+| When | How |
+| --- | --- |
+| standing or walking (`0x1DD710`, `0x1E3A50`) | 0.15 of what is left in each frame |
+| turning around (`0x1E3370`) | at once |
+| after each of these (`0x1DD9F0`, `0x1E3740`, `0x1E3CE0`) | back to straight ahead in 0.3 seconds |
+| a special move begins (`0x1E29B0`) | back in two frames |
+
+Fighter 26 looks ahead while going around the opponent (`0x373920`). How far up, down and
+aside a head goes is measured from `HeadRoot` and differs by fighter (`0x4A00F0`): 27
+turns it 75 degrees aside, 12 only 40. `tests/gaze_oracle.py` runs the original beside it.
+
+Commands of scenes could turn heads as well (`0x2E1840`), but no script in the game has
+one. Here heads look straight ahead during scenes; what the original leaves of an earlier
+turn when a scene begins was not looked at. Nothing was found that moves the eyes alone.
 
 ## Not played yet
 
