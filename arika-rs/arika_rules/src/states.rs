@@ -29,7 +29,7 @@ const SPECIAL: i64 = 54;
 pub const RECOVER: i64 = 55;
 const LIE: i64 = 37;
 const LIE_FACE: i64 = 60;
-const THROWN_OFF: i64 = 61;
+pub const THROWN_OFF: i64 = 61;
 const EATS: i64 = 76;
 /// A dash ahead, back, and around to both sides.
 const DASH: i64 = 18;
@@ -154,11 +154,14 @@ pub fn homes_in(state: i64) -> bool {
 
 // What the buttons ask for.
 
+/// 0x4A0C60: from where one may grab.
+pub fn may_grab(state: i64) -> bool {
+    matches!(state, 0..=8 | 43 | 45 | 52 | 53 | 55 | 76..=78)
+}
+
 /// 0x1DB2F0
 fn grab(one: &impl Actor) -> Option<i64> {
-    // 0x4A0C60
-    let may = matches!(one.state(), 0..=8 | 43 | 45 | 52 | 53 | 55 | 76..=78);
-    (may && one.stance() != AIR && one.both(LIGHT | HEAVY)).then_some(GRABS)
+    (may_grab(one.state()) && one.stance() != AIR && one.both(LIGHT | HEAVY)).then_some(GRABS)
 }
 
 /// 0x1E0B10: a homing attack, by guard and a blow together.

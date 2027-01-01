@@ -9,6 +9,7 @@ use arika_rules::actor::{
     With,
 };
 use arika_rules::buttons::GUARD;
+use arika_rules::hits;
 use arika_rules::mover::Mover;
 use arika_rules::space::Point;
 use pyo3::call::PyCallArgs;
@@ -17,7 +18,7 @@ use pyo3::exceptions::PyReferenceError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyFrozenSet, PyList, PySet, PyTuple, PyWeakrefReference};
 
-use crate::convert::numbers;
+use crate::convert::{numbers, tuple};
 use crate::mover::PyMover;
 
 /// What went wrong first in a script.
@@ -41,6 +42,9 @@ impl Trouble {
 }
 
 const HIT: i64 = 36;
+const GUARDED: i64 = 44;
+/// What `m_sparks` has: a flash of a hit, or an effect.
+const EFFECT: &str = "effect";
 /// What everybody has at first.
 const HEALTH: f64 = 250.0;
 /// The place of that among the colours of a fighter.
@@ -81,25 +85,54 @@ impl PyBlow {
 }
 
 /// What is not there counts as 0.
-fn blows(hits: &Bound<'_, PyAny>) -> PyResult<Vec<Blow>> {
-    let read = |hit: Bound<'_, PyAny>| -> PyResult<Blow> {
-        let of = |name: &str| -> PyResult<i64> {
-            hit.getattr_opt(name)?
-                .map_or(Ok(0), |value| value.extract())
-        };
-        Ok(Blow {
-            id: hit.as_ptr() as usize,
-            first: of("m_first")?,
-            last: of("m_last")?,
-            damage: of("m_damage")?,
-            flags: of("m_flags")?,
-            spark: of("m_spark")?,
-            reward: of("m_reward")?,
-            kind: of("m_kind")?,
-            sound: of("m_sound")?,
-        })
+pub fn blow(hit: &Bound<'_, PyAny>) -> PyResult<Blow> {
+    let of = |name: &str| -> PyResult<i64> {
+        hit.getattr_opt(name)?
+            .map_or(Ok(0), |value| value.extract())
     };
-    hits.try_iter()?.map(|hit| read(hit?)).collect()
+    let balls = hit.getattr_opt("m_spheres")?;
+    Ok(Blow {
+        id: hit.as_ptr() as usize,
+        first: of("m_first")?,
+        last: of("m_last")?,
+        damage: of("m_damage")?,
+        flags: of("m_flags")?,
+        spark: of("m_spark")?,
+        reward: of("m_reward")?,
+        kind: of("m_kind")?,
+        sound: of("m_sound")?,
+        breaks: of("m_breaks")?,
+        stop: of("m_stop")?,
+        has_balls: balls.map_or(Ok(false), |balls| balls.is_truthy())?,
+    })
+}
+
+fn blows(hits: &Bound<'_, PyAny>) -> PyResult<Vec<Blow>> {
+    hits.try_iter()?.map(|hit| blow(&hit?)).collect()
+}
+
+/// Of a stop: which way that side faces, and its flags.
+pub fn stopped(on: &Bound<'_, PyAny>) -> PyResult<Option<(Point, i64)>> {
+    if on.is_none() {
+        return Ok(None);
+    }
+    let normal = on.getattr_opt("m_normal")?;
+    let flags = on.getattr_opt("m_flags")?;
+    Ok(Some((
+        normal.map_or(Ok([0.0, 1.0, 0.0]), |normal| numbers(&normal))?,
+        flags.map_or(Ok(0), |flags| flags.extract())?,
+    )))
+}
+
+/// A state, or that and what it is begun with.
+fn as_state(wanted: &Bound<'_, PyAny>) -> PyResult<(i64, Option<Held>)> {
+    match wanted.cast::<PyTuple>() {
+        Ok(both) => {
+            let with = both.get_item(1).ok().map(Held::of);
+            Ok((both.get_item(0)?.extract()?, with))
+        }
+        Err(_) => Ok((wanted.extract()?, None)),
+    }
 }
 
 /// What happens when a hand or a blow of a fighter reaches the opponent.
@@ -227,6 +260,11 @@ fn plain(py: Python<'_>, what: With) -> PyResult<Py<PyAny>> {
 }
 
 impl Fighter {
+    /// Which way something that stopped it faces, and its flags.
+    fn side(&self, name: &str) -> Option<(Point, i64)> {
+        self.with(|who| stopped(&who.getattr(name)?))
+    }
+
     fn keep_as(&self, name: &str, what: &Held) {
         if let Some(what) = &what.0 {
             self.with(|who| who.setattr(name, what.bind(who.py())));
@@ -544,32 +582,15 @@ impl Actor for Fighter {
     }
 
     fn wall(&self) -> Option<(Point, i64)> {
-        self.with(|who| {
-            let side = who.getattr("m_side")?;
-            if side.is_none() {
-                return Ok(None);
-            }
-            let normal = side.getattr_opt("m_normal")?;
-            let flags = side.getattr_opt("m_flags")?;
-            Ok(Some((
-                normal.map_or(Ok([0.0, 1.0, 0.0]), |normal| numbers(&normal))?,
-                flags.map_or(Ok(0), |flags| flags.extract())?,
-            )))
-        })
+        self.side("m_side")
     }
 
     fn slams_on_wall(&self) -> bool {
-        self.with(|who| {
-            who.call_method1("slams", (0, who.getattr("m_side")?))?
-                .is_truthy()
-        })
+        hits::slams(self, 0, self.side("m_side"))
     }
 
     fn slams_on_floor(&self) -> bool {
-        self.with(|who| {
-            who.call_method1("slams", (1, who.getattr("m_ground")?))?
-                .is_truthy()
-        })
+        hits::slams(self, 1, self.side("m_ground"))
     }
 
     fn forget_wall_slam(&self) {
@@ -1437,6 +1458,9 @@ impl Actor for Fighter {
             match news {
                 News::Film(number) => all.call_method1("append", (("film", number),)),
                 News::Combo(hits) => all.call_method1("append", (("combo", hits),)),
+                News::First(gives) => all.call_method1("append", (("first", gives),)),
+                News::Hits(hits) => all.call_method1("append", (("hits", hits),)),
+                News::Hurt(health, flags) => all.call_method1("append", (("hurt", health, flags),)),
                 News::Free => all.call_method1("append", (("free",),)),
                 News::Cut => all.call_method1("append", (("cut",),)),
                 News::Slow(frames) => all.call_method1("append", (("slow", frames),)),
@@ -1483,10 +1507,6 @@ impl Actor for Fighter {
 
     fn set_unwalled(&self, unwalled: bool) {
         self.set("m_unwalled", unwalled);
-    }
-
-    fn takes_first(&self) {
-        self.calls("_lands_first", ());
     }
 
     fn drivers(&self) -> i64 {
@@ -1573,13 +1593,7 @@ impl Actor for Fighter {
             if answer.is_none() {
                 return Ok(None);
             }
-            Ok(Some(match answer.cast::<PyTuple>() {
-                Ok(both) => {
-                    let with = both.get_item(1).ok().map(Held::of);
-                    (both.get_item(0)?.extract()?, with)
-                }
-                Err(_) => (answer.extract()?, None),
-            }))
+            as_state(&answer).map(Some)
         })
     }
 
@@ -1894,6 +1908,376 @@ impl Actor for Fighter {
 
     fn begin_blow(&self, dashed: bool, flies: bool) {
         self.calls("begin_blow", (dashed, flies));
+    }
+
+    fn hit_now(&self) -> usize {
+        self.get("m_hit")
+    }
+
+    fn set_hit_now(&self, hit: usize) {
+        self.set("m_hit", hit);
+    }
+
+    fn level(&self) -> usize {
+        self.get("m_level")
+    }
+
+    fn has_struck(&self) -> bool {
+        self.get("m_struck")
+    }
+
+    fn forget_struck(&self) {
+        self.with(|who| {
+            who.setattr("m_struck", false)?;
+            who.setattr("m_smashed", PyList::empty(who.py()))
+        });
+    }
+
+    fn has_hand(&self) -> bool {
+        self.with(|who| Ok(!who.getattr("m_clutch")?.is_none()))
+    }
+
+    fn reaches_out(&self, reaction: i64) -> bool {
+        self.with(|who| who.getattr("m_reaches")?.contains(reaction))
+    }
+
+    fn reaction(&self) -> i64 {
+        self.get::<Option<i64>>("m_reaction").unwrap_or(-1)
+    }
+
+    fn holds_other(&self) {
+        self.with(|who| {
+            let hand = who.getattr("m_clutch")?;
+            hand.call1((who.getattr("m_other")?,)).map(|_| ())
+        });
+    }
+
+    fn had_first(&self) -> bool {
+        self.get("m_first")
+    }
+
+    fn set_had_first(&self) {
+        self.set("m_first", true);
+    }
+
+    fn is_safe(&self) -> bool {
+        self.get::<i64>("m_safe") != 0
+    }
+
+    fn counts(&self) -> bool {
+        self.get("m_counts")
+    }
+
+    fn cancels(&self) -> i64 {
+        self.with(|who| who.getattr("m_skills")?.getattr("m_cancelled")?.extract())
+    }
+
+    fn won_power(&self) -> f64 {
+        self.get("m_power")
+    }
+
+    fn toughness(&self) -> f64 {
+        self.with(|who| {
+            let tough: f64 = who.call_method0("_tough")?.extract()?;
+            Ok(tough + who.getattr("m_tougher")?.extract::<f64>()?)
+        })
+    }
+
+    fn card_part(&self, name: &str) -> f64 {
+        self.with(|who| {
+            who.getattr("m_skills")?
+                .call_method1("part", (name,))?
+                .extract()
+        })
+    }
+
+    fn card_hurts(&self) -> f64 {
+        self.with(|who| who.getattr("m_skills")?.call_method0("hurts")?.extract())
+    }
+
+    fn card_stands(&self, kind: i64, shot: bool) -> bool {
+        self.with(|who| {
+            who.getattr("m_skills")?
+                .call_method1("stands", (kind, shot))?
+                .is_truthy()
+        })
+    }
+
+    fn open_card(&self, open: bool) {
+        self.with(|who| who.getattr("m_skills")?.setattr("m_opens", open));
+    }
+
+    fn hurts(&self, blow: &Blow) -> i64 {
+        self.call("hurts", (PyBlow(*blow),))
+    }
+
+    fn hit_by(&self, hurts: i64, attack: (f64, f64, f64, f64, f64), tough: f64, guard: f64) -> i64 {
+        self.call("hit_by", (hurts, attack, tough, guard))
+    }
+
+    fn suffers(&self, damage: i64) {
+        self.calls("_suffer", (damage,));
+    }
+
+    fn computer_guards(&self) -> bool {
+        self.with(|who| {
+            who.getattr("m_computer")?
+                .call_method0("guards")?
+                .is_truthy()
+        })
+    }
+
+    fn stand_still(&self, number: i64) {
+        self.calls("stop", (number,));
+    }
+
+    fn flash_of(&self, kind: i64, place: Point, size: f64) {
+        self.with(|who| {
+            let flash = (EFFECT, kind, 0, tuple(place), size, 0.0);
+            who.getattr("m_sparks")?
+                .call_method1("append", (flash,))
+                .map(|_| ())
+        });
+    }
+
+    fn spark_of(&self, kind: i64, place: Point, size: f64) {
+        self.calls("spark", (kind, tuple(place), size));
+    }
+
+    fn set_lean(&self, pitch: f64) {
+        self.set("m_lean", pitch);
+    }
+
+    fn enter_guarded(&self, hit: &Held, angle: f64) {
+        self.with(|who| {
+            let hit = hit.0.as_ref().map(|hit| hit.bind(who.py()));
+            who.call_method1("enter", (GUARDED, (hit, angle)))
+                .map(|_| ())
+        });
+    }
+
+    fn enter_struck(&self, kind: i64, hit: &Held, angle: f64) {
+        self.with(|who| {
+            let hit = hit.0.as_ref().map(|hit| hit.bind(who.py()));
+            who.call_method1("enter", (HIT, (kind, hit, angle)))
+                .map(|_| ())
+        });
+    }
+
+    fn struck_by(&self, sound: i64, guarded: bool) {
+        self.calls("struck", (sound, guarded));
+    }
+
+    fn set_landed(&self, landed: bool) {
+        self.set("m_landed", landed);
+    }
+
+    fn is_locked(&self) -> bool {
+        self.get("m_locked")
+    }
+
+    fn enter_later_with(&self, state: i64, with: i64) {
+        self.calls("enter_later", (state, with));
+    }
+
+    fn was_dazed(&self) -> bool {
+        self.get("m_dazed")
+    }
+
+    fn set_dazed(&self) {
+        self.set("m_dazed", true);
+    }
+
+    fn was_blown(&self) -> bool {
+        self.get("m_blown")
+    }
+
+    fn set_blown(&self) {
+        self.set("m_blown", true);
+    }
+
+    fn bears_it(&self) {
+        self.with(|who| {
+            who.call_method0("bears")?;
+            who.getattr("m_skills")?.call_method0("absorbs").map(|_| ())
+        });
+    }
+
+    fn goes_away(&self, hit: &Held, by: &Self) -> bool {
+        let by = by.with(|by| Ok(Some(by.clone().unbind())));
+        self.with(|who| {
+            let asks = who.getattr("m_asks")?;
+            if asks.is_none() {
+                return Ok(false);
+            }
+            let hit = hit.0.as_ref().map(|hit| hit.bind(who.py()));
+            asks.call1((hit, by))?.is_truthy()
+        })
+    }
+
+    fn set_sent(&self, sent: bool) {
+        self.set("m_sent", sent);
+    }
+
+    fn may_slam(&self, side: usize) -> bool {
+        self.with(|who| who.getattr("m_slams")?.get_item(side)?.is_truthy())
+    }
+
+    fn was_slammed(&self) -> bool {
+        self.get("m_slammed")
+    }
+
+    fn begins_frame(&self) {
+        self.with(|who| {
+            who.setattr("m_played", false)?;
+            who.setattr("m_thrown", PyList::empty(who.py()))
+        });
+    }
+
+    fn stop(&self) -> i64 {
+        self.get("m_stop")
+    }
+
+    fn set_stop(&self, frames: i64) {
+        self.set("m_stop", frames);
+    }
+
+    fn stops_again(&self) {
+        self.with(|who| {
+            let stops = who.getattr("m_stops")?;
+            if stops.is_truthy()? {
+                who.setattr("m_stop", stops.call_method1("pop", (0,))?)?;
+            }
+            Ok(())
+        });
+    }
+
+    fn has_later(&self) -> bool {
+        self.with(|who| Ok(!who.getattr("m_later")?.is_none()))
+    }
+
+    fn enter_kept(&self) {
+        self.with(|who| {
+            let (state, with): (i64, Py<PyAny>) = who.getattr("m_later")?.extract()?;
+            who.call_method1("enter", (state, with)).map(|_| ())
+        });
+    }
+
+    fn is_held(&self) -> bool {
+        self.get("m_held")
+    }
+
+    fn read(&self, buttons: u32) {
+        self.calls("_read", (buttons,));
+    }
+
+    fn commanded(&self) -> Option<i64> {
+        self.with(|who| {
+            who.getattr("m_specials")?
+                .call_method1("step", (who,))?
+                .extract()
+        })
+    }
+
+    fn computer_rests(&self) {
+        self.with(|who| who.getattr("m_computer")?.call_method0("rest").map(|_| ()));
+    }
+
+    fn computer_holds(&self) -> u32 {
+        self.with(|who| {
+            let sees = who.call_method0("m_sees")?;
+            let sees = sees.cast::<PyTuple>().map_err(PyErr::from)?;
+            who.getattr("m_computer")?
+                .call_method1("step", sees)?
+                .extract()
+        })
+    }
+
+    fn computer_orders(&self) -> Option<i64> {
+        self.with(|who| {
+            let computer = who.getattr("m_computer")?;
+            let order = computer.getattr("m_order")?;
+            computer.setattr("m_order", who.py().None())?;
+            if order.is_none() {
+                return Ok(None);
+            }
+            let specials = who.getattr("m_specials")?;
+            specials.call_method1("ordered", (who, order))?.extract()
+        })
+    }
+
+    fn count_escapes(&self) {
+        self.with(|who| {
+            let skills = who.getattr("m_skills")?;
+            let left: i64 = skills.getattr("m_escapes")?.extract()?;
+            if left != 0 {
+                skills.setattr("m_escapes", left - 1)?;
+            }
+            Ok(())
+        });
+    }
+
+    fn forget_touched(&self) {
+        self.set("m_touched", false);
+        self.set("m_farthest", false);
+    }
+
+    fn asks_to_catch(&self) -> bool {
+        self.call("asks_to_catch", ())
+    }
+
+    fn count_changes(&self) {
+        self.with(|who| who.call_method0("count_changes").map(|_| ()));
+    }
+
+    fn recover(&self, more: f64) {
+        self.calls("recover", (more,));
+    }
+
+    fn stands_here(&self) {
+        self.with(|who| {
+            let place = who.getattr("m_position")?;
+            who.setattr("m_standing", place.get_item(1)?)
+        });
+    }
+
+    fn wanted(&self) -> Option<(i64, Option<Held>)> {
+        self.with(|who| {
+            let wanted = who.getattr("m_next")?;
+            if wanted.is_none() || wanted.is_callable() {
+                return Ok(None);
+            }
+            who.setattr("m_next", who.py().None())?;
+            as_state(&wanted).map(Some)
+        })
+    }
+
+    fn take_after(&self) -> i64 {
+        let after = self.get("m_after");
+        self.set("m_after", 0);
+        after
+    }
+
+    fn count_safe(&self) {
+        self.with(|who| {
+            for name in ["m_safe", "m_ungrabbed", "m_unpushed"] {
+                let left: i64 = who.getattr(name)?.extract()?;
+                who.setattr(name, (left - 1).max(0))?;
+            }
+            Ok(())
+        });
+    }
+
+    fn remembers_place(&self) {
+        self.with(|who| {
+            let place: Point = numbers(&who.getattr("m_position")?)?;
+            who.setattr("m_last", PyList::new(who.py(), place)?)?;
+            who.setattr("m_last_angle", who.getattr("m_angle")?)
+        });
+    }
+
+    fn set_away(&self, away: bool) {
+        self.set("m_away", away);
     }
 }
 

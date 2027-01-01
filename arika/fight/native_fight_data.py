@@ -34,7 +34,7 @@ FALL_PULL = -0.18               # the other speeds: `arika_rules::states`
 
 # Ki in the unit of the gauge: 20 for each bar (0x49FE70).
 BARS = {10: 5, 23: 3, 28: 5}    # 4 for the others
-KI_PER_FRAME, KI_WAIT, HOVER_KI = 0.381, 45, 0.14
+KI_PER_FRAME, KI_WAIT = 0.381, 45
 
 # Actions: motion, variant, first and last frame, flags (0x49E5C0).
 LOOP, HOLD, NEXT = 0x20000, 0x10000, 0

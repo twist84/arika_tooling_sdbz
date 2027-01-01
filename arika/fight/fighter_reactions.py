@@ -5,9 +5,7 @@ from arika.rules import guarded, held, react as react_in, react_to
 GUARD, UP, DOWN, BACK, AHEAD = 0x80, 1, 2, 4, 8
 HIT, LIE, GUARDED, LIE_FACE = 36, 37, 44, 60
 LAUNCHED, BLOWN, LAUNCHED_HIGH, SHORT = 6, 7, 12, 14
-FLINCHES = *range(6), SHORT             # 0x47B900
 ON_WALL, OFF_FLOOR = 18, 19
-DAZES = {10, 11}
 ESCAPES = range(79, 83)                 # out of a fall
 CATCHES, KEEPS, ENDS = 46, 47, 48       # batting blasts back
 EATS = 76                               # a senzu bean

@@ -6,6 +6,7 @@ import struct
 from types import SimpleNamespace
 import unittest
 
+from arika import rules
 from arika.fight import blasts
 from arika.fight import fighter_reactions as reactions
 from arika.fight import fighter_throws as throws
@@ -115,7 +116,7 @@ class c_throw_tests(unittest.TestCase):
         for state, free in ((STAND, True), (reactions.GUARDED, False),
                             (reactions.HIT, False), (reactions.LIE, False),
                             (43, True), (ATTACK, True)):
-            self.assertEqual(state in throws.GRABBED, free, state)
+            self.assertEqual(state in rules.GRABBED, free, state)
         for _frame in range(20):
             fighters[1].m_ungrabbed = 12            # it just got up
             play(fighters, [0])
@@ -220,8 +221,8 @@ class c_throw_tests(unittest.TestCase):
 
         def words(at, count, kind='I'):
             return struct.unpack('<%d%s' % (count, kind), read(at, 4 * count))
-        for wanted, at in ((throws.MAY_GRAB, 0x4A0C60),
-                           (throws.GRABBED, 0x4A0C80)):
+        for wanted, at in ((rules.MAY_GRAB, 0x4A0C60),
+                           (rules.GRABBED, 0x4A0C80)):
             mask = sum(word << 32 * place for place, word in enumerate(
                 words(at, 4)))
             self.assertEqual(wanted, {state for state in range(83)
@@ -279,9 +280,9 @@ class c_who_is_grabbed_tests(unittest.TestCase):
                     ee.write_int(two + 0x538, state, 4)
                     ee.write_int(two + 0x69C, reaction, 4)
                     theirs = ee.call(0x30D180, one, two, 0, more) & 0xFF
-                    self.assertEqual(bool(theirs), state in throws.GRABBED or (
+                    self.assertEqual(bool(theirs), state in rules.GRABBED or (
                         state == reactions.HIT and reaction in (
-                            throws.HELPLESS | reached)), (state, reaction))
+                            rules.HELPLESS | reached)), (state, reaction))
 
 
 @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')

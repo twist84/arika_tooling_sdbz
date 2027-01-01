@@ -79,6 +79,11 @@ pub struct Blow {
     /// Where it hits, and how that sounds.
     pub kind: i64,
     pub sound: i64,
+    /// What a guard can do against it, and how whoever strikes then stops.
+    pub breaks: i64,
+    pub stop: i64,
+    /// It has balls, with which it meets a body.
+    pub has_balls: bool,
 }
 
 /// The state of who was hit.
@@ -176,6 +181,11 @@ pub enum News {
     Cut,
     /// So many hits in a row are over; nobody holds or hits it any more.
     Combo(i64),
+    /// The first attack of a round, and what it gives.
+    First(i64),
+    /// How many hits in a row; health before one, with its flags.
+    Hits(i64),
+    Hurt(i64, i64),
     Free,
     /// All is slow for so many frames.
     Slow(i64),
@@ -459,8 +469,6 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn set_unpushed(&self);
     /// No wall stops it.
     fn set_unwalled(&self, unwalled: bool);
-    /// The first attack of a round counts more.
-    fn takes_first(&self);
     /// How many of the three throws of 16 follow the next time.
     fn drivers(&self) -> i64;
     fn set_drivers(&self, drivers: i64);
@@ -675,4 +683,116 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn begin_script(&self, state: i64, with: Option<Self::Held>, escapes: bool);
     /// A blow, maybe out of a dash, or else of a jump.
     fn begin_blow(&self, dashed: bool, flies: bool);
+
+    /// Which hit of its motion counts now, and whether that met somebody.
+    fn hit_now(&self) -> usize;
+    fn set_hit_now(&self, hit: usize);
+    /// Which one counts first.
+    fn level(&self) -> usize;
+    fn has_struck(&self) -> bool;
+    /// The next hit may meet somebody, and things of the stage.
+    fn forget_struck(&self);
+    /// Its hand takes somebody in this move.
+    fn has_hand(&self) -> bool;
+    /// It also takes somebody out of that reaction.
+    fn reaches_out(&self, reaction: i64) -> bool;
+    /// Which reaction it is in, or -1.
+    fn reaction(&self) -> i64;
+    /// What the hand does to the opponent.
+    fn holds_other(&self);
+    /// The first attack of the round is over.
+    fn had_first(&self) -> bool;
+    fn set_had_first(&self);
+    /// Nobody hits it now.
+    fn is_safe(&self) -> bool;
+    /// What hurts it counts.
+    fn counts(&self) -> bool;
+    /// Out of how many moves this one came.
+    fn cancels(&self) -> i64;
+    /// More power that was won, and how tough it is.
+    fn won_power(&self) -> f64;
+    fn toughness(&self) -> f64;
+    /// How much more of something its card gives.
+    fn card_part(&self, name: &str) -> f64;
+    /// What is left of its hits after moves out of others.
+    fn card_hurts(&self) -> f64;
+    /// Its armour bears that.
+    fn card_stands(&self, kind: i64, shot: bool) -> bool;
+    /// Another move may come out of this one.
+    fn open_card(&self, open: bool);
+    /// How much a hit of it takes away.
+    fn hurts(&self, blow: &Blow) -> i64;
+    /// See `gauges::damage`; also less for hits in a row.
+    fn hit_by(&self, hurts: i64, attack: (f64, f64, f64, f64, f64), tough: f64, guard: f64) -> i64;
+    /// It loses health, and cries if that was all.
+    fn suffers(&self, damage: i64);
+    /// Its computer is lucky.
+    fn computer_guards(&self) -> bool;
+    /// It stops after a hit, by that row of frames.
+    fn stand_still(&self, number: i64);
+    fn flash_of(&self, kind: i64, place: Point, size: f64);
+    /// The flash of a hit.
+    fn spark_of(&self, kind: i64, place: Point, size: f64);
+    fn set_lean(&self, pitch: f64);
+    /// It guards that hit, or is thrown by it.
+    fn enter_guarded(&self, hit: &Self::Held, angle: f64);
+    fn enter_struck(&self, kind: i64, hit: &Self::Held, angle: f64);
+    fn struck_by(&self, sound: i64, guarded: bool);
+    fn set_landed(&self, landed: bool);
+    fn is_locked(&self) -> bool;
+    fn enter_later_with(&self, state: i64, with: i64);
+    /// It was dazed, or thrown high up, since it last stood.
+    fn was_dazed(&self) -> bool;
+    fn set_dazed(&self);
+    fn was_blown(&self) -> bool;
+    fn set_blown(&self);
+    /// Its armour takes a hit, which is seen.
+    fn bears_it(&self);
+    /// That hit sends it to another area.
+    fn goes_away(&self, hit: &Self::Held, by: &Self) -> bool;
+    fn set_sent(&self, sent: bool);
+    /// A wall (0) or the floor (1) may throw it back; one did.
+    fn may_slam(&self, side: usize) -> bool;
+    fn was_slammed(&self) -> bool;
+    /// It threw nothing and played nothing in this frame.
+    fn begins_frame(&self);
+    /// For how long it still stands after a hit.
+    fn stop(&self) -> i64;
+    fn set_stop(&self, frames: i64);
+    /// The next of its stops, if there is one.
+    fn stops_again(&self);
+    /// A state waits until it does not stand any more.
+    fn has_later(&self) -> bool;
+    fn enter_kept(&self);
+    /// Its buttons do nothing.
+    fn is_held(&self) -> bool;
+    fn read(&self, buttons: u32);
+    /// The special move whose command is complete.
+    fn commanded(&self) -> Option<i64>;
+    fn computer_rests(&self);
+    /// The buttons that its computer holds.
+    fn computer_holds(&self) -> u32;
+    /// The special move that its computer wants.
+    fn computer_orders(&self) -> Option<i64>;
+    /// One frame less to escape out of a guard.
+    fn count_escapes(&self);
+    /// It touches nothing, and is not too far from the opponent.
+    fn forget_touched(&self);
+    /// Back, then ahead, with guard held by then.
+    fn asks_to_catch(&self) -> bool;
+    /// One frame less of what makes it stronger, quick or heavy.
+    fn count_changes(&self);
+    fn recover(&self, more: f64);
+    /// So high it stood last.
+    fn stands_here(&self);
+    /// The state that `set_next` asked for.
+    fn wanted(&self) -> Option<(i64, Option<Self::Held>)>;
+    /// For how long nobody grabs it then.
+    fn take_after(&self) -> i64;
+    /// One frame less in which nobody hits, grabs or pushes it.
+    fn count_safe(&self);
+    /// Where it is, and how it is turned, for the next frame.
+    fn remembers_place(&self);
+    /// The opponent is behind it, for the camera.
+    fn set_away(&self, away: bool);
 }
