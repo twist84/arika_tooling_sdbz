@@ -10,10 +10,10 @@ import math
 import numpy as np
 
 from arika.fight.beams import BONES, FLIES as BEAMS, GONE as OVER, c_beam
-from arika.fight.launch import c_launch
+from arika.fight.launch import c_drilled, c_launch
 from arika.fight.native_sound_data import LANDS, SPARK
 from arika.fight.shot_blend import ADDS, TAKES, way_of
-from arika.fight.shots import c_shot, follow
+from arika.fight.shots import c_drill, c_shot, follow
 
 FLIES, WAITS, FADES, GONE = 'flies', 'waits', 'fades', 'gone'
 # Of light and heavy ones: units in a frame, and how many frames (0x4AD910).
@@ -275,8 +275,9 @@ class c_blasts:
                         fighter, BONES.get(heavy.m_bone, 'Ground'),
                         heavy.m_offset))
                     self.m_beams.append(heavy)
-                    self.m_flashes.append(c_launch(heavy) if isinstance(
-                        heavy, c_shot) else c_mouth(heavy) if isinstance(
+                    self.m_flashes.append(c_drilled(heavy) if isinstance(
+                        heavy, c_drill) else c_launch(heavy) if isinstance(
+                            heavy, c_shot) else c_mouth(heavy) if isinstance(
                             heavy, c_beam) else c_flash(heavy))
                     continue
                 mine = sum(one.m_owner is fighter for one in self.m_blasts)

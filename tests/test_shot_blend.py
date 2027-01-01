@@ -16,7 +16,8 @@ def of(kind, **more):
 
 class c_blend_tests(unittest.TestCase):
     def test_all_named_are_shots(self):
-        for name in (*blend.WAYS, *blend.COLORS):
+        for name in {*blend.WAYS, *blend.COLORS, *blend.FURTHER} - {
+                blend.LONGEST}:
             self.assertTrue(inspect.isclass(getattr(shots, name)), name)
 
     def test_a_rocket_covers_and_a_plain_shot_adds(self):
@@ -76,7 +77,9 @@ class c_blend_tests(unittest.TestCase):
     def test_colors(self):
         self.assertEqual(color(of(shots.c_comet), 'HdAA')[3], 0.502)
         self.assertEqual(color(of(shots.c_drill), 'HdAA'), PLAIN)
-        self.assertEqual(color(of(shots.c_drill), 'BdAA'), blend.RED)
+        self.assertEqual(color(of(shots.c_drill), 'BdAA'), PLAIN)
+        self.assertEqual(color(of(
+            shots.c_drill, m_like=blend.LONGEST), 'BdAA'), blend.RED)
         self.assertEqual(color(of(shots.c_first), 'HdAA')[3], 0.5)
         self.assertEqual(color(of(shots.c_blade), 'BdAA'), PLAIN)
         self.assertEqual(color(object(), 'BdAA'), PLAIN)

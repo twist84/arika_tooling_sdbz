@@ -28,7 +28,7 @@ from arika.fight.fight_flashes import MODEL, c_flashes
 from arika.fight.gaze import HEAD as LOOKS
 from arika.fight.last_fight import (
     MODELS as LAST_MODELS, PIECES as COME_AND_GO, RING)
-from arika.fight.launch import c_launch
+from arika.fight.launch import c_drilled, c_launch
 from arika.fight.limbs import CHICHI, STAFF, TAIL, staff
 from arika.fight.fighter_specials import GLOWS
 from arika.formats.models import build_gltf, parse_model, parse_motions
@@ -42,7 +42,8 @@ from arika.stage.ruin import STAGE as RUIN, flow, flows, layouts
 from arika.stage.stage_areas import AREAS, MODEL as EDGE_MODEL
 from arika.stage.stage_flows import SKY, SPRAY, moved, sky_turn, sprayed
 from arika.formats.stages import build_stage_gltf, parse_stg
-from arika.fight.shot_blend import layers, way
+from arika.fight.shot_blend import (
+    COVERS as HIDES_LESS, SOLID as HIDES, further, layers, way)
 from arika.fight.sight import c_sight
 from arika.fight.shots import (
     c_whip, flares, model as shot_model, models as shot_models)
@@ -776,14 +777,25 @@ class c_fight_view:
                 self._draw_part(matrix, place @ place_matrix(
                     (0, up, ahead)) @ actor.m_worlds[batch['node']] @ part,
                     batch, (*tint, strong * clear * max(0.0, shot.m_shown)),
-                    how)
+                    how, further(shot, batch['name']))
 
-    def _draw_part(self, matrix, world, batch, color, how='light'):
+    def _draw_part(self, matrix, world, batch, color, how='light', more=0.0):
         if batch['name'].startswith('Bl'):          # always seen from ahead
             middle = np.linalg.solve(matrix, world)
             world = matrix @ place_matrix(middle[:3, 3]) @ self._facing() @ (
                 np.diag((*np.linalg.norm(middle[:3, :3], axis=0), 1.0)))
-        self.m_renderer.draw(batch, world, color, how, 0.0)
+        if how == HIDES or how == HIDES_LESS and not more and (
+                color[3] >= 1 and self.m_renderer.is_full(batch)):
+            self.m_renderer.draw(batch, world, color, HIDES, 0.0)
+        else:                                       # the depth is in `w`
+            self.m_clear.append((float(world[3, 3]) + more, (
+                batch, world, color, how, 0.0)))
+
+    def _draw_clear(self):
+        """0x19C6B0: what is further away comes first."""
+        for _far, one in sorted(self.m_clear, key=lambda one: -one[0]):
+            self.m_renderer.draw(*one)
+        self.m_clear = []
 
     def _draw_blasts(self, matrix):
         """The blasts, and the flashes at the hands that threw them."""
@@ -800,6 +812,7 @@ class c_fight_view:
                     self.m_renderer.draw(batch, core @ ball.m_worlds[
                         batch['node']], color, blast.way(batch['name']), 0.0)
         self._draw_beams(matrix)
+        self._draw_clear()
         for flash in self.m_fight.m_blasts.m_flashes:
             ball = self.m_shots.get(flash.m_look) or self.m_balls.get(
                 (flash.m_number, flash.m_kind))
@@ -807,7 +820,7 @@ class c_fight_view:
                 continue
             place = self._aimed(matrix, flash)
             for batch in ball.m_batches:
-                if isinstance(flash, c_launch):
+                if isinstance(flash, (c_drilled, c_launch)):
                     self._draw_launch(place, batch, flash)
                 elif batch['name'].startswith('Fi'):
                     ahead, turn, size = flash.part(batch['name'])
@@ -849,7 +862,7 @@ class c_fight_view:
         self.m_sight.clear()
         for body in self.m_bodies:
             body.restart()
-        self.m_auras = {}
+        self.m_auras, self.m_clear = {}, []
         self.step()
 
     def step(self):

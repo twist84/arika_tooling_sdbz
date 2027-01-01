@@ -6,6 +6,8 @@ light away. See `research/NATIVE_FIGHT_BLASTS.md`.
 """
 COVERS, SOLID, ADDS, TAKES = 'clear', 'solid', 'light', 'dark'
 
+LONGEST = 'the longest drill'       # one of `c_drill` that goes another way
+
 # By the class of `shots.py`: of its model, and of parts that differ.
 # One that is not here goes like the class that it comes from.
 WAYS = {
@@ -26,13 +28,14 @@ WAYS = {
     'c_barrier': (COVERS, {'HdAA': ADDS}),          # 0x220F90
     'c_outburst': (ADDS, {'HdAB': COVERS}),         # 0x3AF740
     'c_shout': (COVERS, {}),                        # 0x3D8880
-    'c_breath': (TAKES, {}),                        # 0x3A3F70
+    'c_breath': (ADDS, {}),     # 0x3A3F70: its argument is 1 (0x1FEEAC)
     'c_gale': (COVERS, {}),                         # 0x3DF730
     'c_mine': (TAKES, {'HdAA': ADDS}),              # 0x3A4F30
     'c_set_off': (TAKES, {'HdAA': ADDS}),           # 0x3A68C0
     'c_shouted': (TAKES, {}),                       # 0x3AE0B0
     'c_charged': (TAKES, {}),                       # 0x3BB180
     'c_drill': (ADDS, {'HdAA': TAKES, 'BdAB': TAKES}),      # 0x3B4FB0
+    LONGEST: (ADDS, {}),                # 0x3B509C
     'c_called': (ADDS, {'BlAA': TAKES}),            # 0x3C1780
     'c_flash_down': (COVERS, {'HdAA': ADDS, 'HdAB': TAKES}),    # 0x3AAE40
     'c_crater': (ADDS, {'HdBB': TAKES}),            # 0x3ABCE0
@@ -40,9 +43,10 @@ WAYS = {
     'c_bursts': (COVERS, {'BDAB': TAKES, 'BLAA': ADDS}),    # 0x3DE460
     'c_scatters': (COVERS, {'HdAA': ADDS}),         # 0x3BE160
     'c_blown': (COVERS, {}),                        # 0x3D36F0
-    # These hide what is behind them as well.
-    'c_corner': (SOLID, {}),                        # 0x3B8150
-    'c_rises': (SOLID, {}),                         # 0x3B88B0
+    # These hide what is behind them as well, but not their light.
+    'c_corner': (SOLID, {'BdAB': COVERS}),          # 0x3B8220
+    'c_rises': (SOLID, {
+        'BlAA': COVERS, 'BlAB': COVERS, 'BlAC': COVERS}),   # 0x3B8980
     'c_bomb': (SOLID, {}),                          # 0x3D3B10
     'c_shell': (SOLID, {}),                         # 0x3D4230
     'c_strewn': (SOLID, {}),                        # 0x3D47A0
@@ -55,7 +59,8 @@ WAYS = {
 # Colors that a class gives to parts, and how strong they are (0x19D690).
 RED = 1.0, 0.0, 0.1255, 1.0
 COLORS = {
-    'c_drill': {'HdAB': RED, 'BdAA': RED, 'BdBA': RED},     # 0x3B4FB0
+    LONGEST: {
+        'HdAB': RED, 'BdAA': RED, 'BdBA': RED},     # 0x3B51D8
     'c_comet': {None: (0.251, 0.5804, 1.0, 0.502)},         # 0x3D1F30
     'c_ring': {None: (0.9725, 0.5804, 0.5412, 1.0)},        # 0x4B1E50
     'c_bursts': {None: (1.0, 0.5882, 0.3922, 1.0)},         # 0x4B2210
@@ -64,6 +69,29 @@ COLORS = {
     'c_beamlet': {None: (1.0, 1.0, 1.0, 0.5)},              # 0x3BAB20
     'c_charged': {None: (1.0, 1.0, 1.0, 0.5)}}              # 0x3BB180
 PLAIN = 1.0, 1.0, 1.0, 1.0
+# What is clear is drawn from far to near (0x19C6B0). These parts count as if
+# they were so much further away, or nearer (+0x1BC).
+FURTHER = {
+    'c_drill': {'HdAA': -50.0, 'BdAB': -50.0},              # 0x3B51B8
+    LONGEST: {},
+    'c_grows': {'BlAB': 50.0},                              # 0x3C8ED0
+    'c_corner': {'BdAB': 50.0},                             # 0x3B8278
+    'c_called': {'BlAA': 50.0, 'BlAB': -0.1}}       # 0x3C1880, 0x3C199C
+
+
+def kinds(shot):
+    """The names to look it up by, the closest one first."""
+    if getattr(shot, 'm_like', None) is not None:
+        yield shot.m_like
+    for kind in type(shot).__mro__:
+        yield kind.__name__
+
+
+def further(shot, name):
+    for kind in kinds(shot):
+        if kind in FURTHER:
+            return FURTHER[kind].get(name[-4:], 0.0)
+    return 0.0
 
 
 def color(shot, name):
@@ -72,9 +100,9 @@ def color(shot, name):
         return shot.hue()
     if hasattr(shot, 'tint'):
         return (*shot.tint(name), 1.0)
-    for kind in type(shot).__mro__:
-        if kind.__name__ in COLORS:
-            parts = COLORS[kind.__name__]
+    for kind in kinds(shot):
+        if kind in COLORS:
+            parts = COLORS[kind]
             return parts.get(name[-4:], parts.get(None, PLAIN))
     return PLAIN
 
@@ -86,9 +114,9 @@ def way_of(kind, name):
 
 def way(shot, name):
     """How the part `name` of its model is drawn."""
-    for kind in type(shot).__mro__:
-        if kind.__name__ in WAYS:
-            return way_of(kind.__name__, name)
+    for kind in kinds(shot):
+        if kind in WAYS:
+            return way_of(kind, name)
     return getattr(shot, 'm_how', ADDS)
 
 

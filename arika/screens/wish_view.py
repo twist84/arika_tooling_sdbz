@@ -11,6 +11,7 @@ import math
 import re
 from pathlib import Path
 import tempfile
+import weakref
 
 import numpy as np
 from PIL import Image
@@ -423,6 +424,7 @@ class c_renderer:
                  'always'),
                 ('dark over', 'one', False, 'none', 'always',
                  'reverse-subtract'))}
+        self.m_full = weakref.WeakSet()             # pictures without holes
         self.m_white = self.texture(Image.new('RGBA', (1, 1), 'white'))
         self.m_draws, self.m_things, self.m_room = [], None, 0
         self.m_groups, self.m_recorded = {}, {}
@@ -465,6 +467,7 @@ class c_renderer:
     def texture(self, image):
         usage, image = self.m_wgpu.TextureUsage, image.convert('RGBA')
         width, height = image.size
+        full = image.getextrema()[3][0] == 255
         levels = int(math.log2(max(width, height))) + 1
         texture = self.m_device.create_texture(
             size=(width, height, 1), format='rgba8unorm',
@@ -479,7 +482,13 @@ class c_renderer:
                 dict(bytes_per_row=part.width * 4,
                      rows_per_image=part.height),
                 (part.width, part.height, 1))
+        if full:
+            self.m_full.add(texture)
         return texture
+
+    def is_full(self, batch):
+        """Is its picture clear nowhere?"""
+        return batch['texture'] is None or batch['texture'] in self.m_full
 
     def batch(self, positions, uvs, colors, ids, texture):
         usage = self.m_wgpu.BufferUsage

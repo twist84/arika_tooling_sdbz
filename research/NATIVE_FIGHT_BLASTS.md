@@ -68,7 +68,9 @@ some move only one part, sink, tumble or whirl. 13 was not read. Beams have kind
 5, which last as long as the beam and are not here yet: they show the plain one.
 
 The flash at the hand adds its light to what is behind it, except for kinds 3 and 12, which
-take light away (`0x2BAA50`, `0x2BC4B0`). Kind 3 is not here.
+take light away (`0x2BAA50`, `0x2BC4B0`). Kind 3 is the disc at the hand for the beam of move
+106, and kind 4 that of its longest one (`0x3B6178`). It trembles, gets smaller, and fades
+within 10 frames once the beam has come 102.6 units far (`0x3B5A48`).
 
 ## How a shot goes over what is behind it
 
@@ -91,7 +93,16 @@ Some show only parts of their model: the shot of 23 into the floor `HdAA` and `H
 burst the other four (`0x3AAE40`, `0x3ABCE0`), and what 3 spits `HdAA` or `HdBA` (`0x3B90D0`,
 `0x3B9CF0`).
 
-Checked beside footage of the original: the rockets of move 67.
+What is clear is drawn last, from far to near (`0x19C6B0`, `0x1BE7A0`). `+0x1BC` of a part
+makes it count as further away: 50 for the light around the ball of move 105 (`0x3C8ED0`),
+which so is behind the ball, and -50 for the dark parts of the beam of 106 (`0x3B51B8`).
+
+`0x19D7C0` has a fourth argument: whether the part hides what is behind it. The light around
+the lumps of move 14 does not (`0x3B8A84`), but the lumps do. The burst of move 16 adds light:
+`0x3A3FD8` takes 2 and not 3 as its argument is 1 (`0x1FEEAC`). In move 106 parts are dark
+unless it is the longest beam, and only that one is red (`0x3B509C`).
+
+Checked beside footage of the original: moves 16, 67, 105 and 106. Of 13 and 14 there was none.
 
 ## Not played yet
 
