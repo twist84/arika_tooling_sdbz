@@ -20,6 +20,7 @@ pub mod reactions;
 pub mod script;
 pub mod skills;
 pub mod space;
+pub mod specials;
 pub mod strings;
 pub mod throws;
 pub mod walls;

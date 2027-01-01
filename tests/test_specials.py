@@ -16,7 +16,7 @@ from arika.fight.fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, HOVERING, JUMP, LIGHT, SPECIAL, UP,
     c_fighter, c_moves, flat_floor, step_match)
 from arika.fight.fighter_specials import (
-    BEAMS, GREAT, SCRIPTS, STRONGER, c_specials)
+    BEAMS, GREAT, STRONGER, c_specials, is_there)
 from arika.fight.speech import ANGRY, HURTS, RESTS
 from test_hits import a_hit, c_blows, c_lengths, near
 
@@ -297,9 +297,8 @@ class c_special_tests(unittest.TestCase):
 
     def test_moves_without_a_script_never_begin(self):
         for number, rows in data.SPECIALS.items():
-            self.assertLessEqual(
-                {kind for kind, _commands in c_specials(number).m_moves},
-                set(SCRIPTS))
+            for kind, _commands in c_specials(number).m_moves:
+                self.assertTrue(is_there(kind), kind)
             self.assertTrue(rows)
 
     def _fire(self, held, steer=0, number=1):

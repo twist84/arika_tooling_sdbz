@@ -16,7 +16,8 @@ each rule is in one place.
 | Blows and their strings | `arika/fight/fighter_attacks.py`, `fighter_strings.py` | `blows.rs`, `strings.rs`, `script.rs` |
 | Reactions to hits, the homing attack | `arika/fight/fighter_reactions.py`, `fighter_homing.py` | `reactions.rs`, `homing.rs` |
 | Grabs and throws | `arika/fight/fighter_throws.py` | `throws.rs`, `grip.rs` |
-| Special moves, shots, the states of a fighter | `arika/fight` | next |
+| Special moves that strike with the body, 17 kinds of 114 | `arika/fight/fighter_specials.py` | `specials/struck.rs` |
+| The other special moves, shots, the states of a fighter | `arika/fight` | next |
 | The match, rounds, the computer, the camera | `arika/fight` | |
 | Menus, screens, boot, files, the scene editor | `arika/menu`, `arika/screens`, `arika/boot`, `arika/formats`, `arika/editor` | stay in Python |
 

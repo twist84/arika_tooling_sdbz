@@ -43,9 +43,25 @@ pub enum Next {
     Hit(i64, Option<i64>, f64),
 }
 
-/// A light or something like that on a fighter: the effect, the bone, how far
-/// from it, and which of its motions.
-pub type Glow = (&'static str, &'static str, Point, i64);
+/// Where a light is from its bone: so far along it, or at a place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Out {
+    Far(f64),
+    At(Point),
+}
+
+/// A light or something like that on a fighter.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glow {
+    pub effect: &'static str,
+    pub bone: &'static str,
+    pub out: Out,
+    /// Which of its motions.
+    pub group: i64,
+}
+
+/// What happens when a hand or a blow reaches the opponent.
+pub type Happens<A> = Box<dyn Fn(&A) + Send + Sync>;
 
 /// One hit of a motion: its frames, and what it does.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -66,7 +82,11 @@ pub struct Blow {
 pub type Question<A> = Box<dyn Fn(&A) -> Option<Next> + Send + Sync>;
 
 /// A fighter that plays a script, and its opponent, which it may also move.
-pub trait Actor: Send + Sync + Sized + 'static {
+pub trait Actor: Clone + Send + Sync + Sized + 'static {
+    /// The game of the EU beta, not one that was sold.
+    fn is_beta(&self) -> bool;
+    /// Somebody else than a player has its buttons.
+    fn is_computer(&self) -> bool;
     fn number(&self) -> i64;
     fn state(&self) -> i64;
     /// The last frame of a kind of blows.
@@ -85,6 +105,8 @@ pub trait Actor: Send + Sync + Sized + 'static {
     fn frame(&self) -> i64;
     fn part(&self) -> i64;
     fn is_finished(&self) -> bool;
+    /// Since this frame another part plays.
+    fn has_changed(&self) -> bool;
     fn play(&self, slot: i64, index: usize, blend: f64);
     /// Play a motion that belongs to the opponent.
     fn follow(&self, slot: i64, index: usize, blend: f64);
@@ -116,6 +138,9 @@ pub trait Actor: Send + Sync + Sized + 'static {
     fn set_angle(&self, angle: f64);
     fn ahead(&self) -> Point;
     fn aside(&self) -> f64;
+    /// How steep it was up to the opponent, down is more, and the angle there.
+    fn above(&self) -> f64;
+    fn aim(&self) -> (f64, f64);
     fn toward_opponent(&self, widest: Option<f64>) -> Point;
     fn jump_ahead(&self, far: f64);
     fn follow_motion(&self, part: f64, angle: f64);
@@ -145,6 +170,7 @@ pub trait Actor: Send + Sync + Sized + 'static {
 
     // What it does next.
     fn come_to_rest(&self);
+    fn come_to_rest_in(&self, state: i64);
     fn enter(&self, state: i64);
     /// A reaction, as of `Next::Hit`.
     fn enter_hit(&self, kind: i64, then: Option<i64>, damage: f64);
@@ -154,6 +180,18 @@ pub trait Actor: Send + Sync + Sized + 'static {
     fn set_after(&self, frames: i64);
     fn on_choose(&self, question: Question<Self>);
     fn goes_on_with(&self, kind: i64) -> bool;
+    /// What one may do out of an afterimage.
+    fn leaves_image(&self) -> Option<i64>;
+    /// Any special move may follow this one.
+    fn set_open(&self);
+    /// Take whom the hand reaches, also out of these reactions.
+    fn on_catch(&self, reactions: &[i64], takes: Happens<Self>);
+    fn forget_hand(&self);
+    /// When its blow hits.
+    fn on_touch(&self, strikes: Happens<Self>);
+    /// Which of the commands of its move was given.
+    fn which_command(&self) -> usize;
+    fn reset_commands(&self);
     /// Whatever one may do instead of eating any further.
     fn goes_on(&self) -> Option<i64>;
     /// A homing attack of that state, if the buttons ask for it.
@@ -194,12 +232,15 @@ pub trait Actor: Send + Sync + Sized + 'static {
 
     // The buttons.
     fn holds(&self, button: u32) -> bool;
+    /// Is guard held, wherever the opponent is?
+    fn guards(&self) -> bool;
     fn pressed(&self, buttons: u32) -> u32;
     /// For how many frames only ahead was held.
     fn forward(&self) -> i64;
     /// Count these buttons in their order from the next frame on. Of the lists
     /// in `far` directions count as seen from far.
     fn expect(&self, lists: &[&[u32]], far: &[usize]);
+    fn expects(&self) -> bool;
     fn count(&self, list: usize) -> usize;
     fn set_count(&self, list: usize, count: usize);
     fn forget_presses(&self);
@@ -213,6 +254,8 @@ pub trait Actor: Send + Sync + Sized + 'static {
     fn health(&self) -> i64;
     fn set_health(&self, health: i64);
     fn lose(&self, damage: f64);
+    /// Of its own will.
+    fn give_health(&self, amount: i64);
     /// What a hit takes that is part of a throw.
     fn thrown_damage(&self, blow: &Blow) -> f64;
     fn ki(&self) -> f64;
@@ -247,6 +290,13 @@ pub trait Actor: Send + Sync + Sized + 'static {
     fn sound(&self, number: i64, channel: Channel);
     fn sound_of_opponent(&self, number: i64);
     fn shout(&self, what: Shout);
+    /// What everybody shouts in a move of these, or `other` in the rest.
+    fn shouts(&self, which: usize, other: Option<i64>);
+    /// One of the shouts that only some have.
+    fn says(&self, which: usize);
+    /// 0x2D4C30: all stand still for a super.
+    fn stop_time(&self, bone: &str);
+    fn turn_golden(&self);
     /// Who is beaten is silent.
     fn cry(&self, kind: i64);
     /// The sound and the shake of a hit, and its flash.
@@ -260,9 +310,13 @@ pub trait Actor: Send + Sync + Sized + 'static {
     fn set_glow(&self, glow: Option<Glow>);
     /// An effect that stays where a bone is now.
     fn flare(&self, effect: &str, bone: &str, offset: Point, motion: i64);
+    /// An effect where the fighter is now.
+    fn flash(&self, effect: &str);
     fn tell_dazed(&self, effect: i64);
     fn set_trails(&self, trails: bool);
     fn has_sword(&self) -> bool;
+    /// The second one of 27.
+    fn has_other_sword(&self) -> bool;
     /// Once the motion is that far.
     fn sword(&self, what: Sword, frame: i64);
     fn set_fan(&self, open: bool);

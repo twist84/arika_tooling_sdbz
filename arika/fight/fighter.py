@@ -18,7 +18,8 @@ from arika.fight.fighter_reactions import (
     LAUNCHED, LAUNCHED_HIGH, BLOWN, LIE, LIE_FACE, RISES, react)
 from arika.fight.fighter_throws import (
     GRABBED, GRABS, HELD, HELPLESS, MAY_GRAB, THROWS)
-from arika.fight.fighter_specials import SPECIAL, actions, c_specials, special
+from arika.fight.fighter_specials import (
+    SPECIAL, actions, c_specials, says, shouts, special)
 from arika.formats.hits import (
     FOR_THROWS, GRABBING, HOLDS_NOTHING, NO_BLOW, PARRIES)
 from arika.fight.gaze import AT_ONCE, CARELESS, FINDS, LETS_GO, WATCHES
@@ -983,6 +984,19 @@ class c_fighter(c_gauged):
         """0x31AB30: which film shows its throw."""
         self.m_news.append((
             'film', 2 + 2 * self.m_mirrored + self.m_backward))
+
+    def shouts(self, which=0, other=-1):
+        """In a move that everybody has, or `other` in the rest."""
+        shouts(self, which, other)
+
+    def says(self, which):
+        """One of the shouts that only some have."""
+        says(self, which)
+
+    def leaves_image(self):
+        """0x203720: what one may do out of an afterimage."""
+        return self._first(
+            self._descend, self._dash, self.homing, self._jump)
 
     def rate(self, points):
         """0x1C9AE0 to 0x1C9B20: it plays well."""

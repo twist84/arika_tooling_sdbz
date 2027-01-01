@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use arika_rules::reactions::{self, Cause, Hit};
 use arika_rules::script::Script;
-use arika_rules::{blows, homing, strings, throws};
+use arika_rules::{blows, homing, specials, strings, throws};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
@@ -139,6 +139,20 @@ fn held(fighter: &Bound<'_, PyAny>) -> PyResult<PyScript> {
     PyScript::new(fighter, throws::held)
 }
 
+/// A special move, or None if it is not here yet.
+#[pyfunction]
+fn special(fighter: &Bound<'_, PyAny>, kind: i64, heavy: bool) -> PyResult<Option<PyScript>> {
+    specials::has(kind)
+        .then(|| PyScript::new(fighter, |one| specials::special(one, kind, heavy)))
+        .transpose()
+}
+
+/// Whether the special move of that number is here.
+#[pyfunction]
+fn has_special(kind: i64) -> bool {
+    specials::has(kind)
+}
+
 /// 0x1CB7C0: where one points who is turned head over heels by `tumble`.
 #[pyfunction]
 fn nose(angle: f64, tumble: f64) -> (f64, f64, f64) {
@@ -181,6 +195,8 @@ pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(guarded, module)?)?;
     module.add_function(wrap_pyfunction!(nose, module)?)?;
     module.add_function(wrap_pyfunction!(grab, module)?)?;
+    module.add_function(wrap_pyfunction!(special, module)?)?;
+    module.add_function(wrap_pyfunction!(has_special, module)?)?;
     module.add_function(wrap_pyfunction!(throw, module)?)?;
     module.add_function(wrap_pyfunction!(held, module)?)?;
     let strikes = throws::STRIKES.map(|one| {

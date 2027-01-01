@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::Arc;
 
-use crate::actor::{Actor, Channel, Next, Shout};
+use crate::actor::{Actor, Channel, Glow, Next, Out, Shout};
 use crate::buttons::GUARD;
 use crate::mover::{AIR, GROUND, HOVERING, LYING};
 use crate::script::frame;
@@ -315,7 +315,14 @@ async fn flinch(one: &impl Actor, kind: i64, hit: Hit, angle: f64) {
 /// helps.
 async fn shut_in(one: &impl Actor, hit: Hit, angle: f64) {
     const ANY_BUTTON: [u32; 9] = [0x3CF; 9]; // 0x4FA540
-    let glow = |motion| Some((SHUTS, "Ground", [0.0, 12.5, 0.0], motion));
+    let glow = |group| {
+        Some(Glow {
+            effect: SHUTS,
+            bone: "Ground",
+            out: Out::At([0.0, 12.5, 0.0]),
+            group,
+        })
+    };
     let slot = if one.stance() == GROUND { 171 } else { 471 };
     pushed(one, angle, PUSHES[hit.push & 15]);
     let (mut still, mut phase, mut time, mut frees) = (STUNS[hit.stun & 15], 0, 0, 0);
@@ -393,7 +400,12 @@ async fn dazed(one: &impl Actor, kind: i64, hit: Hit, angle: f64) {
     pushed(one, angle, PUSHES[hit.push & 15]);
     let (mut still, mut wakes, mut time) = (STUNS[hit.stun & 15], false, 0);
     one.play(slot, 0, 0.02);
-    one.set_glow(Some((effect, bone, [0.0, above, 0.0], 0)));
+    one.set_glow(Some(Glow {
+        effect,
+        bone,
+        out: Out::At([0.0, above, 0.0]),
+        group: 0,
+    }));
     one.tell_dazed(19 - kind);
     one.expect(&[&[0x3C0; 9]], &[]); // 0x4F9838
     one.cry(cry);

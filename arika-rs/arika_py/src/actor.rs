@@ -4,14 +4,15 @@
 //! that it has there. That ends as soon as the whole fighter is in Rust.
 use std::sync::{Arc, Mutex, PoisonError};
 
-use arika_rules::actor::{Actor, Blow, Channel, Glow, Next, Question, Shout, Sword};
+use arika_rules::actor::{Actor, Blow, Channel, Glow, Happens, Next, Out, Question, Shout, Sword};
+use arika_rules::buttons::GUARD;
 use arika_rules::mover::Mover;
 use arika_rules::space::Point;
 use pyo3::call::PyCallArgs;
 use pyo3::conversion::FromPyObjectOwned;
 use pyo3::exceptions::PyReferenceError;
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyList, PySet, PyTuple, PyWeakrefReference};
+use pyo3::types::{PyDict, PyFrozenSet, PyList, PySet, PyTuple, PyWeakrefReference};
 
 use crate::convert::numbers;
 use crate::mover::PyMover;
@@ -90,6 +91,23 @@ fn blows(hits: &Bound<'_, PyAny>) -> PyResult<Vec<Blow>> {
         })
     };
     hits.try_iter()?.map(|hit| read(hit?)).collect()
+}
+
+/// What happens when a hand or a blow of a fighter reaches the opponent.
+#[pyclass(name = "c_happening", frozen, module = "arika.rules")]
+struct PyHappening {
+    happens: Happens<Fighter>,
+    who: Fighter,
+}
+
+#[pymethods]
+impl PyHappening {
+    /// Called with whom it reached, or with nothing.
+    #[pyo3(signature = (*_who))]
+    fn __call__(&self, _who: &Bound<'_, PyTuple>) -> PyResult<()> {
+        (self.happens)(&self.who);
+        self.who.trouble.check()
+    }
 }
 
 /// What a fighter asks before it chooses what to do.
@@ -815,8 +833,21 @@ impl Actor for Fighter {
     }
 
     fn set_glow(&self, glow: Option<Glow>) {
-        let glow = glow.map(|(effect, bone, [x, y, z], motion)| (effect, bone, (x, y, z), motion));
-        self.set("m_glow", glow);
+        self.with(|who| {
+            let Some(Glow {
+                effect,
+                bone,
+                out,
+                group,
+            }) = glow
+            else {
+                return who.setattr("m_glow", who.py().None());
+            };
+            match out {
+                Out::Far(far) => who.setattr("m_glow", (effect, bone, far, group)),
+                Out::At([x, y, z]) => who.setattr("m_glow", (effect, bone, (x, y, z), group)),
+            }
+        });
     }
 
     fn flare(&self, effect: &str, bone: &str, [x, y, z]: Point, motion: i64) {
@@ -845,9 +876,128 @@ impl Actor for Fighter {
     fn random(&self) -> f64 {
         self.with(|who| who.py().import("random")?.call_method0("random")?.extract())
     }
+
+    fn is_beta(&self) -> bool {
+        self.with(|who| {
+            let builds = who.py().import("arika.formats.builds")?;
+            builds.call_method0("current")?.eq(builds.getattr("BETA")?)
+        })
+    }
+
+    fn is_computer(&self) -> bool {
+        self.with(|who| Ok(!who.getattr("m_computer")?.is_none()))
+    }
+
+    fn has_changed(&self) -> bool {
+        self.action("m_changed")
+    }
+
+    fn above(&self) -> f64 {
+        self.call("above", ())
+    }
+
+    fn aim(&self) -> (f64, f64) {
+        self.call("aim", ())
+    }
+
+    fn come_to_rest_in(&self, state: i64) {
+        self.tell("come_to_rest", (state,));
+    }
+
+    fn leaves_image(&self) -> Option<i64> {
+        self.call("leaves_image", ())
+    }
+
+    fn set_open(&self) {
+        self.set("m_open", true);
+    }
+
+    fn on_catch(&self, reactions: &[i64], happens: Happens<Self>) {
+        self.with(|who| {
+            let who_asks = Self::new(who, self.trouble.clone())?;
+            let happening = PyHappening {
+                happens,
+                who: who_asks,
+            };
+            who.setattr("m_clutch", Py::new(who.py(), happening)?)?;
+            who.setattr("m_reaches", PyFrozenSet::new(who.py(), reactions)?)
+        });
+    }
+
+    fn forget_hand(&self) {
+        self.with(|who| who.setattr("m_clutch", who.py().None()));
+    }
+
+    fn on_touch(&self, happens: Happens<Self>) {
+        self.with(|who| {
+            let who_asks = Self::new(who, self.trouble.clone())?;
+            let happening = PyHappening {
+                happens,
+                who: who_asks,
+            };
+            who.setattr("m_touch", Py::new(who.py(), happening)?)
+        });
+    }
+
+    fn which_command(&self) -> usize {
+        self.with(|who| who.getattr("m_specials")?.call_method0("which")?.extract())
+    }
+
+    fn reset_commands(&self) {
+        self.with(|who| {
+            let specials = who.getattr("m_specials")?;
+            specials.call_method0("reset").map(|_| ())
+        });
+    }
+
+    fn guards(&self) -> bool {
+        self.get::<u32>("m_buttons") & GUARD != 0
+    }
+
+    fn expects(&self) -> bool {
+        self.with(|who| who.getattr("m_presses")?.is_truthy())
+    }
+
+    fn give_health(&self, amount: i64) {
+        self.with(|who| {
+            let why = who.py().None();
+            who.call_method1("lose", (amount, why)).map(|_| ())
+        });
+    }
+
+    fn shouts(&self, which: usize, other: Option<i64>) {
+        self.tell("shouts", (which, other.unwrap_or(-1)));
+    }
+
+    fn says(&self, which: usize) {
+        self.tell("says", (which,));
+    }
+
+    fn stop_time(&self, bone: &str) {
+        self.with(|who| who.call_method1("stop_time", (bone,)).map(|_| ()));
+    }
+
+    fn turn_golden(&self) {
+        self.set("m_super_form", true);
+    }
+
+    fn flash(&self, effect: &str) {
+        self.with(|who| {
+            let place = PyList::new(who.py(), self.mover().position)?;
+            let flares = who.getattr("m_flares")?;
+            flares
+                .call_method1("append", ((effect, place),))
+                .map(|_| ())
+        });
+    }
+
+    fn has_other_sword(&self) -> bool {
+        self.with(|who| who.getattr("m_sword")?.getattr("m_other")?.is_truthy())
+    }
 }
 
 pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PyBlow>()?;
+    module.add_class::<PyHappening>()?;
     module.add_class::<PyQuestion>()
 }

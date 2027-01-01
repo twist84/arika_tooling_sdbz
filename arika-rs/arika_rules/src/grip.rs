@@ -64,8 +64,13 @@ impl LetGo {
 
 impl<A: Actor> Grip<A> {
     pub fn new(me: A) -> Self {
-        let (it, high) = (me.other(), me.stance() == HOVERING);
         me.halt();
+        Self::taken(me)
+    }
+
+    /// Of two who are in it already.
+    pub fn taken(me: A) -> Self {
+        let (it, high) = (me.other(), me.stance() == HOVERING);
         Self {
             back: me.is_backward(),
             high,
