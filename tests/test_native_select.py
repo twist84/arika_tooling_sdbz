@@ -352,6 +352,23 @@ class c_editor_tests(unittest.TestCase):
         self._frames(2)
         self.assertEqual(self.m_bar.m_screen.m_screen.m_other, 1)
 
+    def test_the_second_player_has_keys(self):
+        from PySide6 import QtCore as C, QtGui as G
+
+        def press(key):
+            event = G.QKeyEvent(C.QEvent.Type.KeyPress, key,
+                                C.Qt.KeyboardModifier.NoModifier)
+            self.assertTrue(self.m_bar.key(event, True))
+            self._frames(2)
+        self._open(0)
+        screen = self.m_bar.m_screen.m_screen
+        self.assertNotEqual(screen.m_other, 1)
+        press(C.Qt.Key.Key_M)
+        self.assertEqual(screen.m_other, 1)
+        self._frames(60)
+        press(C.Qt.Key.Key_L)
+        self.assertFalse(self.m_bar.m_queue_2)
+
     def test_it_ends_with_a_match(self):
         from PySide6 import QtCore as C, QtGui as G
         self._open(2)

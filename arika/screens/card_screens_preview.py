@@ -13,6 +13,7 @@ from arika.screens.memory_card_preview import (
 from arika.screens.native_card_data import ALL_BALLS, TEXTURES as CARD_TEXTURES
 from arika.screens.native_cards import c_card
 from arika.screens.controller import MENU as PAD_MENU, taken
+from arika.fight.fight_preview import MENU_KEYS_2, START_2
 from arika.fight.game import LEVELS
 from arika.boot.loading_preview import c_loading
 from arika.boot.native_loading import SHENRON as SHENRON_PICTURE, SHENRON_STAGE
@@ -43,7 +44,11 @@ MODES = {1: 'Original', 2: 'Z Survivor', 3: 'Versus', 4: 'Training'}
 TEXTURES = (CARD_TEXTURES | SELECT_TEXTURES | STAGE_TEXTURES |
             CUSTOMIZE_TEXTURES | WISH_TEXTURES)
 CARD_KEYS = KEYS | {C.Qt.Key.Key_Space: 'start'}
+# Those of player 2 in a fight, where somebody may join.
+SECOND_KEYS = {START_2: 'start', **{
+    key: name for key, name in MENU_KEYS_2.items() if key not in KEYS}}
 HELP = 'Arrows, Enter, Escape. Click the picture to use the keys.'
+HELP_2 = ' Player 2: J L I K, O, U, and M to join.'
 SHENRON = "Start (Space) skips a part of Shenron's scene, Enter goes on."
 LOADING = 'Loading. A button goes on as soon as it is done.'
 NO_FIGHTERS = 'The 3D fighters are not shown: '
@@ -196,7 +201,7 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
         self.m_queue.clear()
         self.m_queue_2.clear()
         self.m_title.setText(title)
-        self._say(HELP)
+        self._say(HELP + HELP_2 * (app_id == SELECT_APP_ID))
         self.setVisible(True)
         self.m_timer.start()
         self.changed.emit()
@@ -232,7 +237,16 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
         """Handle a key; false when it means nothing here."""
         name = CARD_KEYS.get(event.key())
         if name is None:
-            return False
+            name = SECOND_KEYS.get(event.key())
+            if name is None or self.m_app_id != SELECT_APP_ID:
+                return False
+            if down and not (event.isAutoRepeat() and name in (
+                    'start', 'confirm', 'cancel')):
+                if self.m_loading is not None:
+                    self.press(name)
+                elif self.active() and len(self.m_queue_2) < 8:
+                    self.m_queue_2.append(name)
+            return True
         if self.m_loading is not None:
             if down:
                 self.press(name)
