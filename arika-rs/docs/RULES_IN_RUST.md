@@ -23,7 +23,9 @@ each rule is in one place.
 | What each state asks for, how it begins, and a frame of it | `arika/fight/fighter.py` | `states.rs` |
 | How a state is left for another | `arika/fight/fighter.py` | `states.rs` |
 | What a hit does, and the frame of a fighter | `arika/fight/fighter.py` | `hits.rs`, `frame.rs` |
-| The match, the rumble, the computer player and the camera | `arika/fight` | next |
+| The camera of a match and of a rumble | `arika/fight/fight_camera.py`, `rumble.py` | `camera.rs` |
+| The computer player; its scripts stay data in Python | `arika/fight/computer.py` | `computer.rs` |
+| The match, its rounds and the rumble | `arika/fight` | next |
 | The match, rounds, the computer, the camera | `arika/fight` | |
 | Menus, screens, boot, files, the scene editor | `arika/menu`, `arika/screens`, `arika/boot`, `arika/formats`, `arika/editor` | stay in Python |
 

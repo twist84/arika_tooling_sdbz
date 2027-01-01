@@ -11,7 +11,7 @@ import struct
 from types import SimpleNamespace
 
 import folders  # noqa: F401, finds the tools
-from arika.fight.computer import SWINGS, c_computer
+from arika.fight.computer import c_computer
 from arika.fight.native_computer_data import (
     CALLED, FOLLOWS, RISING, SCRIPTS, SEEN, SECONDS_LEFT)
 from stage_break_oracle import c_break_oracle
@@ -23,6 +23,7 @@ PLACE, VERSUS = 0xF40000, 2
 # How often each state is met: mostly those in which scripts go on.
 OFTEN = (0, 0, 0, 1, 2, 53, 53, 53, 54, 54, 43, 10, 38)
 UP_AGAIN = 38
+SWINGS = {26, 27, 49, 53, 54}           # states with a blow to look at
 
 
 def signed(word):
@@ -223,7 +224,6 @@ def compare(elf, number, seed=0, frames=1500):
             shots = [(record(), [chooser.uniform(-60, 60) for _ in range(3)])
                      for _ in range(chooser.randrange(3))]
         native.show(one, ours.m_skill, seconds, shots)
-        ours.m_buttons = 0
         before = one.m_state
         mine = ours.step(seconds, shots), ours.m_order
         after, one.m_state = one.m_state, before
@@ -243,7 +243,7 @@ def compare(elf, number, seed=0, frames=1500):
         one.m_state = after
         native.show(one, ours.m_skill, seconds, shots)
         ours.m_careful = 0
-        if (ours.guards(), ours._lucky()) != (
+        if (ours.guards(), ours.is_lucky()) != (
                 native.ask(GUARDS), native.ask(LUCKY)):
             raise AssertionError(what + 'whether it guards')
         counts[ours.m_kind] = counts.get(ours.m_kind, 0) + 1

@@ -25,7 +25,7 @@ pub enum Link {
 }
 
 impl Link {
-    fn weak(what: &Bound<'_, PyAny>) -> Self {
+    pub fn weak(what: &Bound<'_, PyAny>) -> Self {
         match PyWeakrefReference::new(what) {
             Ok(link) => Self::Weak(Arc::new(link.unbind())),
             Err(_) => Self::strong(what),

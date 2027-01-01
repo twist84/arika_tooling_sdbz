@@ -12,6 +12,7 @@ pub mod buttons;
 pub mod camera;
 pub mod clock;
 pub mod commands;
+pub mod computer;
 pub mod frame;
 pub mod gauges;
 pub mod gaze;
