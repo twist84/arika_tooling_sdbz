@@ -2,10 +2,10 @@
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use super::{
-    aimed, follow, made, norm, scaled, steps, sum, Core, Fired, Flight, Made, More, Piece, Record,
+    aimed, follow, made, norm, scaled, steps, Core, Fired, Flight, Made, More, Piece, Record,
     Rises, Shown, Start, State, Tell, Who, HIGH, NEAR, SPECIAL, UP_OR_DOWN,
 };
-use crate::space::{add, distance, length, sub, Point};
+use crate::space::{add, distance, length, sub, sum, Point};
 use crate::specials::remainder;
 
 const QUARTER: f64 = FRAC_PI_2;

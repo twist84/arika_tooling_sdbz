@@ -1,8 +1,8 @@
 //! Shots that stay where they are; some of their parts go by curves.
 use super::curves::{Curve, Hue};
 use super::flying::ball;
-use super::{made, steps, sum, Core, Flight, Made, More, Piece, Record, Rises, Shown, State, Who};
-use crate::space::Point;
+use super::{made, steps, Core, Flight, Made, More, Piece, Record, Rises, Shown, State, Who};
+use crate::space::{sum, Point};
 
 /// Names of parts, and the places of the curves of their turn, their size, and
 /// how clear they are.

@@ -14,6 +14,7 @@ from arika.fight.fighter import (
     step_match)
 from arika.fight.fighter_reactions import CATCHES, ENDS, KEEPS
 from test_hits import a_hit, c_lengths
+from arika.rules import FASTER
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 NUMBERS = 1, 2, 3, 4, 5, 9, 10, 11, 12, 22, 23, 24, 25, 26, 27, 28, 29, 30
@@ -109,7 +110,7 @@ class c_blast_tests(unittest.TestCase):
         self._play(frames=blasts.FLASHES - 1)
         self.assertEqual(self.m_world.m_flashes, [flash])
         self.assertEqual(list(flash.m_place), place)
-        self.assertGreater(np.linalg.norm(blast.m_place - place), 10)
+        self.assertGreater(np.linalg.norm(np.array(blast.m_place) - place), 10)
         self.assertAlmostEqual(flash.m_shown, 0.1)
         self._play(frames=1)
         self.assertEqual(self.m_world.m_flashes, [])
@@ -126,7 +127,7 @@ class c_blast_tests(unittest.TestCase):
         self._play(THROW + [AHEAD | LIGHT] + [0] * 11)
         first, = self.m_world.m_blasts
         self.m_world.m_blasts.append(blasts.c_blast(
-            two, 0, first.m_place + (3.0, 0, 0), first.m_hits))
+            two, 0, np.array(first.m_place) + (3.0, 0, 0), first.m_hits))
         self._play(frames=1)
         self.assertEqual(self.m_world.m_blasts, [])
 
@@ -199,7 +200,7 @@ class c_original_tests(unittest.TestCase):
         from blasts_oracle import LOOKS, RECORDS, SPEEDS
         read = c_elf_reader(self.m_elf).read
         np.testing.assert_allclose(struct.unpack(
-            '<6f', read(SPEEDS, 24)), blasts.FASTER, 1e-6)
+            '<6f', read(SPEEDS, 24)), FASTER, 1e-6)
         for heavy in (0, 1):
             record = struct.unpack('<I10f2i3f', read(
                 RECORDS + 72 * heavy, 64))
@@ -231,11 +232,17 @@ class c_original_tests(unittest.TestCase):
             self.assertEqual(compare_flash(self.m_elf, control), (
                 blasts.FLASHES, parts))
 
+    @staticmethod
+    def _thrower():
+        one = c_fighter(c_moves(1, c_all_lengths()))
+        one.m_other = one
+        return one
+
     def test_its_nose_points_where_it_flies(self):
         from blasts_oracle import aimed
         for pitch, yaw in ((-0.35, 0.7), (0.6, -2.5), (0, 3), (-0.8, 0)):
             x, y, z, w = aimed(self.m_elf, pitch, yaw)
-            blast = blasts.c_blast.__new__(blasts.c_blast)
+            blast = blasts.c_blast(self._thrower(), 0, (0, 6, 0), ())
             blast.m_pitch, blast.m_yaw = pitch, yaw
             for one, two in zip(blast.ahead(), (
                     2 * (x * z + w * y), 2 * (y * z - w * x),

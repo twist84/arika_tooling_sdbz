@@ -14,7 +14,7 @@ use pyo3::types::{PyDict, PyList, PyTuple, PyType, PyWeakrefReference};
 use crate::actor::Trouble;
 use crate::convert::{numbers, tuple, wrong, Place};
 
-type Triple = (f64, f64, f64);
+pub type Triple = (f64, f64, f64);
 
 /// Something of Python, which does not live longer because of this if it can
 /// be told when it is gone.
@@ -32,14 +32,28 @@ impl Link {
         }
     }
 
-    fn strong(what: &Bound<'_, PyAny>) -> Self {
+    pub fn strong(what: &Bound<'_, PyAny>) -> Self {
         Self::Strong(Arc::new(what.clone().unbind()))
     }
 
-    fn get<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyAny>> {
+    pub fn get<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyAny>> {
         match self {
             Self::Weak(link) => link.bind(py).upgrade(),
             Self::Strong(link) => Some(link.bind(py).clone()),
+        }
+    }
+}
+
+impl Link {
+    /// One of them, if there are so many.
+    pub fn item<'py>(
+        &self,
+        py: Python<'py>,
+        place: Option<usize>,
+    ) -> PyResult<Option<Bound<'py, PyAny>>> {
+        match (place, self.get(py)) {
+            (Some(place), Some(all)) if place < all.len()? => all.get_item(place).map(Some),
+            _ => Ok(None),
         }
     }
 }
@@ -52,12 +66,12 @@ pub struct Thrower {
 }
 
 impl Thrower {
-    fn new(who: &Bound<'_, PyAny>, trouble: Trouble) -> Self {
+    pub fn new(who: &Bound<'_, PyAny>, trouble: Trouble) -> Self {
         let who = Link::weak(who);
         Self { who, trouble }
     }
 
-    fn bound<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+    pub fn bound<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let who = self.who.get(py);
         who.ok_or_else(|| PyReferenceError::new_err("the fighter is gone"))
     }
@@ -183,7 +197,7 @@ impl Who for Thrower {
     }
 }
 
-fn name_of(state: State) -> &'static str {
+pub fn name_of(state: State) -> &'static str {
     match state {
         State::Starts => "starts",
         State::Flies => "flies",
@@ -364,7 +378,7 @@ fn lying((place, yaw, pitch, size): (Point, f64, f64, f64)) -> (Triple, f64, f64
     (tuple(place), yaw, pitch, size)
 }
 
-fn as_pieces(pieces: Vec<Piece>) -> Vec<(Triple, Triple)> {
+pub fn as_pieces(pieces: Vec<Piece>) -> Vec<(Triple, Triple)> {
     let piece = |(from, to)| (tuple(from), tuple(to));
     pieces.into_iter().map(piece).collect()
 }
@@ -484,11 +498,7 @@ impl PyShot {
 
     /// What it does to whom it meets now, if it does anything.
     fn hit<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyAny>>> {
-        let hits = self.core().hits.get(py);
-        match (self.shot.hit(), hits) {
-            (Some(level), Some(hits)) => hits.get_item(level).map(Some),
-            _ => Ok(None),
-        }
+        self.core().hits.item(py, self.shot.hit())
     }
 
     fn pieces(&self) -> PyResult<Vec<(Triple, Triple)>> {

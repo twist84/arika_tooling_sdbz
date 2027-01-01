@@ -26,12 +26,12 @@ const FOLLOWS: i64 = 0x800;
 const HIT: i64 = 36;
 const THROWN: i64 = 51;
 const SPECIAL: i64 = 54;
-const UP: u32 = 1;
-const UP_OR_DOWN: u32 = 3;
+pub(crate) const UP: u32 = 1;
+pub(crate) const UP_OR_DOWN: u32 = 3;
 /// So close it does not turn.
-const NEAR: f64 = 10.0;
+pub(crate) const NEAR: f64 = 10.0;
 /// What it aims at, above the feet.
-const HIGH: f64 = 10.0;
+pub(crate) const HIGH: f64 = 10.0;
 
 /// What a shot asks of a fighter.
 pub trait Who: Clone + Send + Sync + 'static {
@@ -301,10 +301,6 @@ fn norm(way: Point) -> f64 {
 
 fn scaled(way: Point, by: f64) -> Point {
     way.map(|part| part * by)
-}
-
-fn sum(a: Point, b: Point) -> Point {
-    std::array::from_fn(|axis| a[axis] + b[axis])
 }
 
 impl<W: Who> Core<W> {
@@ -821,10 +817,11 @@ fn made<W: Who>(kind: &'static str, flight: impl Flight<W> + 'static) -> Made<W>
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::*;
+    use crate::space::sum;
 
     /// Two who stand there, and what one of them was heard to do.
     #[derive(Clone)]
@@ -910,6 +907,19 @@ mod tests {
         fn grow_eye(&self) {}
     }
 
+    /// Somebody at the middle, and an opponent 50 ahead.
+    pub fn stands() -> impl Who {
+        standing()
+    }
+
+    fn standing() -> Stands {
+        Stands {
+            place: [0.0, 10.0, 0.0],
+            other: [0.0, 10.0, 50.0],
+            sounds: Arc::default(),
+        }
+    }
+
     fn thrown(kind: &str) -> Option<Shot<Stands>> {
         let data = Record {
             speed: 2.0,
@@ -933,11 +943,7 @@ mod tests {
             burns: Some(data),
             ..More::default()
         };
-        let one = Stands {
-            place: [0.0, 10.0, 0.0],
-            other: [0.0, 10.0, 50.0],
-            sounds: Arc::default(),
-        };
+        let one = standing();
         let other = one.opponent()?;
         Shot::new(kind, one, other, data, ((), 16), Start::default(), more)
     }

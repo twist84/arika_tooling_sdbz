@@ -18,6 +18,10 @@ pub fn add(a: Point, b: Point, scale: f64) -> Point {
     ]
 }
 
+pub fn sum(a: Point, b: Point) -> Point {
+    std::array::from_fn(|axis| a[axis] + b[axis])
+}
+
 pub fn dot(a: Point, b: Point) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
