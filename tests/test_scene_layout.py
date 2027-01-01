@@ -37,10 +37,13 @@ class SceneLayoutTests(unittest.TestCase):
             w.populate(True);w.show();failures=[]
             def check():
                 try:
+                    app.processEvents()      # a slow machine may not be done placing them
                     assert w.dockWidgetArea(w.m_outliner_dock)==C.Qt.DockWidgetArea.RightDockWidgetArea
                     assert w.dockWidgetArea(w.m_properties_dock)==C.Qt.DockWidgetArea.RightDockWidgetArea
                     assert w.m_outliner_dock.y()<w.m_properties_dock.y()
-                    assert w.m_view.width()>w.m_outliner_dock.width()
+                    assert w.m_view.width()>w.m_outliner_dock.width(),(
+                        'view %d, outliner %d, window %d, start page %s'%(w.m_view.width(),
+                        w.m_outliner_dock.width(),w.width(),w.m_centre.currentIndex()==1))
                     assert w.m_assets_dock.y()>w.centralWidget().y()
                     assert len(w.m_fields)==9
                     assert len(w.m_axis_lock_checks)==9
