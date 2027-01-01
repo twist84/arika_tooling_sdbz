@@ -722,8 +722,9 @@ class c_fight_view:
         place = self._aimed(matrix, shot) @ place_matrix(
             (0, 0, 0), (*(axis * math.sin(half)), math.cos(half)),
             shot.m_size)
-        if shot.m_carries is not None:              # 0x3C0110
-            name, *lies = shot.m_carries
+        carried = getattr(shot, 'm_carries', None)  # 0x3C0110
+        if carried is not None:
+            name, *lies = carried
             self.m_bodies[self.m_fight.m_fighters.index(
                 shot.m_owner)].draw_piece(name, matrix, self._aimed(
                     np.eye(4), shot) @ np.diag((*shot.m_size, 1.0)) @ (
