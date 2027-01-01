@@ -15,11 +15,10 @@ __pycache__/
 /arika-rs/target
 
 # rust backend for python
-/arika-py_on_rs/target
-/arika-py_on_rs/test_extract
-arika-py_on_rs/arika_backend.dll
-arika-py_on_rs/libarika_backend.so
-arika-py_on_rs/libarika_backend.dylib
+/native/target
+/arika/arika_backend.dll
+/arika/libarika_backend.so
+/arika/libarika_backend.dylib
 
 # Exported or decoded from game data; must stay local.
 /examples/goku_action_232_native_poses.gltf

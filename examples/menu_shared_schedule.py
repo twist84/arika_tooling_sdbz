@@ -11,11 +11,11 @@ import sys
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from arika_menu_shared import initialize_shared,request_exit,step_shared
-from arika_menu_owner import initialize_owner,start_owner,step_owner
-from arika_menu_rng import c_native_rng
-from arika_menu_banner import initialize_banner,start_banner,exit_banner,step_banner,draw_banner
-from arika_menu_small import initialize_small,start_small,step_small,draw_small
+from arika.menu.menu_shared import initialize_shared,request_exit,step_shared
+from arika.menu.menu_owner import initialize_owner,start_owner,step_owner
+from arika.menu.menu_rng import c_native_rng
+from arika.menu.menu_banner import initialize_banner,start_banner,exit_banner,step_banner,draw_banner
+from arika.menu.menu_small import initialize_small,start_small,step_small,draw_small
 
 
 def trace_schedule(report,banner_motion=False,small_motion=False):
