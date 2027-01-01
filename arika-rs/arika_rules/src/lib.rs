@@ -4,6 +4,7 @@
 //! in the same order, as the order decides how numbers are rounded.
 pub mod action;
 pub mod bones;
+pub mod buttons;
 pub mod clock;
 pub mod commands;
 pub mod gaze;

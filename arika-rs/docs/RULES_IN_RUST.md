@@ -11,6 +11,7 @@ each rule is in one place.
 | Bones in the world, the head that turns, balls that hit | `arika/fight/fight_body.py`, `gaze.py`, `limbs.py` | `bones.rs`, `gaze.rs` |
 | Clocks of actions, commands, limbs that grow | `arika/motion`, `arika/fight/commands.py`, `limbs.py` | `clock.rs`, `action.rs`, `commands.rs`, `limbs.rs` |
 | How a fighter moves, turns and is stopped | `arika/fight/fighter.py` | `mover.rs` |
+| What the buttons ask for: dashes, jumps, walks, lists of presses | `arika/fight/fighter.py` | `buttons.rs` |
 | The rest of fighters, blows, throws, moves, shots | `arika/fight` | next |
 | The match, rounds, the computer, the camera | `arika/fight` | |
 | Menus, screens, boot | `arika/menu`, `arika/screens`, `arika/boot` | |

@@ -537,7 +537,7 @@ def great_wave(fighter, _heavy):
                             (0.0, 10.0, 10.0), level)
                 pressed = 0
         elif phase == 2:
-            pressed += bool(fighter._pressed(LIGHT | HEAVY))
+            pressed += bool(fighter.pressed(LIGHT | HEAVY))
             wait -= 1
             if wait > 0:
                 continue
@@ -833,7 +833,7 @@ def volley(fighter, heavy):
         yield
         if len(pressed) < 6:
             for button in (LIGHT, HEAVY):
-                if fighter._pressed(button):
+                if fighter.pressed(button):
                     pressed.append(button == HEAVY)
                     break
         frames += 1
@@ -922,7 +922,7 @@ def final_flash(fighter, _heavy):
     while True:
         yield
         golden = fighter.m_super_form
-        pressed += bool(fighter._pressed(LIGHT | HEAVY))
+        pressed += bool(fighter.pressed(LIGHT | HEAVY))
         fighter.advance()
         fighter.drift()
         frame = fighter.m_action.frame
@@ -975,7 +975,7 @@ def cells_shots(fighter, heavy):
     pressed, fired, leaves, phase, waits = [], 0, 12, 0, 0
     while True:
         yield
-        if len(pressed) < 3 and fighter._pressed(HEAVY if heavy else LIGHT):
+        if len(pressed) < 3 and fighter.pressed(HEAVY if heavy else LIGHT):
             pressed.append(True)
         fighter.advance()
         fighter.drift()
@@ -1948,7 +1948,7 @@ def charge(fighter, heavy):
                 fighter.drift()
             if fighter.m_caught and fly.hits():
                 continue
-            pressed = fighter._pressed(LIGHT | HEAVY) if first else 0
+            pressed = fighter.pressed(LIGHT | HEAVY) if first else 0
             if pressed:
                 phase, first, fly.m_goes = 0, False, False
                 fighter.face()
@@ -2095,7 +2095,7 @@ def ride(fighter, _heavy):
         elif phase == 1:
             fighter.m_angle = wrap(way)
             waits -= 1
-            pressed = 0 if computer else fighter._pressed(LIGHT | HEAVY)
+            pressed = 0 if computer else fighter.pressed(LIGHT | HEAVY)
             if computer and waits <= 0:             # 0x1FA70C
                 pause -= 1
                 if pause <= 0:
@@ -2283,7 +2283,7 @@ def waves(fighter, heavy):
                 continue
             phase = int(frame >= 4)
             first, second = (HEAVY, LIGHT) if heavy else (LIGHT, HEAVY)
-            if fighter.m_seen[0][0] & first and fighter._pressed(second):
+            if fighter.m_seen[0][0] & first and fighter.pressed(second):
                 both = True
                 fighter.play(slot, 6, 0.02)
                 phase += 1
@@ -2969,7 +2969,7 @@ def leap_kick(fighter, heavy):
             if waits > 0:
                 waits -= 1
             elif fighter.m_computer is None:
-                button = fighter._pressed(LIGHT | HEAVY)
+                button = fighter.pressed(LIGHT | HEAVY)
             else:                                   # 0x20F840
                 delay -= 1
                 button = LIGHT if delay <= 0 else 0
@@ -3404,7 +3404,7 @@ def around(fighter, _heavy):
         fighter.m_speed = [speed * math.sin(way), 0.0, speed * math.cos(way)]
     while True:
         yield
-        button = fighter._pressed(LIGHT | HEAVY) if ready else 0
+        button = fighter.pressed(LIGHT | HEAVY) if ready else 0
         if ready and fighter.m_computer is not None:    # 0x219198
             button = 0 if left > 5 else (
                 HEAVY if fighter.m_specials.m_used.m_strength else LIGHT)
@@ -5209,7 +5209,7 @@ def charged_ball(fighter, heavy):
                             0x4ABEF0 + 72 * heavy])
                 fighter.sound(40)
         else:
-            if fighter._pressed(LIGHT | HEAVY):
+            if fighter.pressed(LIGHT | HEAVY):
                 ball.m_told = True
             if over:
                 fighter.come_to_rest()
@@ -5996,7 +5996,7 @@ def lunge(fighter, heavy):
     def feints():
         """0x21A7D0: into a dash, a jump or a walk."""
         nonlocal waits
-        if fighter._pressed(JUMP | 0xF):
+        if fighter.pressed(JUMP | 0xF):
             waits = False
         return None if waits or not breaks else fighter._first(
             fighter._dash, fighter._jump, fighter._walk)
@@ -6593,8 +6593,8 @@ def rolls(fighter, heavy):
                 phase = 2
             elif abs(frame - DIVES_AT[heavy]) <= 5:
                 button = random.choice((LIGHT, HEAVY)) if (
-                    fighter.m_computer) else fighter._pressed(HEAVY) or (
-                        fighter._pressed(LIGHT))
+                    fighter.m_computer) else fighter.pressed(HEAVY) or (
+                        fighter.pressed(LIGHT))
                 if button:
                     phase = 3
                     fighter.m_angle = way

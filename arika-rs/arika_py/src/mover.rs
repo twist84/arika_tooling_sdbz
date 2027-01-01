@@ -53,7 +53,7 @@ fn change(py: Python<'_>, list: &Py<PyList>, place: Point) -> PyResult<()> {
 /// `c_fighter` adds the opponent `m_other`, the measures `m_moves`, the motion
 /// `m_action`, and `m_floor` and `m_wall`, which tell where a ball stops.
 #[pyclass(name = "c_mover", subclass, module = "arika.rules")]
-struct PyMover {
+pub struct PyMover {
     position: Py<PyList>,
     last: Py<PyList>,
     speed: Py<PyList>,
@@ -100,6 +100,37 @@ struct PyMover {
 }
 
 impl PyMover {
+    /// Somewhere, and without any speed.
+    pub fn still(py: Python<'_>) -> PyResult<Self> {
+        let none = || list(py, [0.0; 3]);
+        Ok(Self {
+            position: none()?,
+            last: none()?,
+            speed: none()?,
+            drag: none()?,
+            pull: none()?,
+            m_angle: 0.0,
+            m_last_angle: 0.0,
+            m_heading: 0.0,
+            m_stance: GROUND,
+            m_tether: FAR,
+            m_unpushed: 0,
+            m_standing: 0.0,
+            m_grounded: true,
+            m_rising: false,
+            m_careful: false,
+            m_still: false,
+            m_unwalled: false,
+            m_walled: false,
+            m_touched: false,
+            m_farthest: false,
+            m_side: py.None(),
+            m_ground: py.None(),
+            middle: [0.0; 2],
+            step: 0.0,
+        })
+    }
+
     fn mover(&self, py: Python<'_>) -> PyResult<Mover> {
         let of = |list: &Py<PyList>| numbers(list.bind(py));
         Ok(Mover {
@@ -170,33 +201,7 @@ impl PyMover {
         _args: &Bound<'_, PyTuple>,
         _names: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<Self> {
-        let none = || list(py, [0.0; 3]);
-        Ok(Self {
-            position: none()?,
-            last: none()?,
-            speed: none()?,
-            drag: none()?,
-            pull: none()?,
-            m_angle: 0.0,
-            m_last_angle: 0.0,
-            m_heading: 0.0,
-            m_stance: GROUND,
-            m_tether: FAR,
-            m_unpushed: 0,
-            m_standing: 0.0,
-            m_grounded: true,
-            m_rising: false,
-            m_careful: false,
-            m_still: false,
-            m_unwalled: false,
-            m_walled: false,
-            m_touched: false,
-            m_farthest: false,
-            m_side: py.None(),
-            m_ground: py.None(),
-            middle: [0.0; 2],
-            step: 0.0,
-        })
+        Self::still(py)
     }
 
     #[getter]

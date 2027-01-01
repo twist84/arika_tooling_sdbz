@@ -2,6 +2,7 @@
 //! that the Python code uses. Nothing is decided here.
 mod action;
 mod bones;
+mod buttons;
 mod commands;
 mod convert;
 mod mover;
@@ -14,6 +15,7 @@ use pyo3::prelude::*;
 fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     action::add(module)?;
     bones::add(module)?;
+    buttons::add(module)?;
     commands::add(module)?;
     mover::add(module)?;
     pose::add(module)?;

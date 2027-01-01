@@ -40,7 +40,8 @@ from arika.fight.nimbus import mount
 from arika.fight.speech import ANGRY, HURTS, RESTS
 from arika.fight.tint import BLACK, c_tint
 from arika.rules import (
-    c_fight_action, c_mover, c_ways, flat_floor, push_apart, wrap)
+    c_fight_action, c_presses, c_steered, c_ways, flat_floor, push_apart,
+    wrap)
 from arika.fight.skills import (
     ALL_HITS, GUARD_CANCEL, LEAST_DEFENCE, MOST_ATTACK, SHOTS_ONLY, c_skills)
 from arika.stage.stage_walls import SOFT, side_of
@@ -59,8 +60,6 @@ WALKS = {1: (AHEAD, 0.0, 0), 2: (BACK, math.pi, 1),
          7: (BACK | UP, 3 * math.pi / 4, 4),
          8: (BACK | DOWN, -3 * math.pi / 4, 4)}
 WALK_ACTIONS = {1: 102, 2: 103, 3: 104, 4: 105, 5: 102, 6: 102, 7: 103, 8: 103}
-WALKING = {directions: state for state, (directions, _turn, _speed)
-           in WALKS.items()}
 # The state on the ground before a jump: then in the air, landing, its
 # action, which of `m_jumps` it is, and which way it goes.
 JUMPS = {9: (10, 11, 735, 1, 1), 12: (13, 14, 737, 2, -1),
@@ -72,9 +71,7 @@ LANDINGS = {jump[1]: jump[2] for jump in JUMPS.values()}
 # Dashes: which way, the action, how the speed ends.
 DASHES = {18: (1, 110, 5.0), 19: (-1, 111, 0.1), 20: (-1, 112, 10.0),
           21: (1, 113, 10.0)}
-DASH_WAYS = {UP: 20, DOWN: 21, AHEAD: 18, BACK: 19}
 DASH_FRAMES, CIRCLE_FRAMES = 18, 15
-TAP_FRAMES, TAPPED_FRAMES = 14, 3       # to press a direction again
 HANG_FRAMES = 6                         # in the air before one may hover
 STILL_HOVERING = {*range(9), 43, 45, 52, 55}    # 0x4A0C70
 REACTIONS = {*range(HIT, 43), GUARDED, EATS, *ESCAPES, CATCHES, KEEPS, ENDS,
@@ -88,7 +85,6 @@ MOST_DAMAGE_LESS = 0.8
 JUMP_SAFE = 12                          # frames in which nobody grabs one
 # From which one may bat blasts back (0x4A0C50); blows need a cancel.
 MAY_CATCH = {*range(18), 39, 43, 45, 52, 55, *range(67, 79)}
-CATCH_WAIT, CATCH_HOLDS = 10, 3
 STEERED = 74                    # straight up: may still be moved sideways
 CROUCH_FRAMES, LANDING_FRAMES = 3, 4
 WALK_FASTER = 1.15
@@ -228,82 +224,7 @@ def step_match(fighters, buttons, camera=None, meets=None, pose=None,
     return met
 
 
-class c_presses:
-    """0x2D3730: how many buttons of a list were pressed, in their order.
-
-    Directions count as `HELD` tells: seen from near or from far.
-    """
-
-    def __init__(self, *buttons, far=False):
-        self.m_buttons, self.m_far = buttons, far
-        self.m_count = 0
-
-    def step(self, seen):
-        if self.m_count < len(self.m_buttons) and (
-                seen[0][self.m_far] & ~seen[1][self.m_far] & (
-                    self.m_buttons[self.m_count])):
-            self.m_count += 1
-
-
-class c_double_tap:
-    """0x1D8380: a direction, nothing, and the same direction again."""
-
-    def __init__(self):
-        self.reset()
-
-    def reset(self):
-        self.m_phase = self.m_age = self.m_wanted = self.m_way = 0
-
-    def step(self, held, pressed):
-        if self.m_phase == 0:
-            if pressed in DASH_WAYS:
-                self.m_phase, self.m_age, self.m_wanted = 1, 0, pressed
-            return
-        self.m_age += 1
-        if self.m_age > (TAPPED_FRAMES if self.m_phase == 3 else TAP_FRAMES):
-            self.reset()
-        elif self.m_phase == 1:
-            if not held:
-                self.m_phase = 2
-            elif held != self.m_wanted:
-                self.reset()
-        elif self.m_phase == 2 and pressed:
-            self.m_age = 0
-            if pressed == self.m_wanted:
-                self.m_phase, self.m_way = 3, pressed
-            else:
-                self.m_phase, self.m_wanted = 1, pressed
-
-
-class c_catch_input:
-    """0x1D8F40: back, then ahead, with guard held by then."""
-
-    def __init__(self):
-        self.m_phase = self.m_age = 0
-
-    def step(self, now, before):
-        way = now & 0xF
-        if self.m_phase == 0:
-            if now & ~before & BACK:
-                self.m_phase, self.m_age = 1, 0
-        elif self.m_phase == 1 and way in (0, BACK):
-            self.m_age += 1
-            if self.m_age >= CATCH_WAIT:
-                self.m_phase = 0
-        elif self.m_phase == 1:
-            self.m_phase = 2 if way == AHEAD and (
-                now & before & GUARD) else 0
-            self.m_age = 0
-        else:
-            self.m_age += 1
-            if self.m_age >= CATCH_HOLDS:
-                self.m_phase = 0
-
-    def given(self):
-        return self.m_phase == 2
-
-
-class c_fighter(c_mover):
+class c_fighter(c_steered):
     """One fighter; `m_other` is the opponent it looks at.
 
     `floor` and `wall` tell where a ball stops between two points, or None.
@@ -323,12 +244,8 @@ class c_fighter(c_mover):
         self.m_state, self.m_timer = STAND, 0
         self.m_mirrored = False                     # the camera is behind
         self.m_away = False                         # its back to the opponent
-        self.m_seen = [(0, 0)] * 3                  # newest first
-        self.m_turned = self.m_buttons = 0
-        self.m_tap, self.m_catch = c_double_tap(), c_catch_input()
         self.m_caught = False                       # a blast, just now
         self.m_presses = []                         # what a blow waits for
-        self.m_forward = 0                          # frames of only ahead
         self.m_health, self.m_combo = HEALTH, 0
         # For how many frames nobody hits it, or grabs it.
         self.m_safe = self.m_ungrabbed = 0
@@ -391,7 +308,7 @@ class c_fighter(c_mover):
         self.m_blown = False                        # up twice in a row
         self.m_dazed = False                        # not again until later
         # 0x1F5440: may a wall, the floor throw it back, and did one?
-        self.m_slams, self.m_slammed, self.m_mashed = [False, False], False, 0
+        self.m_slams, self.m_slammed = [False, False], False
         self.m_carried = False              # flag 0x20: to the other area
         self.m_asks, self.m_sent = None, False      # does a hit do that?
         self.m_stop, self.m_stops = 0, []           # still after a hit
@@ -471,7 +388,7 @@ class c_fighter(c_mover):
         if begins:
             self.enter_later(SPECIAL, place)
         self.m_reversal = False
-        catches = not begins and self.m_catch.given() and (
+        catches = not begins and self.asks_to_catch() and (
             self.m_state in MAY_CATCH or self.m_state == GUARDED and (
                 self.m_skills.knows('switch guard'))) and (
                     self.m_stance != AIR)
@@ -520,45 +437,13 @@ class c_fighter(c_mover):
         if self.m_counts and not self.m_endless_ki:
             self.m_ki, self.m_wait = max(0.0, self.m_ki - ki), wait
 
-    @staticmethod
-    def _view(buttons, flipped, vertical=False):
-        """0x1D86A0: the directions as the fighter sees them."""
-        if flipped:
-            if buttons & (AHEAD | BACK):
-                buttons ^= AHEAD | BACK
-            if vertical and buttons & (UP | DOWN):
-                buttons ^= UP | DOWN
-        return buttons
-
     def _read(self, buttons):
-        """Keep what the camera makes of the buttons, for near and far."""
-        mirrored, away = (self.m_computer is None and way for way in (
-            self.m_mirrored, self.m_away))          # 0x1D8728
-        self.m_seen = [(self._view(buttons, mirrored), self._view(
-            buttons, mirrored, True)), *self.m_seen[:2]]
-        self.m_turned = self._view(buttons, away, True)
-        self.m_buttons = self._view(buttons, away)
-        (near, held), (near_before, before) = self.m_seen[:2]
-        self.m_tap.step(held & 0xF, held & ~before & 0xF)
-        self.m_catch.step(near, near_before)
-        self.m_specials.m_pad.step(
-            buttons, near, self.m_buttons, held, self.m_turned)
-        self.m_forward = self.m_forward + 1 if near & 0xF == AHEAD else 0
+        """What the camera makes of them; a computer has no camera."""
+        plays = self.m_computer is None             # 0x1D8728
+        self.read(buttons, plays and self.m_mirrored, plays and self.m_away,
+                  self.m_specials.m_pad)
         for presses in self.m_presses:
             presses.step(self.m_seen)
-        new = held & ~before                        # 0x2D3860
-        self.m_mashed += bool(new & 0x3C0) + (
-            2 - bool(before & 0xF) if new & 0xF else 0)
-
-    def _pressed(self, buttons):
-        """Newly pressed of these, as far as left and right go."""
-        return self.m_seen[0][0] & ~self.m_seen[1][0] & buttons
-
-    def _together(self, buttons):
-        """0x1D8310: both pressed, at most a frame apart."""
-        now, before, older = (near & buttons for near, _far in self.m_seen)
-        late = before & ~older
-        return late != now and (now & (late | now & ~before)) == buttons
 
     def _choose(self):
         """Each state asks for others in turn; the first answer wins."""
@@ -595,7 +480,7 @@ class c_fighter(c_mover):
             wanted = self._first(                   # 0x1E21C0
                 self.homing, self._attack, self._dash)
             if wanted is None and self.m_timer <= 0 and self.m_ki > 0 and (
-                    self._pressed(GUARD | JUMP)):
+                    self.pressed(GUARD | JUMP)):
                 wanted = HOVER
         elif state in DASHES:
             wanted = self._first(self.homing, self._attack)
@@ -610,7 +495,7 @@ class c_fighter(c_mover):
         elif state == ATTACK and self.m_free:       # 0x35CEE0
             wanted = self._first(self.homing, self._attack, self._dash)
             if wanted is None and self.m_ki > 0 and (
-                    self._pressed(GUARD | JUMP)):
+                    self.pressed(GUARD | JUMP)):
                 wanted = HOVER
         if wanted in HOMING:
             self.enter_later(wanted)
@@ -620,14 +505,14 @@ class c_fighter(c_mover):
     def _grab(self):
         """0x1DB2F0"""
         return GRABS if self.m_state in MAY_GRAB and (
-            self.m_stance != AIR and self._together(LIGHT | HEAVY)) else None
+            self.m_stance != AIR and self.both(LIGHT | HEAVY)) else None
 
     def homing(self, kinds=tuple(HOMING)):
         """0x1E0B10: guard and a blow together."""
         if self.m_state in NOT_FROM or self.m_ki < HOMING_KI:
             return None
         return next((state for state in kinds
-                     if self._together(GUARD | HOMING[state])), None)
+                     if self.both(GUARD | HOMING[state])), None)
 
     def homes_late(self):
         """0x1DA8A0, 0x1CCDF0: may the blow become a homing attack?"""
@@ -643,11 +528,11 @@ class c_fighter(c_mover):
 
     def presses(self, button):
         """Newly pressed, whatever the direction."""
-        return bool(self._pressed(button))
+        return bool(self.pressed(button))
 
     def _attack(self):
         """0x1DA870"""
-        return ATTACK if self._pressed(LIGHT | HEAVY) else None
+        return ATTACK if self.pressed(LIGHT | HEAVY) else None
 
     @staticmethod
     def _first(*questions):
@@ -655,22 +540,12 @@ class c_fighter(c_mover):
             questions)) if answer is not None), None)
 
     def _dash(self):
-        """0x1DC530: a direction twice, or jump and guard."""
-        held, before = self.m_seen[0][1], self.m_seen[1][1]
-        if self.m_ki < DASH_KI:
-            return None
-        if self.m_tap.m_way in DASH_WAYS:           # 0x1D8D10: no corners
-            return None if held & GUARD else DASH_WAYS[self.m_tap.m_way]
-        if self._together(GUARD | JUMP) or (
-                held & JUMP and held & ~before & GUARD):
-            return next((state for way, state in DASH_WAYS.items()
-                         if held & way), 18)
-        return None
+        return None if self.m_ki < DASH_KI else self.asked_dash()
 
     def _descend(self):
         """0x1DAE60"""
         return DESCEND if self.m_stance == HOVERING and (
-            self._pressed(JUMP)) else None
+            self.pressed(JUMP)) else None
 
     def _block(self):
         """0x1DF9D0"""
@@ -678,22 +553,11 @@ class c_fighter(c_mover):
             self.m_skills.guards()) else None
 
     def _jump(self):
-        """0x1E2810"""
-        if not self.m_grounded or self.m_stance or not self._pressed(JUMP):
-            return None
-        view = self.m_seen[0][0]
-        jumps = (67, 70, 73) if view & UP else (9, 12, 15)
-        return jumps[0 if view & AHEAD else 1 if view & BACK else 2]
+        return None if not self.m_grounded or self.m_stance else (
+            self.asked_jump())
 
     def _walk(self):
-        """0x1E3D00"""
-        far = math.hypot(*self.distance()[::2]) > NEAR
-        view = self.m_seen[0][far] & 0xF
-        if view & AHEAD:                            # opposites: one wins
-            view &= ~BACK
-        if view & UP:
-            view &= ~DOWN
-        return WALKING.get(view)
+        return self.asked_walk(math.hypot(*self.distance()[::2]) > NEAR)
 
     def enter_later(self, state, argument=None):
         """0x1CC120: once it does not stand still any more after a hit."""
@@ -860,7 +724,7 @@ class c_fighter(c_mover):
             self.face()
         elif state in DASHES:
             way, slot, _ends = DASHES[state]
-            self.m_tap.reset()
+            self.forget_taps()
             self.face()
             if state in (18, 19):
                 x, _y, z = self.ahead()
@@ -1441,9 +1305,6 @@ class c_fighter(c_mover):
             self._combo_less()))
 
     # -- movement -----------------------------------------------------------
-
-    def holds(self, button):
-        return bool(self.m_seen[0][0] & button)
 
     def sword(self, what, frame=0):
         """Draw it, throw it up and so on, once the motion is that far."""

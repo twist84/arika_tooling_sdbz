@@ -9,7 +9,7 @@ use crate::convert::{tuple, wrong};
 /// What a fighter's buttons were in the last three frames.
 #[pyclass(name = "c_pad", module = "arika.rules")]
 #[derive(Default)]
-struct PyPad(Pad);
+pub struct PyPad(pub Pad);
 
 #[pymethods]
 impl PyPad {
@@ -18,7 +18,7 @@ impl PyPad {
         Self::default()
     }
 
-    /// The buttons, as they are, by where one faces, by where up is, by both.
+    /// The buttons as they are, by where one faces, by where up is, by both.
     fn step(&mut self, buttons: u32, plain: u32, facing: u32, upright: u32, both: u32) {
         self.0.step(buttons, [plain, facing, upright, both]);
     }
