@@ -19,8 +19,8 @@ import sys
 import numpy as np
 from PIL import Image
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'arika-py_on_rs'))
-from arika_stage_background import STAGE_CLASS_RGB
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from arika.editor.stage_background import STAGE_CLASS_RGB
 
 
 # CStage08/CStage09 have distinct s08a/s09a PIX resources even though their
@@ -60,7 +60,7 @@ def iter_images(root, asset):
     files = sorted(root.rglob(asset + '.pix'))
     if not files:
         return
-    import arika_dat
+    from arika.formats import dat as arika_dat
     for path in files:
         data = path.read_bytes()
         metadata = arika_dat.container(data)

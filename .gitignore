@@ -6,22 +6,16 @@
 /exported
 
 # python
-/arika-py/__pycache__
-/arika-py/node_modules
-/arika-py/package-lock.json
-/arika-py/package.json
+__pycache__/
 
 # rust
 /arika-rs/target
 
 # rust backend for python
-/arika-py_on_rs/__pycache__
-/arika-py_on_rs/target
-/elf_tooling/__pycache__
-/arika-py_on_rs/test_extract
-arika-py_on_rs/arika_backend.dll
-arika-py_on_rs/libarika_backend.so
-arika-py_on_rs/libarika_backend.dylib
+/native/target
+/arika/arika_backend.dll
+/arika/libarika_backend.so
+/arika/libarika_backend.dylib
 
 # Exported or decoded from game data; must stay local.
 /examples/goku_action_232_native_poses.gltf

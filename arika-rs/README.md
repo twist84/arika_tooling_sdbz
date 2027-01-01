@@ -152,7 +152,7 @@ IOP driver compatibility.
 
 Full-size files still require game-side validation. Matching lengths alone
 does not guarantee byte-identical record ordering or runtime compatibility.
-The GUI/frontend is maintained in `arika-py_on_rs`; the standalone Rust
+The GUI/frontend is maintained in [`arika`](../arika); the standalone Rust
 editor is legacy.
 
 ## Implemented
@@ -172,7 +172,7 @@ editor is legacy.
 - Hierarchical STG parent transforms (kind-2 instances are placed)
 
 
-Docs from the original research: `docs/`.
+How the tools are used and the formats they read: [`docs`](../docs). Notes on the disc: `research/`.
 
 ## Validation
 

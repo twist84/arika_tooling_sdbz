@@ -1,5 +1,5 @@
 //! FMDL geometry, hierarchy, materials and basic export structures.
-//! Port of arika_models.py / MODEL_FORMAT.md.
+//! Port of arika_models.py / docs/MODEL_FORMAT.md.
 
 use crate::container::{
     group_by_magic, i32_at, parse_directory, read_vec4, string_list, u32_at, Chunk,

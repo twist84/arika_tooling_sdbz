@@ -170,7 +170,7 @@ fn mot2_sample() {
 
 #[test]
 fn shared_python_rust_parity_manifest() {
-    // This manifest is also consumed by arika-py/test_arika_rust_parity.py.
+    // This manifest is also consumed by tests/test_rust_parity.py.
     let root = fixtures();
     let expected: serde_json::Value = serde_json::from_slice(
         &std::fs::read(root.join("parity_fixtures.json")).expect("parity manifest"),

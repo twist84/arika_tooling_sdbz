@@ -1,10 +1,17 @@
-# Python ↔ Rust parity tracker
+# Python and Rust side by side
+
+What both do, and how to test that.
+
+- [Python ↔ Rust parity tracker](#python--rust-parity-tracker)
+- [Python/Rust parity test workflow (Windows CMD)](#pythonrust-parity-test-workflow-windows-cmd)
+
+## Python ↔ Rust parity tracker
 
 The Python tools remain the behavioral reference until each row has a matching
 fixture-based test in Rust. Avoid replacing Python behavior with a cleaner but
 incompatible interpretation of an undocumented format.
 
-## Archive behavior
+### Archive behavior
 
 | Behavior | Python reference | Rust status |
 |---|---|---|
@@ -20,7 +27,7 @@ incompatible interpretation of an undocumented format.
 | Output safety | `rebuild` | Rejects output paths that resolve to either input archive |
 | Round-trip / replacement tests | `test_arika_dat.py` | Rust unit coverage now checks extraction, byte-identical unchanged rebuild, changed payload size, retained GAME.DAT capacity/trailing bytes, source immutability and capacity overflow |
 
-## Remaining format / feature parity
+### Remaining format / feature parity
 
 Rust core currently has modules for archive/container parsing, FMDL models,
 TIM2/XPIX textures, MOT2/RFSM motion, STG/HIT stages, facial ANI, glTF and
@@ -31,10 +38,11 @@ Those features should be ported by behavior group, with the Python tests used as
 the specification. Each group should get shared golden JSON/binary fixtures and
 Rust tests before being marked complete.
 
-## Validation commands
+### Validation commands
 
 ```sh
-python -m unittest discover -s ../arika-py -p 'test_*.py'
+python -m unittest discover -s tests
+cd arika-rs
 cargo test -p arika_core
 cargo test -p arika_core --test validate_assets
 ```
@@ -43,11 +51,11 @@ Run the Python suite and Rust suite against the same extracted asset set before
 claiming parity. This archive did not include a full extracted GAME.DAT payload,
 so real-world model/stage parity still needs local asset validation.
 
-## Shared golden fixtures (2026-10-28)
+### Shared golden fixtures (2026-10-28)
 
 `arika_core/tests/fixtures/parity_fixtures.json` is the shared semantic baseline
 for both languages. The Python suite reads it in
-`arika-py/test_arika_rust_parity.py`; Rust reads the same file in
+`tests/test_rust_parity.py`; Rust reads the same file in
 `arika_core/tests/validate_assets.rs::shared_python_rust_parity_manifest`.
 The fixture set covers STG hierarchy/transforms, HIT object and polygon counts,
 MOT2 timing and track samples, and TIM2 dimensions plus decoded RGBA bytes.
@@ -58,15 +66,16 @@ accepting a fixture that Python rejects is not parity. Keep fixtures valid for
 both parsers and update the shared manifest only when the intended behavior
 changes.
 
-Windows CMD validation from `arika-rs`:
+Windows CMD validation from the top folder:
 
 ```bat
-python -m unittest discover -s ..\arika-py -p "test_*.py"
+python -m unittest discover -s tests
+cd arika-rs
 cargo test -p arika_core
 cargo test -p arika_core --test validate_assets
 ```
 
-## Archive regression tests (2026-10-28)
+### Archive regression tests (2026-10-28)
 
 The Rust `dat.rs` tests now exercise the full archive path on a synthetic fixture:
 
@@ -80,6 +89,28 @@ The Rust `dat.rs` tests now exercise the full archive path on a synthetic fixtur
 Run these alongside the existing Python `test_arika_dat.py` tests. A passing Rust-only test is not evidence of cross-language parity until both suites pass on the same fixture.
 
 
-## Extraction path containment (2026-10-28)
+### Extraction path containment (2026-10-28)
 
 Rust extraction now canonicalizes the destination root and checks existing path components before writing. This closes the case where an otherwise-safe entry such as `redirect/file.bin` could escape through a pre-existing symlink inside the extraction directory. A Unix-only regression test covers the symlink case. The root directory is created before output preflight, but no asset payload is written unless every selected target passes validation.
+
+## Python/Rust parity test workflow (Windows CMD)
+
+Run these commands from the top folder. In Windows Command Prompt, use **double quotes** for the unittest pattern; single quotes are passed literally and can result in `Ran 0 tests`.
+
+```bat
+python -m unittest discover -s tests -v
+cd arika-rs
+cargo test -p arika_core
+cargo test -p arika_core --test validate_assets
+```
+
+The Python suite imports the package `arika`, which is found from the top folder. Set `PYTHONPATH` to that folder when invoking tests from another directory.
+
+Most Python tests do not require a GPU. The pure WebGPU camera/color math tests should remain runnable without `wgpu` installed; constructing the actual renderer still requires the dependencies in `requirements.txt`.
+
+### Parity expectations
+
+- Parse the same fixture in Python and Rust and compare normalized JSON structures.
+- Compare round-trip output byte-for-byte where the format is lossless (notably INFO encoding/decoding).
+- For archive repacks, compare entry names, offsets, lengths, sector alignment, retained archive capacity, and extracted payload bytes. Do not require byte identity for rebuilt archive metadata unless both implementations promise identical layout.
+- Keep unsupported formats/features explicitly listed instead of treating a passing Rust-only test as proof of parity.
