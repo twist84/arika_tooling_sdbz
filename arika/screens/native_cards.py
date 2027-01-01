@@ -7,7 +7,7 @@ list of cards (0x3659F0). One `update` or `step` is one game frame, and `draw`
 adds `sprite` and `text` tuples as in `native_options_menu.py`, in the
 same 512x448 space. The oracles run the original code beside them.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 import struct
 
@@ -60,15 +60,18 @@ class c_card:
     granted: int = 0                # +0x34, how many wishes came true
     marks: int = 0                  # +0x4C, its other bits
     finish: int = 0                 # +0x48, bit 0: the Dragon Finish
+    # As it was read from a memory card, for what is not known above.
+    kept: bytes = field(default=b'', compare=False, repr=False)
 
     def pack(self):
         """The bytes the game keeps for this card."""
-        data = bytearray(CARD_BYTES)
-        for place, value in BLANK_BYTES.items():
+        data = bytearray(self.kept or CARD_BYTES)
+        for place, value in () if self.kept else BLANK_BYTES.items():
             data[place] = value
         name = self.name.encode('cp932')[:NAME_BYTES]
-        data[0x0A:0x0A + len(name)] = name
-        struct.pack_into('<I', data, 0x04, 4 if self.valid else 0)
+        data[0x0A:0x0A + NAME_BYTES] = name.ljust(NAME_BYTES, b'\0')
+        flags, = struct.unpack_from('<I', data, 0x04)
+        struct.pack_into('<I', data, 0x04, flags & ~4 | 4 * self.valid)
         struct.pack_into('<bhb', data, 0x1B, self.fighter, self.points,
                          self.level)
         for index in range(POWER_DIGITS):
