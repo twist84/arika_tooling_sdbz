@@ -17,6 +17,9 @@ pub enum Channel {
 pub enum Sword {
     Sheathed = 1,
     Drawn = 2,
+    /// Thrown up, and called back.
+    Rises = 4,
+    Called = 16,
     Glows = 0x40,
     Fades = 0x80,
 }
@@ -44,6 +47,21 @@ pub enum Next {
 /// from it, and which of its motions.
 pub type Glow = (&'static str, &'static str, Point, i64);
 
+/// One hit of a motion: its frames, and what it does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Blow {
+    /// Which one of all it is.
+    pub id: usize,
+    pub first: i64,
+    pub last: i64,
+    /// By the table of the fighter who strikes.
+    pub damage: i64,
+    pub flags: i64,
+    pub spark: i64,
+    /// For the super gauge.
+    pub reward: i64,
+}
+
 /// Asked when a fighter chooses what to do next, before its script goes on.
 pub type Question<A> = Box<dyn Fn(&A) -> Option<Next> + Send + Sync>;
 
@@ -53,7 +71,12 @@ pub trait Actor: Send + Sync + Sized + 'static {
     fn state(&self) -> i64;
     /// The last frame of a kind of blows.
     fn ends(&self, kind: usize) -> i64;
+    fn size(&self) -> f64;
+    /// How fast it falls.
+    fn fall(&self) -> f64;
     fn has_opponent(&self) -> bool;
+    /// The one that it looks at, to move that as well.
+    fn other(&self) -> Self;
     /// Where the opponent is, and its state.
     fn opponent(&self) -> (Mover, i64);
     fn mover(&self) -> Mover;
@@ -65,6 +88,10 @@ pub trait Actor: Send + Sync + Sized + 'static {
     fn play(&self, slot: i64, index: usize, blend: f64);
     /// Play a motion that belongs to the opponent.
     fn follow(&self, slot: i64, index: usize, blend: f64);
+    /// Or to somebody else.
+    fn follow_of(&self, who: &Self, slot: i64, index: usize, blend: f64);
+    /// How far the motion went in this frame.
+    fn moved(&self) -> Point;
     fn advance(&self) {
         self.advance_by(1.0);
     }
@@ -72,6 +99,11 @@ pub trait Actor: Send + Sync + Sized + 'static {
 
     // How it moves.
     fn drift(&self);
+    /// Without looking for the floor.
+    fn drift_over(&self);
+    /// Look for walls and the floor; true if there was a wall.
+    fn settle(&self) -> bool;
+    fn set_position(&self, position: Point);
     /// With a wall behind: the opponent goes back in its place.
     fn drift_against(&self);
     fn halt(&self);
@@ -95,7 +127,10 @@ pub trait Actor: Send + Sync + Sized + 'static {
     fn set_speed(&self, speed: Point);
     fn drag(&self) -> Point;
     fn set_drag(&self, drag: Point);
+    fn pull(&self) -> Point;
     fn set_pull(&self, pull: Point);
+    /// It leaves the floor, and does not look for one.
+    fn set_rising(&self, rising: bool);
     fn set_still(&self, still: bool);
     fn set_careful(&self, careful: bool);
     fn tumble(&self) -> f64;
@@ -111,6 +146,8 @@ pub trait Actor: Send + Sync + Sized + 'static {
     // What it does next.
     fn come_to_rest(&self);
     fn enter(&self, state: i64);
+    /// A reaction, as of `Next::Hit`.
+    fn enter_hit(&self, kind: i64, then: Option<i64>, damage: f64);
     /// Once all hits of this frame were dealt.
     fn set_next(&self, next: Next);
     /// For how many frames nobody grabs it then.
@@ -142,6 +179,18 @@ pub trait Actor: Send + Sync + Sized + 'static {
     fn first_hit(&self) -> Option<i64>;
     fn next_hit(&self) -> Option<i64>;
     fn shoot(&self, heavy: bool);
+    /// A blast that belongs to a throw.
+    fn shoot_own(&self, kind: &str);
+    /// All hits of the motion, and those that count since it went on once.
+    fn motion_hits(&self) -> Vec<Blow>;
+    fn hits(&self) -> Vec<Blow>;
+    /// The frame that it saw last, for the cuts of Trunks.
+    fn seen_frame(&self) -> i64;
+    fn set_seen_frame(&self, frame: i64);
+    /// Which of its two throws.
+    fn is_backward(&self) -> bool;
+    fn set_backward(&self, backward: bool);
+    fn tell_throw(&self);
 
     // The buttons.
     fn holds(&self, button: u32) -> bool;
@@ -164,6 +213,8 @@ pub trait Actor: Send + Sync + Sized + 'static {
     fn health(&self) -> i64;
     fn set_health(&self, health: i64);
     fn lose(&self, damage: f64);
+    /// What a hit takes that is part of a throw.
+    fn thrown_damage(&self, blow: &Blow) -> f64;
     fn ki(&self) -> f64;
     fn pay(&self, ki: f64, wait: i64);
     fn super_gauge(&self) -> i64;
@@ -179,7 +230,12 @@ pub trait Actor: Send + Sync + Sized + 'static {
     fn eat_bean(&self);
 
     // What others may do to it.
-    fn keep_safe(&self);
+    fn keep_safe(&self) {
+        self.keep_safe_for(1);
+    }
+    fn keep_safe_for(&self, frames: i64);
+    /// Nobody pushes it away in this frame.
+    fn set_unpushed(&self);
     fn set_ungrabbed(&self, frames: i64);
     fn set_slammed(&self);
     fn has_caught(&self) -> bool;
@@ -193,6 +249,12 @@ pub trait Actor: Send + Sync + Sized + 'static {
     fn shout(&self, what: Shout);
     /// Who is beaten is silent.
     fn cry(&self, kind: i64);
+    /// The sound and the shake of a hit, and its flash.
+    fn struck(&self, number: i64);
+    fn shaken_by(&self, blow: &Blow);
+    fn spark(&self, kind: i64, place: Point);
+    /// Where a bone of somebody is, or a place beside it.
+    fn reach(&self, of: &Self, bone: &str, offset: Point) -> Point;
     fn shake(&self, kind: i64, strength: f64);
     fn effect(&self, kind: i64, bone: &str, size: f64, group: i64);
     fn set_glow(&self, glow: Option<Glow>);

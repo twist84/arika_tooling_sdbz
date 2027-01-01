@@ -1,6 +1,6 @@
 """The states of who was hit; `arika_rules::reactions` is what happens then."""
-from arika.fight.fighter_throws import HELD, held
-from arika.rules import guarded, react as react_in, react_to
+from arika.fight.fighter_throws import HELD
+from arika.rules import guarded, held, react as react_in, react_to
 
 GUARD, UP, DOWN, BACK, AHEAD = 0x80, 1, 2, 4, 8
 HIT, LIE, GUARDED, LIE_FACE = 36, 37, 44, 60

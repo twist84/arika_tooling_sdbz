@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use arika_rules::reactions::{self, Cause, Hit};
 use arika_rules::script::Script;
-use arika_rules::{blows, homing, strings};
+use arika_rules::{blows, homing, strings, throws};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
@@ -122,6 +122,23 @@ fn react(fighter: &Bound<'_, PyAny>, state: i64, slot: i64) -> PyResult<PyScript
     PyScript::new(fighter, |one| reactions::react(one, state, slot))
 }
 
+/// Reaching out for the opponent, and one of the two throws of each fighter.
+#[pyfunction]
+fn grab(fighter: &Bound<'_, PyAny>) -> PyResult<PyScript> {
+    PyScript::new(fighter, throws::grab)
+}
+
+#[pyfunction]
+fn throw(fighter: &Bound<'_, PyAny>) -> PyResult<PyScript> {
+    PyScript::new(fighter, throws::throw)
+}
+
+/// Whoever holds it moves it.
+#[pyfunction]
+fn held(fighter: &Bound<'_, PyAny>) -> PyResult<PyScript> {
+    PyScript::new(fighter, throws::held)
+}
+
 /// 0x1CB7C0: where one points who is turned head over heels by `tumble`.
 #[pyfunction]
 fn nose(angle: f64, tumble: f64) -> (f64, f64, f64) {
@@ -163,5 +180,14 @@ pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(react, module)?)?;
     module.add_function(wrap_pyfunction!(guarded, module)?)?;
     module.add_function(wrap_pyfunction!(nose, module)?)?;
+    module.add_function(wrap_pyfunction!(grab, module)?)?;
+    module.add_function(wrap_pyfunction!(throw, module)?)?;
+    module.add_function(wrap_pyfunction!(held, module)?)?;
+    let strikes = throws::STRIKES.map(|one| {
+        let place = (one.along, one.up, one.turn, one.plays, one.frame);
+        let sent = (one.rise, one.speed, one.pull, one.turns_round, one.its);
+        (place, sent)
+    });
+    module.add("STRIKES", strikes.to_vec())?;
     module.add_function(wrap_pyfunction!(string, module)?)
 }

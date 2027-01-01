@@ -1,6 +1,6 @@
 # Grabs and throws
 
-`arika/fight/fighter_throws.py` has the scripts, `arika/fight/native_fight_data.py` the
+`arika-rs/arika_rules/src/throws.rs` has the scripts, `arika/fight/native_fight_data.py` the
 motions. `tests/fighter_oracle.py` runs the throws of the EU-beta ELF beside them,
 and `tests/test_throws.py` compares both for all 18 fighters.
 

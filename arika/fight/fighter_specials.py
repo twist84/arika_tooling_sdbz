@@ -15,8 +15,8 @@ import numpy as np
 from arika.formats import builds as releases
 from arika.fight.beams import c_beam, c_beam_kind
 from arika.fight.fighter_throws import (
-    BOUNCES, CAGED, FLOORED, FLYING, HELD, RIDDEN, SKIPS, SLAMMED, THROWN,
-    c_grip)
+    BOUNCES, CAGED, FLOORED, FLYING, HELD, RIDDEN, SKIPS, SLAMMED, THROWN)
+from arika.fight.grip import c_grip
 from arika.fight.limbs import TIP
 from arika.fight.native_shot_data import RECORDS
 from arika.fight.native_sound_data import OWN, SHOUTS, VOICE, VOICES

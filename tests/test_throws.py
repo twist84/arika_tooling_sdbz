@@ -14,7 +14,7 @@ from arika.fight.fighter import (
     ATTACK, BACK, FALL, GUARD, HEAVY, JUMP, LIGHT, RECOVER,
     STAND, c_fighter, c_moves, step_match)
 from arika.fight.fighter_throws import GRABS, HELD, THROWS
-from arika.rules import BOUNCING
+from arika.rules import BOUNCING, STRIKES
 from test_hits import a_hit, c_lengths
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
@@ -229,7 +229,8 @@ class c_throw_tests(unittest.TestCase):
         for index, bounce in enumerate(BOUNCING):
             for one, two in zip(bounce, words(0x4A0D90 + 12 * index, 3, 'f')):
                 self.assertAlmostEqual(one, two, 5)
-        for index, strike in enumerate(throws._STRIKES):
+        for index, strike in enumerate(
+                (*place, *sent) for place, sent in STRIKES):
             at = 0x491F40 + 44 * index
             along, up, turn = words(at, 3, 'f')
             mine, = words(at + 12, 1)

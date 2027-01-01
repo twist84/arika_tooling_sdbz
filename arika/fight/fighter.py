@@ -17,7 +17,7 @@ from arika.fight.fighter_reactions import (
     CATCHES, DAZES, EATS, ENDS, ESCAPES, FLINCHES, GUARDED, HIT, KEEPS,
     LAUNCHED, LAUNCHED_HIGH, BLOWN, LIE, LIE_FACE, RISES, react)
 from arika.fight.fighter_throws import (
-    GRABBED, GRABS, HELD, HELPLESS, MAY_GRAB, THROWS, grab, throw)
+    GRABBED, GRABS, HELD, HELPLESS, MAY_GRAB, THROWS)
 from arika.fight.fighter_specials import SPECIAL, actions, c_specials, special
 from arika.formats.hits import (
     FOR_THROWS, GRABBING, HOLDS_NOTHING, NO_BLOW, PARRIES)
@@ -37,8 +37,8 @@ from arika.fight.nimbus import mount
 from arika.fight.speech import ANGRY, HURTS, RESTS
 from arika.fight.tint import BLACK, c_tint
 from arika.rules import (
-    blow, c_fight_action, c_gauged, c_presses, c_ways, flat_floor, push_apart,
-    wrap)
+    blow, c_fight_action, c_gauged, c_presses, c_ways, flat_floor, grab,
+    push_apart, throw, wrap)
 from arika.fight.skills import (
     ALL_HITS, GUARD_CANCEL, SHOTS_ONLY, c_skills)
 from arika.stage.stage_walls import SOFT, side_of
@@ -978,6 +978,11 @@ class c_fighter(c_gauged):
             self._lands_first()
         self.gain(hit.m_reward)
         two.gain(hit.m_reward * 0.25)
+
+    def tell_throw(self):
+        """0x31AB30: which film shows its throw."""
+        self.m_news.append((
+            'film', 2 + 2 * self.m_mirrored + self.m_backward))
 
     def rate(self, points):
         """0x1C9AE0 to 0x1C9B20: it plays well."""

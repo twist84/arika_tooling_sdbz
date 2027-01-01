@@ -4,7 +4,7 @@
 //! that it has there. That ends as soon as the whole fighter is in Rust.
 use std::sync::{Arc, Mutex, PoisonError};
 
-use arika_rules::actor::{Actor, Channel, Glow, Next, Question, Shout, Sword};
+use arika_rules::actor::{Actor, Blow, Channel, Glow, Next, Question, Shout, Sword};
 use arika_rules::mover::Mover;
 use arika_rules::space::Point;
 use pyo3::call::PyCallArgs;
@@ -36,6 +36,8 @@ impl Trouble {
     }
 }
 
+const HIT: i64 = 36;
+
 /// A fighter, which does not live longer because of its script.
 pub struct Fighter {
     who: Py<PyWeakrefReference>,
@@ -43,7 +45,6 @@ pub struct Fighter {
 }
 
 fn next_state(py: Python<'_>, next: Next) -> PyResult<Py<PyAny>> {
-    const HIT: i64 = 36;
     Ok(match next {
         Next::State(state) => state.into_pyobject(py)?.into_any().unbind(),
         Next::With(state, what) => (state, what).into_pyobject(py)?.into_any().unbind(),
@@ -52,6 +53,43 @@ fn next_state(py: Python<'_>, next: Next) -> PyResult<Py<PyAny>> {
             reaction.into_pyobject(py)?.into_any().unbind()
         }
     })
+}
+
+/// What of a hit counts for the fighters of Python.
+#[pyclass(name = "c_blow", frozen, module = "arika.rules")]
+struct PyBlow(Blow);
+
+#[pymethods]
+impl PyBlow {
+    #[getter]
+    fn m_damage(&self) -> i64 {
+        self.0.damage
+    }
+
+    #[getter]
+    fn m_flags(&self) -> i64 {
+        self.0.flags
+    }
+}
+
+/// What is not there counts as 0.
+fn blows(hits: &Bound<'_, PyAny>) -> PyResult<Vec<Blow>> {
+    let read = |hit: Bound<'_, PyAny>| -> PyResult<Blow> {
+        let of = |name: &str| -> PyResult<i64> {
+            hit.getattr_opt(name)?
+                .map_or(Ok(0), |value| value.extract())
+        };
+        Ok(Blow {
+            id: hit.as_ptr() as usize,
+            first: of("m_first")?,
+            last: of("m_last")?,
+            damage: of("m_damage")?,
+            flags: of("m_flags")?,
+            spark: of("m_spark")?,
+            reward: of("m_reward")?,
+        })
+    };
+    hits.try_iter()?.map(|hit| read(hit?)).collect()
 }
 
 /// What a fighter asks before it chooses what to do.
@@ -67,6 +105,15 @@ impl PyQuestion {
         let next = (self.question)(&self.who);
         self.who.trouble.check()?;
         next.map(|next| next_state(py, next)).transpose()
+    }
+}
+
+impl Clone for Fighter {
+    fn clone(&self) -> Self {
+        Python::attach(|py| Self {
+            who: self.who.clone_ref(py),
+            trouble: self.trouble.clone(),
+        })
     }
 }
 
@@ -609,8 +656,116 @@ impl Actor for Fighter {
         self.with(|who| who.getattr("m_skills")?.setattr("m_eaten", true));
     }
 
-    fn keep_safe(&self) {
-        self.tell("keep_safe", ());
+    fn keep_safe_for(&self, frames: i64) {
+        self.tell("keep_safe", (frames,));
+    }
+
+    fn set_unpushed(&self) {
+        self.set("m_unpushed", 1);
+    }
+
+    fn size(&self) -> f64 {
+        self.with(|who| who.getattr("m_moves")?.getattr("m_size")?.extract())
+    }
+
+    fn fall(&self) -> f64 {
+        self.with(|who| who.getattr("m_moves")?.getattr("m_fall")?.extract())
+    }
+
+    /// Of nobody if there is none: then the first thing asked of it fails.
+    fn other(&self) -> Self {
+        let other =
+            self.with(|who| Self::new(&who.getattr("m_other")?, self.trouble.clone()).map(Some));
+        other.unwrap_or_else(|| self.clone())
+    }
+
+    fn follow_of(&self, who: &Self, slot: i64, index: usize, blend: f64) {
+        let other = who.with(|who| Ok(Some(who.clone().unbind())));
+        self.with(|me| {
+            me.call_method1("follow", (other, slot, index, blend))
+                .map(|_| ())
+        });
+    }
+
+    fn moved(&self) -> Point {
+        self.with(|who| numbers(&who.getattr("m_action")?.getattr("m_moved")?))
+    }
+
+    fn drift_over(&self) {
+        self.tell("drift", (false,));
+    }
+
+    fn settle(&self) -> bool {
+        self.call("settle", ())
+    }
+
+    fn set_position(&self, position: Point) {
+        self.set_place("m_position", position);
+    }
+
+    fn pull(&self) -> Point {
+        self.place("m_pull")
+    }
+
+    fn set_rising(&self, rising: bool) {
+        self.set("m_rising", rising);
+    }
+
+    fn enter_hit(&self, kind: i64, then: Option<i64>, damage: f64) {
+        self.tell("enter", (HIT, (kind, then, damage)));
+    }
+
+    fn shoot_own(&self, kind: &str) {
+        self.with(|who| who.call_method1("shoot", (kind,)).map(|_| ()));
+    }
+
+    fn motion_hits(&self) -> Vec<Blow> {
+        self.with(|who| blows(&who.call_method0("motion_hits")?))
+    }
+
+    fn hits(&self) -> Vec<Blow> {
+        self.with(|who| blows(&who.call_method0("hits")?))
+    }
+
+    fn seen_frame(&self) -> i64 {
+        self.get("m_shown")
+    }
+
+    fn set_seen_frame(&self, frame: i64) {
+        self.set("m_shown", frame);
+    }
+
+    fn is_backward(&self) -> bool {
+        self.get("m_backward")
+    }
+
+    fn set_backward(&self, backward: bool) {
+        self.set("m_backward", backward);
+    }
+
+    fn tell_throw(&self) {
+        self.tell("tell_throw", ());
+    }
+
+    fn thrown_damage(&self, blow: &Blow) -> f64 {
+        self.call("thrown_damage", (PyBlow(*blow),))
+    }
+
+    fn struck(&self, number: i64) {
+        self.tell("struck", (number,));
+    }
+
+    fn shaken_by(&self, blow: &Blow) {
+        self.tell("shaken_by", (PyBlow(*blow),));
+    }
+
+    fn spark(&self, kind: i64, [x, y, z]: Point) {
+        self.tell("spark", (kind, (x, y, z)));
+    }
+
+    fn reach(&self, of: &Self, bone: &str, [x, y, z]: Point) -> Point {
+        let of = of.with(|who| Ok(Some(who.clone().unbind())));
+        self.with(|who| numbers(&who.call_method1("reach", (of, bone, (x, y, z)))?))
     }
 
     fn set_ungrabbed(&self, frames: i64) {
@@ -693,5 +848,6 @@ impl Actor for Fighter {
 }
 
 pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_class::<PyBlow>()?;
     module.add_class::<PyQuestion>()
 }
