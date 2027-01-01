@@ -52,6 +52,7 @@ class c_rounds:
         self.m_starts = [0, 0]              # the super gauge at first
         self.m_tally = None                 # a `c_tally`: then results follow
         self.m_waits = False                # or for those of a card
+        self.m_holds = 0                    # frames until the words come
         self.m_goes_on = False
 
     def begin(self, fighters):
@@ -97,7 +98,10 @@ class c_rounds:
     def step(self, moved=True):
         """One frame; `moved` tells whether the fighters did."""
         self.m_age += 1
-        self.m_words.step()
+        if self.m_holds:
+            self.m_holds -= 1
+        else:
+            self.m_words.step()
         if self.m_slow:
             self.m_slow -= 1
         getattr(self, '_' + self.m_phase)()
@@ -232,4 +236,5 @@ class c_rounds:
         out = clock(self.m_left)
         for gauges in self.m_gauges:
             out += gauges.sprites(self.m_needed)
-        return sorted(out + self.m_words.sprites(), key=lambda one: one.z)
+        words = [] if self.m_holds else self.m_words.sprites()
+        return sorted(out + words, key=lambda one: one.z)

@@ -2,6 +2,8 @@
 import unittest
 
 from arika_native_cards import c_card
+from arika_fight_screen import c_words
+from arika_rounds import BEGIN, ROUND, c_rounds
 from arika_scouter import RED, SLIDES, STAYS, c_scouter
 
 
@@ -37,6 +39,25 @@ class c_scouter_tests(unittest.TestCase):
                 (5000000, 4, ['whole', 'cracked', 'pieces']),
                 (10 ** 11, 12, ['whole'])):
             self.assertEqual(self._play(power=power, marks=marks)[1], seen)
+
+    def test_the_words_of_the_round_wait_for_it(self):
+        rounds = c_rounds()
+        rounds.m_holds = 3
+        rounds.m_fighters, rounds._show = [], lambda _moved: None
+        rounds.m_words = c_words(ROUND)
+        first = rounds.m_words.m_age
+        rounds.m_phase, rounds.m_age, rounds.m_slow = BEGIN, 0, 0
+        ages = []
+        for _ in range(5):
+            rounds.step()
+            ages.append(rounds.m_words.m_age - first)
+        self.assertEqual(ages, [0, 0, 0, 1, 2])
+
+    def test_the_name_ends_at_the_right_edge(self):
+        scouter, _seen = self._play(40, power=5)
+        what, x, _y, size, text, _color = scouter.name()
+        self.assertEqual((what, x + 12 * size, text), ('text', 215.0, 'A'))
+        self.assertIsNone(self._play(5, power=5)[0].name())
 
     def test_the_last_one_is_red(self):
         scouter, _seen = self._play(60, power=5, marks=8)

@@ -36,6 +36,7 @@ from arika_scenes import (
     LOSER, c_after_a_match, c_before_a_match, c_film, entrance_script,
     film_script, stage_script, winner_script)
 from arika_planet import BALL, STAGE as PLANET, c_planet
+from arika_scouter import READS_FOR, c_scouter
 from arika_shade import color_of
 from arika_shots import c_house, flares, model, models
 from arika_skills import c_skills
@@ -254,6 +255,9 @@ class c_fight:
         self.m_rounds.m_supers = list(self.m_rounds.m_starts)
         for one in self.m_skills:
             one.m_eaten = False
+        card = getattr(self.m_run, 'm_card', None)
+        self.m_scouter = None if card is None else c_scouter(card)
+        self.m_rounds.m_holds = READS_FOR * (card is not None)
         self.m_result = self.m_asks = self.m_finale = None
         for self.m_walls, self.m_things in reversed(self.m_grounds):
             self._repair()
@@ -666,6 +670,11 @@ class c_fight:
             self.m_things.rest()
             self.m_trembles.rest()
             return True
+        if self.m_scouter is not None:
+            self.m_scouter.step()
+            self.m_clicks = self.m_scouter.m_sounds
+            if self.m_scouter.done():
+                self.m_scouter = None
         moved = self.m_rounds.moves()
         if self.m_training is not None:
             self.m_rounds.m_history.step(buttons[0])
@@ -867,14 +876,17 @@ class c_fight:
         """What is written over the picture: nothing over a scene but words."""
         if self.m_before is not None or self.m_finale is not None:
             return []
-        return self.m_rounds.sprites() if bars and self.m_after is None else (
-            self.m_rounds.m_words.sprites())
+        over = [] if self.m_scouter is None else self.m_scouter.sprites()
+        return over + (self.m_rounds.sprites() if bars and (
+            self.m_after is None) else self.m_rounds.m_words.sprites())
 
     def letters(self):
         if self.m_training is not None:
             return self.m_rounds.letters()
         if self.m_before is not None:
             return self.m_before.letters()
+        if self.m_scouter is not None and self.m_scouter.name():
+            return [self.m_scouter.name()]
         asks = self.m_asks or self.m_finale
         return asks.letters() if asks is not None else []
 

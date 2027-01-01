@@ -22,14 +22,12 @@ loads that no code here names.
 
 | Part | Pictures | Where |
 | --- | --- | --- |
-| the card of a fighter at the start of a match: a scouter in green, blue or red over it, which can break | `d02t1003` to `d02t1012` | set up `0x2CBF10`, steps `0x2CCAB0`, drawn `0x2CE470` |
+| the signs of the skills in the scouter at the start of a match, see `NATIVE_SCOUTER.md` | `d02t1400`, `d02t1401` | `0x2C7A50` |
 
 These pictures are loaded, too, and are named nowhere here. Who draws them is open:
 
-- `d01t06`: digits, "NAME", "SKILL", "B.P." and a ring
 - `d01t0703`, `d01t0705`: a soft disc, and four sparks
 - `d02t1209`: the dragon balls, with digits
-- `d02t1400`, `d02t1401`: the signs of the skills (`0x2CC590` loads them for a match)
 - `d00t0101`, `d00t0103`: "INSERT COIN(S)", "FREE PLAY", "CHALLENGER" and others, which
   look like the arcade version
 

@@ -7,6 +7,7 @@ battle power is too much for it. See `research/NATIVE_SCOUTER.md`.
 import math
 
 from arika_fight_screen import WHITE, sprite
+from arika_native_select import text_width
 
 READS = 'scouter'
 GREEN, GREEN_BITS, GREEN_GLASS, BLUE, BLUE_GLASS, RED, SMOKE = (
@@ -21,6 +22,8 @@ LENSES, GLASS = (GREEN, BLUE, RED), (GREEN_GLASS, BLUE_GLASS)
 LIMITS = (900000, 1000000), (4500000, 5000000)
 SECOND, CRACKS, BURSTS, SETTLED = 60.0, 0.65, 1.05, 3.0
 SLIDES, PACE, STAYS, HIGH = 10, 25.6, 180, 280.0
+READS_FOR = 70                          # the words wait so long, 0x3E8E18
+NAME_SIZE = 0.75
 DIGITS, ROLLS, SETTLES = 12, 7, 3       # of the battle power; frames for one
 WHOLE, BROKEN = (0, 0, 256, 128), (0, 128, 256, 128)
 # Where the parts are read, for the first and for the later ones: the left
@@ -69,7 +72,7 @@ class c_scouter:
             math.inf, math.inf)
         self.m_cracks, self.m_bursts = (card.power >= one for one in limits)
         self.m_broken = None                    # seconds of its trouble
-        self.m_sounds = []
+        self.m_sounds = []                      # (bank, number)
 
     def done(self):
         return self.m_phase == 'over'
@@ -97,8 +100,8 @@ class c_scouter:
                 before = self.glass()
                 self.m_broken = (self.m_broken or 0.0) + 1 / SECOND
                 if self.glass() != before:
-                    self.m_sounds.append(
-                        0x14 if self.glass() == 'cracked' else 0x2F)
+                    self.m_sounds.append((
+                        2, 0x14 if self.glass() == 'cracked' else 0x2F))
             if self.m_age >= STAYS:
                 self._next('goes')
         else:
@@ -180,10 +183,13 @@ class c_scouter:
         return out
 
     def name(self):
-        """What is written, where it ends, and how high."""
+        """The one of the card, as `letters` of a match have it."""
+        if self.m_phase != 'reads' or self.glass() == 'pieces':
+            return None
         edges, _name, _power, right, high, _low, drop, *_rest = self._places()
-        return (self.m_card.name, edges[self.m_side] + right, high + drop) if (
-                self.m_phase == 'reads' and self.glass() != 'pieces') else None
+        text = self.m_card.name
+        x = edges[self.m_side] + right - text_width(text, NAME_SIZE)
+        return 'text', x, high + drop, NAME_SIZE, text, WHITE
 
     def _pieces(self):
         since = self.m_broken - BURSTS

@@ -5,8 +5,9 @@ import numpy as np
 
 from arika_fight_screen import FACES, GLOW, PICTURES
 from arika_press_start_rendering import decode_press_start_texture
+from arika_scouter import PICTURES as SCOUTER
 
-NAMES = {**{name: name for name, _y in FACES.values()}, **PICTURES}
+NAMES = {**{name: name for name, _y in FACES.values()}, **PICTURES, **SCOUTER}
 
 
 class c_overlay:
