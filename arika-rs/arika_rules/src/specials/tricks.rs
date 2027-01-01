@@ -11,6 +11,7 @@ use crate::buttons::{AHEAD, BACK, DOWN, HEAVY, JUMP, LIGHT, UP};
 use crate::grip::{Grip, LetGo, HELD};
 use crate::script::frame;
 use crate::space::length;
+use crate::states;
 
 /// States.
 const LANDS: i64 = 11;
@@ -718,7 +719,7 @@ async fn lunge(one: &impl Actor, heavy: bool) {
         if !feint.pressed || !feint.breaks {
             return None;
         }
-        one.feints().map(Next::State)
+        states::feints(one).map(Next::State)
     }));
     let mut phase = 0;
     loop {

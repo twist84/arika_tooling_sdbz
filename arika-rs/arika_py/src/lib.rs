@@ -13,6 +13,7 @@ mod mover;
 mod pose;
 mod scripts;
 mod shots;
+mod states;
 mod walls;
 
 use pyo3::prelude::*;
@@ -31,5 +32,6 @@ fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     pose::add(module)?;
     scripts::add(module)?;
     shots::add(module)?;
+    states::add(module)?;
     walls::add(module)
 }

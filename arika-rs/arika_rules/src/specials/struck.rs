@@ -16,6 +16,7 @@ use crate::grip::{Grip, FLOORED, THROWN};
 use crate::mover::HOVERING;
 use crate::script::frame;
 use crate::space::distance;
+use crate::states;
 
 const STAND: i64 = 0;
 /// Of the moves: 11 degrees up (0x4F8180).
@@ -528,7 +529,7 @@ async fn afterimage(one: &impl Actor) {
     let asked = ready.clone();
     one.on_choose(Box::new(move |one| {
         // 0x203720
-        let leaves = asked.load(Relaxed).then(|| one.leaves_image());
+        let leaves = asked.load(Relaxed).then(|| states::leaves_image(one));
         leaves.flatten().map(Next::State)
     }));
     loop {

@@ -294,13 +294,7 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn set_after(&self, frames: i64);
     fn on_choose(&self, question: Question<Self>);
     fn forget_question(&self);
-    /// The state of the dash that the buttons ask for.
-    fn asks_to_dash(&self) -> Option<i64>;
     fn goes_on_with(&self, kind: i64) -> bool;
-    /// What one may do out of an afterimage.
-    fn leaves_image(&self) -> Option<i64>;
-    /// The dash, jump or walk that the buttons ask for.
-    fn feints(&self) -> Option<i64>;
     /// Any special move may follow this one.
     fn set_open(&self);
     /// Take whom the hand reaches, also out of these reactions.
@@ -312,13 +306,6 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     /// Which of the commands of its move was given.
     fn which_command(&self) -> usize;
     fn reset_commands(&self);
-    /// Whatever one may do instead of eating any further.
-    fn goes_on(&self) -> Option<i64>;
-    /// A homing attack of that state, if the buttons ask for it.
-    fn homes(&self, state: i64) -> bool;
-    fn how_to_escape(&self) -> Option<i64>;
-    fn how_to_rise(&self) -> i64;
-    fn leaves_catching(&self, jumps: bool) -> Option<i64>;
 
     // Its blow.
     /// The next blow moves by its motion again.
@@ -578,4 +565,60 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     /// From 0 up to 1.
     fn random(&self) -> f64;
     fn random_below(&self, end: usize) -> usize;
+
+    /// For how long it is in its state, or how long that still lasts.
+    fn timer(&self) -> i64;
+    fn set_timer(&self, frames: i64);
+    /// Begin a state once it does not stand still any more after a hit.
+    fn enter_later(&self, state: i64);
+    /// What `on_choose` or a reaction answers now, and what begins with that.
+    fn answer(&self) -> Option<(i64, Option<Self::Held>)>;
+    fn enter_with(&self, state: i64, with: Option<Self::Held>);
+    /// One more frame of the script of its state.
+    fn go_on(&self);
+    /// It stands still after a hit.
+    fn is_stopped(&self) -> bool;
+    /// It is the first frame of a blow; asked only once.
+    fn takes_fresh(&self) -> bool;
+    /// It may break off its blow.
+    fn is_free(&self) -> bool;
+    /// Its blow came out of a jump, or has to hit before it goes on.
+    fn is_bound(&self) -> bool;
+    fn began_in_dash(&self) -> bool;
+    /// Frames of its swing.
+    fn since(&self) -> i64;
+    fn set_since(&self, frames: i64);
+    /// Its back is to the opponent; the angle to that one.
+    fn is_behind(&self) -> bool;
+    fn bearing(&self) -> f64;
+    /// While it turns: to where, how far that still is, and which way.
+    fn turning(&self) -> (f64, f64, f64);
+    fn set_turning(&self, target: f64, left: f64, way: f64);
+    /// How it breathes while it hovers: in which frame, and how high it is.
+    fn phase(&self) -> i64;
+    fn set_bob(&self, height: f64, phase: i64);
+    /// Around where the opponent is, by so much a frame.
+    fn begin_circle(&self, step: f64);
+    fn circle(&self);
+    /// Its numbers: how fast it walks, and up, along and the pull of a jump.
+    fn walk_speed(&self, which: usize) -> f64;
+    fn jump(&self, which: usize) -> (f64, f64, f64);
+    fn is_quick(&self) -> bool;
+    fn is_boosted(&self, which: usize) -> bool;
+    /// How much faster its card makes it.
+    fn walks_faster(&self, hovers: bool) -> f64;
+    /// Its card lets it guard.
+    fn may_guard(&self) -> bool;
+    /// Both pressed, at most a frame apart.
+    fn both(&self, buttons: u32) -> bool;
+    fn forget_taps(&self);
+    /// The states of a dash, a jump and a walk that the buttons ask for.
+    fn asked_dash(&self) -> Option<i64>;
+    fn asked_jump(&self) -> Option<i64>;
+    fn asked_walk(&self, far: bool) -> Option<i64>;
+    /// How its computer gets up, or is on its feet at once.
+    fn computer_rises(&self) -> i64;
+    fn computer_escapes(&self) -> Option<i64>;
+    fn effect_turned(&self, kind: i64, size: f64, turn: f64);
+    fn hover_flash(&self);
 }

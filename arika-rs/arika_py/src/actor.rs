@@ -593,26 +593,6 @@ impl Actor for Fighter {
         });
     }
 
-    fn goes_on(&self) -> Option<i64> {
-        self.call("goes_on", ())
-    }
-
-    fn homes(&self, state: i64) -> bool {
-        self.with(|who| Ok(!who.call_method1("homing", ((state,),))?.is_none()))
-    }
-
-    fn how_to_escape(&self) -> Option<i64> {
-        self.call("how_to_escape", ())
-    }
-
-    fn how_to_rise(&self) -> i64 {
-        self.call("how_to_rise", ())
-    }
-
-    fn leaves_catching(&self, jumps: bool) -> Option<i64> {
-        self.call("leaves_catching", (jumps,))
-    }
-
     fn lock(&self) {
         self.set("m_locked", true);
         self.set("m_since", 0);
@@ -957,10 +937,6 @@ impl Actor for Fighter {
         self.calls("come_to_rest", (state,));
     }
 
-    fn leaves_image(&self) -> Option<i64> {
-        self.call("leaves_image", ())
-    }
-
     fn set_open(&self) {
         self.set("m_open", true);
     }
@@ -1045,7 +1021,10 @@ impl Actor for Fighter {
     }
 
     fn has_other_sword(&self) -> bool {
-        self.with(|who| who.getattr("m_sword")?.getattr("m_other")?.is_truthy())
+        self.with(|who| {
+            let sword = who.getattr("m_sword")?;
+            Ok(!sword.is_none() && sword.getattr("m_other")?.is_truthy()?)
+        })
     }
 
     fn length(&self) -> i64 {
@@ -1350,10 +1329,6 @@ impl Actor for Fighter {
         self.with(|who| who.setattr("m_next", who.py().None()));
     }
 
-    fn asks_to_dash(&self) -> Option<i64> {
-        self.call("_dash", ())
-    }
-
     fn strike_again(&self) {
         self.set("m_hit", 0);
         self.set("m_struck", false);
@@ -1413,10 +1388,6 @@ impl Actor for Fighter {
 
     fn set_house(&self, shot: Shot<Held>) {
         self.keep_as("m_house", &self.throw(shot));
-    }
-
-    fn feints(&self) -> Option<i64> {
-        self.call("feints", ())
     }
 
     fn wear_fist(&self, light: &str) {
@@ -1574,6 +1545,194 @@ impl Actor for Fighter {
         self.held(whip, |whip| {
             whip.call_method1("let_go", (long,)).map(|_| ())
         });
+    }
+
+    fn timer(&self) -> i64 {
+        self.get("m_timer")
+    }
+
+    fn set_timer(&self, frames: i64) {
+        self.set("m_timer", frames);
+    }
+
+    fn enter_later(&self, state: i64) {
+        self.calls("enter_later", (state,));
+    }
+
+    fn answer(&self) -> Option<(i64, Option<Held>)> {
+        self.with(|who| {
+            let question = who.getattr("m_next")?;
+            if !question.is_callable() {
+                return Ok(None);
+            }
+            let answer = question.call0()?;
+            if answer.is_none() {
+                return Ok(None);
+            }
+            Ok(Some(match answer.cast::<PyTuple>() {
+                Ok(both) => {
+                    let with = both.get_item(1).ok().map(Held::of);
+                    (both.get_item(0)?.extract()?, with)
+                }
+                Err(_) => (answer.extract()?, None),
+            }))
+        })
+    }
+
+    fn enter_with(&self, state: i64, with: Option<Held>) {
+        self.with(|who| {
+            let with = with.and_then(|with| with.0);
+            let with = with.as_ref().map(|with| with.bind(who.py()));
+            who.call_method1("enter", (state, with)).map(|_| ())
+        });
+    }
+
+    fn go_on(&self) {
+        self.with(|who| {
+            who.getattr("m_attack")?
+                .call_method0("__next__")
+                .map(|_| ())
+        });
+    }
+
+    fn is_stopped(&self) -> bool {
+        self.get::<i64>("m_stop") > 0
+    }
+
+    fn takes_fresh(&self) -> bool {
+        let fresh = self.get("m_fresh");
+        if fresh {
+            self.set("m_fresh", false);
+        }
+        fresh
+    }
+
+    fn is_free(&self) -> bool {
+        self.get("m_free")
+    }
+
+    fn is_bound(&self) -> bool {
+        self.get("m_jumped") || self.get("m_locked")
+    }
+
+    fn began_in_dash(&self) -> bool {
+        self.get("m_dashed")
+    }
+
+    fn since(&self) -> i64 {
+        self.get("m_since")
+    }
+
+    fn set_since(&self, frames: i64) {
+        self.set("m_since", frames);
+    }
+
+    fn is_behind(&self) -> bool {
+        self.call("is_behind", ())
+    }
+
+    fn bearing(&self) -> f64 {
+        self.call("bearing", ())
+    }
+
+    fn turning(&self) -> (f64, f64, f64) {
+        (self.get("m_target"), self.get("m_left"), self.get("m_way"))
+    }
+
+    fn set_turning(&self, target: f64, left: f64, way: f64) {
+        self.set("m_target", target);
+        self.set("m_left", left);
+        self.set("m_way", way);
+    }
+
+    fn phase(&self) -> i64 {
+        self.get("m_phase")
+    }
+
+    fn set_bob(&self, height: f64, phase: i64) {
+        self.set("m_bob", height);
+        self.set("m_phase", phase);
+    }
+
+    fn begin_circle(&self, step: f64) {
+        self.calls("begin_circle", (step,));
+    }
+
+    fn circle(&self) {
+        self.calls("circle", ());
+    }
+
+    fn walk_speed(&self, which: usize) -> f64 {
+        self.with(|who| {
+            let speeds = who.getattr("m_moves")?.getattr("m_speeds")?;
+            speeds.get_item(which)?.extract()
+        })
+    }
+
+    fn jump(&self, which: usize) -> (f64, f64, f64) {
+        self.with(|who| {
+            let jumps = who.getattr("m_moves")?.getattr("m_jumps")?;
+            jumps.get_item(which)?.extract()
+        })
+    }
+
+    fn is_quick(&self) -> bool {
+        self.get::<i64>("m_quick") != 0
+    }
+
+    fn is_boosted(&self, which: usize) -> bool {
+        self.with(|who| who.getattr("m_boosts")?.get_item(which)?.is_truthy())
+    }
+
+    fn walks_faster(&self, hovers: bool) -> f64 {
+        self.with(|who| {
+            let skills = who.getattr("m_skills")?;
+            skills.call_method1("faster", (hovers,))?.extract()
+        })
+    }
+
+    fn may_guard(&self) -> bool {
+        self.with(|who| who.getattr("m_skills")?.call_method0("guards")?.is_truthy())
+    }
+
+    fn both(&self, buttons: u32) -> bool {
+        self.call("both", (buttons,))
+    }
+
+    fn forget_taps(&self) {
+        self.calls("forget_taps", ());
+    }
+
+    fn asked_dash(&self) -> Option<i64> {
+        self.call("asked_dash", ())
+    }
+
+    fn asked_jump(&self) -> Option<i64> {
+        self.call("asked_jump", ())
+    }
+
+    fn asked_walk(&self, far: bool) -> Option<i64> {
+        self.call("asked_walk", (far,))
+    }
+
+    fn computer_rises(&self) -> i64 {
+        self.with(|who| who.getattr("m_computer")?.call_method0("rises")?.extract())
+    }
+
+    fn computer_escapes(&self) -> Option<i64> {
+        self.with(|who| {
+            who.getattr("m_computer")?
+                .call_method0("escapes")?
+                .extract()
+        })
+    }
+
+    fn effect_turned(&self, kind: i64, size: f64, turn: f64) {
+        self.calls("effect", (kind, "Ground", size, 0, turn));
+    }
+
+    fn hover_flash(&self) {
+        self.calls("hover_flash", ());
     }
 }
 

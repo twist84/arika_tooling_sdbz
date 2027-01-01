@@ -8,8 +8,6 @@ LAUNCHED, BLOWN, LAUNCHED_HIGH, SHORT = 6, 7, 12, 14
 FLINCHES = *range(6), SHORT             # 0x47B900
 ON_WALL, OFF_FLOOR = 18, 19
 DAZES = {10, 11}
-# How to get up: at once, forward, back, to the sides (0x4C11B0).
-RISES = ((GUARD, 38), (AHEAD, 39), (BACK, 40), (UP, 41), (DOWN, 42))
 ESCAPES = range(79, 83)                 # out of a fall
 CATCHES, KEEPS, ENDS = 46, 47, 48       # batting blasts back
 EATS = 76                               # a senzu bean

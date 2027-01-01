@@ -30,13 +30,11 @@ WIDE, HEIGHT = 3.5, 6.0         # what walls keep away; the middle above ground
 JUMPS = ((2.56, 0.0, -0.147), (2.56, 1.275, -0.147), (2.56, 1.275, -0.147),
          (3.2, 0.0, -0.105), (3.1, 0.85, -0.105), (3.32, 0.85, -0.105))
 SHORT_JUMP = {1: 1.02}          # Goku goes less far
-FALL_SPEED, FALL_PULL = -1.0, -0.18
-DASH_SPEED, BACK_DASH_SPEED = 1.93, 1.3
-HOVER_FASTER = 1.8              # than 1.0, where walking has 1.15 (0x49FCF0)
+FALL_PULL = -0.18               # the other speeds: `arika_rules::states`
 
 # Ki in the unit of the gauge: 20 for each bar (0x49FE70).
 BARS = {10: 5, 23: 3, 28: 5}    # 4 for the others
-KI_PER_FRAME, KI_WAIT, DASH_KI, HOVER_KI = 0.381, 45, 20.0, 0.14
+KI_PER_FRAME, KI_WAIT, HOVER_KI = 0.381, 45, 0.14
 
 # Actions: motion, variant, first and last frame, flags (0x49E5C0).
 LOOP, HOLD, NEXT = 0x20000, 0x10000, 0

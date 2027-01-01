@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import unittest
 
+from arika import rules
 from arika.fight import fighter as fight
 from arika.fight import native_fight_data as data
 from arika.fight.fight_camera import c_fight_camera
@@ -329,8 +330,8 @@ class c_fighter_tests(unittest.TestCase):
             moves = fight.c_moves(number, c_lengths())
             body, jumps, fall, others = read_numbers(elf, number)
             for one, two in zip(others, (
-                    data.DASH_SPEED, data.BACK_DASH_SPEED, data.FALL_SPEED,
-                    data.HOVER_FASTER, moves.m_bars)):
+                    rules.DASH_SPEED, rules.BACK_DASH_SPEED, rules.FALL_SPEED,
+                    rules.HOVER_FASTER, moves.m_bars)):
                 self.assertAlmostEqual(one, two, 5)
             for one, two in zip(
                     (moves.m_size, moves.m_thick, moves.m_tall, moves.m_wide,

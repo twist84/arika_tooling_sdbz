@@ -3,8 +3,7 @@
 See `research/NATIVE_FIGHT_THROWS.md`.
 """
 HIT, GRABS, THROWS, HELD = 36, 49, 50, 51
-# From where one may grab (0x4A0C60), and whom (0x4A0C80).
-MAY_GRAB = {*range(9), 43, 45, 52, 53, 55, 76, 77, 78}
+# Whom one may grab (0x4A0C80).
 GRABBED = {*range(32, 36), 43, *range(45, 50), *range(52, 56), 61,
            *range(31), *range(67, 83)}  # 31 is there, but its sign spoils it
 # Reactions of somebody let go: a flight, onto the back, down, once more up.
