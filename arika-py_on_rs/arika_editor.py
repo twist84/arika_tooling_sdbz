@@ -2424,7 +2424,8 @@ class c_scene_editor(W.QMainWindow):
             if idx>=0:self.m_views.setCurrentIndex(idx)
             if hasattr(self,'m_view_mode'):self.m_view_mode.setCurrentIndex(idx)
         except Exception:pass
-        info=arika_ffon.font_info_text(path,font,len(data))
+        self.m_preview_stack.setCurrentIndex(0)
+        self.m_preview.setPlainText(arika_ffon.font_info_text(path,font,len(data)))
         if hasattr(self,'m_preview_dock') and self.m_preview_dock.isHidden():self.m_preview_dock.show()
         self.statusBar().showMessage('FFON font: %d glyphs, %dx%d @%dbpp, %d pages x %d cols, %d mapped'%(
             font.glyph_count,font.width,font.height,font.bits_per_pixel,
