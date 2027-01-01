@@ -91,6 +91,22 @@ pub enum With {
     Turns(Point),
     /// What it is like later: another record of the game.
     Record(i64),
+    Records([i64; 2]),
+    Name(&'static str),
+}
+
+/// A beam, which one steers while the move goes on.
+#[derive(Clone, Copy, Debug)]
+pub struct Beam {
+    /// Of which move, light or heavy, and as a Super Saiyan: what it is like.
+    pub move_kind: i64,
+    pub heavy: bool,
+    pub golden: bool,
+    /// How long it is.
+    pub pieces: i64,
+    pub bone: i64,
+    pub offset: Point,
+    pub level: i64,
 }
 
 /// A shot of a special move.
@@ -256,6 +272,9 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     /// For how many frames nobody grabs it then.
     fn set_after(&self, frames: i64);
     fn on_choose(&self, question: Question<Self>);
+    fn forget_question(&self);
+    /// The state of the dash that the buttons ask for.
+    fn asks_to_dash(&self) -> Option<i64>;
     fn goes_on_with(&self, kind: i64) -> bool;
     /// What one may do out of an afterimage.
     fn leaves_image(&self) -> Option<i64>;
@@ -290,6 +309,8 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn forget_landing(&self);
     /// Which hit of the motion counts first.
     fn set_level(&self, level: i64);
+    /// Its first hit counts once more.
+    fn strike_again(&self);
     /// The first frames of the first hit of the motion, and of the next one.
     fn first_hit(&self) -> Option<i64>;
     fn next_hit(&self) -> Option<i64>;
@@ -304,6 +325,23 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     // Its shots.
     fn throw(&self, shot: Shot<Self::Held>) -> Self::Held;
     fn no_hits(&self) -> Self::Held;
+    fn fire(&self, beam: Beam) -> Self::Held;
+    fn is_gone(&self, shot: &Self::Held) -> bool;
+    fn shot_number(&self, shot: &Self::Held, name: &str) -> f64;
+    /// Do something; did that work?
+    fn shot_does(&self, shot: &Self::Held, what: &str) -> bool;
+    /// Where it is and what it goes for, once it flies.
+    fn shot_goes(&self, shot: &Self::Held) -> Option<(Point, Point)>;
+    fn throw_globe(&self, shot: &Self::Held, record: i64, pitch: f64, power: f64);
+    /// Turn it to the opponent; the angle of that, if it is still there.
+    fn aim_spirit(&self, shot: &Self::Held) -> Option<f64>;
+    /// How far up and down turn who fires that record, in a frame.
+    fn steers_by(&self, record: i64) -> f64;
+    /// The ball that it may call back.
+    fn ball(&self) -> Option<Self::Held>;
+    fn set_ball(&self, ball: &Self::Held);
+    /// The buttons of the hands that may have another wave.
+    fn free_hands(&self) -> Vec<u32>;
     fn set_shot(&self, shot: &Self::Held, name: &str, value: With);
     fn shot_is(&self, shot: &Self::Held, name: &str) -> bool;
     fn tell_shot(&self, shot: &Self::Held, what: &str);
@@ -319,6 +357,7 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn has_shots(&self) -> bool;
     fn wait_for(&self, shot: &Self::Held);
     fn forget_shots(&self);
+    fn forget_gone_shots(&self);
     fn tell_shots(&self);
     /// The frame that it saw last, for the cuts of Trunks.
     fn seen_frame(&self) -> i64;
@@ -335,6 +374,9 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn pressed(&self, buttons: u32) -> u32;
     /// All that is held, with up and down as seen from far.
     fn held_from_far(&self) -> u32;
+    fn held_from_near(&self) -> u32;
+    /// As seen from far, by where the opponent is.
+    fn held_from_behind(&self) -> u32;
     /// The same by where the opponent is, seen from near.
     fn held_near(&self) -> u32;
     /// Those that ended the command of its move.
@@ -434,6 +476,9 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn has_other_sword(&self) -> bool;
     /// Once the motion is that far.
     fn sword(&self, what: Sword, frame: i64);
+    /// A light around it while it dashes.
+    fn wear(&self, light: Option<&str>);
+    fn step_worn(&self);
     fn change_sword(&self);
     fn set_fan(&self, open: bool);
     /// How long the staff in her hand is.

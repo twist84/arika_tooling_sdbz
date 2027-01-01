@@ -2,11 +2,11 @@
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 use super::{
-    by_stance, remainder, slot_of, Mash, AT_FEET, BLOWS, DEGREE, FOR_SUPERS, HEAD, LEFT_ARM,
-    LEFT_HAND, MIDDLE, RECORD, RIGHT_ARM, RIGHT_HAND,
+    begins_super, by_stance, slot_of, turns, Mash, AT_FEET, BLOWS, DEGREE, FOR_SUPERS, HEAD,
+    LEFT_ARM, LEFT_HAND, MIDDLE, RECORD, RIGHT_ARM, RIGHT_HAND,
 };
 use crate::actor::{Actor, Channel, Shot, Sword, With, HURT_STATE};
-use crate::buttons::{DOWN, HEAVY, LIGHT, UP};
+use crate::buttons::{HEAVY, LIGHT};
 use crate::mover::GROUND;
 use crate::script::frame;
 
@@ -47,21 +47,6 @@ pub async fn play<A: Actor>(one: &A, kind: i64, heavy: bool) {
         117 => barrier(one).await,
         _ => {}
     }
-}
-
-/// Up and down turn who fires.
-fn turns(one: &impl Actor, angle: f64) {
-    let held = one.held_from_far();
-    if held & (UP | DOWN) != 0 {
-        let side = if held & UP != 0 { 1.0 } else { -1.0 };
-        one.set_angle(remainder(one.angle() + angle * side));
-    }
-}
-
-/// What all supers do at first.
-fn begins_super(one: &impl Actor) {
-    one.stop_time("Head");
-    one.spend(FOR_SUPERS);
 }
 
 /// 0x1F8950, 0x1F8BF0: each press adds one more, light or heavy.

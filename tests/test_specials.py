@@ -17,6 +17,7 @@ from arika.fight.fighter import (
     c_fighter, c_moves, flat_floor, step_match)
 from arika.fight.fighter_specials import (
     BEAMS, GREAT, STRONGER, c_specials, is_there)
+from arika.fight.skills import c_skills
 from arika.fight.speech import ANGRY, HURTS, RESTS
 from test_hits import a_hit, c_blows, c_lengths, near
 
@@ -300,6 +301,34 @@ class c_special_tests(unittest.TestCase):
             for kind, _commands in c_specials(number).m_moves:
                 self.assertTrue(is_there(kind), kind)
             self.assertTrue(rows)
+
+    def test_every_move_of_everybody_plays(self):
+        """Also those of cards, with a button held and then let go."""
+        played = set()
+        for number in data.SPECIALS:
+            skills = c_skills(shared=0xFFFFFFFF if number in (1, 12) else 0,
+                              own=0xFFFFFFFF)
+            kinds = c_fighter(c_moves(number, c_long()),
+                              skills=skills).m_specials.m_moves
+            for place, (kind, _commands) in enumerate(kinds):
+                fighters = pair((number, 4 if number == 1 else 1))
+                one = fighters[0] = c_fighter(c_moves(
+                    number, c_long(), hits=c_shot_hits()), (-15.0, 0.0, 0.0),
+                    skills=skills)
+                one.m_other, fighters[1].m_other = fighters[1], one
+                one.begin()
+                one.m_super, blasts = 240, shots(fighters)
+                specials = one.m_specials
+                specials.m_used = specials.m_moves[place][1][0]
+                specials.m_place = place
+                one.enter(SPECIAL, place)
+                for frame in range(300):
+                    step_match(fighters, (LIGHT if frame < 30 else 0, 0),
+                               None, near, None, blasts)
+                    if frame > 40 and one.m_state != SPECIAL:
+                        break
+                played.add(kind)
+        self.assertGreater(len(played), 100)
 
     def test_rays_turn_along_with_who_fires_them(self):
         fighters = pair((2, 1), 60.0)

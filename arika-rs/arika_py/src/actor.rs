@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use arika_rules::actor::{
-    Actor, Blow, Channel, Glow, Happens, Next, Out, Question, Shot, Shout, Sword, With,
+    Actor, Beam, Blow, Channel, Glow, Happens, Next, Out, Question, Shot, Shout, Sword, With,
 };
 use arika_rules::buttons::GUARD;
 use arika_rules::mover::Mover;
@@ -216,6 +216,8 @@ fn plain(py: Python<'_>, what: With) -> PyResult<Py<PyAny>> {
         With::Part(value) => value.into_pyobject(py)?.into_any().unbind(),
         With::Is(value) => value.into_pyobject(py)?.to_owned().into_any().unbind(),
         With::Turns([x, y, z]) => (x, y, z).into_pyobject(py)?.into_any().unbind(),
+        With::Records([one, two]) => (one, two).into_pyobject(py)?.into_any().unbind(),
+        With::Name(name) => name.into_pyobject(py)?.into_any().unbind(),
     })
 }
 
@@ -1060,7 +1062,7 @@ impl Actor for Fighter {
                 more.set_item("look", shot.look)?;
             }
             for (name, what) in shot.with {
-                let to = if matches!(what, With::Record(_)) {
+                let to = if matches!(what, With::Record(_) | With::Records(_)) {
                     &records
                 } else {
                     &more
@@ -1257,6 +1259,114 @@ impl Actor for Fighter {
             let random = who.py().import("random")?;
             random.call_method1("randrange", (end,))?.extract()
         })
+    }
+
+    fn fire(&self, beam: Beam) -> Held {
+        self.with(|who| {
+            let [x, y, z] = beam.offset;
+            let what = (beam.move_kind, beam.heavy, beam.golden);
+            let from = (beam.pieces, beam.bone, (x, y, z), beam.level);
+            Ok(Held::of(who.call_method1("fire_beam", (what, from))?))
+        })
+    }
+
+    fn is_gone(&self, shot: &Held) -> bool {
+        self.held(shot, |shot| shot.getattr("m_state")?.eq("gone"))
+    }
+
+    fn shot_number(&self, shot: &Held, name: &str) -> f64 {
+        self.held(shot, |shot| shot.getattr(name)?.extract())
+    }
+
+    fn shot_does(&self, shot: &Held, what: &str) -> bool {
+        self.held(shot, |shot| shot.call_method0(what)?.is_truthy())
+    }
+
+    fn shot_goes(&self, shot: &Held) -> Option<(Point, Point)> {
+        self.held(shot, |shot| {
+            let place = shot.getattr("m_place")?;
+            if place.is_none() {
+                return Ok(None);
+            }
+            let goal = shot.call_method0("_goal")?;
+            Ok(Some((numbers(&place)?, numbers(&goal)?)))
+        })
+    }
+
+    fn throw_globe(&self, shot: &Held, record: i64, pitch: f64, power: f64) {
+        if let Some(shot) = &shot.0 {
+            self.with(|who| {
+                let shot = shot.bind(who.py());
+                who.call_method1("throw_globe", (shot, record, pitch, power))
+                    .map(|_| ())
+            });
+        }
+    }
+
+    fn aim_spirit(&self, shot: &Held) -> Option<f64> {
+        if self.is_gone(shot) {
+            return None;
+        }
+        self.held(shot, |shot| {
+            if shot.getattr("m_place")?.is_none() {
+                return Ok(None);
+            }
+            shot.call_method0("aim")?.extract().map(Some)
+        })
+    }
+
+    fn steers_by(&self, record: i64) -> f64 {
+        self.call("steers_by", (record,))
+    }
+
+    fn ball(&self) -> Option<Held> {
+        self.with(|who| {
+            let ball = who.getattr("m_ball")?;
+            Ok((!ball.is_none()).then(|| Held::of(ball)))
+        })
+    }
+
+    fn set_ball(&self, ball: &Held) {
+        if let Some(ball) = &ball.0 {
+            self.with(|who| who.setattr("m_ball", ball.bind(who.py())));
+        }
+    }
+
+    fn free_hands(&self) -> Vec<u32> {
+        self.call("free_hands", (self.used_buttons(),))
+    }
+
+    fn forget_gone_shots(&self) {
+        self.tell("forget_gone_shots", ());
+    }
+
+    fn forget_question(&self) {
+        self.with(|who| who.setattr("m_next", who.py().None()));
+    }
+
+    fn asks_to_dash(&self) -> Option<i64> {
+        self.call("_dash", ())
+    }
+
+    fn strike_again(&self) {
+        self.set("m_hit", 0);
+        self.set("m_struck", false);
+    }
+
+    fn held_from_near(&self) -> u32 {
+        self.with(|who| who.getattr("m_seen")?.get_item(0)?.get_item(0)?.extract())
+    }
+
+    fn held_from_behind(&self) -> u32 {
+        self.get("m_turned")
+    }
+
+    fn wear(&self, light: Option<&str>) {
+        self.with(|who| who.call_method1("wear", (light,)).map(|_| ()));
+    }
+
+    fn step_worn(&self) {
+        self.with(|who| who.getattr("m_worn")?.call_method0("step").map(|_| ()));
     }
 }
 

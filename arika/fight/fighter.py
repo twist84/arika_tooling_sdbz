@@ -19,8 +19,8 @@ from arika.fight.fighter_reactions import (
 from arika.fight.fighter_throws import (
     GRABBED, GRABS, HELD, HELPLESS, MAY_GRAB, THROWS)
 from arika.fight.fighter_specials import (
-    SPECIAL, actions, burning, c_specials, says, shouts, special,
-    throw_shot)
+    SPECIAL, actions, burning, c_specials, fire_beam, forget_gone_shots,
+    free_hands, says, shouts, special, throw_globe, throw_shot, wear)
 from arika.formats.hits import (
     FOR_THROWS, GRABBING, HOLDS_NOTHING, NO_BLOW, PARRIES)
 from arika.fight.gaze import AT_ONCE, CARELESS, FINDS, LETS_GO, WATCHES
@@ -1003,6 +1003,24 @@ class c_fighter(c_gauged):
 
     def send_shot(self, shot, record, aimed):
         shot.throw(RECORDS[record], aimed)
+
+    def steers_by(self, record):
+        return RECORDS[record].m_steers
+
+    def throw_globe(self, *globe):
+        throw_globe(self, *globe)
+
+    def fire_beam(self, what, start):
+        return fire_beam(self, what, start)
+
+    def wear(self, look):
+        wear(self, look)
+
+    def free_hands(self, buttons):
+        return free_hands(self, buttons)
+
+    def forget_gone_shots(self):
+        forget_gone_shots(self)
 
     def waits_for_shots(self):
         """Whether anything that it threw before is left."""

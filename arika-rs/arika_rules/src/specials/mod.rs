@@ -2,9 +2,10 @@
 use std::f64::consts::{PI, TAU};
 
 use crate::actor::{Actor, Channel};
-use crate::buttons::{HEAVY, LIGHT};
+use crate::buttons::{DOWN, HEAVY, LIGHT, UP};
 use crate::mover::GROUND;
 
+mod energy;
 mod held;
 mod shooting;
 mod struck;
@@ -32,7 +33,7 @@ const RIGHT_HAND: i64 = 15;
 const RECORD: i64 = 72;
 /// Whether the move of that number is here.
 pub fn has(kind: i64) -> bool {
-    struck::has(kind) || shooting::has(kind) || held::has(kind)
+    struck::has(kind) || shooting::has(kind) || held::has(kind) || energy::has(kind)
 }
 
 /// Play a move; those without a script stand there.
@@ -41,6 +42,8 @@ pub async fn special<A: Actor>(one: A, kind: i64, heavy: bool) {
         shooting::play(&one, kind, heavy).await;
     } else if held::has(kind) {
         held::play(&one, kind, heavy).await;
+    } else if energy::has(kind) {
+        energy::play(&one, kind, heavy).await;
     } else {
         struck::play(&one, kind, heavy).await;
     }
@@ -54,6 +57,21 @@ fn slot_of(one: &impl Actor, kind: i64) -> i64 {
 /// Which of four by stance and strength.
 fn by_stance(one: &impl Actor, heavy: bool) -> usize {
     usize::from(heavy) + if one.stance() == GROUND { 0 } else { 2 }
+}
+
+/// Up and down turn who fires.
+fn turns(one: &impl Actor, angle: f64) {
+    let held = one.held_from_far();
+    if held & (UP | DOWN) != 0 {
+        let side = if held & UP != 0 { 1.0 } else { -1.0 };
+        one.set_angle(remainder(one.angle() + angle * side));
+    }
+}
+
+/// What all supers do at first.
+fn begins_super(one: &impl Actor) {
+    one.stop_time("Head");
+    one.spend(FOR_SUPERS);
 }
 
 /// 0x300E40, 0x300FD0: that way, slower by so much each frame.
