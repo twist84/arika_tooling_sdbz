@@ -12,7 +12,10 @@ on:
       - 'previews/**'
       - '**/*.md'
       - 'requirements.txt'
+      - 'arika-rs/Cargo.*'
       - 'arika-rs/arika_core/**'
+      - 'arika-rs/arika_py/**'
+      - 'arika-rs/arika_rules/**'
       - 'examples/**'
       - 'elf_tooling/elf_video_modes.py'
       - 'elf_tooling/test_elf_video_modes.py'
@@ -47,9 +50,9 @@ jobs:
       - name: Test native transform math
         working-directory: native
         run: cargo test --lib
-      - name: Test arika_core
+      - name: Test arika_core and arika_rules
         working-directory: arika-rs
-        run: cargo test -p arika_core
+        run: cargo test -p arika_core -p arika_rules
       - name: Test the editor and the tools
         run: |
           python -m pip install -r requirements.txt

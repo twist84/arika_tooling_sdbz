@@ -8,6 +8,8 @@ Rust rewrite of the **Super Dragon Ball Z** (SLES-541.61 / Arika) INFO.DAT / GAM
 |----------------|---------|
 | `arika_core`   | Formats + glTF export with embedded PNG textures |
 | `arika_cli`    | `arika` CLI |
+| `arika_rules`  | How things move and meet in a fight: poses, floors and walls. No files, no window, no Python |
+| `arika_py`     | Makes `arika_rules` the Python module `arika.rules`; `native/build.py` builds it |
 | `arika_editor` | Bevy viewport + egui; **load FMDL/PIX into the 3D scene** |
 
 ## Build

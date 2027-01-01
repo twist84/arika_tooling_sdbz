@@ -9,7 +9,7 @@ from arika.formats.dat import tim2_rgba
 from arika.fight.fight_body import turned
 from arika.formats.importing import c_gltf_reader
 from arika.formats.models import c_gltf, local_matrix
-from arika.motion.pose import sample_native_track
+from arika.rules import sample_native_track
 
 
 def tim2(kind, width, height, image, palette=b'', colors=0, clut=3):

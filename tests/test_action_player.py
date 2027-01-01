@@ -30,8 +30,9 @@ class ActionPlayerTests(unittest.TestCase):
         model['nodes'].append(dict(name='missing',translation=[5.,0.,0.],rotation=[0.,0.,0.,1.],scale=[1.,1.,1.]))
         segments[0]['package']['bones'].append(dict(name='missing',flags=1))
         p=c_action_player(model,segments);p.step(.25)
-        p.m_pose.m_pose['bone']['translation'][0]=12.
-        p.m_pose.m_pose['missing']['translation'][0]=13.
+        pose=p.m_pose.pose()
+        pose['bone']['translation'][0]=12.;pose['missing']['translation'][0]=13.
+        p.m_pose.m_pose=pose
         state=p.step(.25)
         self.assertEqual(state['evaluations'][0]['pose_dispatch'],'animated_channels')
         self.assertEqual(state['pose']['bone']['translation'][0],12.)

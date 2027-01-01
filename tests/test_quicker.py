@@ -6,7 +6,7 @@ import numpy as np
 
 from arika.fight.fight_body import many_turned, turned
 from arika.formats.face_player import f32
-from arika.motion.pose import blend_quaternion, lerp_vector
+from arika.rules import blend_quaternion, lerp_vector
 from arika.screens.wish_view import ALONE, product
 from arika.stage.stage_walls import c_polygon
 

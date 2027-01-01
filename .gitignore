@@ -16,6 +16,8 @@ __pycache__/
 /arika/arika_backend.dll
 /arika/libarika_backend.so
 /arika/libarika_backend.dylib
+/arika/rules.pyd
+/arika/rules.abi3.so
 
 # Exported or decoded from game data; must stay local.
 /examples/goku_action_232_native_poses.gltf

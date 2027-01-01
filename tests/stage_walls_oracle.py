@@ -295,7 +295,7 @@ def compare_blows(elf, walls, count=400, seed=0):
     met = dict(hit=0, missed=0, differs=0, elsewhere=0)
     for one, middle, hand, radius in _balls(walls, count, seed, EVENT, BREAKS):
         theirs = native.smashed([one], middle, hand, radius)
-        ours = walls._touched(one, middle, hand, radius)
+        ours = one.touched(middle, hand, radius)
         met['differs' if bool(theirs) != bool(ours) else 'missed' if (
             not ours) else 'hit' if math.dist(
                 theirs[1], ours[0]) < 1 else 'elsewhere'] += 1

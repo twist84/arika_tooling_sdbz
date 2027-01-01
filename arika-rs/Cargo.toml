@@ -3,7 +3,12 @@ resolver = "2"
 members = [
     "arika_core",
     "arika_cli",
+    "arika_rules",
+    "arika_py",
 ]
+# What `cargo build` and `cargo test` take without `-p`. The bindings need a
+# Python, and `native/build.py` builds them.
+default-members = ["arika_core", "arika_cli", "arika_rules"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,6 +18,7 @@ license = "MIT"
 
 [workspace.dependencies]
 arika_core = { path = "arika_core" }
+arika_rules = { path = "arika_rules" }
 anyhow = "1"
 thiserror = "2"
 clap = { version = "4", features = ["derive"] }

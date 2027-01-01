@@ -1,0 +1,6 @@
+[package]
+name = "arika_rules"
+description = "How things move and meet in a fight, without any window or file"
+version.workspace = true
+edition.workspace = true
+license.workspace = true

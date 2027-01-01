@@ -11,7 +11,7 @@ from arika.formats.hits import ALWAYS, BODY, on_bones
 from arika.fight.gaze import HEAD, ROOT, STILL, c_gaze
 from arika.fight.limbs import CHICHI, STAFF, TAIL, limbs, staff, tail
 from arika.formats.models import parse_model
-from arika.motion.pose import c_native_pose
+from arika.rules import c_native_pose
 
 MIDDLE = 'Center'                       # turns over with all else (0x3228C0)
 BLOWS = 50, 53                          # states: throwing, and a blow

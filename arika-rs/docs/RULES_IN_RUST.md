@@ -1,0 +1,29 @@
+# The rules of a fight in Rust
+
+The logic of the editor moves from Python to `arika_rules`, one layer after the other and
+from the bottom up. Windows stay in Python. What has moved is deleted in Python, so that
+each rule is in one place.
+
+| Layer | Python before | Now |
+| --- | --- | --- |
+| Floors, walls, what shots and blows meet | `arika/stage/stage_walls.py` | `walls.rs` |
+| Poses: tracks, blending, two sources | `arika/motion/pose.py` | `pose.rs` |
+| Bones in the world, and what of them hits and is hit | `arika/fight/fight_body.py` | next |
+| Clocks of actions, commands | `arika/motion`, `arika/fight/commands.py` | |
+| Fighters, blows, throws, moves, shots | `arika/fight` | |
+| The match, rounds, the computer, the camera | `arika/fight` | |
+| Menus, screens, boot | `arika/menu`, `arika/screens`, `arika/boot` | |
+
+How a layer moves:
+
+1. `arika_rules` gets it, with tests of its own. It knows nothing of Python, files or windows.
+2. `arika_py` gives it the names that the Python code uses, and decides nothing.
+3. Python's version is asked the same as the new one, and whole fights are compared frame by
+   frame: places, turns, states, health and the camera have to be the same bits.
+
+Floats are rounded in the same order as before. Two things to know:
+
+- `sum` of Python 3.12 and later adds floats more precisely than `+` does.
+- The matrix library of numpy rounds as the processor likes. Where Python used it to take
+  houses along with the planet of stage 12, the last bits were not the same on each computer.
+  Now they are.

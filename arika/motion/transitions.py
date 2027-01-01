@@ -10,7 +10,8 @@ import sys
 from arika.formats import models
 from arika.formats.models import require
 from arika.motion.clock import c_native_clock
-from arika.motion.pose import c_native_pose,synthetic_motion
+from arika.motion.pose import synthetic_motion
+from arika.rules import c_native_pose
 from arika.formats.face_player import f32,sample_program
 from arika.motion.actions import sample_hands
 from arika.formats.cht import parse_cht,load_banks,lookup,resolve

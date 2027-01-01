@@ -1,12 +1,13 @@
+//! The Python module `arika.rules`: what `arika_rules` has, under the names
+//! that the Python code uses. Nothing is decided here.
+mod convert;
+mod pose;
+mod walls;
+
 use pyo3::prelude::*;
 
-#[pyfunction]
-fn ping() -> &'static str {
-    "pong"
-}
-
 #[pymodule]
-fn arika_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_function(wrap_pyfunction!(ping, m)?)?;
-    Ok(())
+fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    pose::add(module)?;
+    walls::add(module)
 }
