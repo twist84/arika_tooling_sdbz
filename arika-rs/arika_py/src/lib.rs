@@ -8,6 +8,7 @@ mod buttons;
 mod commands;
 mod convert;
 mod gauges;
+mod meeting;
 mod mover;
 mod pose;
 mod scripts;
@@ -25,6 +26,7 @@ fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     buttons::add(module)?;
     commands::add(module)?;
     gauges::add(module)?;
+    meeting::add(module)?;
     mover::add(module)?;
     pose::add(module)?;
     scripts::add(module)?;

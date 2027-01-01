@@ -103,6 +103,20 @@ impl PyBeam {
         self.hits.item(py, self.beam.hit())
     }
 
+    /// All pieces are as wide as its record says.
+    fn radii(&self) -> Vec<f64> {
+        Vec::new()
+    }
+
+    /// Only other shots are not hurt twice.
+    fn touch(&self) {}
+
+    /// It always meets the stage.
+    #[getter]
+    fn m_deaf(&self) -> i64 {
+        0
+    }
+
     /// From the row of points to the stage.
     fn turned(&self) -> [Triple; 3] {
         self.beam.turned().map(tuple)

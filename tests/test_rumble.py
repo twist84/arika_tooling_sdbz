@@ -12,7 +12,7 @@ from arika.fight.fighter_throws import HELD
 from arika.fight.rounds import FIGHT, NOBODY, OVER
 from arika.fight.rumble import (
     FARTHEST, LIES_FOR, OUT_FOR, c_rumble, c_rumble_camera, c_rumble_rounds,
-    drawn, near)
+    drawn)
 from arika.screens.native_card_data import FIGHTERS
 from test_fight import ARCHIVE, read_files
 from test_hits import c_lengths
@@ -112,12 +112,6 @@ class c_rules_tests(unittest.TestCase):
         three.m_computer = object()
         fight._targets()
         self.assertIs(three.m_other, one)
-
-    def test_far_from_a_blast(self):
-        fight = crowd([(0, 0), (20, 0)])
-        one = fight.m_fighters[0]
-        self.assertTrue(near((-90, 0, 0), (90, 0, 0), one, 1))
-        self.assertFalse(near((-90, 0, 0), (-60, 0, 0), one, 1))
 
     def test_a_player_turns_to_another(self):
         fight = crowd([(0, 0), (20, 0), (40, 0)])

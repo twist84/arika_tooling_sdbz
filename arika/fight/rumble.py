@@ -39,7 +39,6 @@ LEFT_AT = 88.0                          # the line that counts them
 WIDEST = 200.0                          # how far the camera goes away
 EDGE = 0.8                              # of the picture, for all to be in
 OUT_FOR = 120                           # frames that tell who is out
-BODY = 25.0                             # no part of one is further from it
 
 
 def drawn(first, count, chooser=random, among=FIGHTERS):
@@ -55,50 +54,12 @@ def drawn(first, count, chooser=random, among=FIGHTERS):
     return out
 
 
-def near(start, end, fighter, radius):
-    """Can what is between these places touch it at all? Quickly told."""
-    x, y, z = fighter.m_position
-    ax, ay, az = float(start[0]), float(start[1]), float(start[2])
-    bx, by, bz = end[0] - ax, end[1] - ay, end[2] - az
-    px, py, pz = x - ax, y - ay, z - az
-    long = bx * bx + by * by + bz * bz
-    part = max(0.0, min(1.0, (
-        px * bx + py * by + pz * bz) / long)) if long else 0.0
-    px, py, pz = px - bx * part, py - by * part, pz - bz * part
-    return px * px + py * py + pz * pz < (
-        radius + BODY * fighter.m_grown) ** 2
-
-
 class c_rumble_blasts(c_blasts):
     """Shots also meet others than the one they were meant for."""
 
     def __init__(self, *args, foes):
         super().__init__(*args)
         self.m_foes = foes
-
-    def meet(self):
-        for blast in self.flying():
-            blast.m_target = self._target(blast, lambda one: near(
-                blast.m_from, blast.m_place, one,
-                blast.m_radius) and self._touches(blast, self.m_body(one)))
-        super().meet()
-
-    def _target(self, shot, meets):
-        """Whom it meets; not its target when that is held by another."""
-        foes = self.m_foes(shot.m_owner)
-        return next((one for one in foes if not one.m_safe and meets(one)),
-                    shot.m_target if shot.m_target in foes or not foes
-                    else foes[0])
-
-    def _beam_meets(self, beam):
-        meant = beam.m_target
-        pieces = self._wide(beam, beam.m_data.m_radius)
-        beam.m_target = self._target(beam, lambda one: any(
-            near(start, end, one, radius)
-            for (start, end), radius in pieces) and self._crosses(
-                beam, self.m_body(one), beam.m_data.m_radius) is not None)
-        super()._beam_meets(beam)
-        beam.m_target = meant
 
 
 class c_rumble_camera(c_fight_camera):

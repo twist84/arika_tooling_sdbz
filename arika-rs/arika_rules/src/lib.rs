@@ -16,6 +16,7 @@ pub mod gaze;
 pub mod grip;
 pub mod homing;
 pub mod limbs;
+pub mod meeting;
 pub mod mover;
 pub mod pose;
 pub mod reactions;

@@ -19,7 +19,8 @@ each rule is in one place.
 | All 114 kinds of special moves | `arika/fight/fighter_specials.py` | `specials/` |
 | How the shots of special moves fly, hit and end | `arika/fight/shots.py`, which keeps what they look like | `shots/` |
 | How beams and ki blasts fly | `arika/fight/beams.py`, `blasts.py`, which keep what they look like | `beams.rs`, `blasts.rs` |
-| What shots meet, the states of a fighter | `arika/fight` | next |
+| What shots meet, and whom in a rumble | `arika/fight/blasts.py`, `rumble.py` | `meeting.rs` |
+| The states of a fighter | `arika/fight` | next |
 | The match, rounds, the computer, the camera | `arika/fight` | |
 | Menus, screens, boot, files, the scene editor | `arika/menu`, `arika/screens`, `arika/boot`, `arika/formats`, `arika/editor` | stay in Python |
 
