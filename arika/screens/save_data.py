@@ -13,6 +13,7 @@ import copy
 import hashlib
 import struct
 
+from arika.formats import builds
 from arika.screens.native_cards import (
     CARD_BYTES, CARDS_PER_SAVE, POWER_DIGITS, c_card)
 from arika.screens.native_options_menu import default_settings
@@ -41,9 +42,18 @@ JAPANESE = (
 # How the versions call the folder, and so one of the files in it.
 VERSIONS = {FOLDER: 'EU beta', 'BESLES-54161SDBZ': 'Europe',
             'BASLUS-21442SDBZ': 'USA', 'BISLPS-25642SDBZ': 'Japan'}
+FOLDERS = dict(zip((builds.BETA, builds.EUROPE, builds.USA, builds.JAPAN),
+                   VERSIONS))
+# What the console shows below the icon, and after how many bytes it goes on in
+# a second line.
+TITLES = {
+    FOLDER: ('SUPER DRAGON BALL Z SAVE DATA', 0x12),
+    **dict.fromkeys(('BESLES-54161SDBZ', 'BASLUS-21442SDBZ'), (
+        'ＳＵＰＥＲＤＢＺＳＡＶＥＤＡＴＡ', 0x10)),
+    'BISLPS-25642SDBZ': ('超ドラゴンボールＺセーブデータ', 0x12)}
 # What the game leaves in a place without a card (0x2C9E70).
 NOBODY = c_card(fighter=-1, level=1, power=1000, valid=False)
-TITLE, VIEW = b'SUPER DRAGON BALL Z SAVE DATA', b'view.ico'
+VIEW = b'view.ico'
 
 
 class c_damaged(ValueError):
@@ -65,15 +75,21 @@ def unwrap(data):
     return inside
 
 
-def icon_sys():
+def own_folder():
+    """How the version in use calls a new save."""
+    return FOLDERS[builds.current()]
+
+
+def icon_sys(folder=FOLDER):
     """What the browser of the console shows (0x32EFE0)."""
+    title, breaks = TITLES.get(folder, TITLES[FOLDER])
     gray = 128, 128, 128, 0
     return struct.pack(
-        '<4sHHII16i28f68s64s64s64s', b'PS2D', 0, 0x12, 0, 0x60,
+        '<4sHHII16i28f68s64s64s64s', b'PS2D', 0, breaks, 0, 0x60,
         *gray, *gray, *(0,) * 8,
         0.0, 0.0, -0.0, 1.0, 0.0, -0.0, 0.0, 1.0, -0.0, 0.0, -0.0, 1.0,
         0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.8, 0.0, 1.0,
-        1.0, 1.0, 1.0, 1.0, TITLE, VIEW, VIEW, VIEW).ljust(0x3C4, b'\0')
+        1.0, 1.0, 1.0, 1.0, title.encode('cp932'), VIEW, VIEW, VIEW).ljust(0x3C4, b'\0')
 
 
 def fresh_bytes():
@@ -230,7 +246,8 @@ def files_of(save, icon=None, folder=FOLDER):
     """Every file of the folder; without an icon only the two that change."""
     settings = wrap(pack_settings(save), SETTINGS_FILE)
     cards = wrap(pack_cards(save['cards']), CARDS_FILE)
-    out = {} if icon is None else {'icon.sys': icon_sys(), 'view.ico': icon}
+    out = {} if icon is None else {
+        'icon.sys': icon_sys(folder), 'view.ico': icon}
     out.update(dict.fromkeys((folder, AGAIN), settings))
     out.update(dict.fromkeys(CARDS, cards))
     return out

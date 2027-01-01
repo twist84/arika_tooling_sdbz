@@ -9,6 +9,7 @@ beside the original says so, and so does what is open.
 
 | | |
 | --- | --- |
+| [BUILDS](BUILDS.md) | how the beta, the final versions and the arcade disc differ |
 | [NATIVE_BOOT](NATIVE_BOOT.md) | the order of it all, and what the editor takes together |
 | [NATIVE_LOGOS](NATIVE_LOGOS.md) | the logos |
 | [NATIVE_WARNING_SCREEN](NATIVE_WARNING_SCREEN.md) | the choice of 50 or 60 Hz |

@@ -7,6 +7,7 @@ the computer's speakers. Nothing here ships game sounds.
 """
 import numpy as np
 
+from arika.formats import builds
 from arika.formats.audio import ase_samples, ams_channels, decode_adpcm
 
 RATE = 48000
@@ -48,6 +49,9 @@ MUSIC = {'menu': ('sqm/menu_in', 'sqm/menu_lp', 0.46),
          26: ('sqm/shouri', None, 0.50),
          27: ('sqm/rannyuu', None, 0.67),      # somebody joins
          36: ('sqm/me01', None, 0.70)}         # a Dragon Ball
+# Two special matches have another tune in Europe and the USA (0x49A170 of the
+# European release); Japan kept those of the beta.
+WESTERN_MUSIC = {name: ('sqm/ren_lp', 'sqm/ren_lp', 0.50) for name in (18, 20)}
 # The banks of the wish scene (0x402820).
 WISH_BANKS = {7: 'snd/srnse', 8: 'snd/srnvoi', 15: 'snd/srngal'}
 SIDE = 0.5                          # a centred sound on each side (0x1BA990)
@@ -239,7 +243,8 @@ class c_menu_mixer:
             return
         self.m_music, self.m_music_name = None, name
         if name:
-            *files, volume = MUSIC[name]
+            *files, volume = (MUSIC | (WESTERN_MUSIC if builds.current() in (
+                builds.EUROPE, builds.USA) else {}))[name]
             data = [self.m_files.get(file + '.ams') if file else b''
                     for file in files]
             if None not in data:

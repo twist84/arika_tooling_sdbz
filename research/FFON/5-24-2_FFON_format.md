@@ -57,7 +57,7 @@ The layout is strongly consistent with a JIS X 0208-style row/cell grid:
 - Row 0 is the single-byte ASCII row. Columns 0–94 map space through `~`; column 95 is unused.
 - Rows 1–39 are double-byte character rows. Columns 1–94 contain the 94 cells; columns 0 and 95 are padding/reserved.
 - The glyph sequence corroborates the row ordering: punctuation/symbol rows, full-width alphanumerics, hiragana, katakana, then kanji.
-- For rows 1–39, the corresponding JIS-style bytes are `row_byte = 0x20 + row` and `cell_byte = 0x20 + column`.
+- For rows 1–6, the corresponding JIS-style bytes are `row_byte = 0x20 + row` and `cell_byte = 0x20 + column`. From row 7 on come the kanji, which begin with JIS row 16: `row_byte = 0x29 + row`. All but 3 of the 801 letters in the texts of the version for Japan are found that way.
 
 This establishes the map's row/cell organisation. It does **not** by itself prove which external byte encoding the game's text stream uses; a Shift-JIS-to-JIS conversion may be required by the caller.
 

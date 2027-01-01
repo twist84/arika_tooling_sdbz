@@ -11,9 +11,10 @@ from dataclasses import dataclass, field
 import math
 import struct
 
+from arika.formats import builds
 from arika.screens.native_card_data import (
-    ALL_BALLS, BALLS, EMPTY_ICON, FACES, FIRST_ICONS, FREE_SLOT, LOAD_HINT,
-    MESSAGES, NO_DATA, OTHER_ICONS, OWN_ICONS, RANK_COLORS, RANK_POINTS,
+    ALL_BALLS, BALLS, EMPTY_ICON, FACES, FIRST_ICONS, FREE_SLOT,
+    LOAD_HINTS, MESSAGES, NO_DATA, OTHER_ICONS, OWN_ICONS, RANK_COLORS, RANK_POINTS,
     SECOND_ICONS, SPENT_SLOT, THIRD_ICONS, YOUNG_LEVEL, YOUNG_PLACES,
     YOUNG_POINTS)
 from arika.screens.native_options_data import WHITE
@@ -198,6 +199,7 @@ class c_message_window:
     def show(self, message, mode, choices=(), choice=0, default=0, values=()):
         """Set the text; `choices` are the lines that can be picked."""
         lines = MESSAGES[message] if isinstance(message, int) else message
+        choices, lines = builds.moved(lines, choices), builds.message(lines)
         if values:
             lines = tuple(('\n'.join(lines) % tuple(values)).split('\n'))
         self.m_lines, self.m_mode = lines, mode
@@ -330,7 +332,8 @@ class c_message_window:
                         306.0 + self.LINE * index, 0.75, text,
                         self._color(index)))
         if self.m_hint:
-            out.append(('text', 267.0, 408.0, 0.53, LOAD_HINT, WHITE))
+            x, hint = LOAD_HINTS[builds.current()]
+            out.append(('text', x, 408.0, 0.53, hint, WHITE))
 
     def _color(self, index):
         if index in self.m_choices and (

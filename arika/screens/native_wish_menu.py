@@ -7,6 +7,7 @@ screen space. `tests/wish_menu_oracle.py` runs the original code beside it.
 """
 import math
 
+from arika.formats import builds
 from arika.screens.native_options_data import WHITE
 from arika.screens.native_options_menu import (
     CENTRE, CLOSING, HIDDEN, OPENING, SHOWN, _c_manager, _c_window,
@@ -524,7 +525,8 @@ class _c_kind_page(_c_page):
         self.m_choice = self.m_brackets.m_row = choice
         for kind, plaque in enumerate(self.m_plaques):
             plaque.m_dim = kind != choice
-        self.m_help.m_lines = TEXTS[(295, 296)[choice]]
+        self.m_help.m_lines = builds.message(
+            TEXTS[(295, 296)[choice]])
 
     def run(self, pressed):
         self._settle()
@@ -583,7 +585,8 @@ class _c_wish_page(_c_page):
 
     def _turn(self, genre):
         self.m_genre = genre
-        self.m_title.m_lines = (TEXTS[(299, 300)[self.m_kind]][genre],)
+        self.m_title.m_lines = (builds.message(
+            TEXTS[(299, 300)[self.m_kind]])[genre],)
         self.m_row = self.m_top = 0
         self.m_about.show(self.wishes()[0])
 

@@ -31,6 +31,7 @@ from arika.menu.menu_pcsx2_comparison import s_pcsx2_comparison_settings
 from arika.menu.menu_pcsx2_dialog import c_pcsx2_comparison_dialog
 from arika.formats import ffon as arika_ffon
 from arika.boot.boot_preview import c_boot_bar, find_movie
+from arika.formats import builds
 from arika.screens.card_screens_preview import (
     SCREENS, SELECT_APP_ID, WISH_APP_ID, c_card_screens_bar, example_cards)
 from arika.screens.native_cards import c_fade
@@ -661,6 +662,8 @@ class c_menu_editor(W.QWidget):
     def help_line_pixmap(self, text):
         if self.m_help_font is None or self.m_help_font_data is None:
             return None
+        if any(ord(letter) > 0x7e for letter in text):  # wide letters
+            return self.m_options.m_view.word(text)
         # Separate cached bitmaps: native uses the ELF's fixed 12-unit
         # ASCII cell advance, diagnostic retains its older bbox-trim
         # plus 3px authored spacing for screenshot comparison.
@@ -845,6 +848,7 @@ class c_menu_editor(W.QWidget):
         self.m_store.m_cards.m_icon = next((
             data for name, data in virtual_files.items()
             if name.replace('\\', '/').lower().lstrip('/') == ICON), None)
+        builds.use(virtual_files)
         self.m_sound.load(virtual_files)
         self.m_boot.load_archive_assets(virtual_files)
         self.m_fight.load_archive_assets(virtual_files)

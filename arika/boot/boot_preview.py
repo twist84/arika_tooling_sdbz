@@ -8,7 +8,9 @@ from pathlib import Path
 
 from PySide6 import QtCore as C, QtWidgets as W
 
-from arika.boot.native_boot import TEXTURES, c_native_boot
+from arika.boot.native_boot import (
+    DISPLAY_TEXTURES, TEXTURES, c_native_boot)
+from arika.formats.builds import BETA, EUROPE, build_of
 from arika.screens.controller import MENU as PAD_MENU, taken
 from arika.screens.options_menu_preview import (
     KEYS, SCREEN, c_options_menu_view)
@@ -100,7 +102,7 @@ class c_boot_bar(W.QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.m_view = c_options_menu_view(TEXTURES)
+        self.m_view, self.m_build = c_options_menu_view(TEXTURES), BETA
         self.m_screen, self.m_queue, self.m_said = None, [], None
         self.m_came_from_logos = False
         self.m_waits = False                # only the first picture, still
@@ -138,6 +140,9 @@ class c_boot_bar(W.QWidget):
     def load_archive_assets(self, virtual_files):
         """Use another archive; a running boot ends."""
         self.stop()
+        self.m_build = build_of(virtual_files)
+        self.m_view.m_wanted = TEXTURES | (
+            DISPLAY_TEXTURES if self.m_build == EUROPE else {})
         return self.m_view.load_archive_assets(virtual_files)
 
     def active(self):
@@ -149,7 +154,8 @@ class c_boot_bar(W.QWidget):
             return False
         self.m_screen = c_native_boot(
             first, self.m_by_itself.isChecked() if by_itself is None
-            else by_itself, movie=self.m_movie_path is not None)
+            else by_itself, movie=self.m_movie_path is not None,
+            build=self.m_build)
         self._stop_movie()
         self.m_waits = False
         self.m_came_from_logos, self.m_said = False, None

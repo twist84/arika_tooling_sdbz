@@ -8,7 +8,9 @@ frame's sprites and texts in the 512x448 screen space.
 import struct
 
 from arika.screens.native_cards import c_fade
-from arika.screens.native_options_menu import sprite
+from arika.formats.builds import BETA, EUROPE
+from arika.screens.native_options_menu import (
+    CLOSING, CONFIRM_SOUND, CURSOR_SOUND, OPENING, SHOWN, _c_window, sprite)
 
 TEXTURES = {
     'health': ('dis/d03/d03t0801.pix', 0),
@@ -18,6 +20,13 @@ TEXTURES = {
     'title0': ('dis/d03/d03t0101.pix', 0),
     'title1': ('dis/d03/d03t0103.pix', 0),
     'title2': ('dis/d05/d05t0101.pix', 0),
+}
+# What only the European release shows, before all else.
+DISPLAY_TEXTURES = {
+    'window': ('dis/d01/d01t1001.pix', 0),
+    'display': ('dis/d03/d03t0606.pix', 0),
+    'display test': ('dis/d03/d03t1201.pix', 0),
+    'display title': ('dis/d03/d03t1202.pix', 0),
 }
 MENU, DEMO, HEALTH = 42, 6, 1           # the apps that are asked for next
 FRAME = 1.0 / 60.0
@@ -131,6 +140,109 @@ class c_video_mode(c_boot_app):
                  (light, 0.0, 0.0, 1.0) if index == self.m_line else
                  (light, light, light, 1.0))
                 for index, line in enumerate(self.LINES)]
+
+
+class c_display_mode(c_boot_app):
+    """The same app in the European release (0x421B80, 0x4220B0, 0x422720 of it).
+
+    Choosing a mode also goes on, and a line below tells what each is for. The
+    advice is as the game words it.
+    """
+
+    FOLLOWS = HEALTH
+    LINES = '[ PAL 50 ] / 50Hz', '[ PAL 60 ] / 60Hz', '   TEST DISPLAY'
+    ADVICE = ('Please select it if your TV supports is PAL50. ',
+              'Please select it if your TV supports is PAL60. ',
+              'Please select PAL60 if this image looks beautiful. ')
+    TEST = 2
+    START, WAIT, OPENS, CHOOSE = range(4)
+    SET_MODE, LEAVE, LEAVING = 10, 11, 12
+    (TEST_CLOSES, TEST_OUT, TEST_SETS, TEST_IN, TEST_SHOW, TEST_BACK,
+     TEST_RESETS) = range(20, 27)
+    TITLE = ((0.0, (0, 0, 128, 47)), (128.0, (0, 48, 128, 95)))
+
+    def __init__(self):
+        super().__init__()
+        self.m_line, self.m_test = 0, False
+        self.m_lines, self.m_advice = _c_window(20, 3), _c_window(53, 3)
+        self.m_lines.move(256.0 - 0.5 * (self.m_lines.m_width + 16.0), 179.2)
+        self.m_advice.move(16.0, 352.0)
+        self._reveal(15, 0.0)
+
+    def _windows(self, phase):
+        for window in (self.m_lines, self.m_advice):
+            window.set_phase(phase)
+
+    def _update(self, pressed):
+        for window in (self.m_lines, self.m_advice):
+            window.update()
+        busy, phase = self.m_fade.busy(), self.m_phase
+        if phase == self.START:
+            self.m_line, self.m_test, self.m_phase = 0, False, self.WAIT
+        if self.m_phase == self.WAIT:
+            if not busy:
+                self._windows(OPENING)
+                self.m_phase = self.OPENS
+        elif phase == self.OPENS:
+            if self.m_lines.m_phase == SHOWN:
+                self.m_phase = self.CHOOSE
+        elif phase == self.CHOOSE:
+            self._choose(pressed)
+        elif phase in (self.SET_MODE, self.TEST_CLOSES):
+            if self.m_lines.m_phase != SHOWN:
+                if phase == self.TEST_CLOSES:
+                    self._cover(30)
+                self.m_phase += 1
+        elif phase == self.LEAVE:
+            self._cover(60)
+            self.m_phase = self.LEAVING
+        elif phase in (self.TEST_SETS, self.TEST_SHOW, self.TEST_RESETS):
+            self.m_age = _add(self.m_age, -FRAME)
+            if self.m_age < 0.0:
+                self._age_over()
+        elif busy:
+            return
+        elif phase == self.LEAVING:
+            self.m_next = HEALTH
+        else:                           # TEST_OUT, TEST_IN, TEST_BACK
+            self.m_age = 5.0 if phase == self.TEST_IN else 1.0
+            self.m_phase += 1
+
+    def _choose(self, pressed):
+        if 'down' in pressed or 'up' in pressed:
+            self.m_line = (self.m_line + (1 if 'down' in pressed else 2)) % 3
+            self.m_sounds.append(CURSOR_SOUND)
+        elif 'confirm' in pressed:
+            self.m_sounds.append(CONFIRM_SOUND)
+            self._windows(CLOSING)
+            self.m_phase = self.TEST_CLOSES if (
+                self.m_line == self.TEST) else self.SET_MODE
+
+    def _age_over(self):
+        if self.m_phase == self.TEST_SHOW:
+            self._cover(30, 0.0)
+            self.m_phase = self.TEST_BACK
+            return
+        self.m_test = self.m_phase == self.TEST_SETS
+        self._reveal(30, -1.0 if self.m_test else 0.0)
+        self.m_phase = self.TEST_IN if self.m_test else self.WAIT
+
+    def draw(self):
+        if self.SET_MODE <= self.m_phase <= self.LEAVING:
+            return []
+        if self.m_test:
+            return [sprite('display test', 0.0, 0.0, 0.0, SCREEN)]
+        out = [sprite('display', 0.0, 0.0, 0.0, SCREEN)]
+        self.m_lines.draw(out)
+        self.m_advice.draw(out)
+        if self.m_phase == self.CHOOSE:
+            self.m_lines.cursor(out, self.m_line)
+            for row, line in enumerate(self.LINES):
+                self.m_lines.text(out, line, row, column=2, align='edge')
+            self.m_advice.text(out, self.ADVICE[self.m_line], 1, column=1,
+                               align='edge')
+        return out + [sprite('display title', x, 16.0, 90.0, source)
+                      for x, source in self.TITLE]
 
 
 class c_health_warning(c_boot_app):
@@ -338,6 +450,8 @@ class c_native_boot:
     logos, then the opening movie, and then asks for the title. By itself it
     chooses "To Game" and presses Start. Without a `movie` it is left out.
     `m_result` is 'menu' in the end, or 'demo' when nobody pressed Start.
+
+    Of the other builds, only the one for Europe asks for the video mode.
     """
 
     SCREENS = {'video': c_video_mode, 'health': c_health_warning,
@@ -347,16 +461,25 @@ class c_native_boot:
     BY_ITSELF = {'video': ((60, 'up'), (20, 'confirm')),
                  'title': ((150, 'start'),)}
 
-    def __init__(self, first='video', by_itself=True, movie=False):
-        self.m_order = tuple(name for name in self.SCREENS
-                             if movie or name != 'movie')
+    def __init__(self, first='video', by_itself=True, movie=False,
+                 build=BETA):
+        self.m_build = build
+        self.m_order = tuple(
+            name for name in self.SCREENS if (movie or name != 'movie') and (
+                name != 'video' or build in (BETA, EUROPE)))
+        if first not in self.m_order:
+            first = self.m_order[0]
         self.m_by_itself = by_itself
         self.m_result = None
         self._show(first)
 
     def _show(self, name):
-        self.m_name, self.m_app = name, self.SCREENS[name]()
-        self.m_script = list(self.BY_ITSELF.get(name, ()))
+        final = name == 'video' and self.m_build == EUROPE
+        self.m_name, self.m_app = name, (
+            c_display_mode if final else self.SCREENS[name])()
+        self.m_script = list(
+            ((60, 'down'), (20, 'confirm')) if final else (
+                self.BY_ITSELF.get(name, ())))
         self.m_wait = 0
 
     def fade(self):

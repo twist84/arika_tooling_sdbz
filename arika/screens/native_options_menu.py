@@ -14,6 +14,7 @@ gauges behind the Layout page. The dialogs are reported as events.
 """
 import math
 
+from arika.formats import builds
 from arika.screens.native_fight_gauges import LOWER_FROM, PIECES
 from arika.screens.native_options_data import (
     BAR_CHANGED, BAR_DEFAULT, CHANGED, DISABLED, KEY_ICONS, LAYOUT_TEXT,
@@ -125,6 +126,7 @@ class _c_window:
         """One line of text (0x338260 and 0x3380E0)."""
         if not text:
             return
+        text = builds.line(text)
         x = column * ASCII_CELL * self.m_scale
         if align == 'left':
             x += 18.0

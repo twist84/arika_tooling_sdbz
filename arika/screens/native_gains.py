@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 import math
 import random
 
+from arika.formats import builds
 from arika.screens.native_card_data import YOUNG_LEVEL
 from arika.screens.native_cards import c_card, c_fade
 from arika.screens.native_options_menu import (
@@ -114,14 +115,14 @@ def counted(amount, age, lasts):
 
 def message(out, lines, x=256.0, y=288.0):
     """0x34BE10"""
-    for line in lines:
+    for line in builds.message(lines):
         out.append(('text', x - text_width(line, SCALE) / 2, y, SCALE, line,
                     (1.0,) * 4))
         y += 24.0
 
 
 def label(out, line, x, y):
-    out.append(('text', x, y, SCALE, line, (1.0,) * 4))
+    out.append(('text', x, y, SCALE, builds.line(line), (1.0,) * 4))
 
 
 def _digit(out, rect, x, y, color=(1.0,) * 4, small=1.0):

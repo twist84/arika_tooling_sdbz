@@ -6,6 +6,7 @@ transition timing, raw controller input, fades, or application switching.
 """
 import json
 from pathlib import Path
+from arika.formats import builds
 
 
 MENU_ITEM_NAMES = (
@@ -112,7 +113,10 @@ class c_menu_navigation:
         return {DIRECTION_NAMES[index]: self.neighbor(index) for index in range(4)}
 
     def help_lines(self):
-        return [line['text'] for line in self.m_items[self.m_selected]['help_text']['lines']]
+        """As the version in use words them."""
+        return list(builds.message(
+            line['text'] for line in self.m_items[
+                self.m_selected]['help_text']['lines']))
 
     def text_lookup_id(self):
         return self.m_items[self.m_selected]['text_lookup_id']

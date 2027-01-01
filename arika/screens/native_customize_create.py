@@ -1,6 +1,7 @@
 """Creating a character card (EU beta, 0x40CF30)."""
 import random
 
+from arika.formats import builds
 from arika.screens.native_card_data import MESSAGES
 from arika.screens.native_card_frame import c_card_frame, c_spoken_message
 from arika.screens.native_card_sheet import c_card_sheet, c_name_entry
@@ -194,8 +195,10 @@ class c_create_screen:
         self.m_stage, self.m_part = stage, part
 
     def _say(self, message, choices=(), flags=0):
-        self.m_frame.m_message.show(MESSAGES[message], choices, flags=flags,
-                                    default=2 if choices else 0)
+        said = MESSAGES[message]
+        self.m_frame.m_message.show(
+            builds.message(said), builds.moved(said, choices), flags=flags,
+            default=2 if choices else 0)
 
     def update(self, pressed):
         """Advance one frame; returns the sounds."""

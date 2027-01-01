@@ -3,6 +3,7 @@
 `c_offer` holds what one card can teach another, and `c_offer_panel`
 (0x3706B0) shows it for both kinds of skill.
 """
+from arika.formats import builds
 from arika.screens.native_card_data import FIRST_ICONS, THIRD_ICONS
 from arika.screens.native_card_frame import BROWN, skill_text
 from arika.screens.native_options_data import WHITE
@@ -36,7 +37,8 @@ class c_offer:
             system != _last(card.third_skills, OWN_SYSTEM))
 
     def name(self, kind, number):
-        return SKILL_TEXTS[skill_text(KINDS[kind], number, 1)[0]][0]
+        text = skill_text(KINDS[kind], number, 1)[0]
+        return builds.message(SKILL_TEXTS[text], text)[0]
 
 
 def inherit(card, kind, new, old):

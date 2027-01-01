@@ -7,6 +7,7 @@ still a secret; 0 is any other wish on offer.
 """
 import dataclasses
 
+from arika.formats import builds
 from arika.screens.native_card_data import FIGHTERS
 from arika.screens.native_wish_data import NAMES, PASSED_ON, TEXTS
 
@@ -57,9 +58,10 @@ class c_wish:
     def __init__(self, book, number, shared, text, result, *names, red=(),
                  told=None):
         self.m_book, self.m_number, self.m_shared = book, number, shared
-        self.m_lines = _fill(TEXTS[text], names)
+        self.m_lines = _fill(builds.message(TEXTS[text]), names)
         self.m_red = frozenset(red)         # its lines in red
-        self.m_result = _fill(TEXTS[result], names if told is None else told)
+        self.m_result = _fill(builds.message(TEXTS[result]),
+                              names if told is None else told)
         self.m_state = OPEN             # as it was when the menu opened
 
     def states(self):
@@ -71,14 +73,16 @@ class c_wish:
 
     def title(self):
         """The line in the list; a secret one shows question marks."""
-        return (TEXTS[154] if self.state() == SECRET else self.m_lines)[0]
+        return (builds.message(TEXTS[154]) if self.state() == SECRET else (
+            self.m_lines))[0]
 
     def describe(self):
-        return (TEXTS[154] if self.state() == SECRET else self.m_lines)[1:]
+        return (builds.message(TEXTS[154]) if self.state() == SECRET else (
+            self.m_lines))[1:]
 
     def announce(self):
         """How the menu presents a new one (0x381B10)."""
-        return _fill(TEXTS[155], self.m_lines[:1])
+        return _fill(builds.message(TEXTS[155]), self.m_lines[:1])
 
 
 def _fill(lines, names):

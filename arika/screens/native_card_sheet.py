@@ -5,6 +5,7 @@ holds; `c_name_entry` (0x352E70) is the keyboard inside the card frame.
 """
 import math
 
+from arika.formats import builds
 from arika.screens.native_card_data import (
     ALL_BALLS, RANK_COLORS, YOUNG_LEVEL)
 from arika.screens.native_card_frame import (
@@ -57,7 +58,7 @@ class c_card_sheet:
         self.m_rank = card.rank
         self.m_done = min(1.0, card.points / card.needed())
         self.m_full = self.m_done >= 1.0 or card.rank > 0
-        self.m_lines = SHEET_LINES[self._advice()]
+        self.m_lines = builds.message(SHEET_LINES[self._advice()])
 
     def open(self):
         if self.m_state in (self.HIDDEN, self.CLOSING):

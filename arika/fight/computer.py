@@ -9,6 +9,7 @@ See `research/NATIVE_FIGHT_COMPUTER.md`.
 import math
 import random
 
+from arika.formats import builds
 from arika.fight.native_computer_data import (
     CALLED, CHOICES, ESCAPES, FOLLOWS, FOLLOW_CHANCES, FOLLOW_CHOICES,
     GUARD_CHANCES, HEALTH_LEFT, RISES, RISE_CHANCES, RISE_CHOICES, RISING,
@@ -42,6 +43,11 @@ class c_plan:
 
     def __init__(self):
         self.m_script, self.m_at = None, 0
+
+
+def can_guard(fighter):
+    """0x1CA618 of the final versions: who has no guard does not try it."""
+    return builds.current() == builds.BETA or fighter.m_skills.guards()
 
 
 class c_computer:
@@ -413,7 +419,7 @@ class c_computer:
 
     def guards(self):
         """0x1CA310: is it lucky, when something meets it?"""
-        return bool(self._allows(GUARDS)) and (
+        return can_guard(self.m_fighter) and bool(self._allows(GUARDS)) and (
             self.m_careful > 0 or self._lucky())
 
     def _lucky(self):
