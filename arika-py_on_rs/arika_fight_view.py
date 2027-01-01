@@ -27,7 +27,7 @@ from arika_last_fight import MODELS as LAST_MODELS, PIECES as COME_AND_GO, RING
 from arika_launch import c_launch
 from arika_limbs import CHICHI, STAFF, TAIL, staff
 from arika_fighter_specials import GLOWS
-from arika_models import build_gltf, parse_model
+from arika_models import build_gltf, parse_model, parse_motions
 from arika_outline import c_outline
 from arika_shade import AHEAD, follow
 import arika_shadow
@@ -245,6 +245,44 @@ class c_body:
                     light=falls / (np.linalg.norm(falls) or 1.0))
 
 
+class c_onlooker:
+    """The model of somebody who watches, and its motions."""
+    LARGE = 30.0                                # more than any of them
+
+    def __init__(self, renderer, files, name):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'model.pix'       # it wants a file
+            path.write_bytes(files[name + '.pix'])
+            motions = parse_motions(files[name + '.pmt'])['motions']
+            document = build_gltf(
+                parse_model(files[name + '.mdl']), motions=motions,
+                texture_path=path, clamp_skin_weights=True)
+        self.m_renderer = renderer
+        self.m_actor = c_actor(renderer, document.to_document())
+        self.m_lasts = {motion['name'].removesuffix('.mot'): motion[
+            'duration'] + 1 / 60 for motion in motions}
+
+    @staticmethod
+    def in_sight(matrix, place):
+        """Whether somebody of this size could be in the picture."""
+        x, y, _z, w = matrix @ (*place, 1.0)
+        edge = w + 2 * c_onlooker.LARGE
+        return w > -c_onlooker.LARGE and abs(x) < edge and abs(y) < edge
+
+    def draw(self, matrix, one, tint):
+        if not self.in_sight(matrix, one.m_position):
+            return
+        lasts = self.m_lasts.get(one.m_motion, 0)
+        self.m_actor.pose(one.m_motion, one.m_seconds % lasts if (
+            lasts) else 0.0)
+        self.m_actor.bend(None)
+        world = matrix @ place_matrix(one.m_position, one.m_rotation)
+        for batch in self.m_actor.m_batches:
+            self.m_renderer.draw(batch, world if 'bones' in batch else (
+                world @ self.m_actor.m_worlds[batch['node']]),
+                tint, 'front', 0.5)
+
+
 class c_breaks:
     """What breaks on the stage: the old half goes, and its pieces fly.
 
@@ -384,6 +422,11 @@ class c_fight_view:
             if name + '.mdl' in files
             for batch in self._model(files, name).m_batches}
         self.m_eyes, self.m_seen = c_eyes(), fight.camera()
+        self.m_onlookers = [
+            (one, c_onlooker(render, files, one.FILE))
+            for one in fight.m_bystanders if all(
+                one.FILE + end in files for end in (
+                    '.mdl', '.pix', '.pmt'))]
         self.restart()
 
     def _ground(self, files, area):
@@ -829,6 +872,9 @@ class c_fight_view:
                     faint.append((one, place, much[group]))
                 else:
                     render.draw(one, place, tint, 'front', 0.5)
+        for one, body in self.m_onlookers:
+            if one.AREA == self.m_area:
+                body.draw(matrix, one, tint)
         if self.m_breaks is not None:
             self.m_breaks.draw(self.m_stage, matrix)
         if fight.m_leaves is not None:          # 0x23FC20: with the stage

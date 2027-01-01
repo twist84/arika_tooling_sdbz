@@ -11,6 +11,7 @@ import math
 import numpy as np
 
 from arika_blasts import THROWERS, c_blasts, look
+from arika_bystanders import bystanders
 from arika_breaks import (
     MOST_THINGS, NEITHER, NO_STAGE, c_stage_things, puff_files)
 from arika_computer import c_computer
@@ -203,6 +204,7 @@ class c_fight:
         self.m_walls, self.m_things = self.m_grounds[0]
         self.m_built = parse_hit(files[HOUSE]) if HOUSE in files else None
         self.m_planet = c_planet() if stage == PLANET else None
+        self.m_bystanders = bystanders(stage)
         self.m_motions = {number: c_motions(files, number)
                           for number in set(numbers)}
         self.m_hits = {number: c_hits(files[fighter_file(number) + 'act.cht'])
@@ -593,6 +595,8 @@ class c_fight:
         moved = self._play(buttons)
         if moved:
             self._faces()
+            for other in self.m_bystanders:
+                other.step([one.m_position for one in self.m_fighters])
         return moved
 
     def _play(self, buttons):
