@@ -41,6 +41,7 @@ from arika.fight.pause import (
     GOES_ON, MENU, TEXTURES as PAUSE_TEXTURES, c_pause, c_training_pause)
 from arika.fight.rewards import c_record
 from arika.fight.rounds import c_tally
+from arika.fight.rumble import c_rumble, drawn
 from arika.fight.survivor import (
     TEXTURES as SURVIVOR_TEXTURES, c_congratulations, c_survivor)
 from arika.fight.training import STAGE, c_training
@@ -56,6 +57,11 @@ DEMO = 'demo'                           # the mode of that
 GAME, FREE, EYES = 'game', 'free', 'eyes'
 CAMERAS = (('Game camera', (GAME, None)), ('Free camera', (FREE, None)),
            ('Eyes of player 1', (EYES, 0)), ('Eyes of player 2', (EYES, 1)))
+# How many fight at once, and how many come altogether.
+CROWDS = (('One against one', None), ('Three at once', (3, 3)),
+          ('Four at once', (4, 4)), ('Royal rumble of 10', (4, 10)),
+          ('Royal rumble of all', (4, len(FIGHTERS))))
+RUMBLE_RANK = 4                         # of who joins them by chance
 Key = C.Qt.Key
 # Left and right are those of the picture that the game camera shows.
 KEYS = ({Key.Key_Left: BACK, Key.Key_Right: AHEAD, Key.Key_Up: UP,
@@ -84,7 +90,8 @@ HELP = ('Player 1: arrows, Space jumps, X guards, Z and V attack. Player 2:'
         'and attack together flies at the other for 20 ki, guard breaks it '
         'off; while guarding, back and then ahead bats a blast back. Both '
         'attacks together, close to the other, throw; hold back to throw '
-        'behind you. In training, Backspace makes both stand still. '
+        'behind you. In training, Backspace makes both stand still; with '
+        'more than two on the stage it turns you to the next opponent. '
         'C changes the camera. Free camera: drag to turn, Shift'
         ' drag to move, wheel to zoom, W A S D Q E to fly. Enter is Start: '
         'it leaves a scene and opens the pause menu, M that of player 2, '
@@ -165,6 +172,13 @@ class c_fight_bar(W.QWidget):
             self.m_stage.addItem(stage_name(stage), stage)
         self.m_stage.setCurrentIndex(self.m_stage.findData(1))
         self.m_place.setToolTip('Where on the stage they begin')
+        self.m_crowd = W.QComboBox()
+        for name, what in CROWDS:
+            self.m_crowd.addItem(name, what)
+        self.m_crowd.setToolTip(
+            'Not in the original: more than two fight against each other. '
+            'In a royal rumble the next one comes when somebody is out. The '
+            'computer plays all but the two that are chosen here.')
         self.m_camera = W.QComboBox()
         for name, what in CAMERAS:
             self.m_camera.addItem(name, what)
@@ -204,13 +218,14 @@ class c_fight_bar(W.QWidget):
         for widget in (*whose[:2], against, *whose[2:]):
             layout.addWidget(widget)
         layout.addSpacing(10)
-        for widget in (self.m_stage, self.m_place):
+        for widget in (self.m_stage, self.m_place, self.m_crowd):
             layout.addWidget(widget)
         layout.addStretch()
         for widget in (self.m_pause, self.m_again, self.m_camera,
                        self.m_shows):
             below.addWidget(widget)
-        self.m_free_choice = (*whose, self.m_stage, self.m_place)
+        self.m_free_choice = (*whose, self.m_stage, self.m_place,
+                              self.m_crowd)
         for widget in (*self.m_free_choice, self.m_camera,
                        self.m_shows, self.m_pause, self.m_again):
             widget.setFocusPolicy(C.Qt.FocusPolicy.ClickFocus)
@@ -219,7 +234,7 @@ class c_fight_bar(W.QWidget):
             W.QSizePolicy.Policy.Ignored, W.QSizePolicy.Policy.Preferred)
         self.m_status.setObjectName('hint')
         below.addWidget(self.m_status, 1)
-        for box in (*whose, self.m_stage, self.m_place):
+        for box in (*whose, self.m_stage, self.m_place, self.m_crowd):
             box.activated.connect(self._reload)
         self.m_stage.currentIndexChanged.connect(self._list_places)
         self.m_camera.currentIndexChanged.connect(self._new_camera)
@@ -334,11 +349,20 @@ class c_fight_bar(W.QWidget):
         skills, cards = self.m_skills, self.m_cards
         run, demo, duel = self.m_run, self.m_demo, self.m_duel
         training = self.m_training if self.m_mode == TRAINING else None
+        crowd = None if training or run or demo or duel else (
+            self.m_crowd.currentData())
         versus = None if any(rank is not None for rank in computers) else (
             self.m_mode == VERSUS or duel is not None)
 
+        def rumble():
+            at_once, count = crowd
+            rank = computers[1]
+            return c_rumble(
+                files, stage, drawn(numbers, count), place, at_once,
+                computers, RUMBLE_RANK if rank is None else rank)
+
         def make():
-            fight = c_fight(
+            fight = rumble() if crowd is not None else c_fight(
                 files, stage, numbers, place, scenes=scenes, versus=versus,
                 computers=computers, run=run, training=training,
                 skills=skills, cards=cards, duel=duel) if demo is None else (
@@ -371,7 +395,8 @@ class c_fight_bar(W.QWidget):
         if self.m_overlay is None:
             self.m_overlay = c_overlay(self.m_files)
         if (self.m_mode == VERSUS or self.m_duel is not None) and (
-                None in fight.m_computers):
+                None in fight.m_computers) and (
+                    not isinstance(fight, c_rumble)):
             fight.tell(self.m_tally, self.m_records)
         view.m_eyes.m_steady = self.m_steady.isChecked()
         self.m_free.take(fight.m_camera.camera())
@@ -384,7 +409,8 @@ class c_fight_bar(W.QWidget):
         return True
 
     def _reload(self, _index=0):
-        if self.m_loading is not None:
+        if self.m_loading is not None or self.playing() and (
+                self.m_crowd.currentData() is not None):
             self.open(colors=self.m_colors, mode=self.m_mode,
                       skills=self.m_skills, counts_on=True,
                       cards=self.m_cards, duel=self.m_duel)
@@ -452,7 +478,7 @@ class c_fight_bar(W.QWidget):
         """What `c_fight_view.picture` needs for the camera in use."""
         kind, who = self.m_camera.currentData()
         return dict(camera=self.m_free.camera()) if kind == FREE else (
-            dict(eyes=who) if kind == EYES else {})
+            dict(eyes=self.m_fight.eyes(who)) if kind == EYES else {})
 
     def drag(self, dx, dy, shift=False, control=False, height=HEIGHT):
         """Move the free camera, which begins where the picture is now."""
@@ -533,9 +559,7 @@ class c_fight_bar(W.QWidget):
             self.m_camera.setCurrentIndex(
                 (self.m_camera.currentIndex() + 1) % self.m_camera.count())
         elif key == Key.Key_Backspace:              # Select of the pad
-            if self.m_fight.m_training is None:
-                return False
-            self.m_fight.back()
+            return self._select(0)
         elif key == Key.Key_P:
             self.m_pause.toggle()
         else:
@@ -603,9 +627,18 @@ class c_fight_bar(W.QWidget):
         if name is not None and name != 'select' and self._menu_button(
                 player, name, down, again):
             return
-        if button == 'select' and down and self.m_fight is not None and (
-                self.m_fight.m_training is not None):
+        if button == 'select' and down and self.m_fight is not None:
+            self._select(player)
+
+    def _select(self, player):
+        """Select of a pad; false when it means nothing here."""
+        if isinstance(self.m_fight, c_rumble):
+            self.m_fight.turn_to_next(player)
+        elif self.m_fight.m_training is not None:
             self.m_fight.back()
+        else:
+            return False
+        return True
 
     def pause(self, player=0):
         """0x3E7A20: the menu, once the scenes before the match are over."""
@@ -632,8 +665,8 @@ class c_fight_bar(W.QWidget):
         self.m_menu = c_pause([
             number if watched or rank is None else None
             for number, rank in zip(
-                fight.m_numbers, fight.m_computers)], self.m_settings, player,
-            isinstance(self.m_run, c_survivor))
+                fight.m_numbers[:2], fight.m_computers)], self.m_settings,
+            player, isinstance(self.m_run, c_survivor))
         self.m_menu.m_taught = taught
         return True
 

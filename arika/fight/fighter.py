@@ -344,10 +344,7 @@ def step_match(fighters, buttons, camera=None, meets=None, pose=None,
     `c_blasts` of a match, and `smash(one, hit)` lets a blow meet the stage.
     """
     for fighter in fighters:                    # one may tell for the other
-        fighter.m_news, fighter.m_heard, fighter.m_sparks = [], [], []
-        fighter.m_far, fighter.m_shakes = [], []
-        fighter.m_flares, fighter.m_arm = [], None
-        fighter.m_stretch = 1.0
+        fighter.clear_news()
     for fighter, held in zip(fighters, buttons):
         fighter.step(held)
     push_apart(*fighters)
@@ -483,6 +480,8 @@ class c_fighter:
         self.m_dashed = self.m_jumped = False       # begun in a dash, a jump
         self.m_landed = False                       # it hit, unguarded
         self.m_hidden = False                       # by a scene
+        self.m_absent = False                       # not there: `rumble.py`
+        self.m_tether = FAR                         # from the opponent
         self.m_reach = None                         # tells where a bone is
         self.m_heard, self.m_sparks = [], []        # sounds, flashes
         self.m_shakes = []                  # the picture: a row, how much
@@ -573,6 +572,15 @@ class c_fighter:
         self.m_gazes = []               # how its head turns from now on
         self.m_slot, self.m_action = None, None
         self.play(101)
+
+    def visible(self):
+        return not (self.m_hidden or self.m_unseen or self.m_absent)
+
+    def clear_news(self):
+        """What it told in the frame before."""
+        self.m_news, self.m_heard, self.m_sparks = [], [], []
+        self.m_far, self.m_shakes, self.m_flares = [], [], []
+        self.m_arm, self.m_stretch = None, 1.0
 
     def begin(self):
         """Stand and look at the opponent, before the first frame."""
@@ -1807,10 +1815,10 @@ class c_fighter:
         self.m_position[1] = min(self.m_position[1], CEILING)
         x, _y, z = self._distance()
         far = math.hypot(x, z)
-        if far > FAR:
+        if far > self.m_tether:
             self.m_farthest = True
-            self.m_position[0] += x / far * (far - FAR)
-            self.m_position[2] += z / far * (far - FAR)
+            self.m_position[0] += x / far * (far - self.m_tether)
+            self.m_position[2] += z / far * (far - self.m_tether)
         if floor:
             self._land()
 

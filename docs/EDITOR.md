@@ -183,6 +183,11 @@ written all the same; the game took those that were tried. Nothing is written be
 **Save**, and the first time a copy of the memory card is kept beside it. Load the save in
 the game afterwards, since it does not look at the memory card by itself.
 
+**More than two at once.** In a match of Versus, the list beside the stage has
+three or four fighters at once, and a royal rumble, where the next one comes when
+somebody is out. This is not in the original game. Backspace, or Select, turns you
+to the next opponent.
+
 ## Controllers
 
 The Main menu tab takes game controllers: Xbox, PlayStation, Switch and most

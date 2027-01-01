@@ -52,6 +52,7 @@ beside the original says so, and so does what is open.
 | [NATIVE_FIGHT_HITS](NATIVE_FIGHT_HITS.md), [NATIVE_FIGHT_THROWS](NATIVE_FIGHT_THROWS.md), [NATIVE_FIGHT_HOMING](NATIVE_FIGHT_HOMING.md) | blows, throws and the homing attack |
 | [NATIVE_FIGHT_BLASTS](NATIVE_FIGHT_BLASTS.md), [NATIVE_FIGHT_SPECIALS](NATIVE_FIGHT_SPECIALS.md), [NATIVE_FIGHT_SKILLS](NATIVE_FIGHT_SKILLS.md) | ki blasts, special moves, and what cards add |
 | [NATIVE_FIGHT_ROUNDS](NATIVE_FIGHT_ROUNDS.md), [NATIVE_SCOUTER](NATIVE_SCOUTER.md), [NATIVE_FIGHT_PAUSE](NATIVE_FIGHT_PAUSE.md) | rounds and gauges, the scouter, the pause menu |
+| [ROYAL_RUMBLE](ROYAL_RUMBLE.md) | more than two fighters at once, which the original does not have |
 | [NATIVE_FIGHT_COMPUTER](NATIVE_FIGHT_COMPUTER.md), [NATIVE_FIGHT_TRAINING](NATIVE_FIGHT_TRAINING.md) | how the computer plays, and Training |
 | [NATIVE_SCENES](NATIVE_SCENES.md), [NATIVE_FIGHT_SIGHT](NATIVE_FIGHT_SIGHT.md) | the scenes around it, and what hides from the camera |
 | [NATIVE_FIGHT_SOUND](NATIVE_FIGHT_SOUND.md) | sounds and flashes |
