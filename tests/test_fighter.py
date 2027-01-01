@@ -9,6 +9,7 @@ from arika.fight import native_fight_data as data
 from arika.fight.fight_camera import c_fight_camera
 from arika.fight.fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP, c_fighter, flat_floor)
+from arika.rules import c_ways
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 
@@ -30,10 +31,11 @@ class c_lengths(dict):
 class c_trails(dict):
     """Made-up ways of the bone `Trans`: every blow goes 2 ahead in 0.2 s."""
 
-    def get(self, key, default=None):
-        if not 200 <= key[0] < 230 and not 500 <= key[0] < 530:
-            return default
-        return [0.0, 0.2], [[0.0, 0.0, 0.0], [0.0, 0.0, 2.0]]
+    def __init__(self):
+        way = [0.0, 0.2], [[0.0, 0.0, 0.0], [0.0, 0.0, 2.0]]
+        super().__init__({
+            (motion, variant): way for variant in range(32)
+            for motion in (*range(200, 230), *range(500, 530))})
 
 
 class c_test_moves(fight.c_moves):
@@ -267,7 +269,7 @@ class c_fighter_tests(unittest.TestCase):
 
     def test_a_blow_moves_by_its_motion(self):
         one, _two = fighters = pair(80)
-        one.m_moves.m_trails = c_trails()
+        one.m_moves.m_ways = c_ways(c_trails(), {})
         play(fighters, (LIGHT, 0))
         play(fighters, (0, 0), 40)
         # The search for the floor takes a little off (0x2FFE90).

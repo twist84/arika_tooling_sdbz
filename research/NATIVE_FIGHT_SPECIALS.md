@@ -1,6 +1,6 @@
 # Special moves
 
-`arika/fight/commands.py` reads the commands, `arika/fight/fighter_specials.py` runs the
+`arika-rs/arika_rules/src/commands.rs` reads the commands, `arika/fight/fighter_specials.py` runs the
 moves, `arika/fight/native_special_data.py` has the numbers. From the EU-beta ELF.
 
 ## Which moves a fighter has

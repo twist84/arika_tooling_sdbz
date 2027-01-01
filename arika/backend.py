@@ -166,18 +166,6 @@ _lib.arika_cht_lookup.argtypes = [
 _lib.arika_runtime_motion_name.restype = ArikaBuffer
 _lib.arika_runtime_motion_name.argtypes = [ctypes.c_char_p]
 
-# Clock
-_lib.arika_clock_init.restype = ArikaBuffer
-_lib.arika_clock_init.argtypes = [ctypes.c_char_p]
-
-_lib.arika_clock_snapshot.restype = ArikaBuffer
-_lib.arika_clock_snapshot.argtypes = [
-    ctypes.c_char_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
-]
-
-_lib.arika_clock_step.restype = ArikaBuffer
-_lib.arika_clock_step.argtypes = [ctypes.c_char_p, ctypes.c_float]
-
 # Faces
 _lib.arika_parse_face.restype = ArikaBuffer
 _lib.arika_parse_face.argtypes = [ctypes.c_void_p, ctypes.c_size_t]

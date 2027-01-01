@@ -2,8 +2,12 @@
 //!
 //! Each function does what the original program does at the address it names,
 //! in the same order, as the order decides how numbers are rounded.
+pub mod action;
 pub mod bones;
+pub mod clock;
+pub mod commands;
 pub mod gaze;
+pub mod limbs;
 pub mod pose;
 pub mod space;
 pub mod walls;

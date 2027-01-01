@@ -9,8 +9,8 @@ import unittest
 import numpy as np
 
 from arika.fight import native_special_data as data
+from arika.rules import c_command, c_pad
 from arika.fight.blasts import c_blasts
-from arika.fight.commands import CIRCLE, c_command, c_pad
 from arika.fight.fight_flashes import c_flashes
 from arika.fight.fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, HOVERING, JUMP, LIGHT, SPECIAL, UP,
@@ -20,6 +20,7 @@ from arika.fight.fighter_specials import (
 from arika.fight.speech import ANGRY, HURTS, RESTS
 from test_hits import a_hit, c_blows, c_lengths, near
 
+CIRCLE = 3                              # a kind of commands
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 WAVES, GOLD = [DOWN, DOWN | AHEAD, AHEAD], [
     0, AHEAD, BACK, BACK | DOWN, DOWN, DOWN | AHEAD, AHEAD]

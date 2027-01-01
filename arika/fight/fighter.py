@@ -5,13 +5,11 @@ first chooses the next one from the buttons, then moves the fighter, whose
 speed, gravity and floor are applied last. See
 `research/NATIVE_FIGHT_MOVEMENT.md`.
 """
-from bisect import bisect_right
 import math
 import random
 
 import numpy as np
 
-from arika.motion.action_clock import c_action_clock, startup_control
 from arika.fight.computer import CAREFUL_FOR
 from arika.fight.fighter_attacks import begin_attack
 from arika.fight.fighter_homing import (
@@ -38,18 +36,16 @@ from arika.fight.native_hit_data import (
 from arika.fight.native_sound_data import (
     BEATEN, BLOW_VOICES, COMMON, CRY, CUES, EFFECT, HIT_SOUNDS, OWN,
     OWN_HIT_SOUNDS, SILENT, SPARK, STILL, VOICE, WHISTLE, WHISTLE_BEFORE)
-from arika.stage.native_stage_break_runtime import quaternion_product
 from arika.fight.nimbus import mount
 from arika.fight.speech import ANGRY, HURTS, RESTS
 from arika.fight.tint import BLACK, c_tint
-from arika.rules import c_turns
+from arika.rules import c_fight_action, c_ways
 from arika.fight.skills import (
     ALL_HITS, GUARD_CANCEL, LEAST_DEFENCE, MOST_ATTACK, SHOTS_ONLY, c_skills)
 from arika.stage.stage_walls import LIFTS, SOFT, side_of
 from arika.fight.sword import (
     GRIP, HAND, HEAVIER, SHEATHED, SLOWER, SWORDS, c_sword)
 
-LEVEL = 0.0, 0.0, 0.0, 1.0                          # not turned at all
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8                  # while facing right
 HEAVY, GUARD, LIGHT, JUMP = 0x40, 0x80, 0x100, 0x200
 STAND, RECOVER, FALL, TURN = 0, 55, 35, 52
@@ -114,12 +110,15 @@ class c_moves:
     """The numbers of one fighter and the lengths of its motions."""
 
     def __init__(self, number, lengths, trails=None, hits=None, turns=None):
-        """`lengths` has the frames of each (motion, variant)."""
+        """`lengths` has the frames of each (motion, variant).
+
+        `trails` and `turns` are how the bone `Trans` moves and turns in
+        them, which the fighter does in its place.
+        """
         (self.m_size, self.m_thick, self.m_tall,
          *self.m_speeds) = FIGHTERS[number]
         self.m_number, self.m_lengths = number, lengths
-        self.m_trails = {} if trails is None else trails
-        self.m_turns = {} if turns is None else turns
+        self.m_ways = c_ways(trails or {}, turns or {})
         self.m_ends = ATTACK_ENDS[number]
         self.m_hits = {} if hits is None else hits  # by motion and variant
         self.m_wide, self.m_height = WIDE, HEIGHT
@@ -148,109 +147,8 @@ class c_moves:
         if not any((one['motion_id'], one['variant']) in self.m_lengths
                    for one in records):
             records, index = self.m_actions[101], 0     # stands there instead
-        return c_fight_action(records, index, blend,
-                              self.m_lengths, self.m_trails, before,
-                              self.m_turns)
-
-
-class c_fight_action(c_action_clock):
-    """An action that may begin with any of its records."""
-
-    m_changed = False
-
-    def __init__(self, records, index, blend, lengths, trails=None,
-                 before=None, turns=None):
-        self.m_first, self.m_records = index, records
-        self.m_lengths = lengths
-        self.m_trails = {} if trails is None else trails
-        self.m_turns = {} if turns is None else turns
-        self.m_known = {}                           # of them, by its id
-        self.m_trail, self.m_moved = (0.0,) * 3, (0.0,) * 3
-        self.m_faced = self.m_turned = LEVEL
-        if before is not None:
-            self.m_moved, self.m_turned = before.m_moved, before.m_turned
-            if before.m_records is records and not before.m_finished and (
-                    before.m_index != index) and self._goes_on(
-                        before.m_index, index):
-                self.m_trail, self.m_faced = before.m_trail, before.m_faced
-        super().__init__({
-            place: dict(record=record, control=startup_control(records, place),
-                        motion=dict(
-                            fps=60.0, channel_counts=[1, 1, 0], frame_count=
-                            lengths[record['motion_id'], record['variant']]))
-            for place, record in enumerate(records)
-            if (record['motion_id'], record['variant']) in lengths}, blend)
-
-    def start(self, index, blend, reason, carry):
-        if reason == 'initial':
-            index = self.m_first
-        if index not in self.m_segments:        # the arcade disc has fewer
-            index = max((one for one in self.m_segments if one < index),
-                        default=min(self.m_segments))
-        super().start(index, blend, reason, carry)
-
-    def _goes_on(self, old, new):
-        """0x1D6FE0, 0x1D7120: the same motion, only another part of it."""
-        old, new = self.m_records[old], self.m_records[new]
-        return not new['again'] and all(
-            old[key] == new[key] for key in ('motion_id', 'variant'))
-
-    def step(self, seconds):
-        """Also take the way of the bone `Trans`, which moves the fighter.
-
-        When an action is over, its last bit is repeated (0x1D7870 returns).
-        """
-        if self.m_finished:
-            return super().step(seconds)
-        old = self.m_index
-        out = super().step(seconds)
-        new = old if self.m_finished else self.m_index
-        self.m_changed = new != old                 # +0xA9: goes on
-        if new != old and not self._goes_on(old, new):
-            self.m_trail, self.m_faced = (0.0,) * 3, LEVEL
-        record = self.m_records[new]
-        place = self._way(self.m_trails.get(
-            (record['motion_id'], record['variant'])))
-        self.m_moved = tuple(a - b for a, b in zip(place, self.m_trail)) if (
-            any(abs(value) > 1e-5 for value in place)) else (0.0,) * 3
-        self.m_trail = place
-        faced = self._facing(self.m_turns.get(
-            (record['motion_id'], record['variant'])))
-        self.m_turned = quaternion_product(
-            (*(-part for part in self.m_faced[:3]), self.m_faced[3]), faced)
-        self.m_faced = faced
-        return out
-
-    def _facing(self, track):
-        if track is None:
-            return LEVEL
-        if id(track) not in self.m_known:           # held, so its id stays
-            self.m_known[id(track)] = track, c_turns(*track)
-        return self.m_known[id(track)][1].at(self.m_state['sample_time'])
-
-    def _way(self, track):
-        if track is None:
-            return (0.0,) * 3
-        times, values = track
-        time = self.m_state['sample_time']
-        after = bisect_right(times, time + 1e-6)
-        if not after or after == len(times):
-            return tuple(values[max(0, after - 1)])
-        part = (time - times[after - 1]) / (times[after] - times[after - 1])
-        return tuple(a + (b - a) * max(0.0, part) for a, b in zip(
-            values[after - 1], values[after]))
-
-    @property
-    def length(self):
-        """All frames of the motion, whatever part of it is played."""
-        record = self.m_records[max(0, min(
-            self.m_index, len(self.m_records) - 1))]
-        return self.m_lengths[record['motion_id'], record['variant']]
-
-    @property
-    def frame(self):
-        """Counted in the motion that plays now (0x1D7870)."""
-        return int(self.m_state['sample_time'] * 60 + 1e-3)
+        return c_fight_action(records, index, blend, self.m_lengths,
+                              self.m_ways, before)
 
 
 def wrap(angle):

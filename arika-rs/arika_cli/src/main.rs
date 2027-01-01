@@ -801,11 +801,20 @@ fn main() -> Result<()> {
         }
 
         Commands::ClockTrace { fps, frames, ticks, out } => {
-            let mut clock = arika_core::clock::NativeClock::new(fps, frames, 0.0, -1.0, 1.0, 0.0, false, false, -1.0, 0, None)?;
-            let mut samples = vec![serde_json::to_value(&clock.snapshot(0.0, None, false))?];
+            let mut clock = arika_rules::clock::NativeClock::new(fps, frames, 0.0, -1.0, 1.0, 0.0, false, false, -1.0, 0, None)
+                .map_err(anyhow::Error::msg)?;
+            let shown = |one: arika_rules::clock::ClockSnapshot| serde_json::json!({
+                "position": one.position, "sample_time": one.sample_time,
+                "start_time": one.start_time, "end_time": one.end_time,
+                "baseline": one.baseline, "speed": one.speed,
+                "stop_timer": one.stop_timer, "blend_total": one.blend_total,
+                "blend_remaining": one.blend_remaining, "blend_weight": one.blend_weight,
+                "carry": one.carry, "wrap_fraction": one.wrap_fraction,
+                "active": one.active, "flags": one.flags, "advanced": one.advanced,
+            });
+            let mut samples = vec![shown(clock.snapshot(0.0, None, false))];
             for _ in 0..ticks {
-                let snap = clock.step(1.0 / fps);
-                samples.push(serde_json::to_value(&snap)?);
+                samples.push(shown(clock.step(1.0 / fps)));
             }
             std::fs::write(&out, serde_json::to_string_pretty(&samples)?)?;
             println!("Wrote {} clock samples → {}", samples.len(), out.display());

@@ -1,30 +1,17 @@
 #!/usr/bin/env python3
 """Trace automatic common-action startup and scalar clock carry."""
 import argparse
-import copy
 import json
 import math
 from pathlib import Path
 import struct
 import sys
 from arika.motion.actions import common_tables
-from arika.motion.clock import c_native_clock,DIRTY
+from arika.rules import c_action,startup_control
 from arika.formats.cht import parse_cht,load_banks,lookup,resolve
 from arika.formats.face_player import f32
 from arika.formats.models import parse_motions,require
 from arika.formats.importing import write_output
-
-
-def startup_control(records,index):
-    require(type(index) is int and 0<=index<len(records),'segment index out of range')
-    flags=records[index]['flags'];allowed=0x270000|(0xFF if flags&0x40000 else 0)
-    require(flags&~allowed==0,'unsupported action flags 0x%08X'%flags)
-    if flags&0x20000:return dict(segment=index,transition='replay',blend_request=-1.)
-    if flags&0x10000:return dict(segment=None,transition='stop',blend_request=-1.)
-    target=flags&0xFF if flags&0x40000 else index+1
-    require(0<=target<len(records),'action leaves table')
-    return dict(segment=target,transition='jump' if flags&0x40000 else 'advance',
-        blend_request=f32(.17) if flags&0x200000 else -1.)
 
 
 def startup_settings(record,blend_request):
@@ -52,48 +39,32 @@ def load_action(elf,cht_path,bank_specs,slot):
     return plan,segments,[elf,cht_path]+[b['path'] for b in banks.values()]
 
 
-class c_action_clock:
-    def __init__(self,segments,initial_blend=0,on_evaluate=None):
-        require(math.isfinite(initial_blend) and initial_blend>=0,'invalid initial blend')
-        self.m_segments=segments;self.m_index=0;self.m_clock=None;self.m_events=[];self.m_finished=False
-        self.m_carry=0.;self.m_state=None
-        self.m_on_evaluate=on_evaluate
-        self.start(0,initial_blend,'initial',0.)
+class c_action_clock(c_action):
+    """Also keeps what began, and tells `on_evaluate` of each pose."""
 
-    def start(self,index,blend_request,reason,carry):
-        old=self.m_clock;segment=self.m_segments[index];motion=segment['motion'];record=segment['record']
-        self.m_index=index
-        self.m_clock=c_native_clock(motion['fps'],motion['frame_count'],start=record['start_frame'],end=record['end_frame'],
-            speed=record['speed'],blend=blend_request,scale_channels=motion['channel_counts'][2],
-            inherited_blend=None if old is None else (old.m_blend_total,old.m_blend_remaining))
-        # A part without length gets its first tick at once (0x1B9968).
-        self.m_state=self.m_clock.m_initialization_tick or self.m_clock.snapshot()
-        self.m_events.append(dict(segment=index,reason=reason,carry_in=carry,settings=startup_settings(record,blend_request),
-            clock_setup=copy.deepcopy(self.m_state),clears_previous_bridge=True))
+    def __new__(cls,segments,initial_blend=0,on_evaluate=None):
+        return super().__new__(cls,segments,initial_blend)
+
+    def __init__(self,segments,initial_blend=0,on_evaluate=None):
+        self.m_segments=segments;self.m_events=[];self.m_on_evaluate=on_evaluate
+        self._note()
+
+    def _note(self):
+        for index,reason,carry,blend,state in self.m_began:
+            self.m_events.append(dict(segment=index,reason=reason,carry_in=carry,
+                settings=startup_settings(self.m_segments[index]['record'],blend),
+                clock_setup=state,clears_previous_bridge=True))
 
     def step(self,delta):
-        require(math.isfinite(delta) and delta>=0,'invalid action delta')
-        delta=f32(delta)
-        if self.m_finished:self.m_carry=delta;return self.snapshot()
-        for _ in range(4096):
-            dirty=bool(self.m_clock.m_flags&DIRTY);old_blend=self.m_clock.m_blend_remaining
-            self.m_state=self.m_clock.step(delta)
-            # Native pose dispatch precedes terminal cleanup/completion callback.
-            if self.m_state['advanced'] and self.m_on_evaluate is not None:
-                helper=dirty or self.m_state['blend_remaining']>0 or (old_blend>0 and self.m_state['blend_remaining']<=0)
-                self.m_on_evaluate(self.m_index,dict(self.m_state,pose_dispatch='helper' if helper else 'animated_channels'))
-            if self.m_state['active']:
-                self.m_carry=self.m_state['carry'];return self.snapshot()
-            control=self.m_segments[self.m_index]['control'];carry=self.m_state['carry']
-            if control['segment'] is None:
-                self.m_finished=True;self.m_carry=carry;return self.snapshot()
-            self.start(control['segment'],control['blend_request'],control['transition'],carry)
-            # 0x1D73A8 passes the old clock's wall-time carry to the new clock.
-            delta=carry
-        raise ValueError('action startup iteration limit (zero-duration cycle or excessive transitions)')
+        self.go_on(delta)
+        # Native pose dispatch precedes terminal cleanup/completion callback.
+        for index,state,blends in self.m_ticks if self.m_on_evaluate is not None else ():
+            self.m_on_evaluate(index,dict(state,pose_dispatch='helper' if blends else 'animated_channels'))
+        self._note()
+        return self.snapshot()
 
     def snapshot(self):
-        return dict(segment=self.m_index,finished=self.m_finished,carry=self.m_carry,clock=copy.deepcopy(self.m_state),
+        return dict(segment=self.m_index,finished=self.m_finished,carry=self.m_carry,clock=self.m_state,
             event_count=len(self.m_events))
 
 

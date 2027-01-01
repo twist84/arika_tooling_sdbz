@@ -8,7 +8,8 @@ import numpy as np
 
 from arika.fight.fight_body import c_skeleton
 from arika.formats.hits import on_bones
-from arika.fight.limbs import LIMBS, STAFF, grown, limbs
+from arika.fight.limbs import STAFF
+from arika.rules import grown, limb_motions, limbs
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The records of the game, by fighter and motion.
@@ -43,8 +44,8 @@ class c_limb_tests(unittest.TestCase):
         skeleton = c_skeleton(nodes, SimpleNamespace(
             m_bones={}, m_motions={(201, 0): motion}))
         action = SimpleNamespace(
-            frame=15, m_index=0, m_segments=[{'record': dict(
-                motion_id=201, variant=0)}], m_state=dict(
+            frame=15, m_index=0, m_records=[dict(
+                motion_id=201, variant=0)], m_state=dict(
                     sample_time=0.25, blend_remaining=0, blend_weight=1))
         fighter = SimpleNamespace(
             m_moves=SimpleNamespace(m_number=3, m_size=1.0), m_angle=0.0,
@@ -134,14 +135,16 @@ class c_original_tests(unittest.TestCase):
                                 number, motion, frame, bone))
                     self.assertLessEqual(set(ours), set(wanted))
                 checked.add((number, motion))
-        for number, motions in LIMBS.items():
-            for motion, entries in motions.items():
+        for number in (3, 26, 30):
+            kind = 3 if number == 30 else number
+            for motion in limb_motions(number):
                 low = motion if motion in (ARMS if number != 26 else SWELLS) \
                     else (motion[0] - 300 * (motion[0] in (
                         501, 505, 506, 526)), min(motion[1], 1))
-                self.assertIn((3 if number == 30 else number, low), checked)
-                self.assertEqual(entries, LIMBS[
-                    3 if number == 30 else number][low])
+                self.assertIn((kind, low), checked)
+                for frame in range(120):
+                    self.assertEqual(limbs(number, motion, frame),
+                                     limbs(kind, low, frame))
 
     def test_buu_turns_in_his_heavy_dash_blow(self):
         """0x364E00, with a motion that goes round."""

@@ -9,7 +9,7 @@ import numpy as np
 from arika import rules
 from arika.formats.hits import ALWAYS, BODY, on_bones
 from arika.fight.gaze import c_gaze
-from arika.fight.limbs import CHICHI, limbs
+from arika.fight.limbs import CHICHI
 from arika.formats.models import parse_model
 
 BLOWS = 50, 53                          # states: throwing, and a blow
@@ -42,8 +42,8 @@ class c_skeleton:
         """Follow the action of the fighter by one frame."""
         bones, action = self.m_bones, fighter.m_action
         bones.stay(self.stand(fighter))
-        record = action.m_segments[action.m_index]['record']
-        longer = limbs(fighter.m_moves.m_number, (
+        record = action.m_records[action.m_index]
+        longer = rules.limbs(fighter.m_moves.m_number, (
             record['motion_id'], record['variant']), action.frame) if (
                 fighter.m_state in BLOWS) else {}
         if fighter.m_stretch != 1.0:                # 0x31D500

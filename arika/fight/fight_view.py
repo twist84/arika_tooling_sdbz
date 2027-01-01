@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image
 
 from arika.fight import aura as arika_aura
-from arika.motion.actions import resolve_hands, sample_hands
+from arika.motion.actions import resolve_hands
 from arika.stage.breaks import FILES as PUFFS, puff_look
 from arika.stage.crates import CRATE
 from arika.formats.face_bake import resolve_faces
@@ -81,6 +81,7 @@ class c_body:
         self.m_outline = c_outline(renderer, self.m_actor)
         self.m_skeleton = skeleton
         self.m_hands, self.m_open = resolve_hands(model), (0, 0)
+        self.m_hold = {}                            # c_hands of motions
         self.m_shown = shown_parts(self.m_actor.names(), number)
         if number == CHICHI:                        # 0x2D92B0
             self.m_shown |= {*STAFF, FAN}
@@ -151,12 +152,15 @@ class c_body:
     def step(self, fighter):
         """Follow the action of the fighter by one frame, with the hands."""
         action = fighter.m_action
-        record = action.m_segments[action.m_index]['record']
+        record = action.m_records[action.m_index]
         motion = self.m_skeleton.motions(fighter).m_motions[
             record['motion_id'], record['variant']]
-        hands = sample_hands(motion, [action.m_state['sample_time']],
-                             initial=self.m_open)[0]
-        self.m_open = hands['left'], hands['right']
+        if id(motion) not in self.m_hold:           # held, so its id stays
+            self.m_hold[id(motion)] = motion, rules.c_hands(motion)
+        self.m_open = tuple(
+            new if new >= 0 else old for new, old in zip(
+                self.m_hold[id(motion)][1].at(
+                    action.m_state['sample_time']), self.m_open))
         self.m_golden, self.m_flesh = fighter.m_super_form, fighter.m_flesh
         self.m_tint, self.m_line = fighter.m_tint.m_now, fighter.m_line.m_now
         self.m_hands_off = fighter.m_hands_off

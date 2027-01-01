@@ -50,13 +50,12 @@ class c_grabs(dict):
 class c_turns(dict):
     """Every part of a throw goes round, each a bit faster than the last."""
 
-    def get(self, key, default=None):
-        if key[0] not in (226, 526):
-            return default
+    def __init__(self):
         times = [index / 10 for index in range(25)]
-        halves = [(key[1] + 2) * time for time in times]
-        return times, [[0.0, math.sin(half), 0.0, math.cos(half)]
-                       for half in halves]
+        super().__init__({(motion, variant): (times, [
+            [0.0, math.sin((variant + 2) * time), 0.0,
+             math.cos((variant + 2) * time)] for time in times])
+            for motion in (226, 526) for variant in range(32)})
 
 
 def near(one, two, _hit):

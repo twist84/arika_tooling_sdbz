@@ -145,7 +145,7 @@ Some do more than follow the table (`arika/fight/fighter_attacks.py`):
 
 ## Limbs that grow
 
-`arika/fight/limbs.py`. While some blows last, the game changes the scale of bones by
+`arika-rs/arika_rules/src/limbs.rs`. While some blows last, the game changes the scale of bones by
 the frame of the motion: from 1 up to a size, a while like that, and back. Hits
 hang on the same bones, so such blows reach further.
 

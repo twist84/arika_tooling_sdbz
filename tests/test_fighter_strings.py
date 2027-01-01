@@ -34,9 +34,11 @@ class c_lengths(dict):
 
 
 class c_trails(dict):
-    def get(self, key, default=None):
-        return ([0.0, 0.3], [[0.0, 0.0, 0.2], [0.3, 0.0, 3.0]]) if (
-            200 <= key[0] < 600 and key[0] not in range(400, 450)) else default
+    def __init__(self):
+        way = [0.0, 0.3], [[0.0, 0.0, 0.2], [0.3, 0.0, 3.0]]
+        super().__init__({
+            (motion, variant): way for variant in range(32)
+            for motion in (*range(200, 400), *range(450, 600))})
 
 
 class c_player:

@@ -14,12 +14,11 @@ import numpy as np
 
 from arika.formats import builds as releases
 from arika.fight.beams import c_beam, c_beam_kind
-from arika.fight.commands import c_command, c_pad, strength
 from arika.fight.fighter_homing import aim
 from arika.fight.fighter_throws import (
     BOUNCES, CAGED, FLOORED, FLYING, HELD, RIDDEN, SKIPS, SLAMMED, THROWN,
     c_grip)
-from arika.fight.limbs import TIP, grown
+from arika.fight.limbs import TIP
 from arika.fight.native_shot_data import RECORDS
 from arika.fight.native_sound_data import OWN, SHOUTS, VOICE, VOICES
 from arika.fight.native_special_data import (
@@ -37,6 +36,7 @@ from arika.fight.shots import (
     c_under, c_wave, c_wheel, c_whip, c_worn, model)
 from arika.fight.skills import ALL_HITS
 from arika.fight.speech import ANGRY, RESTS, TEASES
+from arika.rules import c_command, c_pad, grown, strength
 from arika.fight.sword import DRAWN, FADES, GLOWS as SHINES, SHEATHED
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8

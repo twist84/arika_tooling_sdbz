@@ -1,8 +1,7 @@
-//! Scalar native MOT2 clock controller.
-//! Matches arika_clock.py c_native_clock exactly.
+//! The clock of a motion: where it is, when it is over, and how much of the
+//! one before is still to be seen. From 0x1B9690 and 0x1B84A0.
 
-use crate::error::{ArikaError, Result};
-use serde::{Deserialize, Serialize};
+type Error = &'static str;
 
 pub const ACTIVE: u32 = 0x01000000;
 pub const PAUSED: u32 = 0x04000000;
@@ -11,7 +10,8 @@ pub const WRAPPED: u32 = 0x08000000;
 pub const REVERSE: u32 = 0x00020000;
 pub const LOOP: u32 = 0x00010000;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// What a clock shows after a tick.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ClockSnapshot {
     pub position: f32,
     pub sample_time: f32,
@@ -30,7 +30,7 @@ pub struct ClockSnapshot {
     pub advanced: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct NativeClock {
     pub frame_period: f32,
     pub start: f32,
@@ -47,6 +47,7 @@ pub struct NativeClock {
 }
 
 impl NativeClock {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         fps: f32,
         frame_count: u16,
@@ -59,7 +60,7 @@ impl NativeClock {
         stop_after: f32,
         scale_channels: usize,
         inherited_blend: Option<(f32, f32)>,
-    ) -> Result<Self> {
+    ) -> Result<Self, Error> {
         if !fps.is_finite()
             || !start_frame.is_finite()
             || !end_frame.is_finite()
@@ -67,19 +68,19 @@ impl NativeClock {
             || !blend.is_finite()
             || !stop_after.is_finite()
         {
-            return Err(ArikaError::Other("nonfinite clock setup".into()));
+            return Err("nonfinite clock setup");
         }
         if fps <= 0.0 || frame_count == 0 {
-            return Err(ArikaError::Other("invalid clock motion timing".into()));
+            return Err("invalid clock motion timing");
         }
 
         let frame_period = 1.0f32 / fps;
         if frame_period <= 0.0 || !frame_period.is_finite() {
-            return Err(ArikaError::Other("invalid float32 frame period".into()));
+            return Err("invalid float32 frame period");
         }
 
         let last = (frame_count - 1) as f32;
-        let start_f = start_frame.max(0.0).min(last);
+        let start_f = start_frame.clamp(0.0, last);
         let end_f = if end_frame < 0.0 {
             last
         } else {
@@ -87,9 +88,7 @@ impl NativeClock {
         };
 
         if end_f < start_f {
-            return Err(ArikaError::Other(
-                "reversed frame range is unsupported".into(),
-            ));
+            return Err("reversed frame range is unsupported");
         }
 
         let start = start_f * frame_period;
@@ -106,11 +105,12 @@ impl NativeClock {
         let mut blend_remaining = blend_total;
         if blend < 0.0 {
             if let Some((total, remaining)) = inherited_blend {
-                if total.is_finite() && remaining.is_finite() && total >= 0.0 && remaining <= total {
+                if total.is_finite() && remaining.is_finite() && total >= 0.0 && remaining <= total
+                {
                     blend_total = total;
                     blend_remaining = remaining;
                 } else {
-                    return Err(ArikaError::Other("invalid inherited blend".into()));
+                    return Err("invalid inherited blend");
                 }
             }
         }
@@ -128,9 +128,7 @@ impl NativeClock {
         }
 
         if (!reverse && start == baseline) || (reverse && end == baseline) {
-            return Err(ArikaError::Other(
-                "unrepresentable clock baseline".into(),
-            ));
+            return Err("unrepresentable clock baseline");
         }
 
         let mut clock = Self {
@@ -348,8 +346,9 @@ mod tests {
 
     #[test]
     fn test_blend_countdown() {
-        let mut clock = NativeClock::new(2.0, 100, 0.0, -1.0, 2.0, 1.0, false, false, -1.0, 0, None)
-            .expect("clock");
+        let mut clock =
+            NativeClock::new(2.0, 100, 0.0, -1.0, 2.0, 1.0, false, false, -1.0, 0, None)
+                .expect("clock");
         clock.flags |= 0x100;
         let state = clock.step(0.25);
         assert_eq!((state.blend_remaining, state.blend_weight), (0.5, 0.5));
@@ -358,4 +357,3 @@ mod tests {
         assert_eq!(state2.flags & 0x100, 0);
     }
 }
-

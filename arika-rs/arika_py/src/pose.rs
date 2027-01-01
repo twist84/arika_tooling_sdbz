@@ -15,11 +15,11 @@ const PATHS: [(&str, i64); 3] = [
     ("scale", pose::SIZE),
 ];
 
-fn item<'py>(from: &Bound<'py, PyAny>, name: &str) -> PyResult<Bound<'py, PyAny>> {
+pub fn item<'py>(from: &Bound<'py, PyAny>, name: &str) -> PyResult<Bound<'py, PyAny>> {
     from.get_item(name)
 }
 
-fn sized<const N: usize>(value: &Bound<'_, PyAny>) -> PyResult<[f64; N]> {
+pub fn sized<const N: usize>(value: &Bound<'_, PyAny>) -> PyResult<[f64; N]> {
     if value.len()? != N {
         return Err(wrong("invalid pose component"));
     }
@@ -111,22 +111,10 @@ fn sample_native_track(from: &Bound<'_, PyAny>, time: f64, path: &str) -> PyResu
     })
 }
 
-/// The turns of one bone, for who samples them in each frame.
-#[pyclass(name = "c_turns", frozen, module = "arika.rules")]
-struct PyTurns(Track<4>);
-
-#[pymethods]
-impl PyTurns {
-    #[new]
-    fn new(times: Vec<f64>, values: Vec<Bound<'_, PyAny>>) -> PyResult<Self> {
-        let values = values.iter().map(sized).collect::<PyResult<Vec<_>>>()?;
-        Track::new(times, values).map(Self).map_err(wrong)
-    }
-
-    fn at(&self, time: f64) -> PyResult<(f64, f64, f64, f64)> {
-        let [x, y, z, w] = self.0.at(time as f32).map_err(wrong)?;
-        Ok((x, y, z, w))
-    }
+/// The rotations of one bone at some times.
+pub fn turns(times: Vec<f64>, values: &[Bound<'_, PyAny>]) -> PyResult<Track<4>> {
+    let values = values.iter().map(sized).collect::<PyResult<Vec<_>>>()?;
+    Track::new(times, values).map_err(wrong)
 }
 
 #[pyfunction]
@@ -352,7 +340,6 @@ impl PyNativePose {
 
 pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PyNativePose>()?;
-    module.add_class::<PyTurns>()?;
     module.add_function(wrap_pyfunction!(lerp_vector, module)?)?;
     module.add_function(wrap_pyfunction!(blend_quaternion, module)?)?;
     module.add_function(wrap_pyfunction!(sample_native_track, module)?)?;

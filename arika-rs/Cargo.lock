@@ -76,6 +76,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "arika_core",
+ "arika_rules",
  "clap",
  "hex",
  "serde_json",
