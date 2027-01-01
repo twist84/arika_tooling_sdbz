@@ -43,7 +43,8 @@ PLAIN, CHOSEN, GLOW = (tuple(part / 255 for part in color) for color in (
 MIDDLE_LEFT, MIDDLE_RIGHT = 4, 5
 TICK, STOPS, STAMPED_ON = (7, 0x11), (7, 0x12), (7, 8)
 CHALLENGE = ("If you win you'll get double", "the EXP,but if you're defeated",
-             "you'll lose it all.Do you still", 'want to accept the challenge?')
+             "you'll lose it all.Do you still",
+             'want to accept the challenge?')
 OPENS, ANSWERS, CHALLENGE_MUSIC = 101, 134, 30
 MIDDLE_TOP, MIDDLE_BELOW = 2, 7
 TEXTURES = {
