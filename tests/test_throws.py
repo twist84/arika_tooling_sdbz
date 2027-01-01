@@ -14,6 +14,7 @@ from arika.fight.fighter import (
     ATTACK, BACK, FALL, GUARD, HEAVY, JUMP, LIGHT, RECOVER,
     STAND, c_fighter, c_moves, step_match)
 from arika.fight.fighter_throws import GRABS, HELD, THROWS
+from arika.rules import BOUNCING
 from test_hits import a_hit, c_lengths
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
@@ -225,7 +226,7 @@ class c_throw_tests(unittest.TestCase):
                 words(at, 4)))
             self.assertEqual(wanted, {state for state in range(83)
                                       if mask >> state & 1} - {31})
-        for index, bounce in enumerate(reactions.BOUNCES):
+        for index, bounce in enumerate(BOUNCING):
             for one, two in zip(bounce, words(0x4A0D90 + 12 * index, 3, 'f')):
                 self.assertAlmostEqual(one, two, 5)
         for index, strike in enumerate(throws._STRIKES):

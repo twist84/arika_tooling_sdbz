@@ -14,7 +14,6 @@ import numpy as np
 
 from arika.formats import builds as releases
 from arika.fight.beams import c_beam, c_beam_kind
-from arika.fight.fighter_homing import aim
 from arika.fight.fighter_throws import (
     BOUNCES, CAGED, FLOORED, FLYING, HELD, RIDDEN, SKIPS, SLAMMED, THROWN,
     c_grip)
@@ -333,8 +332,8 @@ def dive(fighter, slot):
             if frame >= 11:
                 phase = 2
                 pitch = max(math.radians(-30), min(
-                    math.radians(45), aim(fighter)[0]))
-                yaw, fighter.m_angle = fighter.m_angle, aim(fighter)[1]
+                    math.radians(45), fighter.aim()[0]))
+                yaw, fighter.m_angle = fighter.m_angle, fighter.aim()[1]
                 along(fighter, pitch, 3.0, 0.1)
                 fighter.m_angle, fighter.m_tumble = yaw, pitch
                 fighter.sound(22, VOICE)
@@ -1925,7 +1924,7 @@ def charge(fighter, heavy):
             phase, left = 10, lasts
             fly.m_still = fly.m_waits = 0
             fly.m_left, fly.m_goes = times, True
-            pitch, yaw = aim(fighter)
+            pitch, yaw = fighter.aim()
             if first:
                 pitch = max(-math.pi / 4, min(math.pi / 4, pitch))
             fighter.m_angle, fighter.m_tumble = yaw, pitch
@@ -2076,7 +2075,7 @@ def ride(fighter, _heavy):
                 continue
             held = curve if computer else fighter.m_seen[0][1]
             if held & 15 in RIDE_WAYS and not held & GUARD:
-                goal = wrap(aim(fighter)[1] + math.radians(
+                goal = wrap(fighter.aim()[1] + math.radians(
                     RIDE_WAYS[held & 15]))
                 off = math.fmod(goal - way, math.tau)   # so it may overshoot
                 way = goal if abs(off) <= RIDE_TURNS else (
@@ -2104,7 +2103,7 @@ def ride(fighter, _heavy):
                 waits = 25
                 shoot(fighter, c_seeker, 0x4ADD90 + 72 * (
                     not pressed & LIGHT), HEAD, (1.3, -1.7, 0.0), hits=hits,
-                    turn=aim(fighter)[1] - way, look='e09248')
+                    turn=fighter.aim()[1] - way, look='e09248')
                 fighter.sound(37)
         elif fighter.m_action.m_finished:
             fighter.come_to_rest()
@@ -2975,7 +2974,7 @@ def leap_kick(fighter, heavy):
                 button = LIGHT if delay <= 0 else 0
             if button:
                 phase = 20
-                pitch, yaw = aim(fighter)
+                pitch, yaw = fighter.aim()
                 fighter.m_angle, fighter.m_tumble = yaw, pitch
                 along(fighter, pitch, DIVES, 0.0)
                 fighter.m_pull = [0.0] * 3
@@ -4612,13 +4611,13 @@ def endive(fighter, _heavy):
             continue
         if phase in (1, 5, 9):
             if phase > 1:
-                fighter.m_tumble, fighter.m_angle = aim(fighter)
+                fighter.m_tumble, fighter.m_angle = fighter.aim()
             phase += 1
         if phase in (2, 6, 10):
             if fighter.m_action.frame < 11:
                 continue
             phase, time, again = phase + 1, 0, 0
-            pitch, yaw = aim(fighter)
+            pitch, yaw = fighter.aim()
             near, far = fighter.m_seen[0]
             if near & (LIGHT | HEAVY):
                 if far & 0xF in SIDES:
@@ -5039,7 +5038,7 @@ def giant(fighter, _heavy):
                 fighter.stop_time('Head')
         elif phase == 1:
             phase = 2
-            pitch, fighter.m_angle = aim(fighter)
+            pitch, fighter.m_angle = fighter.aim()
             fighter.m_tumble, fighter.m_careful = pitch, True
             along(fighter, pitch, 3.5, 0.0)
             fighter.play(arms.m_slot, 1, 0.0)
@@ -6265,7 +6264,7 @@ def _steer(fighter):
     way = AHEAD if fighter.m_computer else fighter.m_seen[0][1] & 0xF
     if way not in STEERS:
         return
-    goal = _around(aim(fighter)[1] + math.pi / 4 * STEERS[way])
+    goal = _around(fighter.aim()[1] + math.pi / 4 * STEERS[way])
     if any(abs(part) > 1e-5 for part in fighter.m_speed):
         now = math.atan2(fighter.m_speed[0], fighter.m_speed[2])
         off = _around(goal - now)
@@ -6379,7 +6378,7 @@ def wheel(fighter, _heavy):
         way = 0 if fighter.m_computer else fighter.m_seen[0][1] & 0xF
         x = z = 0.0
         if way:
-            yaw = aim(fighter)[1] + math.pi / 4 * STEERS.get(way, 0)
+            yaw = fighter.aim()[1] + math.pi / 4 * STEERS.get(way, 0)
             x, z = (WHEEL_LEADS * math.sin(yaw), WHEEL_LEADS * math.cos(yaw))
         fighter.m_speed = [x, rises, z]
 

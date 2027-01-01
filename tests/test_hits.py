@@ -14,10 +14,13 @@ from arika.fight import native_hit_data as data
 from arika.fight.fighter import (
     AHEAD, BACK, DOWN, GUARD, JUMP, LIGHT, UP, c_fighter, c_moves)
 from arika.formats.hits import c_hit, c_hits
-from arika.rules import touch
+from arika import rules
+from arika.rules import c_mover, touch
 from arika.stage.stage_walls import c_stop
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
+KINDS = {6: 'fly', 7: 'fly', 12: 'fly', 17: 'land', 18: 'on_wall',
+         19: 'off_floor', 22: 'floored'}
 
 
 def a_hit(kind=0, block=0, damage=4, launch=0, push=1, rise=45, stop=3, stun=2,
@@ -205,10 +208,10 @@ class c_reaction_tests(unittest.TestCase):
         """The reactions the second one goes through."""
         seen = []
         for _frame in range(frames):
-            react = fighters[1].m_attack
+            kind = KINDS.get(fighters[1].m_reaction)
             if fighters[1].m_state == fight.HIT and (
-                    not seen or seen[-1] != react.__name__):
-                seen.append(react.__name__)
+                    not seen or seen[-1] != kind):
+                seen.append(kind)
             play(fighters)
         return seen
 
@@ -330,19 +333,19 @@ class c_reaction_tests(unittest.TestCase):
     @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
     def test_walls_beside_the_original_code(self):
         from fighter_oracle import compare
-        from arika.fight import fighter_reactions as reactions
         elf, seen = Path(ELF).read_bytes(), []
 
-        def noted(name):
-            script = getattr(reactions, name)
+        def enter(fighter, state, argument=None):
+            if state == fight.HIT:
+                seen.append(KINDS.get(argument[0]))
+            return enters(fighter, state, argument)
 
-            def note(*arguments):
-                if name != 'yield_to' or arguments[-1]:
-                    seen.append(name)
-                return script(*arguments)
-            return note
-        with patch.multiple(reactions, **{name: noted(name) for name in (
-                'on_wall', 'off_floor', 'yield_to')}):
+        def drift_against(fighter):
+            seen.append('pushes the other')
+            c_mover.drift_against(fighter)
+        enters = fight.c_fighter.enter
+        with patch.object(fight.c_fighter, 'enter', enter), patch.object(
+                fight.c_fighter, 'drift_against', drift_against, create=True):
             for seed, numbers, half, flags in (
                     (6, (1, 3), 40, 0), (8, (12, 2), 40, 0),
                     (16, (9, 26), 40, 0x80), (10, (12, 2), 16, 0),
@@ -361,7 +364,8 @@ class c_reaction_tests(unittest.TestCase):
                 compare(elf, numbers, seed, 300, ((-9, 0, 0), (9, 0, 0)),
                         c_lengths(), hits=c_blows(make), meets=near,
                         wall=room(half, flags))
-        self.assertEqual(set(seen), {'on_wall', 'off_floor', 'yield_to'})
+        self.assertLessEqual(
+            {'on_wall', 'off_floor', 'pushes the other'}, set(seen))
 
     @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
     def test_the_numbers_of_the_game(self):
@@ -373,11 +377,11 @@ class c_reaction_tests(unittest.TestCase):
         self.assertEqual(data.DAMAGE, tuple(
             words(0x49B834 + 132 * index, 5)[4]
             for index in range(len(data.DAMAGE))))
-        self.assertEqual(data.STUNS, words(0x4A0960, 16))
-        self.assertEqual(data.GUARD_STUNS, words(0x4A09A0, 16))
+        self.assertEqual(tuple(rules.STUNS), words(0x4A0960, 16))
+        self.assertEqual(tuple(rules.GUARD_STUNS), words(0x4A09A0, 16))
         for at, table in (
-                (0x4A0690, data.PUSHES), (0x4A0710, data.GUARD_PUSHES),
-                (0x4A0170, data.LAUNCHES[:16])):
+                (0x4A0690, rules.PUSHES), (0x4A0710, rules.GUARD_PUSHES),
+                (0x4A0170, rules.LAUNCHES)):
             np.testing.assert_allclose(np.ravel(table), words(
                 at, 2 * len(table), 'f'), atol=1e-5)
         for number, frames in data.STOPS.items():

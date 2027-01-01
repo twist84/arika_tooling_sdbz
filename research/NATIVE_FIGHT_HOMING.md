@@ -1,7 +1,7 @@
 # The homing attack
 
 Guard with light (state 26) or heavy (27), pressed at most a frame apart: one
-flies at the opponent and strikes. `arika/fight/fighter_homing.py` plays it;
+flies at the opponent and strikes. `arika-rs/arika_rules/src/homing.rs` plays it;
 `tests/fighter_oracle.py` compares it with the EU-beta ELF frame by frame.
 
 ## Asking for it

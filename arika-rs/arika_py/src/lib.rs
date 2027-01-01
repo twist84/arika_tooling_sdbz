@@ -1,7 +1,7 @@
 //! The Python module `arika.rules`: what `arika_rules` has, under the names
 //! that the Python code uses. Nothing is decided here.
 mod action;
-mod blows;
+mod actor;
 mod bones;
 mod buttons;
 mod commands;
@@ -9,6 +9,7 @@ mod convert;
 mod gauges;
 mod mover;
 mod pose;
+mod scripts;
 mod walls;
 
 use pyo3::prelude::*;
@@ -16,12 +17,13 @@ use pyo3::prelude::*;
 #[pymodule]
 fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     action::add(module)?;
-    blows::add(module)?;
+    actor::add(module)?;
     bones::add(module)?;
     buttons::add(module)?;
     commands::add(module)?;
     gauges::add(module)?;
     mover::add(module)?;
     pose::add(module)?;
+    scripts::add(module)?;
     walls::add(module)
 }

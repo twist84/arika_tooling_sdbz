@@ -5,10 +5,11 @@
 //! script: that does not go on in the next frame.
 use std::f64::consts::{FRAC_PI_2, TAU};
 
+use crate::actor::{Actor, Channel, Shout, Sword};
 use crate::buttons::{AHEAD, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP};
 use crate::mover::{AIR, GROUND, HOVERING};
 use crate::script::frame;
-use crate::space::{length, Point};
+use crate::space::length;
 use crate::strings::{string, Next, String, ANY};
 
 /// States that blows lead to.
@@ -25,101 +26,6 @@ const GOKU_TURNS: f64 = TAU / 15.0;
 const BUU_TURNS: f64 = TAU / 21.0;
 /// How long the heavy blow of 22 is held, for each level of it: 0x4963A8.
 const HELD: [i64; 2] = [31, 56];
-
-/// Where a sound comes from: the common ones, those of a fighter, its voice.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Channel {
-    Common,
-    Own,
-    Voice,
-}
-
-/// What is asked of a sword.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Sword {
-    Sheathed = 1,
-    Drawn = 2,
-    Glows = 0x40,
-    Fades = 0x80,
-}
-
-/// What one shouts: when a ki blast begins, and in a dash.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Shout {
-    Shoots = 0,
-    Dashes = 1,
-}
-
-/// What a script needs of its fighter.
-pub trait Actor: Send + Sync {
-    fn number(&self) -> i64;
-    /// The last frame of a kind of blows.
-    fn ends(&self, kind: usize) -> i64;
-    /// Of the motion that plays: its frame, its place in the action, and
-    /// whether the action is over.
-    fn frame(&self) -> i64;
-    fn part(&self) -> i64;
-    fn is_finished(&self) -> bool;
-    fn play(&self, slot: i64, index: usize, blend: f64);
-    fn advance(&self);
-    fn drift(&self);
-    fn halt(&self);
-    fn face(&self);
-    fn turn(&self, most: f64);
-    fn turn_by(&self, angle: f64);
-    fn turn_round(&self);
-    fn spin(&self);
-    fn angle(&self) -> f64;
-    fn ahead(&self) -> Point;
-    fn aside(&self) -> f64;
-    fn toward_opponent(&self, widest: Option<f64>) -> Point;
-    fn jump_ahead(&self, far: f64);
-    fn follow_motion(&self, part: f64, angle: f64);
-    fn lands(&self, hovered: bool) -> bool;
-    fn come_to_rest(&self);
-    fn enter(&self, state: i64);
-    fn goes_on_with(&self, kind: i64) -> bool;
-    fn stance(&self) -> i64;
-    fn set_stance(&self, stance: i64);
-    fn is_grounded(&self) -> bool;
-    fn speed(&self) -> Point;
-    fn set_speed(&self, speed: Point);
-    fn drag(&self) -> Point;
-    fn set_drag(&self, drag: Point);
-    fn set_pull(&self, pull: Point);
-    fn set_still(&self, still: bool);
-    fn set_careful(&self, careful: bool);
-    /// The next blow moves by its motion again.
-    fn set_forgets(&self, forgets: bool);
-    /// Strings whistle before each hit.
-    fn set_whistling(&self, whistling: bool);
-    /// It may break off the blow.
-    fn set_free(&self, free: bool);
-    /// Which hit of the motion counts first.
-    fn set_level(&self, level: i64);
-    fn tumble(&self) -> f64;
-    fn set_tumble(&self, angle: f64);
-    fn holds(&self, button: u32) -> bool;
-    fn pressed(&self, buttons: u32) -> u32;
-    /// For how many frames only ahead was held.
-    fn forward(&self) -> i64;
-    /// Count these buttons in their order from the next frame on. Of the lists
-    /// in `far` directions count as seen from far.
-    fn expect(&self, lists: &[&[u32]], far: &[usize]);
-    fn count(&self, list: usize) -> usize;
-    fn forget_presses(&self);
-    fn sound(&self, number: i64, channel: Channel);
-    fn shout(&self, what: Shout);
-    fn has_sword(&self) -> bool;
-    /// Once the motion is that far.
-    fn sword(&self, what: Sword, frame: i64);
-    fn set_fan(&self, open: bool);
-    /// The left hand of 23 flies.
-    fn set_left_hand_off(&self, off: bool);
-    fn shoot(&self, heavy: bool);
-    /// The first frame of the first hit of the motion.
-    fn first_hit(&self) -> Option<i64>;
-}
 
 /// 0x1CD1B0: which blow it is, by what came before, stance and buttons.
 pub async fn blow<A: Actor>(one: A, was_dashing: bool) {

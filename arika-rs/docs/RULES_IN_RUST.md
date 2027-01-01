@@ -14,7 +14,8 @@ each rule is in one place.
 | What the buttons ask for: dashes, jumps, walks, lists of presses | `arika/fight/fighter.py` | `buttons.rs` |
 | Health, ki, the super gauge, damage, what the skills of a card do | `arika/fight/fighter.py`, `skills.py` | `gauges.rs`, `skills.rs` |
 | Blows and their strings | `arika/fight/fighter_attacks.py`, `fighter_strings.py` | `blows.rs`, `strings.rs`, `script.rs` |
-| Reactions, throws, homing attacks, special moves, shots, the states of a fighter | `arika/fight` | next |
+| Reactions to hits, the homing attack | `arika/fight/fighter_reactions.py`, `fighter_homing.py` | `reactions.rs`, `homing.rs` |
+| Throws, special moves, shots, the states of a fighter | `arika/fight` | next |
 | The match, rounds, the computer, the camera | `arika/fight` | |
 | Menus, screens, boot, files, the scene editor | `arika/menu`, `arika/screens`, `arika/boot`, `arika/formats`, `arika/editor` | stay in Python |
 
@@ -27,7 +28,7 @@ How a layer moves:
 
 A move is a script that stops once in a frame: in Python a generator, in Rust an `async`
 function that waits for `script::frame()`. It asks things of its fighter by the trait
-`blows::Actor`, which `arika_py` answers from the Python object while that is there.
+`actor::Actor`, which `arika_py` answers from the Python object while that is there.
 
 Floats are rounded in the same order as before. Two things to know:
 

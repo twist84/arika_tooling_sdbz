@@ -131,7 +131,7 @@ impl PyMover {
         })
     }
 
-    fn mover(&self, py: Python<'_>) -> PyResult<Mover> {
+    pub fn mover(&self, py: Python<'_>) -> PyResult<Mover> {
         let of = |list: &Py<PyList>| numbers(list.bind(py));
         Ok(Mover {
             position: of(&self.position)?,
@@ -325,6 +325,12 @@ impl PyMover {
         Ok(now(me)?.above(opponent(me)?.last))
     }
 
+    /// 0x302750: how steep and where the opponent was a frame ago.
+    fn aim(me: &Bound<'_, Self>) -> PyResult<(f64, f64)> {
+        let (one, other) = (now(me)?, opponent(me)?);
+        Ok((one.above(other.last), one.bearing(other.last)))
+    }
+
     /// 0x1E37B0
     fn is_behind(me: &Bound<'_, Self>) -> PyResult<bool> {
         let other = other(me)?;
@@ -419,6 +425,23 @@ impl PyMover {
             Self::land(me)?;
         }
         Ok(())
+    }
+
+    /// 0x318470, 0x1DF110: with a wall behind one stays, and the opponent goes
+    /// back in its place.
+    fn drift_against(me: &Bound<'_, Self>) -> PyResult<()> {
+        let (py, before) = (me.py(), now(me)?.position);
+        Self::drift(me, false)?;
+        let went = now(me)?.position;
+        me.borrow_mut().position = list(py, before)?;
+        let other = me.getattr("m_other")?;
+        let other = other.cast::<Self>()?;
+        let mut place = now(other)?.position;
+        for axis in [0, 2] {
+            place[axis] += before[axis] - went[axis];
+        }
+        change(py, &other.borrow().position, place)?;
+        Self::settle(other).map(|_| ())
     }
 
     /// 0x1DCD30: around where the opponent is now, by an angle each frame.

@@ -37,7 +37,7 @@ pub struct Build {
 }
 
 /// A fighter as something that moves.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Mover {
     /// The middle of its body, and where that was in the last frame.
     pub position: Point,
@@ -321,10 +321,10 @@ pub fn push_apart(movers: [&Mover; 2], builds: [Build; 2]) -> Option<[[f64; 2]; 
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn mover(x: f64, z: f64) -> Mover {
+    pub fn mover(x: f64, z: f64) -> Mover {
         Mover {
             position: [x, 6.0, z],
             last: [x, 6.0, z],

@@ -1,0 +1,697 @@
+//! `arika_rules::actor`, as a `c_fighter` of Python answers it.
+//!
+//! What a script asks of its fighter goes to the Python object, by the name
+//! that it has there. That ends as soon as the whole fighter is in Rust.
+use std::sync::{Arc, Mutex, PoisonError};
+
+use arika_rules::actor::{Actor, Channel, Glow, Next, Question, Shout, Sword};
+use arika_rules::mover::Mover;
+use arika_rules::space::Point;
+use pyo3::call::PyCallArgs;
+use pyo3::conversion::FromPyObjectOwned;
+use pyo3::exceptions::PyReferenceError;
+use pyo3::prelude::*;
+use pyo3::types::{PyDict, PyList, PySet, PyTuple, PyWeakrefReference};
+
+use crate::convert::numbers;
+use crate::mover::PyMover;
+
+/// What went wrong first in a script.
+#[derive(Clone, Default)]
+pub struct Trouble(Arc<Mutex<Option<PyErr>>>);
+
+impl Trouble {
+    fn is_there(&self) -> bool {
+        self.0.lock().is_ok_and(|error| error.is_some())
+    }
+
+    fn set(&self, error: PyErr) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
+    }
+
+    /// Raise it, once.
+    pub fn check(&self) -> PyResult<()> {
+        let error = self.0.lock().ok().and_then(|mut error| error.take());
+        error.map_or(Ok(()), Err)
+    }
+}
+
+/// A fighter, which does not live longer because of its script.
+pub struct Fighter {
+    who: Py<PyWeakrefReference>,
+    trouble: Trouble,
+}
+
+fn next_state(py: Python<'_>, next: Next) -> PyResult<Py<PyAny>> {
+    const HIT: i64 = 36;
+    Ok(match next {
+        Next::State(state) => state.into_pyobject(py)?.into_any().unbind(),
+        Next::With(state, what) => (state, what).into_pyobject(py)?.into_any().unbind(),
+        Next::Hit(kind, then, damage) => {
+            let reaction = (HIT, (kind, then, damage));
+            reaction.into_pyobject(py)?.into_any().unbind()
+        }
+    })
+}
+
+/// What a fighter asks before it chooses what to do.
+#[pyclass(name = "c_question", frozen, module = "arika.rules")]
+struct PyQuestion {
+    question: Question<Fighter>,
+    who: Fighter,
+}
+
+#[pymethods]
+impl PyQuestion {
+    fn __call__(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
+        let next = (self.question)(&self.who);
+        self.who.trouble.check()?;
+        next.map(|next| next_state(py, next)).transpose()
+    }
+}
+
+impl Fighter {
+    pub fn new(who: &Bound<'_, PyAny>, trouble: Trouble) -> PyResult<Self> {
+        Ok(Self {
+            who: PyWeakrefReference::new(who)?.unbind(),
+            trouble,
+        })
+    }
+
+    /// Once something went wrong nothing else happens until the frame ends.
+    fn with<T: Default>(&self, what: impl FnOnce(&Bound<'_, PyAny>) -> PyResult<T>) -> T {
+        if self.trouble.is_there() {
+            return T::default();
+        }
+        let done = Python::attach(|py| {
+            let who = self.who.bind(py).upgrade();
+            what(&who.ok_or_else(|| PyReferenceError::new_err("the fighter is gone"))?)
+        });
+        done.unwrap_or_else(|error| {
+            self.trouble.set(error);
+            T::default()
+        })
+    }
+
+    fn get<T: Default + for<'py> FromPyObjectOwned<'py>>(&self, name: &str) -> T {
+        self.with(|who| who.getattr(name)?.extract().map_err(Into::into))
+    }
+
+    fn set<T: for<'py> IntoPyObject<'py>>(&self, name: &str, value: T) {
+        self.with(|who| who.setattr(name, value));
+    }
+
+    fn call<T: Default + for<'py> FromPyObjectOwned<'py>>(
+        &self,
+        name: &str,
+        with: impl for<'py> PyCallArgs<'py>,
+    ) -> T {
+        self.with(|who| who.call_method1(name, with)?.extract().map_err(Into::into))
+    }
+
+    /// For what gives nothing back that counts.
+    fn tell(&self, name: &str, with: impl for<'py> PyCallArgs<'py>) {
+        self.with(|who| who.call_method1(name, with).map(|_| ()));
+    }
+
+    fn action<T: Default + for<'py> FromPyObjectOwned<'py>>(&self, name: &str) -> T {
+        self.with(|who| {
+            let action = who.getattr("m_action")?;
+            action.getattr(name)?.extract().map_err(Into::into)
+        })
+    }
+
+    fn place(&self, name: &str) -> Point {
+        self.with(|who| numbers(&who.getattr(name)?))
+    }
+
+    fn set_place(&self, name: &str, place: Point) {
+        self.with(|who| who.setattr(name, PyList::new(who.py(), place)?));
+    }
+}
+
+impl Actor for Fighter {
+    fn number(&self) -> i64 {
+        self.with(|who| who.getattr("m_moves")?.getattr("m_number")?.extract())
+    }
+
+    fn ends(&self, kind: usize) -> i64 {
+        self.with(|who| {
+            who.getattr("m_moves")?
+                .getattr("m_ends")?
+                .get_item(kind)?
+                .extract()
+        })
+    }
+
+    fn frame(&self) -> i64 {
+        self.action("frame")
+    }
+
+    fn part(&self) -> i64 {
+        self.action("m_index")
+    }
+
+    fn is_finished(&self) -> bool {
+        self.action("m_finished")
+    }
+
+    fn play(&self, slot: i64, index: usize, blend: f64) {
+        self.tell("play", (slot, index, blend));
+    }
+
+    fn advance_by(&self, speed: f64) {
+        self.tell("advance", (speed,));
+    }
+
+    fn drift(&self) {
+        self.tell("drift", ());
+    }
+
+    fn halt(&self) {
+        self.tell("halt", ());
+    }
+
+    fn face(&self) {
+        self.tell("face", ());
+    }
+
+    fn turn(&self, most: f64) {
+        self.tell("turn", (most,));
+    }
+
+    fn turn_by(&self, angle: f64) {
+        self.tell("turn_by", (angle,));
+    }
+
+    fn turn_round(&self) {
+        self.tell("turn_round", ());
+    }
+
+    fn spin(&self) {
+        self.tell("spin", ());
+    }
+
+    fn angle(&self) -> f64 {
+        self.get("m_angle")
+    }
+
+    fn ahead(&self) -> Point {
+        self.call::<(f64, f64, f64)>("ahead", ()).into()
+    }
+
+    fn aside(&self) -> f64 {
+        self.call("aside", ())
+    }
+
+    fn toward_opponent(&self, widest: Option<f64>) -> Point {
+        self.call("toward_opponent", (widest,))
+    }
+
+    fn jump_ahead(&self, far: f64) {
+        self.tell("jump_ahead", (far,));
+    }
+
+    fn follow_motion(&self, part: f64, angle: f64) {
+        self.tell("follow_motion", (part, angle));
+    }
+
+    fn lands(&self, hovered: bool) -> bool {
+        self.call("lands", (hovered,))
+    }
+
+    fn come_to_rest(&self) {
+        self.tell("come_to_rest", ());
+    }
+
+    fn enter(&self, state: i64) {
+        self.tell("enter", (state,));
+    }
+
+    fn goes_on_with(&self, kind: i64) -> bool {
+        self.call("goes_on_with", (kind,))
+    }
+
+    fn stance(&self) -> i64 {
+        self.get("m_stance")
+    }
+
+    fn set_stance(&self, stance: i64) {
+        self.set("m_stance", stance);
+    }
+
+    fn is_grounded(&self) -> bool {
+        self.get("m_grounded")
+    }
+
+    fn speed(&self) -> Point {
+        self.place("m_speed")
+    }
+
+    fn set_speed(&self, speed: Point) {
+        self.set_place("m_speed", speed);
+    }
+
+    fn drag(&self) -> Point {
+        self.place("m_drag")
+    }
+
+    fn set_drag(&self, drag: Point) {
+        self.set_place("m_drag", drag);
+    }
+
+    fn set_pull(&self, pull: Point) {
+        self.set_place("m_pull", pull);
+    }
+
+    fn set_still(&self, still: bool) {
+        self.set("m_still", still);
+    }
+
+    fn set_careful(&self, careful: bool) {
+        self.set("m_careful", careful);
+    }
+
+    fn set_forgets(&self, forgets: bool) {
+        self.set("m_forgets", forgets);
+    }
+
+    fn set_whistling(&self, whistling: bool) {
+        self.set("m_whistling", whistling);
+    }
+
+    fn set_free(&self, free: bool) {
+        self.set("m_free", free);
+    }
+
+    fn set_level(&self, level: i64) {
+        self.set("m_level", level);
+    }
+
+    fn tumble(&self) -> f64 {
+        self.get("m_tumble")
+    }
+
+    fn set_tumble(&self, angle: f64) {
+        self.set("m_tumble", angle);
+    }
+
+    fn holds(&self, button: u32) -> bool {
+        self.call("holds", (button,))
+    }
+
+    fn pressed(&self, buttons: u32) -> u32 {
+        self.call("pressed", (buttons,))
+    }
+
+    fn forward(&self) -> i64 {
+        self.get("m_forward")
+    }
+
+    fn expect(&self, lists: &[&[u32]], far: &[usize]) {
+        self.with(|who| {
+            let lists = lists.iter().map(|list| PyTuple::new(who.py(), *list));
+            let lists = lists.collect::<PyResult<Vec<_>>>()?;
+            let how = PyDict::new(who.py());
+            how.set_item("far", far.to_vec())?;
+            let lists = PyTuple::new(who.py(), lists)?;
+            who.call_method("expect", lists, Some(&how)).map(|_| ())
+        });
+    }
+
+    /// None are left to count once the blow is over.
+    fn count(&self, list: usize) -> usize {
+        self.with(|who| {
+            let lists = who.getattr("m_presses")?;
+            if list >= lists.len()? {
+                return Ok(0);
+            }
+            lists.get_item(list)?.getattr("m_count")?.extract()
+        })
+    }
+
+    fn forget_presses(&self) {
+        self.with(|who| {
+            for list in who.getattr("m_presses")?.try_iter()? {
+                list?.setattr("m_count", 0)?;
+            }
+            Ok(())
+        });
+    }
+
+    fn sound(&self, number: i64, channel: Channel) {
+        let channel = match channel {
+            Channel::Common => "common",
+            Channel::Own => "own",
+            Channel::Voice => "voice",
+            Channel::Cry => "cry",
+        };
+        self.tell("sound", (number, channel));
+    }
+
+    fn shout(&self, what: Shout) {
+        self.tell("shout", (what as i64,));
+    }
+
+    fn has_sword(&self) -> bool {
+        self.with(|who| Ok(!who.getattr("m_sword")?.is_none()))
+    }
+
+    fn sword(&self, what: Sword, frame: i64) {
+        self.tell("sword", (what as i64, frame));
+    }
+
+    fn set_fan(&self, open: bool) {
+        self.set("m_fan", open);
+    }
+
+    fn set_left_hand_off(&self, off: bool) {
+        self.with(|who| who.setattr("m_hands_off", PySet::new(who.py(), off.then_some("L"))?));
+    }
+
+    fn shoot(&self, heavy: bool) {
+        self.tell("shoot", (i64::from(heavy),));
+    }
+
+    fn first_hit(&self) -> Option<i64> {
+        self.with(|who| {
+            let hits = who.call_method0("hits")?;
+            if hits.len()? == 0 {
+                return Ok(None);
+            }
+            hits.get_item(0)?.getattr("m_first")?.extract().map(Some)
+        })
+    }
+
+    fn state(&self) -> i64 {
+        self.get("m_state")
+    }
+
+    fn has_opponent(&self) -> bool {
+        self.with(|who| Ok(!who.getattr("m_other")?.is_none()))
+    }
+
+    fn opponent(&self) -> (Mover, i64) {
+        self.with(|who| {
+            let other = who.getattr("m_other")?;
+            let mover = other.cast::<PyMover>()?.borrow().mover(who.py())?;
+            Ok((mover, other.getattr("m_state")?.extract()?))
+        })
+    }
+
+    fn mover(&self) -> Mover {
+        self.with(|who| who.cast::<PyMover>()?.borrow().mover(who.py()))
+    }
+
+    fn follow(&self, slot: i64, index: usize, blend: f64) {
+        self.with(|who| {
+            let other = who.getattr("m_other")?;
+            who.call_method1("follow", (other, slot, index, blend))
+                .map(|_| ())
+        });
+    }
+
+    fn drift_against(&self) {
+        self.tell("drift_against", ());
+    }
+
+    fn set_angle(&self, angle: f64) {
+        self.set("m_angle", angle);
+    }
+
+    fn is_walled(&self) -> bool {
+        self.get("m_walled")
+    }
+
+    fn wall(&self) -> Option<(Point, i64)> {
+        self.with(|who| {
+            let side = who.getattr("m_side")?;
+            if side.is_none() {
+                return Ok(None);
+            }
+            let normal = side.getattr_opt("m_normal")?;
+            let flags = side.getattr_opt("m_flags")?;
+            Ok(Some((
+                normal.map_or(Ok([0.0, 1.0, 0.0]), |normal| numbers(&normal))?,
+                flags.map_or(Ok(0), |flags| flags.extract())?,
+            )))
+        })
+    }
+
+    fn slams_on_wall(&self) -> bool {
+        self.with(|who| {
+            who.call_method1("slams", (0, who.getattr("m_side")?))?
+                .is_truthy()
+        })
+    }
+
+    fn slams_on_floor(&self) -> bool {
+        self.with(|who| {
+            who.call_method1("slams", (1, who.getattr("m_ground")?))?
+                .is_truthy()
+        })
+    }
+
+    fn forget_wall_slam(&self) {
+        self.with(|who| who.getattr("m_slams")?.set_item(0, false));
+    }
+
+    fn set_next(&self, next: Next) {
+        self.with(|who| who.setattr("m_next", next_state(who.py(), next)?));
+    }
+
+    fn set_after(&self, frames: i64) {
+        self.set("m_after", frames);
+    }
+
+    fn on_choose(&self, question: Question<Self>) {
+        self.with(|who| {
+            let asked = Self::new(who, self.trouble.clone())?;
+            let question = PyQuestion {
+                question,
+                who: asked,
+            };
+            who.setattr("m_next", Py::new(who.py(), question)?)
+        });
+    }
+
+    fn goes_on(&self) -> Option<i64> {
+        self.call("goes_on", ())
+    }
+
+    fn homes(&self, state: i64) -> bool {
+        self.with(|who| Ok(!who.call_method1("homing", ((state,),))?.is_none()))
+    }
+
+    fn how_to_escape(&self) -> Option<i64> {
+        self.call("how_to_escape", ())
+    }
+
+    fn how_to_rise(&self) -> i64 {
+        self.call("how_to_rise", ())
+    }
+
+    fn leaves_catching(&self, jumps: bool) -> Option<i64> {
+        self.call("leaves_catching", (jumps,))
+    }
+
+    fn lock(&self) {
+        self.set("m_locked", true);
+        self.set("m_since", 0);
+    }
+
+    fn has_landed(&self) -> bool {
+        self.get("m_landed")
+    }
+
+    fn forget_landing(&self) {
+        self.set("m_landed", false);
+    }
+
+    fn next_hit(&self) -> Option<i64> {
+        self.with(|who| {
+            let (hits, at) = (who.call_method0("hits")?, who.getattr("m_hit")?);
+            let at: usize = at.extract()?;
+            if at >= hits.len()? {
+                return Ok(None);
+            }
+            hits.get_item(at)?.getattr("m_first")?.extract().map(Some)
+        })
+    }
+
+    fn set_count(&self, list: usize, count: usize) {
+        self.with(|who| {
+            who.getattr("m_presses")?
+                .get_item(list)?
+                .setattr("m_count", count)
+        });
+    }
+
+    fn mashed(&self) -> i64 {
+        self.get("m_mashed")
+    }
+
+    fn set_mashed(&self, mashed: i64) {
+        self.set("m_mashed", mashed);
+    }
+
+    fn struggles(&self) -> Option<i64> {
+        self.with(|who| {
+            if who.getattr("m_computer")?.is_none() {
+                return Ok(None);
+            }
+            let rating = who.getattr("m_rating")?;
+            let skill: i64 = if rating.is_none() {
+                0
+            } else {
+                rating.getattr("m_skill")?.extract()?
+            };
+            Ok(Some(2 * (29 - skill)))
+        })
+    }
+
+    fn health(&self) -> i64 {
+        self.get("m_health")
+    }
+
+    fn set_health(&self, health: i64) {
+        self.set("m_health", health);
+    }
+
+    fn lose(&self, damage: f64) {
+        self.tell("lose", (damage,));
+    }
+
+    fn ki(&self) -> f64 {
+        self.get("m_ki")
+    }
+
+    fn pay(&self, ki: f64, wait: i64) {
+        self.tell("pay", (ki, wait));
+    }
+
+    fn super_gauge(&self) -> i64 {
+        self.get("m_super")
+    }
+
+    fn gain(&self, amount: f64) {
+        self.tell("gain", (amount,));
+    }
+
+    fn spend(&self, amount: i64) {
+        self.tell("spend", (amount,));
+    }
+
+    fn combo(&self) -> i64 {
+        self.get("m_combo")
+    }
+
+    fn weight(&self) -> i64 {
+        self.call("weight", ())
+    }
+
+    fn lean(&self) -> f64 {
+        self.get("m_lean")
+    }
+
+    fn drains(&self, count: usize) -> i64 {
+        self.with(|who| {
+            let skills = who.getattr("m_skills")?;
+            skills.call_method1("drains", (count,))?.extract()
+        })
+    }
+
+    fn revives(&self) -> bool {
+        self.call("revives", ())
+    }
+
+    fn eat_bean(&self) {
+        self.with(|who| who.getattr("m_skills")?.setattr("m_eaten", true));
+    }
+
+    fn keep_safe(&self) {
+        self.tell("keep_safe", ());
+    }
+
+    fn set_ungrabbed(&self, frames: i64) {
+        self.set("m_ungrabbed", frames);
+    }
+
+    fn set_slammed(&self) {
+        self.set("m_slammed", true);
+    }
+
+    fn has_caught(&self) -> bool {
+        self.get("m_caught")
+    }
+
+    fn forget_catch(&self) {
+        self.set("m_caught", false);
+    }
+
+    fn set_reaction(&self, kind: i64) {
+        self.set("m_reaction", kind);
+    }
+
+    fn set_no_way_out(&self, none: bool) {
+        self.set("m_no_way_out", none);
+    }
+
+    fn sound_of_opponent(&self, number: i64) {
+        self.with(|who| {
+            let other = who.getattr("m_other")?;
+            other.call_method1("sound", (number,)).map(|_| ())
+        });
+    }
+
+    fn cry(&self, kind: i64) {
+        self.tell("cry", (kind,));
+    }
+
+    fn shake(&self, kind: i64, strength: f64) {
+        self.tell("shake", (kind, strength));
+    }
+
+    fn effect(&self, kind: i64, bone: &str, size: f64, group: i64) {
+        self.with(|who| {
+            who.call_method1("effect", (kind, bone, size, group))
+                .map(|_| ())
+        });
+    }
+
+    fn set_glow(&self, glow: Option<Glow>) {
+        let glow = glow.map(|(effect, bone, [x, y, z], motion)| (effect, bone, (x, y, z), motion));
+        self.set("m_glow", glow);
+    }
+
+    fn flare(&self, effect: &str, bone: &str, [x, y, z]: Point, motion: i64) {
+        self.with(|who| {
+            let place = who.call_method1("reach", (who, bone, (x, y, z)))?;
+            let flare = (effect, (place, who.getattr("m_angle")?, 0.0, 1.0), motion);
+            who.getattr("m_flares")?
+                .call_method1("append", (flare,))
+                .map(|_| ())
+        });
+    }
+
+    fn tell_dazed(&self, effect: i64) {
+        self.with(|who| {
+            let news = who.getattr("m_news")?;
+            news.call_method1("append", (("dazed", effect),))
+                .map(|_| ())
+        });
+    }
+
+    fn set_trails(&self, trails: bool) {
+        self.set("m_trails", trails);
+    }
+
+    /// One row of numbers for all: that of Python.
+    fn random(&self) -> f64 {
+        self.with(|who| who.py().import("random")?.call_method0("random")?.extract())
+    }
+}
+
+pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_class::<PyQuestion>()
+}

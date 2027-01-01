@@ -8,7 +8,7 @@ import unittest
 
 
 from arika.fight.fighter import DASHES, c_fighter, c_moves
-from arika.fight.fighter_reactions import EATS, HIT, LIE, SWALLOWED
+from arika.fight.fighter_reactions import EATS, HIT, LIE
 from arika.fight.fighter_specials import SPECIAL
 from arika.fight.game import c_run
 from arika.screens.native_cards import c_card
@@ -149,7 +149,7 @@ class c_skill_tests(unittest.TestCase):
             if one.m_state == EATS:
                 break
         self.assertEqual(one.m_state, EATS)
-        for _frame in range(SWALLOWED + 200):
+        for _frame in range(290):
             one.step(0)
             one.look()
             self.assertFalse(one.beaten())

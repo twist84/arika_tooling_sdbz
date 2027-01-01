@@ -1,0 +1,211 @@
+//! What the scripts of a fighter need of it.
+use crate::mover::Mover;
+use crate::space::Point;
+
+/// Where a sound comes from: the common ones, those of a fighter, its voice,
+/// or one of several cries of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Channel {
+    Common,
+    Own,
+    Voice,
+    Cry,
+}
+
+/// What is asked of a sword.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Sword {
+    Sheathed = 1,
+    Drawn = 2,
+    Glows = 0x40,
+    Fades = 0x80,
+}
+
+/// What one shouts: as a ki blast begins, in a dash, out of a fall, and when
+/// it bats a blast back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Shout {
+    Shoots = 0,
+    Dashes = 1,
+    Escapes = 2,
+    Bats = 3,
+}
+
+/// A state that follows, and what it is begun with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Next {
+    State(i64),
+    With(i64, i64),
+    /// A reaction: its kind, what follows or how hard it is, and the damage.
+    Hit(i64, Option<i64>, f64),
+}
+
+/// A light or something like that on a fighter: the effect, the bone, how far
+/// from it, and which of its motions.
+pub type Glow = (&'static str, &'static str, Point, i64);
+
+/// Asked when a fighter chooses what to do next, before its script goes on.
+pub type Question<A> = Box<dyn Fn(&A) -> Option<Next> + Send + Sync>;
+
+/// A fighter that plays a script, and its opponent, which it may also move.
+pub trait Actor: Send + Sync + Sized + 'static {
+    fn number(&self) -> i64;
+    fn state(&self) -> i64;
+    /// The last frame of a kind of blows.
+    fn ends(&self, kind: usize) -> i64;
+    fn has_opponent(&self) -> bool;
+    /// Where the opponent is, and its state.
+    fn opponent(&self) -> (Mover, i64);
+    fn mover(&self) -> Mover;
+
+    // Its motion: the frame, the place in the action, whether that is over.
+    fn frame(&self) -> i64;
+    fn part(&self) -> i64;
+    fn is_finished(&self) -> bool;
+    fn play(&self, slot: i64, index: usize, blend: f64);
+    /// Play a motion that belongs to the opponent.
+    fn follow(&self, slot: i64, index: usize, blend: f64);
+    fn advance(&self) {
+        self.advance_by(1.0);
+    }
+    fn advance_by(&self, speed: f64);
+
+    // How it moves.
+    fn drift(&self);
+    /// With a wall behind: the opponent goes back in its place.
+    fn drift_against(&self);
+    fn halt(&self);
+    fn face(&self);
+    fn turn(&self, most: f64);
+    fn turn_by(&self, angle: f64);
+    fn turn_round(&self);
+    fn spin(&self);
+    fn angle(&self) -> f64;
+    fn set_angle(&self, angle: f64);
+    fn ahead(&self) -> Point;
+    fn aside(&self) -> f64;
+    fn toward_opponent(&self, widest: Option<f64>) -> Point;
+    fn jump_ahead(&self, far: f64);
+    fn follow_motion(&self, part: f64, angle: f64);
+    fn lands(&self, hovered: bool) -> bool;
+    fn stance(&self) -> i64;
+    fn set_stance(&self, stance: i64);
+    fn is_grounded(&self) -> bool;
+    fn speed(&self) -> Point;
+    fn set_speed(&self, speed: Point);
+    fn drag(&self) -> Point;
+    fn set_drag(&self, drag: Point);
+    fn set_pull(&self, pull: Point);
+    fn set_still(&self, still: bool);
+    fn set_careful(&self, careful: bool);
+    fn tumble(&self) -> f64;
+    fn set_tumble(&self, angle: f64);
+    /// Whether a wall stopped it, and which way that faces, with its flags.
+    fn is_walled(&self) -> bool;
+    fn wall(&self) -> Option<(Point, i64)>;
+    /// Does it hit the wall, or the floor, hard enough to be thrown back?
+    fn slams_on_wall(&self) -> bool;
+    fn slams_on_floor(&self) -> bool;
+    fn forget_wall_slam(&self);
+
+    // What it does next.
+    fn come_to_rest(&self);
+    fn enter(&self, state: i64);
+    /// Once all hits of this frame were dealt.
+    fn set_next(&self, next: Next);
+    /// For how many frames nobody grabs it then.
+    fn set_after(&self, frames: i64);
+    fn on_choose(&self, question: Question<Self>);
+    fn goes_on_with(&self, kind: i64) -> bool;
+    /// Whatever one may do instead of eating any further.
+    fn goes_on(&self) -> Option<i64>;
+    /// A homing attack of that state, if the buttons ask for it.
+    fn homes(&self, state: i64) -> bool;
+    fn how_to_escape(&self) -> Option<i64>;
+    fn how_to_rise(&self) -> i64;
+    fn leaves_catching(&self, jumps: bool) -> Option<i64>;
+
+    // Its blow.
+    /// The next blow moves by its motion again.
+    fn set_forgets(&self, forgets: bool);
+    /// Strings whistle before each hit.
+    fn set_whistling(&self, whistling: bool);
+    /// It may break off the blow.
+    fn set_free(&self, free: bool);
+    /// It goes on only if it hits.
+    fn lock(&self);
+    fn has_landed(&self) -> bool;
+    fn forget_landing(&self);
+    /// Which hit of the motion counts first.
+    fn set_level(&self, level: i64);
+    /// The first frames of the first hit of the motion, and of the next one.
+    fn first_hit(&self) -> Option<i64>;
+    fn next_hit(&self) -> Option<i64>;
+    fn shoot(&self, heavy: bool);
+
+    // The buttons.
+    fn holds(&self, button: u32) -> bool;
+    fn pressed(&self, buttons: u32) -> u32;
+    /// For how many frames only ahead was held.
+    fn forward(&self) -> i64;
+    /// Count these buttons in their order from the next frame on. Of the lists
+    /// in `far` directions count as seen from far.
+    fn expect(&self, lists: &[&[u32]], far: &[usize]);
+    fn count(&self, list: usize) -> usize;
+    fn set_count(&self, list: usize, count: usize);
+    fn forget_presses(&self);
+    /// How many were pressed, to get free.
+    fn mashed(&self) -> i64;
+    fn set_mashed(&self, mashed: i64);
+    /// Who is played by a computer: how many frames until it gets free.
+    fn struggles(&self) -> Option<i64>;
+
+    // Its gauges.
+    fn health(&self) -> i64;
+    fn set_health(&self, health: i64);
+    fn lose(&self, damage: f64);
+    fn ki(&self) -> f64;
+    fn pay(&self, ki: f64, wait: i64);
+    fn super_gauge(&self) -> i64;
+    fn gain(&self, amount: f64);
+    fn spend(&self, amount: i64);
+    fn combo(&self) -> i64;
+    fn weight(&self) -> i64;
+    /// Of a beam that hit it.
+    fn lean(&self) -> f64;
+    /// What its card gives for the next blast in a row that it caught.
+    fn drains(&self, count: usize) -> i64;
+    fn revives(&self) -> bool;
+    fn eat_bean(&self);
+
+    // What others may do to it.
+    fn keep_safe(&self);
+    fn set_ungrabbed(&self, frames: i64);
+    fn set_slammed(&self);
+    fn has_caught(&self) -> bool;
+    fn forget_catch(&self);
+    fn set_reaction(&self, kind: i64);
+    fn set_no_way_out(&self, none: bool);
+
+    // What is heard and seen.
+    fn sound(&self, number: i64, channel: Channel);
+    fn sound_of_opponent(&self, number: i64);
+    fn shout(&self, what: Shout);
+    /// Who is beaten is silent.
+    fn cry(&self, kind: i64);
+    fn shake(&self, kind: i64, strength: f64);
+    fn effect(&self, kind: i64, bone: &str, size: f64, group: i64);
+    fn set_glow(&self, glow: Option<Glow>);
+    /// An effect that stays where a bone is now.
+    fn flare(&self, effect: &str, bone: &str, offset: Point, motion: i64);
+    fn tell_dazed(&self, effect: i64);
+    fn set_trails(&self, trails: bool);
+    fn has_sword(&self) -> bool;
+    /// Once the motion is that far.
+    fn sword(&self, what: Sword, frame: i64);
+    fn set_fan(&self, open: bool);
+    /// The left hand of 23 flies.
+    fn set_left_hand_off(&self, off: bool);
+    /// From 0 up to 1.
+    fn random(&self) -> f64;
+}
