@@ -18,8 +18,9 @@ holds the dialogs; `arika/screens/memory_card_preview.py` holds the made-up card
 - Both slots start without a save, so save first and load then.
 
 **Memory cards** above the menu, or the last entries of a slot, put a card file of PCSX2
-there (`Mcd001.ps2`), or make a new one. Load it in the game as above. Saving writes to
-that file, and the first time keeps a copy beside it (`Mcd001.ps2.bak`). Close PCSX2
+there, or make a new one. Such a card (`Mcd001.ps2`) is a file or a folder. With saves of
+several versions on it, the menu also asks which one to use. Load it in the game as above.
+Saving writes to that card, and the first time keeps a copy beside it (`Mcd001.ps2.bak`). Close PCSX2
 before, as it writes its cards whenever it likes. Made-up cards last until the editor
 closes, and nothing of them is written.
 
@@ -67,11 +68,19 @@ The last four begin with an MD5 (`0x32EC50`) of what follows, 16 bytes, and its 
 bytes (`0x32F690`). If one of them is wrong, the save counts as damaged (`0x32FE30`), so
 the second copies do not help. Saving again to slot 2 writes only the cards (`0x32F980`).
 
-The folder of the EU beta is `BISLES-54161SDBZ`. Other versions call it otherwise, and
-nothing else tells their saves apart, so a renamed one works in another version; the file
-that is called like the folder needs the new name, too:
+Each version has its own name for the folder:
 
-    python -m arika.formats.memory_card copy Mcd001.ps2 OLDNAME NEWNAME
+| Version | Folder |
+| --- | --- |
+| EU beta | `BISLES-54161SDBZ` |
+| Europe | `BESLES-54161SDBZ` |
+| USA | `BASLUS-21442SDBZ` |
+| Japan | `BISLPS-25642SDBZ` |
+
+But for the title in `icon.sys` nothing else tells their saves apart, so a renamed one works
+in another version; the file that is called like the folder needs the new name, too:
+
+    python -m arika.formats.memory_card copy Mcd001.ps2 BASLUS-21442SDBZ BISLES-54161SDBZ
 
 The editor takes a save under any name and leaves the name as it is.
 
@@ -94,7 +103,9 @@ Whoever has a card in either slot is free as well (`0x405610`).
 
 ### Cards, `0x133C` bytes
 
-Version 1, then 30 cards of 164 bytes (`0x5E3CE0`); `c_card` has the fields.
+Version 1, then 30 cards of 164 bytes (`0x5E3CE0`); `c_card` has the fields. A place
+without a card has the fighter -1, level 1 and a power of 1000 (`0x2C9E70`). Names are in
+code page 932, and what is behind their end is left over from before.
 
 ## How it was checked
 
@@ -102,7 +113,11 @@ Version 1, then 30 cards of 164 bytes (`0x5E3CE0`); `c_card` has the fields.
 the settings that both would save, lets the original take ours over, and compares every
 file of a new save. `tests/test_save_data.py` runs it. The card itself was checked with
 another program (mymcplus 3.0.5), which read and changed ours, and the other way around.
-No save of a real console or of PCSX2 was at hand.
+
+Six saves that the game itself wrote in PCSX2, one of the EU beta and the others of all
+three later versions, come back byte for byte when they are read and packed again. Only
+the bits of Buu were added where he has a card, as the beta does when it loads. The first
+8 bytes of the second page of such a card have no right correction; they are not touched.
 
 
 `tests/memory_card_oracle.py` runs the four original dialogs beside the model with

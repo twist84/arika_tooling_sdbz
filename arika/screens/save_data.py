@@ -38,6 +38,11 @@ BUTTON_ORDER = 2, 3, 0, 1, 4, 5, 6, 7
 JAPANESE = (
     '孫悟空', 'セル', 'フリーザ', '人造人間１８号', '人造人間１６号',
     'ベジータ', 'ピッコロ', 'トランクス', '孫悟飯', 'クリリン')
+# How the versions call the folder, and so one of the files in it.
+VERSIONS = {FOLDER: 'EU beta', 'BESLES-54161SDBZ': 'Europe',
+            'BASLUS-21442SDBZ': 'USA', 'BISLPS-25642SDBZ': 'Japan'}
+# What the game leaves in a place without a card (0x2C9E70).
+NOBODY = c_card(fighter=-1, level=1, power=1000, valid=False)
 TITLE, VIEW = b'SUPER DRAGON BALL Z SAVE DATA', b'view.ico'
 
 
@@ -108,8 +113,10 @@ def pack_settings(save):
     for index, (name, fighter, score) in enumerate(
             save.get('ranking') or fresh_entries()):
         at = RANKING + RANK_BYTES[0] * index
-        data[at:at + 18] = name.encode('cp932').ljust(17, b'\0') + bytes(
-            (fighter,))
+        letters = name.encode('cp932')
+        if data[at:at + 16].split(b'\0')[0] != letters:    # or keep the rest
+            data[at:at + 17] = letters.ljust(17, b'\0')
+        data[at + 17] = fighter
         for place in range(SCORE_DIGITS):
             data[at + 18 + place] = score // 10 ** place % 10
     freed, = struct.unpack_from('<I', data, FIGHTERS)
@@ -197,7 +204,7 @@ def unpack_card(data):
 
 def pack_cards(cards):
     places = [*cards][:CARDS_PER_SAVE]
-    places += [c_card(valid=False)] * (CARDS_PER_SAVE - len(places))
+    places += [NOBODY] * (CARDS_PER_SAVE - len(places))
     return struct.pack('<I', CARDS_VERSION) + b''.join(
         card.pack() for card in places)
 

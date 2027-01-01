@@ -1,26 +1,23 @@
 """The two slots with memory card files in them.
 
-`c_card_files` is `c_memory_cards` with cards of PCSX2 (`Mcd001.ps2`) in place
-of the made-up ones, in one slot or both. Such a file is read again before each
+`c_card_files` is `c_memory_cards` with cards of PCSX2 (`Mcd001.ps2`, a file or
+a folder) in place of the made-up ones, in one slot or both. Such a card is read again before each
 step, since somebody else may have changed it, and written at once when the
 game writes. A save of another version is taken as well, and keeps its name.
 """
 from pathlib import Path
 
-from arika.formats.memory_card import c_card_image
+from arika.formats.memory_card import HEAD, c_card_image, open_card
 from arika.screens.native_memory_card import (
     DAMAGED, FAILED, OK, SAVE_KB, c_memory_cards)
 from arika.screens.save_data import (
     CARDS, FOLDER, c_damaged, files_of, is_save, save_of)
 
 
-def folder_of(card):
-    """Where the save is: that of this version, or else of another one."""
-    folders = card.folders()
-    if FOLDER in folders:
-        return FOLDER
-    return next((name for name in folders if is_save(
-        name, card.names(name))), None)
+def saves_on(card):
+    """The folders with a save of any version, that of this one first."""
+    return sorted((name for name in card.folders() if name == FOLDER or (
+        is_save(name, card.names(name)))), key=lambda name: name != FOLDER)
 
 
 class c_card_files(c_memory_cards):
@@ -29,12 +26,15 @@ class c_card_files(c_memory_cards):
     def __init__(self, *arguments, **more):
         super().__init__(*arguments, **more)
         self.m_paths, self.m_icon = [None, None], None
+        self.m_chosen = [None, None]        # which of several saves
 
     def put(self, slot, path):
         """Use a file from now on, or a made-up card again with None."""
         if path is not None:
-            c_card_image.open(path)                 # it has to be one
-        self.m_paths[slot] = None if path is None else Path(path)
+            path = Path(path)
+            path = path.parent if path.name == HEAD else path
+            open_card(path)                         # it has to be one
+        self.m_paths[slot], self.m_chosen[slot] = path, None
         self.m_conditions[slot], self.m_saves[slot] = 'empty', None
         self.m_known.discard(slot)
         self.m_running = {key: frames for key, frames in (
@@ -48,7 +48,24 @@ class c_card_files(c_memory_cards):
         self.put(slot, path)
 
     def _card(self, slot):
-        return c_card_image.open(self.m_paths[slot])
+        if not self.m_paths[slot].exists():
+            raise FileNotFoundError(self.m_paths[slot])
+        return open_card(self.m_paths[slot])
+
+    def saves(self, slot):
+        """The names of the saves on a card, and the one that is used."""
+        try:
+            names = [] if self.m_paths[slot] is None else saves_on(
+                self._card(slot))
+        except (OSError, ValueError):
+            names = []
+        chosen = self.m_chosen[slot]
+        return names, chosen if chosen in names else next(iter(names), None)
+
+    def choose(self, slot, name):
+        """Use this save from now on, where there are several."""
+        self.m_chosen[slot] = name
+        self.m_known.discard(slot)
 
     def _look(self, slot):
         """What is in the slot now."""
@@ -58,7 +75,7 @@ class c_card_files(c_memory_cards):
             card = self._card(slot)
             if not card.m_formatted:
                 now = 'unformatted'
-            elif folder_of(card) is not None:
+            elif saves_on(card):
                 now = 'save'
             else:
                 now = 'full' if card.free_kb() < SAVE_KB else 'empty'
@@ -92,7 +109,7 @@ class c_card_files(c_memory_cards):
             if name == 'format':
                 card.format()
             else:
-                folder = folder_of(card) or FOLDER
+                folder = self.saves(slot)[1] or FOLDER
                 card.write(folder, self._files(name, slot, data, folder))
             card.save(self.m_paths[slot])
         except (OSError, ValueError):
@@ -117,7 +134,7 @@ class c_card_files(c_memory_cards):
             return answer
         try:
             card = self._card(slot)
-            folder = folder_of(card) or FOLDER
+            folder = self.saves(slot)[1] or FOLDER
             self.m_saves[slot] = save_of(card.read(folder) or {}, folder)
         except OSError:
             return FAILED

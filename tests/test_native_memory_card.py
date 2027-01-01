@@ -225,6 +225,12 @@ class c_editor_tests(unittest.TestCase):
         self.assertEqual((cards.m_paths[0], cards.m_conditions[0]),
                          (None, 'full'))
 
+    def test_the_letters_of_a_real_save(self):
+        from arika.screens.options_menu_preview import _glyph
+        font = self.m_editor.m_options.m_view.m_font
+        for letter in '\uff0d\uff5e\ufffd\uff71\u2460A':
+            self.assertGreaterEqual(_glyph(font, letter), 0)
+
     def test_what_a_match_changed(self):
         store = self.m_store
         card = store.saves()[0][0]

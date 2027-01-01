@@ -6,8 +6,9 @@ from pathlib import Path
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
 from arika.screens.controller import MENU as PAD_MENU, c_pad_hub
-from arika.screens.memory_card_preview import c_save_store, choose_card
-from arika.screens.save_data import ICON
+from arika.screens.memory_card_preview import (
+    WAYS, c_save_store, choose_card)
+from arika.screens.save_data import ICON, VERSIONS
 from arika.screens.wish_stage import FIGHTER_BANK
 from arika.menu.menu_sound import (
     MENU_VOICES, OPTION_VOICES, WISH_BANKS, c_menu_sound)
@@ -314,7 +315,7 @@ class c_menu_editor(W.QWidget):
         self.m_card_button = W.QToolButton()
         self.m_card_button.setText('Memory cards')
         self.m_card_button.setToolTip(
-            'Put a memory card file of PCSX2 into a slot. Load and save with '
+            'Put a memory card of PCSX2 into a slot. Load and save with '
             'it in the game: Options, or Select where cards are chosen')
         self.m_card_button.setPopupMode(
             W.QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -801,12 +802,19 @@ class c_menu_editor(W.QWidget):
             for slot, path in enumerate(cards.m_paths):
                 menu.addSection('Slot %d: %s' % (
                     slot + 1, path.name if path else 'made-up card'))
-                menu.addAction('Open card file\u2026').triggered.connect(
-                    lambda _on=False, slot=slot: choose_card(
-                        self, cards, slot))
-                menu.addAction('New card file\u2026').triggered.connect(
-                    lambda _on=False, slot=slot: choose_card(
-                        self, cards, slot, True))
+                for way, text in WAYS:
+                    menu.addAction(text).triggered.connect(
+                        lambda _on=False, slot=slot, way=way: choose_card(
+                            self, cards, slot, way))
+                names, used = cards.saves(slot)
+                for name in names if len(names) > 1 else ():
+                    one = menu.addAction('Use the save of %s' % (
+                        VERSIONS.get(name, name)))
+                    one.setCheckable(True)
+                    one.setChecked(name == used)
+                    one.triggered.connect(
+                        lambda _on=False, slot=slot, name=name: (
+                            cards.choose(slot, name)))
                 if path is not None:
                     menu.addAction('Take it out').triggered.connect(
                         lambda _on=False, slot=slot: cards.put(slot, None))

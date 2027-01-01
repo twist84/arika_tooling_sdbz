@@ -6,7 +6,8 @@ import tempfile
 import unittest
 
 from arika.formats.memory_card import (
-    BACKUP, PAGE, SPARE, c_card_image, correction)
+    BACKUP, HEAD, INDEX, PAGE, SPARE, c_card_image, copy_folder, correction,
+    open_card)
 from arika.screens.card_files import c_card_files
 from arika.screens.native_cards import c_card
 from arika.screens.native_memory_card import DAMAGED, OK, c_load_dialog
@@ -105,13 +106,85 @@ class c_image_tests(unittest.TestCase):
         card = c_card_image.new()
         files = files_of(a_save(), b'icon')
         card.write(FOLDER, files)
-        card.copy(FOLDER, OTHER)
+        copy_folder(card, FOLDER, OTHER)
         moved = card.read(OTHER)
         self.assertEqual(moved[OTHER], files[FOLDER])
         self.assertNotIn(FOLDER, moved)
         self.assertEqual(save_of(moved, OTHER), save_of(files))
         with self.assertRaises(ValueError):
-            card.copy(FOLDER, OTHER)
+            copy_folder(card, FOLDER, OTHER)
+
+
+class c_folder_tests(unittest.TestCase):
+    """The cards of PCSX2 that are folders."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.m_path = Path(folder.name) / 'Mcd001.ps2'
+        (self.m_path / FOLDER).mkdir(parents=True)
+        (self.m_path / HEAD).write_bytes(c_card_image.new().head())
+        self.m_files = files_of(a_save(), b'icon')
+        for name, data in self.m_files.items():
+            (self.m_path / FOLDER / name).write_bytes(data)
+        self.m_index = self.m_path / FOLDER / INDEX
+        self.m_index.write_text(
+            '{$ROOT: {timeCreated: 5,timeModified: 6},%s: {order: 1,'
+            'timeCreated: 7,timeModified: 8},sys: {order: 2,timeCreated: 9,'
+            'timeModified: 10}}' % FOLDER)
+
+    def test_reading(self):
+        card = open_card(self.m_path / HEAD)
+        self.assertTrue(card.m_formatted)
+        self.assertEqual(list(card.folders()), [FOLDER])
+        self.assertEqual(card.read(FOLDER), self.m_files)
+        self.assertLess(card.free_kb(), 8134)
+        self.assertEqual((self.m_path / HEAD).stat().st_size, 8192)
+
+    def test_writing(self):
+        card = open_card(self.m_path)
+        card.write(FOLDER, {'sys': b'new'})
+        card.write(OTHER, {'a': b'1'})
+        self.assertEqual(self.m_files, open_card(self.m_path).read(FOLDER))
+        card.save(self.m_path)
+        again = open_card(self.m_path)
+        self.assertEqual(again.read(FOLDER), {**self.m_files, 'sys': b'new'})
+        self.assertEqual(again.read(OTHER), {'a': b'1'})
+        text = self.m_index.read_text()
+        self.assertTrue(text.startswith('{$ROOT: {timeCreated: 5,'))
+        self.assertIn('%s: {order: 1,timeCreated: 7,timeModified: 8}' % (
+            FOLDER), text)
+        self.assertIn('sys: {order: 2,timeCreated: 9,', text)
+        self.assertNotIn('timeModified: 10}', text)
+        kept = open_card(self.m_path.with_name('Mcd001.ps2' + BACKUP))
+        self.assertEqual(kept.read(FOLDER), self.m_files)
+
+    def test_no_other_folder(self):
+        with self.assertRaises(ValueError):
+            open_card(self.m_path / FOLDER)
+        with self.assertRaises(ValueError):
+            open_card(self.m_path).write('../out', {'a': b''})
+
+    def test_one_of_several_saves(self):
+        card = open_card(self.m_path)
+        copy_folder(card, FOLDER, OTHER)
+        card.write(OTHER, {'char': files_of(dict(a_save(), cards=[]))['char'],
+                           'char_bk': files_of(
+                               dict(a_save(), cards=[]))['char']})
+        card.save()
+        slots = c_card_files(waits=NO_WAITS)
+        slots.put(0, self.m_path)
+        self.assertEqual(slots.saves(0), ([FOLDER, OTHER], FOLDER))
+        slots.load(0)
+        self.assertEqual(len(slots.m_saves[0]['cards']), 2)
+        slots.choose(0, OTHER)
+        slots.load(0)
+        self.assertEqual(slots.m_saves[0]['cards'], [])
+        self.assertEqual(slots.overwrite(0, a_save(4)), OK)
+        card = open_card(self.m_path)
+        self.assertEqual(card.read(FOLDER), self.m_files)
+        self.assertEqual(save_of(card.read(OTHER), OTHER)['cards'],
+                         a_save(4)['cards'])
 
 
 class c_save_tests(unittest.TestCase):
@@ -134,6 +207,15 @@ class c_save_tests(unittest.TestCase):
     def test_who_has_a_card_is_free(self):
         save = dict(a_save(), wishes=c_wish_save())
         self.assertIn(29, save_of(files_of(save))['wishes'].fighters)
+
+    def test_an_empty_place_is_as_the_game_leaves_it(self):
+        empty = pack_cards([])[4:168]
+        self.assertEqual((empty[0x1B], empty[0x1E], empty[0x2B]), (255, 1, 1))
+
+    def test_what_is_behind_a_name_stays(self):
+        cards = bytearray(pack_cards(a_save()['cards']))
+        cards[4 + 0x0A:4 + 0x1A] = b'AB\0rest of before'[:16].ljust(16, b'x')
+        self.assertEqual(pack_cards(unpack_cards(bytes(cards))), cards)
 
     def test_damage_is_seen(self):
         files = files_of(a_save())

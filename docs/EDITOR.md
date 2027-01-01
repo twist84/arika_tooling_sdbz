@@ -160,9 +160,9 @@ through the clouds, and a light one comes back up. Both have to be the first hit
 of a combo. On Planet Namek enough broken rocks, houses and trees ruin the place
 for the next round.
 
-**Memory cards** puts a memory card file of PCSX2 into a slot, or makes a new one. Load it in
+**Memory cards** puts a memory card of PCSX2 into a slot, a file or a folder, or makes a new one. Load it in
 the game: in its options, or with Select where cards are chosen. With Auto-Save on, a card
-that learned in a match is saved after it. The first time a file is written, a copy stays
+that learned in a match is saved after it. The first time a card is written, a copy stays
 beside it. Close PCSX2 before. A save of another version is taken, too; to play with one
 elsewhere, give its folder the name of that version (`research/NATIVE_MEMORY_CARD.md`).
 

@@ -18,20 +18,28 @@ LABELS = {'save': 'Has a save', 'empty': 'No save yet', 'full': 'Full',
           'unformatted': 'Not formatted', 'damaged': 'Damaged save',
           'none': 'No card'}
 ASKING = 'Memory cards'
-FILE, OPENS, MAKES = 'file', 'opens', 'makes'
+FILE, OPENS, FOLDERS, MAKES = 'file', 'opens', 'folders', 'makes'
+# What one can put into a slot besides the made-up cards.
+WAYS = ((OPENS, 'Card file\u2026'), (FOLDERS, 'Card folder\u2026'),
+        (MAKES, 'New card file\u2026'))
 CARD_FILES = 'PS2 memory cards (*.ps2 *.bin *.mc2);;All files (*)'
 
 
-def choose_card(parent, cards, slot, new=False):
-    """Ask for a card file and put it into a slot; true when that worked."""
-    ask = W.QFileDialog.getSaveFileName if new else (
-        W.QFileDialog.getOpenFileName)
-    path, _kind = ask(parent, 'Memory card for slot %d' % (slot + 1), (
-        'Mcd%03d.ps2' % (slot + 1)) if new else '', CARD_FILES)
+def choose_card(parent, cards, slot, way=OPENS):
+    """Ask for a card and put it into a slot; true when that worked."""
+    title = 'Memory card for slot %d' % (slot + 1)
+    if way == FOLDERS:
+        path = W.QFileDialog.getExistingDirectory(parent, title)
+    elif way == MAKES:
+        path, _kind = W.QFileDialog.getSaveFileName(
+            parent, title, 'Mcd%03d.ps2' % (slot + 1), CARD_FILES)
+    else:
+        path, _kind = W.QFileDialog.getOpenFileName(
+            parent, title, '', CARD_FILES)
     if not path:
         return False
     try:
-        (cards.make if new else cards.put)(slot, path)
+        (cards.make if way == MAKES else cards.put)(slot, path)
     except FileExistsError:
         problem = 'That file is there already. Open it instead.'
     except (OSError, ValueError) as error:
@@ -130,14 +138,14 @@ class c_card_slots(W.QWidget):
             choice = W.QComboBox()
             choice.setToolTip(
                 'What is in slot %d. A made-up card shows what the game '
-                'says; nothing is written. A card file is one of PCSX2, such '
-                'as Mcd001.ps2: saving writes to it, and the first time '
+                'says; nothing is written. A card file or folder is one of '
+                'PCSX2 (Mcd001.ps2): saving writes to it, and the first time '
                 'keeps a copy beside it. Close PCSX2 before.' % (slot + 1))
             for condition in CONDITIONS:
                 choice.addItem(LABELS[condition], condition)
             choice.insertSeparator(choice.count())
-            choice.addItem('Card file\u2026', OPENS)
-            choice.addItem('New card file\u2026', MAKES)
+            for way, text in WAYS:
+                choice.addItem(text, way)
             choice.activated.connect(
                 lambda _index, slot=slot: self._swap(slot))
             layout.addWidget(choice)
@@ -146,8 +154,8 @@ class c_card_slots(W.QWidget):
 
     def _swap(self, slot):
         what = self.m_slots[slot].currentData()
-        if what in (OPENS, MAKES):
-            choose_card(self, self.m_cards, slot, what == MAKES)
+        if what in dict(WAYS):
+            choose_card(self, self.m_cards, slot, what)
         elif what != FILE:
             if self.m_cards.m_paths[slot] is not None:
                 self.m_cards.put(slot, None)

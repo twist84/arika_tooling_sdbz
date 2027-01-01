@@ -69,7 +69,9 @@ class c_card:
         for place, value in () if self.kept else BLANK_BYTES.items():
             data[place] = value
         name = self.name.encode('cp932')[:NAME_BYTES]
-        data[0x0A:0x0A + NAME_BYTES] = name.ljust(NAME_BYTES, b'\0')
+        if data[0x0A:0x0A + NAME_BYTES].split(b'\0')[0] != name:
+            # Else what is behind its end stays as the console left it.
+            data[0x0A:0x0A + NAME_BYTES] = name.ljust(NAME_BYTES, b'\0')
         flags, = struct.unpack_from('<I', data, 0x04)
         struct.pack_into('<I', data, 0x04, flags & ~4 | 4 * self.valid)
         struct.pack_into('<bhb', data, 0x1B, self.fighter, self.points,
