@@ -87,7 +87,9 @@ HELP = ('Player 1: arrows, Space jumps, X guards, Z and V attack. Player 2:'
         'behind you. In training, Backspace makes both stand still. '
         'C changes the camera. Free camera: drag to turn, Shift'
         ' drag to move, wheel to zoom, W A S D Q E to fly. Enter is Start: '
-        'it leaves a scene and opens the pause menu, M that of player 2; P stops the picture, Escape leaves. Controllers '
+        'it leaves a scene and opens the pause menu, M that of player 2, '
+        'who joins the original game with it; P stops the picture, Escape '
+        'leaves. Controllers '
         'have the buttons of Options, Key Config.')
 LOADING = 'Loading. A button goes on as soon as it is done, Escape leaves.'
 

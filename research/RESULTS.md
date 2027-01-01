@@ -7,7 +7,7 @@ half in 30 frames and leads on by the mode (`0x40BC88`):
 | Mode | App | Here |
 | --- | --- | --- |
 | Original, one player | 29 (`0x40A160`) | `c_card_results` |
-| Original, two players | 30 (`0x40AAA0`) | `c_duel_results`, laid out as in Versus for now |
+| Original, two players | 30 (`0x40AAA0`) | `c_duel_results` |
 | Z Survivor | 34 (`0x40E7A0`) | `c_after_a_match_of_it`, see `NATIVE_Z_SURVIVOR.md` |
 | Versus | 38 (`0x40FF50`) | `c_versus_results` |
 
@@ -78,11 +78,25 @@ that follows a defeat, which calls it the final result.
 
 `tests/gains_oracle.py` plays a random match with a random card and compares each
 frame. The chosen card itself changes; it is written to a memory card only
-where the menus save. Not here: where app 30 writes
-what two players of the original game get. What they get is that of Versus.
+where the menus save. What two players
+of the original game get is that of Versus.
 
 No wheel turns in the original game. Only app 37 of Z Survivor makes one
 (`0x354D10`).
+
+## Original, two players
+
+App 30 (`0x40AAA0`) comes after a fight against somebody who joined. What both got is that of
+Versus, but nobody is asked anything: the winner goes on.
+
+* The signs fall, that of who lost 10 frames later. Then the points of both slide in, and
+  then a bar for each (`0x34EC60`, `0x34DAB0`). Points count first, experience after them.
+* Each side says what it got below its own bar (`0x34BEC0`).
+* A button hurries one's own side. It ends after 300 frames, after 30 when both press, or
+  after 240 when who lost does (`0x40B800`).
+* When neither has a card, the picture only gets black.
+
+`tests/duel_results_oracle.py` runs the original beside it.
 
 ## Behind the results
 

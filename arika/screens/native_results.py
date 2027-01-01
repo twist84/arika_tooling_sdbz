@@ -9,7 +9,7 @@ import math
 from arika.screens.native_cards import c_fade
 from arika.screens.native_gains import (
     COVERS, DIMMED, DIMS, SKIPS, TEXTURES as GAIN_TEXTURES,
-    c_versus_experience, c_versus_power)
+    c_duel_experience, c_duel_power, c_versus_experience, c_versus_power)
 from arika.screens.native_options_data import TEXTURES as OPTIONS_TEXTURES
 from arika.screens.native_options_menu import (
     CENTRE, _c_manager, _c_window, sprite)
@@ -126,7 +126,7 @@ class _c_side:
                 'result', self.m_x + 3, 137 + drop(
                     self.m_age, above=not self.m_lost), 50.0,
                 SIGNS[self.m_lost], anchor=CENTRE))
-        if self.m_counted and self.m_wins is not None:
+        if self.m_counted:
             out.append(sprite('result', self.m_x, 234, 52.0, WIN,
                               anchor=CENTRE))
             digits(out, self.m_wins, self.m_x, 208, 50.0, LARGE)
@@ -172,12 +172,9 @@ class c_versus_results:
                 self.m_leaves = True
                 self.m_fade.start(True, COVERS)
         elif self._tell(pressed, second):
-            self._told()
+            self.m_asks = True
+            self.m_manager.start(_c_choice_page(self), 148.0, 274.0)
         return tuple(self.m_sounds)
-
-    def _told(self):
-        self.m_asks = True
-        self.m_manager.start(_c_choice_page(self), 148.0, 274.0)
 
     def _tell(self, *pads):
         """0x410670: all that is read; true when it is over."""
@@ -214,7 +211,7 @@ class c_versus_results:
     def draw(self):
         out = []
         self.m_manager.draw(out)
-        if self.m_drawn > 1 and self.m_draws is not None:
+        if self.m_drawn > 1:
             out.append(sprite('result', 256, 230, 52.0, DRAW, anchor=CENTRE))
             digits(out, self.m_draws, 256, 210, 51.0, SMALL)
             left, top, right, bottom = BOX
@@ -226,16 +223,147 @@ class c_versus_results:
         return out
 
 
-class c_duel_results(c_versus_results):
-    """After somebody joined a game: nothing is asked, the winner goes on.
+class _c_duel_side:
+    """What one player reads (0x40B370): a sign, then points, then a bar."""
 
-    The original has a screen of its own for this (app 30, 0x40AAA0), which
-    says the same elsewhere. That is not followed here yet.
+    SIGN, COMES, WAITS, BAR, COUNTS, COUNTING, LEARNS, _UNUSED, DONE = (
+        range(9))
+
+    def __init__(self, player, lost, gains):
+        self.m_x, self.m_lost = 131 + 256 * player, lost
+        self.m_wait, self.m_age, self.m_state = LATER * lost, 0, self.SIGN
+        self.m_card = gains and gains.card
+        if gains is not None:
+            got = gains.reward
+            self.m_power = c_duel_power(got.power, got.gained_power, player)
+            self.m_learns = c_duel_experience(gains.card, got, player)
+
+    def update(self, hurries, age, sounds):
+        """Is this part over?"""
+        if self.m_card is not None:
+            self.m_power.update()
+            sounds += self.m_learns.update()
+        if self.m_state == self.SIGN:
+            if not self._signed(hurries, age):
+                return False
+            if self.m_card is None:
+                self.m_state = self.DONE
+                return True
+            self.m_state = self.COMES
+            self.m_power.come()
+        elif self.m_state == self.WAITS:
+            self.m_state = self.BAR
+            self.m_learns.come()
+        elif self.m_state == self.COUNTS:
+            self.m_state = self.COUNTING
+            self.m_power.count()
+            return False
+        if self.m_state in (self.COMES, self.COUNTING):
+            if hurries:
+                self.m_power.skip()
+            if self.m_state == self.COMES:
+                return self.m_power.done()
+            if self.m_power.done():
+                self.m_state = self.LEARNS
+                self.m_learns.count()
+            return False
+        return self.m_state == self.DONE or self.m_learns.done()
+
+    def _signed(self, hurries, age):
+        """0x34EB10"""
+        if hurries and age >= SHORT:
+            self.m_wait, self.m_age = 0, STAYS
+        if self.m_wait:
+            self.m_wait -= 1
+            return False
+        self.m_age += 1
+        return self.m_age >= STAYS
+
+    def draw(self, out):
+        if self.m_age:
+            out.append(sprite('result', self.m_x, 137 + drop(
+                self.m_age, above=not self.m_lost), 50.0, SIGNS[self.m_lost],
+                              anchor=CENTRE))
+        if self.m_card is not None:
+            self.m_power.draw(out)
+            self.m_learns.draw(out)
+
+
+class c_duel_results:
+    """App 30 (0x40AAA0): somebody joined a game, and the winner goes on.
+
+    Nothing is shown when neither of the two has a card. `step` until
+    `m_result` is set.
     """
 
-    def __init__(self, winner, gains=(None, None)):
-        super().__init__(winner, (None, None), None, gains)
+    BEGINS, SIGNS, COME, LEARN, READS, _UNUSED, DONE = range(7)
+    LOOKS, LOOKS_ON = 240, 300              # until who lost may end it, or all
 
-    def _told(self):
-        self.m_choice, self.m_leaves = AGAIN, True
-        self.m_fade.start(True, COVERS)
+    def __init__(self, winner, gains=(None, None)):
+        self.m_winner = winner
+        self.m_cards = [one is not None for one in gains]
+        self.m_sides = [_c_duel_side(player, player != winner, one)
+                        for player, one in enumerate(gains)]
+        self.m_state, self.m_age, self.m_result = self.BEGINS, 0, None
+        self.m_started = self.m_leaves = False
+        self.m_shade, self.m_fade = c_fade(False), c_fade(False)
+        self.m_shade.start(DIMMED, DIMS)
+
+    def step(self, pressed=(), second=()):
+        """One frame; returns the sounds."""
+        sounds = []
+        if self.m_started:
+            self.m_shade.update()
+            self.m_fade.update()
+        self.m_started = True
+        self.m_age += 1
+        if self.m_leaves:
+            if not self.m_fade.busy():
+                self.m_result = AGAIN
+        elif self._tell([bool(SKIPS.intersection(pad)) for pad in (
+                pressed, second)], sounds):
+            self.m_leaves = True
+            self.m_fade.start(True, COVERS)
+        return tuple(sounds)
+
+    def _tell(self, held, sounds):
+        """0x40B0B0; returns whether all is read."""
+        hurries = [not card or pad for card, pad in zip(self.m_cards, held)]
+        over = all([side.update(hurry, self.m_age, sounds)
+                    for side, hurry in zip(self.m_sides, hurries)])
+        if self.m_state == self.BEGINS:
+            if not any(self.m_cards):
+                return True
+            self.m_state = self.SIGNS
+        if self.m_state == self.DONE:
+            return True
+        if self.m_state == self.READS:
+            if self._read(held, hurries):
+                self.m_state, self.m_age = self.DONE, 0
+        elif over:
+            for side in self.m_sides:
+                if side.m_card is not None and self.m_state != self.LEARN:
+                    side.m_state = side.WAITS if (
+                        self.m_state == self.SIGNS) else side.COUNTS
+            self.m_state, self.m_age = self.m_state + 1, 0
+        return False
+
+    def _read(self, held, hurries):
+        """0x40B800"""
+        return self.m_age >= self.LOOKS_ON or (
+            self.m_age >= READS and all(hurries)) or (
+                self.m_age >= self.LOOKS and held[1 - self.m_winner])
+
+    def fade(self):
+        return self.m_fade.m_value
+
+    def shade(self):
+        return self.m_shade.m_value
+
+    def draw(self):
+        out = []
+        for side in self.m_sides:
+            side.draw(out)
+        seen = 1.0 - self.fade()                    # 0x2C0C70: texts fade
+        return [(*one[:5], (*one[5][:3], one[5][3] * seen)) if (
+            one[0] == 'text') else one for one in out]

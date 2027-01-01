@@ -384,6 +384,28 @@ class c_experience:
         label(out, 'EXP Gauge', self.m_x - 24, self.m_y - 24)
 
 
+def told_to(out, lines, player):
+    """0x34BEC0: on the side of one of two players."""
+    for row, line in enumerate(lines):
+        label(out, line, LEFTS[player], 381.0 + 18.0 * row)
+
+
+class c_duel_experience(c_experience):
+    """What one of two players in the original game learned (0x34E650)."""
+
+    def __init__(self, card, reward, player):
+        super().__init__(card, reward, LEFTS[player], 300, 0, player)
+        self.m_player = player
+
+    def draw(self, out):
+        if self.m_card is None or not self.m_seen:
+            return
+        gauge(out, self.m_card, self.m_x, self.m_y)
+        if self.m_state == 2 and 1 <= self.m_part <= 4:
+            told_to(out, LEARNED[self.m_part], self.m_player)
+        label(out, 'EXP Gauge', self.m_x, self.m_y - 24)
+
+
 class c_versus_experience(c_experience):
     """0x38B920: the same for each of two players, without the slide."""
 
@@ -512,6 +534,74 @@ class c_versus_power:
     def _line(self, out, which, left, y):
         out.append(sprite('small', 123.0 + left, y, 50.0, (0, 37, 105, 39),
                           scale=(self.m_lines[which], 1.0), anchor=CENTRE))
+
+
+class c_duel_power(c_power):
+    """0x34EC60: those of one of two players in the original game."""
+
+    HIDDEN, WAITS, SLIDES, HOLDS, COUNTS, RESTS, DONE = range(7)
+    STARTS, HERE, RESTS_FOR = (0, 15), 20, 10           # 0x4FA120, 0x4E179C
+
+    def __init__(self, power, gained, player, y=194):
+        super().__init__(power, gained, 0, y)
+        self.m_player, self.m_line, self.m_x = player, 0.0, [LEAPS] * 2
+
+    def come(self):
+        self.m_state, self.m_age = self.WAITS, 0
+
+    def count(self):
+        self.m_state, self.m_age = self.HOLDS, 0
+
+    def done(self):
+        return self.m_state == self.DONE
+
+    def skip(self):
+        """0x34F130"""
+        if self.m_state in (self.WAITS, self.SLIDES):
+            self.m_state, self.m_age = self.SLIDES, self.HERE
+        elif self.m_state in (self.HOLDS, self.COUNTS):
+            self.m_state, self.m_age = self.COUNTS, 3000
+
+    def update(self):
+        """0x34EF30"""
+        if self.m_state in (self.HIDDEN, self.DONE):
+            return
+        self.m_age += 1
+        if self.m_state in (self.WAITS, self.HOLDS):
+            self.m_state, self.m_age = self.m_state + 1, 0
+        elif self.m_state == self.SLIDES:
+            self.m_x = [slide(self.m_age, start, side=1 if (
+                self.m_player) else -1) for start in self.STARTS]
+            self.m_line = _follow((0.0, 2.0), (15, 20), self.m_age)
+            if self.m_age >= self.HERE:
+                self.m_state = self.DONE
+        elif self.m_state == self.COUNTS:
+            if self._counts(self.m_gained):
+                self.m_state = self.RESTS
+        elif self.m_age >= self.RESTS_FOR:
+            self.m_state = self.DONE
+
+    def draw(self, out):
+        """0x34F1B0"""
+        if self.m_state == self.HIDDEN:
+            return
+        left, y = 264 * self.m_player, self.m_y
+        _small(out, (65, 17, 102, 31), self.m_x[0] + 20 + left, y + 25)
+        small_number(out, self.m_shown, self.m_x[0] + 227 + left, y + 21,
+                     drops=1)
+        x, y = self.m_x[1] + 227 + left, y + 47
+        if self.m_gained:
+            color = GREEN if self.m_gained > 0 else RED
+            x = small_number(out, str(abs(self.m_gained))[-6:], x, y, color)
+            _small(out, (0, 0, 9, 16) if self.m_gained > 0 else (
+                9, 0, 18, 16), x - 11, y, color)
+        else:
+            small_number(out, 0, x, y)
+        out.append(sprite('small', 123.0 + left, self.m_y + 71, 50.0,
+                          (0, 37, 105, 39), scale=(self.m_line, 1.0),
+                          anchor=CENTRE))
+        if self.m_state == self.COUNTS and self.m_gained:
+            told_to(out, UP if self.m_gained > 0 else DOWN, self.m_player)
 
 
 class c_balls:
