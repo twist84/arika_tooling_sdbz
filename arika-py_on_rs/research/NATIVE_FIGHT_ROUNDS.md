@@ -25,6 +25,9 @@ the super gauge only change while that is 2.
   DRAW nobody may.
 - A knockout runs at half speed for 150 frames, for 240 after a hit with a flag
   of `0x14` (`0x1D0260`, `0x2D5220`).
+- Nothing else is shown at a knockout: no explosion and no flash of its own. `0x1D0260` has the
+  cry, half speed and the shake, and keeps what kind of hit it was (`0x2D5320`), but nothing
+  was found that reads that.
 - A draw is a won round for both (`0x3EBE80`). The round is called FINAL when
   both need one more, or when no more can follow (`0x3EC050`).
 - Health and ki are full again in the next round (`0x1CB260`), the super gauge

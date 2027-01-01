@@ -72,5 +72,6 @@ frame, with its tip ahead (`0x3B2CB0`).
 
 ## Not done
 
-- Some effects are lights, too (`0x2F2F50`), which shine on who is near.
+- Two effects are lights, too (`0x2F2F50`): Solar Flare (`0x226D90`), and one whose class has
+  `0x2F8190`. Shots and blasts are none.
 - The scene of the wishes has no shade or outlines yet.
