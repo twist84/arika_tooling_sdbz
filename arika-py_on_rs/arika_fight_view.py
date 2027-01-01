@@ -628,6 +628,7 @@ class c_fight_view:
         if getattr(shot, 'UPRIGHT', False):         # ahead becomes up
             place = place @ place_matrix((0, 0, 0), (
                 -math.sqrt(0.5), 0, 0, math.sqrt(0.5)))
+        tint = getattr(shot, 'tint', lambda _name: (1.0, 1.0, 1.0))
         for batch in actor.m_batches:
             if not shot.shows(batch['name']):
                 continue
@@ -637,7 +638,7 @@ class c_fight_view:
                     0, 0, math.sin(turn / 2), math.cos(turn / 2)), size)
                 self._draw_part(matrix, place @ place_matrix(
                     (0, up, ahead)) @ actor.m_worlds[batch['node']] @ part,
-                    batch, (*shot.tint(batch['name']), clear * max(
+                    batch, (*tint(batch['name']), clear * max(
                         0.0, shot.m_shown)), getattr(shot, 'm_how', 'light'))
 
     def _draw_part(self, matrix, world, batch, color, how='light'):
