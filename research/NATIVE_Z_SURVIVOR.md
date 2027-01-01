@@ -44,6 +44,14 @@ Each of its seven balls draws one of two or three prizes, with better chances by
 | 4 | a third, two thirds or all of the super gauge |
 | 6 | 20, 50 or 100 percent of the health |
 
+## At the end
+
+Who has beaten the last one, and who does not meet it, sees the picture "Congratulations!!"
+(`d03t1001`, app 40 `0x3E33F0`, which app 39 runs) with music 36 (`0x3E35CC`). Start or eight
+seconds end it (`0x3E3600`), and GAME OVER follows. `c_congratulations` does this;
+`tests/boot_oracle.py` runs the original beside it. Before, the credits rolled here by mistake;
+those are only for the original game (app 17).
+
 ## Open
 
 - What is earned for a card (app 36), the prizes for it, and the dragon balls. These

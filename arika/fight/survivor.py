@@ -9,10 +9,12 @@ import random
 
 from arika.fight.fighter_specials import (
     ALL_OF_IT as GREATEST, SPECIAL, SUPERS as GREAT)
+from arika.screens.native_cards import c_fade
 from arika.screens.native_options_data import WHITE
 from arika.screens.native_options_menu import (
     ASCII_CELL, CANCEL_SOUND, CENTRE, CONFIRM_SOUND, CURSOR_SOUND, TOP_LEFT,
     _c_manager, _c_page, _c_window, sprite)
+from arika.screens.native_ranking import FRAME, _single
 from arika.fight.native_survivor_data import (
     FIGHTERS, FROM_CARDS, HEALTHS, LAST, PIECES, POWERS, RANKS, STAGE, STEPS,
     SUPERS, WHEELS)
@@ -40,6 +42,7 @@ CHALLENGE = ("If you win you'll get double", "the EXP,but if you're defeated",
              "you'll lose it all.Do you still", 'want to accept the challenge?')
 PAD, MIDDLE_BELOW = 276.0, 7
 TEXTURES = {
+    'congratulations': ('dis/d03/d03t1001.pix', 0),
     'result': ('dis/result.pix', 1), 'prizes': ('dis/result.pix', 2),
     'balls': ('dis/result.pix', 22), 'ball light': ('dis/result.pix', 23),
     **{'shadow %d' % number: ('dis/d01/d01t13%02d.pix' % number, 0)
@@ -353,3 +356,44 @@ class c_challenger:
         out = []
         self.m_manager.draw(out)
         return out
+
+
+class c_congratulations:
+    """The picture for who has beaten all ten (app 40, 0x3E33F0).
+
+    Start or eight seconds end it.
+    """
+
+    COMES, STAYS, LEAVES = range(3)
+    SECONDS, FADES = 8.0, 15
+
+    def __init__(self):
+        self.m_fade, self.m_phase, self.m_over = c_fade(True), None, False
+        self.m_time = 0.0
+
+    def step(self, pressed=()):
+        """0x3E3600"""
+        if self.m_phase is None:
+            self.m_phase = self.COMES
+            self.m_fade.start(False, self.FADES)
+        else:
+            self.m_fade.update()
+        self.m_time = _single(self.m_time + FRAME)
+        if self.m_phase == self.STAYS:
+            if 'start' in pressed:
+                self.m_time = self.SECONDS
+            if self.m_time >= self.SECONDS:
+                self.m_fade.start(True, self.FADES, 0.0)
+                self.m_phase = self.LEAVES
+        elif not self.m_fade.busy():
+            self.m_over = self.m_phase == self.LEAVES
+            self.m_phase = self.STAYS
+
+    def shade(self):
+        return self.m_fade.m_value
+
+    def sprites(self):
+        return []
+
+    def letters(self):
+        return [sprite('congratulations', 0.0, 0.0, 0.0, (0, 0, 512, 448))]
