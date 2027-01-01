@@ -126,6 +126,49 @@ class c_bar_tests(unittest.TestCase):
                 'computers': [None, None if versus else 0], 'run': None,
                 'training': None, 'skills': skills, 'cards': cards})
 
+    def demo(self):
+        """The ranking at the title, with a fight of nothing after it."""
+        bar, went = self.m_bar, []
+        bar.leads.connect(went.append)
+        old, preview.c_demo_fight = preview.c_demo_fight, c_nothing
+        self.addCleanup(setattr, preview, 'c_demo_fight', old)
+        bar.m_files = {}
+        self.assertFalse(bar.ready())
+        bar.demo(3)
+        bar.m_timer.stop()
+        bar.stop()
+        bar.m_demo = preview.c_demo()
+        bar.m_ranking = preview.c_title_ranking()
+        bar.m_made = bar._maker()()
+        self.assertTrue(bar.active())
+        return bar, went
+
+    def test_the_demo_fight_follows_the_ranking(self):
+        bar, went = self.demo()
+        for _frame in range(2000):
+            bar.step()
+            if bar.m_ranking is None:
+                break
+        self.assertTrue(bar.playing())
+        bar.m_timer.stop()
+        bar.m_fight.over = lambda: False
+        bar.step()
+        self.assertEqual(went, [])
+        bar.m_fight.over = lambda: True
+        bar.step()
+        self.assertEqual((went, bar.active()), (['logos'], False))
+
+    def test_start_leads_from_the_demo_to_the_title(self):
+        for fights in False, True:
+            bar, went = self.demo()
+            if fights:
+                bar.m_ranking.m_next = preview.FIGHT
+                bar.step()
+                self.assertTrue(bar.playing())
+            bar.pad(1, 'start', True, False)
+            self.assertEqual((went, bar.active()), (['title'], False))
+            self.assertIsNone(bar.m_menu)
+
     def test_the_computer_plays_as_one_of_ten(self):
         first, second = self.m_bar.m_plays
         second.setCurrentIndex(10)

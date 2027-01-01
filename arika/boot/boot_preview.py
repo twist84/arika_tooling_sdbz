@@ -26,7 +26,6 @@ SETTLED = 60                    # frames until the first screen is in sight
 BY_ITSELF = ' (goes on by itself)'
 MOVIE = ('The opening movie was left out: it is MOVIE/OP_USA.SFD on the disc, and '
          'belongs in a MOVIE folder beside INFO.DAT. ')
-DEMO = 'The demo fight is not reproduced; back at the title. '
 
 
 def find_movie(info_path):
@@ -97,6 +96,7 @@ class c_boot_bar(W.QWidget):
 
     changed = C.Signal()
     closed = C.Signal()
+    idles = C.Signal()                  # nobody pressed Start at the title
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -207,7 +207,7 @@ class c_boot_bar(W.QWidget):
         """Name the screen, and what is missing before it."""
         screen = self.m_screen
         waits = bool(screen.m_script) and screen.m_by_itself
-        said = screen.m_name, waits, screen.m_idle
+        said = screen.m_name, waits
         if said == self.m_said:
             return
         if self.m_said and self.m_said[0] == 'logos':
@@ -216,8 +216,7 @@ class c_boot_bar(W.QWidget):
         self.m_said = said
         text = WORDS[screen.m_name] + (BY_ITSELF if waits else '')
         if screen.m_name == 'title':
-            text = (DEMO if screen.m_idle else
-                    MOVIE if self.m_came_from_logos else '') + text
+            text = (MOVIE if self.m_came_from_logos else '') + text
         self.m_status.setText(text)
         self.m_status.setToolTip(text)
 
@@ -260,7 +259,10 @@ class c_boot_bar(W.QWidget):
         self._after()
 
     def _after(self):
-        if self.m_screen.m_result:
+        if self.m_screen.m_result == 'demo':
+            self.stop()
+            self.idles.emit()
+        elif self.m_screen.m_result:
             self.finish()
         else:
             self._say()

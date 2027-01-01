@@ -32,6 +32,7 @@ STRONGER = {2: 20, 5: 18}       # opponents of one player, by their place
 SURVIVING, SURVIVES = 17, {2: 20, 5: 18, 8: 20, 9: 19}      # in Z Survivor
 VICTORY, ENTRANCES, BOSS = 26, 21, 22                   # 0x3E6CF0, 0x3E6D20
 ENDING, CREDITS, GAME_OVER, ASKING = 23, 24, 28, 29
+CONGRATULATES = 36                                      # 0x3E35CC
 
 
 def own_file(number):
@@ -154,6 +155,8 @@ class c_fight_sound:
 
     def _music(self, fight):
         run = fight.m_run
+        if getattr(fight, 'm_demo', None) is not None:  # 0x23A7C8
+            return STAGES.get(fight.m_stage, 1)
         if fight.m_before is not None:
             return BOSS if run is not None and run.last() else ENTRANCES
         if fight.m_asks is not None:

@@ -32,7 +32,8 @@ from arika.screens.card_screens_preview import (
     SCREENS, SELECT_APP_ID, WISH_APP_ID, c_card_screens_bar, example_cards)
 from arika.screens.native_cards import c_fade
 from arika.screens.options_menu_preview import c_options_menu_bar
-from arika.fight.fight_preview import SELECT, TITLE, c_fight_bar
+from arika.fight.fight_preview import LOGOS, SELECT, TITLE, c_fight_bar
+from arika.fight.game import LEVELS
 from arika.fight.rounds import c_tally
 from arika.fight.fight_sound import c_fight_sound
 from arika.boot.native_loading import VERSUS
@@ -429,6 +430,7 @@ class c_menu_editor(W.QWidget):
 
         self.m_boot = c_boot_bar()
         self.m_boot.closed.connect(self.close_boot)
+        self.m_boot.idles.connect(self.show_demo)
         layout.addWidget(self.m_boot)
         self.route_completed.connect(self.follow_route)
         store = c_save_store(example_cards())
@@ -885,8 +887,8 @@ class c_menu_editor(W.QWidget):
 
     def follow_fight(self, where):
         """The original game goes on, or its last screen is over."""
-        if where == TITLE:
-            if not self.boot('title', by_itself=False):
+        if where in (TITLE, LOGOS):
+            if not self.boot(where, by_itself=False):
                 self.close_fight()
             return
         run, self.m_fight.m_run = self.m_fight.m_run, None
@@ -894,9 +896,7 @@ class c_menu_editor(W.QWidget):
                                  choose=where == SELECT):
             self.close_fight()
 
-    def fight(self, stage=None, fighters=None, colors='ab', mode=VERSUS,
-              run=None, skills=None, counts_on=False, cards=(None, None)):
-        """Play a match in the menu's place; false when it cannot be shown."""
+    def _clear_for_a_match(self):
         self.set_native(True)               # also ends an open submenu
         if self.m_playing:
             self.toggle_play()
@@ -905,6 +905,11 @@ class c_menu_editor(W.QWidget):
             bar.stop()
         self.m_fight.m_known = self.m_store.fighters()
         self.m_fight.m_settings = self.m_store.m_settings
+
+    def fight(self, stage=None, fighters=None, colors='ab', mode=VERSUS,
+              run=None, skills=None, counts_on=False, cards=(None, None)):
+        """Play a match in the menu's place; false when it cannot be shown."""
+        self._clear_for_a_match()
         if not self.m_fight.open(
                 stage, fighters, colors, mode, run, skills, counts_on, cards):
             self.update_navigation_status(self.m_fight.m_failed)
@@ -913,6 +918,16 @@ class c_menu_editor(W.QWidget):
         self.play_sounds((), None)
         self.m_canvas.setFocus()
         return True
+
+    def show_demo(self):
+        """Nobody pressed Start at the title, which comes again after it."""
+        self._clear_for_a_match()
+        if self.m_fight.demo(LEVELS[self.m_store.m_settings['difficulty']]):
+            self.m_canvas.setFocus()
+            return
+        failed = self.m_fight.m_failed
+        self.boot('title', by_itself=False)
+        self.update_navigation_status(failed)
 
     def close_fight(self):
         """Back from a match to the main menu."""

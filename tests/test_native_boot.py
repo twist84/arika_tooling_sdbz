@@ -76,7 +76,7 @@ class c_model_tests(unittest.TestCase):
         self.assertEqual(app.m_next, DEMO)
         boot = c_native_boot('title', by_itself=False)
         run(boot, 1250)
-        self.assertEqual((boot.m_name, boot.m_idle), ('title', True))
+        self.assertEqual((boot.m_name, boot.m_result), ('title', 'demo'))
 
 
 @unittest.skipUnless(ELF, 'SDBZ_EU_BETA_ELF not set')

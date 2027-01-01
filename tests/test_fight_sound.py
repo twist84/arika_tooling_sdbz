@@ -193,6 +193,14 @@ class c_sound_tests(unittest.TestCase):
         self.assertEqual(hears(), sound.ASKING)
         self.assertEqual(out.m_said, [(0, 1)])
 
+    def test_the_demo_fight_has_the_music_of_its_stage(self):
+        rivals = [SimpleNamespace(m_moves=SimpleNamespace(m_number=number))
+                  for number in (1, 2)]
+        fight = SimpleNamespace(
+            m_demo=True, m_run=None, m_stage=3, m_fighters=rivals)
+        self.assertEqual(sound.c_fight_sound(None)._music(fight),
+                         sound.STAGES[3])
+
     def test_the_music_of_z_survivor(self):
         """Every opponent has music, and the mixer knows all of it."""
         from arika.menu.menu_sound import MUSIC
@@ -322,7 +330,7 @@ class c_original_tests(unittest.TestCase):
         for number in {*sound.STAGES.values(), *sound.RIVALS.values(),
                        sound.VICTORY, sound.ENTRANCES, sound.BOSS,
                        sound.ENDING, sound.CREDITS, sound.GAME_OVER,
-                       sound.ASKING, *sound.STRONGER.values(),
+                       sound.ASKING, sound.CONGRATULATES, *sound.STRONGER.values(),
                        sound.SURVIVING, *sound.SURVIVES.values()}:
             at, = self._words(0x49A660 + 4 * number, 1)
             self.assertAlmostEqual(

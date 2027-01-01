@@ -11,13 +11,16 @@ from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 from arika.fight.fight import (
     CHANGE, GIVE_UP, NEXT, SAME, STAGES, START as START_BUTTON, c_fight,
     c_free_camera, needed)
+from arika.boot.title_ranking import FIGHT, c_title_ranking
+from arika.fight.demo import TEXTURES as DEMO_TEXTURES, c_demo, c_demo_fight
 from arika.fight.fight_overlay import c_overlay
 from arika.fight.fight_view import c_fight_view
 from arika.screens.controller import (
     HURRY, MENU as PAD_MENU, fight_buttons, taken)
 from arika.fight.fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP)
-from arika.fight.fight_sound import CREDITS, GAME_OVER, c_fight_sound
+from arika.fight.fight_sound import (
+    CONGRATULATES, CREDITS, GAME_OVER, c_fight_sound)
 from arika.fight.game import c_credits, c_game_over
 from arika.boot.loading_preview import c_loading
 from arika.screens.native_card_data import FIGHTERS
@@ -28,6 +31,7 @@ from arika.screens.native_gains import (
 from arika.boot.native_loading import (
     NEXT_STAGE, ORIGINAL, SURVIVOR, TRAINING, VERSUS, shown_fighter)
 from arika.screens.native_options_menu import default_settings
+from arika.screens.native_ranking import TEXTURES as RANKING_TEXTURES
 from arika.screens.native_select_data import STAGE_TITLES
 from arika.screens.native_results import (
     AGAIN, MENU as TO_MENU, TEXTURES as RESULT_TEXTURES, c_versus_results)
@@ -37,15 +41,17 @@ from arika.fight.pause import (
 from arika.fight.rewards import c_record
 from arika.fight.rounds import c_tally
 from arika.fight.survivor import (
-    TEXTURES as SURVIVOR_TEXTURES, c_challenger, c_survivor, c_wheel)
+    TEXTURES as SURVIVOR_TEXTURES, c_challenger, c_congratulations,
+    c_survivor, c_wheel)
 from arika.fight.training import STAGE, c_training
 from arika.screens.wish_view import HEIGHT
 
 ALONE = ORIGINAL, SURVIVOR              # against the computer
 TEXTURES = (PAUSE_TEXTURES | SURVIVOR_TEXTURES | RESULT_TEXTURES |
-            GAIN_TEXTURES)
-# Where a match of a game for one player leads to.
-LADDER, SELECT, TITLE = 'ladder', 'select', 'title'
+            GAIN_TEXTURES | RANKING_TEXTURES | DEMO_TEXTURES)
+# Where a match of a game for one player leads to, or the demo at the title.
+LADDER, SELECT, TITLE, LOGOS = 'ladder', 'select', 'title', 'logos'
+DEMO = 'demo'                           # the mode of that
 GAME, FREE, EYES = 'game', 'free', 'eyes'
 CAMERAS = (('Game camera', (GAME, None)), ('Free camera', (FREE, None)),
            ('Eyes of player 1', (EYES, 0)), ('Eyes of player 2', (EYES, 1)))
@@ -109,6 +115,8 @@ class c_fight_bar(W.QWidget):
         self.m_colors, self.m_busy, self.m_loading = 'ab', False, None
         self.m_run = self.m_over = None         # of the original game
         self.m_menu = None                      # the pause menu
+        self.m_demo = self.m_ranking = None     # at the title
+        self.m_made = None                      # the match after the ranking
         self.m_results, self.m_tally = None, c_tally()      # of two players
         self.m_pressed, self.m_settings = [], None
         self.m_others = []                      # by who did not open the menu
@@ -244,8 +252,8 @@ class c_fight_bar(W.QWidget):
 
     def active(self):
         """Is a match shown, or the screen before or after it?"""
-        return self.playing() or self.m_loading is not None or (
-            self.m_over is not None)
+        return self.playing() or any(one is not None for one in (
+            self.m_loading, self.m_over, self.m_ranking))
 
     def playing(self):
         return self.m_fight is not None
@@ -257,13 +265,15 @@ class c_fight_bar(W.QWidget):
         return [box.currentData() for box in self.m_plays]
 
     def open(self, stage=None, fighters=None, colors='ab', mode=VERSUS,
-             run=None, skills=None, counts_on=False, cards=(None, None)):
+             run=None, skills=None, counts_on=False, cards=(None, None),
+             demo=None):
         """Load a match behind its screen; false when it cannot be shown.
 
         `mode` is the choice in the main menu, which the screen depends on, and
         `run` the game that the match belongs to. `skills` are those of cards.
         With `counts_on` the wins before this match still count. `cards` are
-        those of both players in Versus, which learn from it.
+        those of both players in Versus, which learn from it. A `demo` is
+        what was drawn for the one at the title.
         """
         self.m_cards = cards
         self.m_records = [card and c_record() for card in cards]
@@ -281,15 +291,16 @@ class c_fight_bar(W.QWidget):
         if mode == TRAINING:
             self.m_stage.setCurrentIndex(self.m_stage.findData(STAGE))
         self.stop()
-        self.m_run = run
+        self.m_run, self.m_demo = run, demo
         if run is not None:
             run.m_known = self.m_known
         for widget in self.m_free_choice:
-            widget.setEnabled(run is None and (
+            widget.setEnabled(run is None and demo is None and (
                 mode != TRAINING or widget in self.m_who))
         self.m_loading = c_loading.of(
             self.m_files, self.m_stage.currentData(),
-            shown_fighter(mode, self.numbers()), self._maker(),
+            shown_fighter(mode, self.numbers()) if demo is None else (
+                demo.m_shown), self._maker(),
             mode in NEXT_STAGE) if self.ready() else None
         if self.m_loading is None:
             return self._load()
@@ -300,6 +311,11 @@ class c_fight_bar(W.QWidget):
         self.changed.emit()
         return True
 
+    def demo(self, level):
+        """0x3E0830: the ranking, and then a fight of two computers."""
+        demo = c_demo(self.m_known, level)
+        return self.open(demo.m_stage, demo.m_fighters, 'aa', DEMO, demo=demo)
+
     def _maker(self):
         """What reads the match that is set up now, in any thread."""
         files, stage, numbers, place, colors, scale = (
@@ -309,15 +325,17 @@ class c_fight_bar(W.QWidget):
 
         scenes, computers = self.m_scenes.isChecked(), self.computers()
         skills, cards = self.m_skills, self.m_cards
-        run = self.m_run
+        run, demo = self.m_run, self.m_demo
         training = self.m_training if self.m_mode == TRAINING else None
         versus = None if any(rank is not None for rank in computers) else (
             self.m_mode == VERSUS)
 
         def make():
-            fight = c_fight(files, stage, numbers, place, scenes=scenes,
-                            versus=versus, computers=computers, run=run,
-                            training=training, skills=skills, cards=cards)
+            fight = c_fight(
+                files, stage, numbers, place, scenes=scenes, versus=versus,
+                computers=computers, run=run, training=training,
+                skills=skills, cards=cards) if demo is None else (
+                    c_demo_fight(files, demo, place))
             return fight, c_fight_view(files, fight, colors, scale)
         return make
 
@@ -381,6 +399,7 @@ class c_fight_bar(W.QWidget):
         self.m_fight = self.m_view = self.m_picture = None
         self.m_loading = None               # its thread ends by itself
         self.m_run = self.m_over = self.m_menu = self.m_results = None
+        self.m_demo = self.m_ranking = self.m_made = None
         self.m_held.clear()
         self.setVisible(False)
 
@@ -516,7 +535,10 @@ class c_fight_bar(W.QWidget):
 
     def _start(self, player):
         """Opens or closes the menu, leaves a scene, hurries the results."""
-        if self.m_menu is not None:
+        if self.m_demo is not None:
+            if self.m_loading is None:
+                self._leave_demo(TITLE)
+        elif self.m_menu is not None:
             if self.m_menu.m_player == player:
                 self.m_pressed.append('start')
         elif self.m_results is not None:
@@ -524,6 +546,10 @@ class c_fight_bar(W.QWidget):
         elif not self.pause(player):
             # Only for a scene that runs, not for what is still to come.
             self.m_starts[player] = self.m_loading is None
+
+    def _leave_demo(self, where):
+        self.stop()
+        self.leads.emit(where)
 
     def _menu_button(self, player, name, down, again):
         """For what lies over the match; false when there is nothing."""
@@ -656,6 +682,9 @@ class c_fight_bar(W.QWidget):
         if self.m_loading is not None:
             self._step_loading()
             return
+        if self.m_ranking is not None:
+            self._step_ranking()
+            return
         if self.m_over is not None:
             self._step_over()
             return
@@ -693,7 +722,11 @@ class c_fight_bar(W.QWidget):
             self._draw()
 
     def _after_step(self):
-        if self.m_fight.m_result is not None:
+        if self.m_demo is not None:
+            if self.m_fight.over():
+                self._leave_demo(LOGOS)
+                return
+        elif self.m_fight.m_result is not None:
             self._follow(self.m_fight.m_result)
         elif self.m_fight.m_gains is not None:
             self._step_gains()
@@ -750,7 +783,8 @@ class c_fight_bar(W.QWidget):
             rolled = self.m_fight.m_finale is not None
             self.stop()
             self.m_over = c_game_over() if result == GIVE_UP or rolled else (
-                c_credits(self.m_known))
+                c_congratulations() if isinstance(run, c_survivor) else
+                c_credits(self.m_known))            # 0x3E7860
             self.setVisible(True)
             self.m_timer.start()
         elif isinstance(run, c_survivor):
@@ -764,15 +798,16 @@ class c_fight_bar(W.QWidget):
             self.leads.emit({NEXT: LADDER, CHANGE: SELECT}[result])
 
     def _step_over(self):
-        """The credits, then 0x3F9D90; then the title comes again."""
+        """Credits or a picture, then 0x3F9D90; then the title again."""
         if isinstance(self.m_over, (c_wheel, c_challenger)):
             self._step_between()
             return
-        rolls = isinstance(self.m_over, c_credits)
-        self.m_sound.scene(CREDITS if rolls else GAME_OVER)
+        last = isinstance(self.m_over, c_game_over)
+        self.m_sound.scene(GAME_OVER if last else CREDITS if isinstance(
+            self.m_over, c_credits) else CONGRATULATES)
         self.m_over.step(['start'] if any(
             held & START_BUTTON for held in self.buttons()) else ())
-        if self.m_over.m_over and rolls:
+        if self.m_over.m_over and not last:
             self.m_over = c_game_over()
             self.m_held.clear()
         elif self.m_over.m_over:
@@ -793,7 +828,7 @@ class c_fight_bar(W.QWidget):
         if over.m_over and isinstance(over, c_wheel) and run.last():
             self.m_over = c_challenger(run)
         elif over.m_over and getattr(over, 'm_answer', True) is False:
-            self.m_over = c_credits(self.m_known)       # 0x3E7740
+            self.m_over = c_congratulations()           # 0x3E7740
         elif over.m_over:
             match = run.match()
             self.open(match['stage'], match['fighters'], self.m_colors,
@@ -809,7 +844,19 @@ class c_fight_bar(W.QWidget):
                 self._fail(loading.m_error)
                 self.closed.emit()
                 return
-            self._begin(*loading.m_result)
+            if self.m_demo is not None:
+                self.m_made, self.m_ranking = (
+                    loading.m_result, c_title_ranking())
+            else:
+                self._begin(*loading.m_result)
+        self.changed.emit()
+
+    def _step_ranking(self):
+        """It comes once the fight after it is there."""
+        self.m_ranking.step()
+        if self.m_ranking.m_next == FIGHT:
+            made, self.m_ranking, self.m_made = self.m_made, None, None
+            self._begin(*made)
         self.changed.emit()
 
     def _draw(self):
@@ -821,6 +868,10 @@ class c_fight_bar(W.QWidget):
     def paint(self, painter, smooth=True):
         if self.m_loading is not None:
             self.m_loading.paint(painter, smooth)
+        elif self.m_ranking is not None:
+            painter.fillRect(SCREEN, G.QColor(0, 0, 0))
+            self.m_letters.paint(painter, self.m_ranking.draw(),
+                                 self.m_ranking.m_fade.m_value, smooth)
         elif self.m_over is not None:
             painter.fillRect(SCREEN, G.QColor(0, 0, 0))
             if self.m_overlay is not None:
@@ -829,7 +880,8 @@ class c_fight_bar(W.QWidget):
             if self.m_letters.ready():
                 self.m_letters.paint(
                     painter, self.m_over.letters(), smooth=smooth)
-            if isinstance(self.m_over, (c_wheel, c_challenger)):
+            if isinstance(self.m_over, (
+                    c_wheel, c_challenger, c_congratulations)):
                 painter.fillRect(SCREEN, G.QColor.fromRgbF(
                     0.0, 0.0, 0.0, self.m_over.shade()))
         elif self.m_picture is not None:
