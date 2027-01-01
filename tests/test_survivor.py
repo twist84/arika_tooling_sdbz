@@ -6,7 +6,7 @@ import struct
 from types import SimpleNamespace
 import unittest
 
-from arika.fight.fight_sound import SURVIVES, SURVIVING
+from arika.fight.fight_sound import CONGRATULATES, SURVIVES, SURVIVING
 from arika.screens.native_select import Z_SURVIVOR
 from arika.screens.native_select_flow import c_native_select_flow
 from arika.fight.native_survivor_data import (
@@ -15,7 +15,8 @@ from arika.fight.native_survivor_data import (
 from arika.fight.skills import c_skills
 from arika.fight.survivor import (
     CHALLENGE, HEALTH, MOST_POINTS, MOST_SUPER, OPPONENTS, STANDS, STOPS,
-    STRONG, TICK, TURNS, c_challenger, c_survivor, c_wheel)
+    STRONG, TICK, TURNS, c_challenger, c_congratulations,
+    c_survivor, c_wheel)
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 
@@ -183,6 +184,22 @@ class c_flow_tests(unittest.TestCase):
         self.assertIsInstance(match['run'], c_survivor)
 
 
+class c_congratulations_tests(unittest.TestCase):
+    def frames(self, *starts):
+        screen = c_congratulations()
+        for frame in range(1000):
+            screen.step(('start',) if frame in starts else ())
+            if screen.m_over:
+                self.assertEqual(screen.shade(), 1.0)
+                return frame
+        raise AssertionError('it never ends')
+
+    def test_eight_seconds_or_start(self):
+        self.assertAlmostEqual(self.frames(), 8 * 60 + 15, delta=2)
+        self.assertEqual(self.frames(5), self.frames())     # still comes
+        self.assertAlmostEqual(self.frames(100), 100 + 15, delta=2)
+
+
 @unittest.skipUnless(ELF, 'needs the ELF of the EU beta')
 class c_original_tests(unittest.TestCase):
     @classmethod
@@ -193,6 +210,14 @@ class c_original_tests(unittest.TestCase):
     def _at(self, place, form):
         return struct.unpack(form, self.m_ee.read(
             place, struct.calcsize(form)))
+
+    def test_congratulations(self):
+        from boot_oracle import compare_congratulations
+        for presses in ([()] * 700, [()] * 5 + [('start',)] + [()] * 60 + [
+                ('confirm',), ('start',)] + [()] * 60):
+            music, _frame = compare_congratulations(
+                Path(ELF).read_bytes(), presses)
+            self.assertEqual(music, [CONGRATULATES])
 
     def test_the_tables(self):
         self.assertEqual(self._at(0x4B24E8, '<12b'), FIGHTERS)

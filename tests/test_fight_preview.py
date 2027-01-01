@@ -39,7 +39,7 @@ class c_nothing:
         self.m_more = more
         self.m_camera = self.m_eyes = self.m_renderer = self
         self.m_seen, self.m_steady = self.SEEN, True
-        self.m_steps, self.m_drawn = [], []
+        self.m_steps, self.m_drawn, self.m_skipped = [], [], 0
         self.m_fighters = [self, self]
         self.m_rounds = self.m_words = self
         self.m_result = self.m_finale = self.m_gains = self.m_asks = None
@@ -71,6 +71,12 @@ class c_nothing:
 
     def pauses(self):
         return self.winner() is None
+
+    def skip(self):
+        self.m_skipped += 1
+
+    def over(self):
+        return False
 
     def white(self):
         return False
@@ -125,6 +131,49 @@ class c_bar_tests(unittest.TestCase):
                 'scenes': on, 'versus': versus or None,
                 'computers': [None, None if versus else 0], 'run': None,
                 'training': None, 'skills': skills, 'cards': cards})
+
+    def demo(self):
+        """The ranking at the title, with a fight of nothing after it."""
+        bar, went = self.m_bar, []
+        bar.leads.connect(went.append)
+        old, preview.c_demo_fight = preview.c_demo_fight, c_nothing
+        self.addCleanup(setattr, preview, 'c_demo_fight', old)
+        bar.m_files = {}
+        self.assertFalse(bar.ready())
+        bar.demo(3)
+        bar.m_timer.stop()
+        bar.stop()
+        bar.m_demo = preview.c_demo()
+        bar._begin(*bar._maker()())
+        bar.m_timer.stop()
+        bar.m_ranking = preview.c_title_ranking()
+        self.assertTrue(bar.active())
+        return bar, went
+
+    def test_the_demo_fight_follows_the_ranking(self):
+        bar, went = self.demo()
+        for frame in range(2000):
+            bar.step()
+            # The stage below it lives on.
+            self.assertEqual(len(bar.m_fight.m_steps), frame + 1)
+            if bar.m_ranking is None:
+                break
+            self.assertEqual(bar.m_fight.m_skipped, 0)
+        self.assertEqual((bar.m_fight.m_skipped, went), (1, []))
+        bar.m_fight.over = lambda: True
+        bar.step()
+        self.assertEqual((went, bar.active()), (['logos'], False))
+
+    def test_start_leads_from_the_demo_to_the_title(self):
+        for fights in False, True:
+            bar, went = self.demo()
+            if fights:
+                bar.m_ranking.m_next = preview.FIGHT
+                bar.step()
+                self.assertIsNone(bar.m_ranking)
+            bar.pad(1, 'start', True, False)
+            self.assertEqual((went, bar.active()), (['title'], False))
+            self.assertIsNone(bar.m_menu)
 
     def test_the_computer_plays_as_one_of_ten(self):
         first, second = self.m_bar.m_plays

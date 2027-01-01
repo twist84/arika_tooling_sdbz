@@ -163,6 +163,8 @@ class c_motions:
 class c_fight:
     """Two fighters on a stage; `step` plays one frame."""
 
+    m_demo = None                       # what was drawn for a demo fight
+
     def __init__(self, files, stage, numbers, start=0, seconds=SECONDS,
                  wins=WINS, scenes=False, versus=None, computers=(None, None),
                  run=None, training=None, skills=None,
@@ -255,8 +257,7 @@ class c_fight:
 
     def restart(self):
         """The match from its first round, and what comes before it."""
-        self.m_rounds = c_rounds(*self.m_rules) if (
-            self.m_training is None) else c_training_rounds(self.m_training)
+        self.m_rounds = self._make_rounds()
         self.m_rounds.m_tally = self.m_tally
         self.m_gains = None             # what the card of the first one got
         if getattr(self.m_run, 'm_card', None) is not None:
@@ -295,6 +296,10 @@ class c_fight:
                 self.m_scenes, self.m_stage, self.m_fighters,
                 self.m_camera.camera(), self._pose, self._head,
                 [self._line(index, ARRIVES) for index in range(2)])
+
+    def _make_rounds(self):
+        return c_rounds(*self.m_rules) if (
+            self.m_training is None) else c_training_rounds(self.m_training)
 
     def _choose_lines(self):
         """0x1E8AB0: once for a match."""
@@ -461,7 +466,7 @@ class c_fight:
             if sent and self.m_leaves is None and may_follow(
                     two.m_other, two) and (
                         self.m_training is not None or (
-                            self.m_rounds.m_left > 0)):
+                            self.m_rounds.m_left != 0)):
                 self._cut()
                 self.m_leaves = SCENES[self.m_stage](
                     two.m_other, two, self.m_area, self.m_camera, self._pose)

@@ -29,6 +29,12 @@ def stage_script(stage):
     return 'spt/stg/stg%02d00.spt' % SAME.get(stage, stage)
 
 
+def title_script(stage):
+    """0x4B2600: behind the ranking at the title."""
+    return 'spt/stg/tit%02d00.spt' % {0: 1, 8: 1, 9: 2, 10: 2, 11: 2}.get(
+        stage, stage)
+
+
 def entrance_script(number):
     return 'spt/fgt/def%02d.spt' % number
 
@@ -453,6 +459,39 @@ class c_before_a_match:
 
     def dark(self):
         return self.m_veil.m_value
+
+
+class c_behind_the_ranking:
+    """0x3E22F0: the camera flies over the stage, and nobody is there."""
+
+    m_who = m_speech = None
+
+    def __init__(self, files, stage, fighters, camera, pose=None):
+        self.m_fighters, self.m_pose = fighters, pose
+        self.m_camera, name = c_scene_camera(camera), title_script(stage)
+        self.m_scene = c_scene(
+            scripts(files[name])[0], self.m_camera, c_veil(), fighters) if (
+                name in files) else None
+        for fighter in fighters:
+            fighter.m_hidden = True
+            fighter.halt()
+            fighter.play(STANDING, blend=0.02)
+
+    def step(self, _pressed=False):
+        """It stays until the ranking is over."""
+        move(self.m_fighters, self.m_pose)
+        if self.m_scene is not None and self.m_scene.step():
+            self.m_scene = None                 # the camera stays there
+        return False
+
+    def camera(self):
+        return self.m_camera.camera()
+
+    def letters(self):
+        return []
+
+    def dark(self):
+        return 0.0
 
 
 class c_after_a_match:

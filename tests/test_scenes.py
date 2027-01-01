@@ -22,7 +22,7 @@ from arika.fight.scene_script import (
 from arika.fight.scenes import (
     LASTS, LOSER, SAME, c_after_a_match, c_before_a_match, c_curve,
     c_glide, c_scene, c_scene_camera, c_veil, entrance_script, film_script,
-    stage_script, winner_script)
+    stage_script, title_script, winner_script)
 from arika.fight.speech import BEGINS
 
 ELF, DATA = (os.environ.get(name) for name in (
@@ -342,6 +342,9 @@ class c_original_tests(unittest.TestCase):
             name = self.m_reader.read(
                 read(0x4B2500 + 4 * stage, '<I')[0], 19)
             self.assertEqual(name.decode(), stage_script(stage))
+            name = self.m_reader.read(
+                read(0x4B2600 + 4 * stage, '<I')[0], 19)
+            self.assertEqual(name.decode(), title_script(stage))
             place, = read(0x485EF0 + 8 * stage, '<I')
             wanted = [part for pair in data.CHEERS[stage] for part in pair]
             for one, two in zip(read(0x485DF0 + 16 * place, '<4f'), wanted):
@@ -427,6 +430,15 @@ class c_original_scene_tests(unittest.TestCase):
             if over:
                 break
         return age[0]
+
+    def test_behind_the_ranking_in_some(self):
+        """As long as the ranking is there."""
+        for stage in (1, 3, 5, 7):
+            self.compare(title_script(stage), frames=1000)
+
+    def test_behind_the_ranking_in_the_others(self):
+        for stage in (2, 4, 6, 12):
+            self.compare(title_script(stage), frames=1000)
 
     def test_stages_1(self):
         for stage in (1, 4, 7):

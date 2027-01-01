@@ -9,14 +9,11 @@ loads that no code here names.
 
 | App | What it is | Where |
 | --- | --- | --- |
-| 8 | the demo of the cards, at the title | `0x3E2160` |
-| 9 | the demo fight, at the title | `0x3E0DF0` |
 | 28 | leads to one of the results below | `0x40BAC0` |
 | 29, 30 | results of a card, for one player and for two | `0x40A160`, `0x40AAA0` |
 | 31 to 33 | the dragon balls among the results | `0x3EA680`, `0x3EAA70`, `0x3EA560` |
 | 34, 36 | results in Z Survivor | `0x40E7A0`, `0x40F1A0` |
 | 38 | results of Versus: here but for cards, see `RESULTS.md` | `0x40FF50` |
-| 40 | a picture, "Congratulations!!" (`d03t1001`) | `0x3E33F0` |
 
 ## Pictures that are open
 
@@ -24,8 +21,8 @@ These pictures are loaded and are named nowhere here. Who draws them is open:
 
 - `d01t0703`, `d01t0705`: a soft disc, and four sparks
 - `d02t1209`: the dragon balls, with digits
-- `d00t0101`, `d00t0103`: "INSERT COIN(S)", "FREE PLAY", "CHALLENGER" and others, which
-  look like the arcade version
+- `d00t0103`: words that look like the arcade version, like those of `d00t0101`. Of that
+  one the demo fight shows GAME OVER (`NATIVE_BOOT.md`)
 
 ## Screens that are compared
 

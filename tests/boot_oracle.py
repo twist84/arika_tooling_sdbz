@@ -2,9 +2,17 @@
 import argparse
 import random
 import struct
+from types import SimpleNamespace
 
 import folders  # noqa: F401, finds the tools
 from arika.boot.native_boot import MENU, TEXTURES, c_native_boot
+from arika.boot.title_ranking import TITLE, c_title_ranking
+from arika.fight.demo import TEXTURES as DEMO, c_demo_clock, c_demo_fight
+from arika.screens.native_ranking import TEXTURES as RANKING
+from ranking_oracle import (
+    RECORDS, RECORDS_READY, SCREEN_HEIGHT, STATIC_ENTRIES, STATIC_SPRITES)
+from arika.fight.survivor import (
+    TEXTURES as SURVIVOR, c_congratulations)
 from native_app_oracle import (
     DIRECTIONS, FADE_UPDATE, PRESS_MASKS, UNLOAD, c_native_app)
 from summoning_oracle import compare_commands
@@ -18,10 +26,14 @@ MAKE_AUTOLOAD, START_AUTOLOAD, AUTOLOAD_DONE, END_AUTOLOAD = (
 BLINK = 0x2E4E10
 SKIP_DEMO, FADE_COLOR = 0x3E0B00, 0x2C0C90
 FRAME = 1.0 / 60.0
+SCREENS = c_native_boot.SCREENS | {'ranking': c_title_ranking}
 APPS = {'video': 0x41ECA0, 'health': 0x3FA9A0, 'logos': 0x41E620,
-        'movie': 0x3E1BD0, 'title': 0x3F7150}
+        'movie': 0x3E1BD0, 'title': 0x3F7150, 'ranking': 0x3E2160,
+        'fight': 0x3E0DF0, 'congratulations': 0x3E33F0}
 SIZES = {'video': 0xC0, 'health': 0xB0, 'logos': 0xC0, 'movie': 0x40,
-         'title': 0x180}
+         'title': 0x180, 'ranking': 0x80, 'fight': 0xC0,
+         'congratulations': 0xA0}
+WORLD = 0x4FF370 - 0xE70                # what holds the stage and fighters
 
 
 class c_native_boot_app(c_native_app):
@@ -80,7 +92,54 @@ class c_native_boot_app(c_native_app):
                 0x113B70: nothing, 0x1138E0: nothing, 0x1135F0: nothing,
                 0x113560: nothing, 0x2FBA80: nothing, 0x2FBA50: nothing,
                 0x2AFD30: nothing, 0x2AFAD0: lambda pad, *_: 1})
+        if name == 'ranking':
+            self._rank()
+        if name == 'congratulations':
+            self.m_music = []
+            self.m_ee.m_stubs.update({
+                0x3EB240: lambda *_: 0, 0x2FBAA0: lambda number, *_: (
+                    self.m_music.append(number))})
+        if name == 'fight':
+            self._fight()
         self.begin(APPS[name], SIZES[name])
+
+    def _fight(self):
+        """App 9, for which everything of the match itself is left out."""
+        ee, nothing = self.m_ee, lambda *_: 0
+        nobody, world = self.allocate(0x1900, 0), self.allocate(256, 0)
+        ee.write_int(WORLD, world, 4)
+        for place in (0x68, 0x6C):
+            ee.write_int(world + place, nobody, 4)
+        ee.write_int(nobody + 0x68, nobody, 4)
+        words = self.allocate(64, 0)
+        ee.write_int(words + 0x10, self.image('dis/d00/d00t0101', 128, 128), 4)
+        ee.m_stubs.update({
+            0x3EF140: lambda *_: words, 0x3EF380: lambda *_: 1,
+            0x2DFA20: lambda *_: 1, 0x2AFAD0: lambda pad, *_: 1,
+            0x1D3D70: lambda *_: nobody, 0x1D3E00: lambda *_: nobody,
+            0x3E0B60: self._picks, 0x190450: nothing, **dict.fromkeys((
+                0x171A10, 0x2D4820, 0x2AFD30, 0x1CAB50, 0x3EF890, 0x3EF370,
+                0x3EF480, 0x2D4640, 0x23AC90, 0x1CB5E0, 0x2D4500, 0x1CB590,
+                0x1D2430, 0x1D4150, 0x1D2730, 0x2B58B0, 0x1CBD10), nothing)})
+
+    def _picks(self, _app, out, *_):
+        self.m_ee.write(out, struct.pack('<2I', 1, 2))
+
+    def _rank(self):
+        """What app 8 needs beside that, as in `ranking_oracle.py`."""
+        ee, nothing = self.m_ee, lambda *_: 0
+        ee.write_int(SCREEN_HEIGHT, 448, 4)
+        ee.call(STATIC_SPRITES)
+        ee.call(STATIC_ENTRIES, RECORDS)
+        ee.write_int(RECORDS_READY, 1, 1)
+        world, stage = self.allocate(256, 0), self.allocate(256, 0)
+        ee.write_int(WORLD, world, 4)
+        ee.write_int(world + 0x68, stage, 4)
+        ee.m_stubs.update({
+            0x2D4820: nothing, 0x3F0310: nothing, 0x3F0560: nothing,
+            0x3EF900: nothing, 0x3EFCE0: nothing, 0x3E0EA0: nothing,
+            0x2AFD30: nothing, 0x2AFAD0: lambda pad, *_: 1,
+            CLOCK: nothing})
 
     def step(self, pressed=(), second=()):
         sounds = super().step(pressed, second)
@@ -109,7 +168,7 @@ def compare_app(elf, name, presses, ends=None):
 
     The movie is over in frame `ends`.
     """
-    native, model = c_native_boot_app(elf, name), c_native_boot.SCREENS[name]()
+    native, model = c_native_boot_app(elf, name), SCREENS[name]()
     going = over = False                # the title fades while it goes
     for frame, pressed in enumerate(presses):
         where = '%s, frame %d after %s' % (name, frame, sorted(pressed))
@@ -125,7 +184,9 @@ def compare_app(elf, name, presses, ends=None):
                   round(side.m_fade.m_value, 4), side.m_white)
                  for side in (native, model)]
         # The logos are a child of the demo: they end without a wish.
-        wish = native.m_next or (MENU if native.m_ended else None)
+        wish = native.m_next or (model.FOLLOWS if native.m_ended else None)
+        if name == 'ranking' and native.m_skipped:
+            wish = TITLE                # app 6 goes there
         state[0] += (None if going and not over else wish,)
         state[1] += (model.m_next,)
         # Which voice speaks is drawn by lot.
@@ -134,15 +195,54 @@ def compare_app(elf, name, presses, ends=None):
         if said[0] != said[1] or state[0] != state[1]:
             raise AssertionError('ELF divergence in %s: %r != %r' % (
                 where, (sounds[0], state[0]), (sounds[1], state[1])))
-        compare_commands(native.draw(), rename(model.draw()), where)
+        drawn = [one for one in native.draw() if one[1] is not None]
+        compare_commands(drawn, rename(model.draw()), where)
         if model.m_next is not None:
             return model.m_next, frame + 1
     return None, len(presses)
 
 
+def compare_demo_fight(elf):
+    """The fades and the words of app 9; the frame in which both are over."""
+    native, clock = c_native_boot_app(elf, 'fight'), c_demo_clock()
+    frame = 0
+    while not clock.over():
+        native.step()
+        clock.step()
+        state = [(round(native.fade(), 4), native.m_ended),
+                 (round(clock.m_fade.m_value, 4), clock.over())]
+        if state[0] != state[1]:
+            raise AssertionError('ELF divergence in frame %d: %r != %r' % (
+                frame, *state))
+        compare_commands(native.draw(), rename(
+            c_demo_fight.letters(SimpleNamespace(m_before=None))), 'demo fight, frame %d' % frame)
+        frame += 1
+    return frame - 1
+
+
+def compare_congratulations(elf, presses):
+    """App 40 until it is over; its music and how many frames it took."""
+    native, model = c_native_boot_app(elf, 'congratulations'), (
+        c_congratulations())
+    for frame, pressed in enumerate(presses):
+        native.step(pressed)
+        model.step(pressed)
+        state = [(round(native.fade(), 4), native.m_ended),
+                 (round(model.shade(), 4), model.m_over)]
+        if state[0] != state[1] or native.m_white:
+            raise AssertionError('ELF divergence in frame %d: %r != %r' % (
+                frame, *state))
+        compare_commands(native.draw(), rename(model.letters()),
+                         'congratulations, frame %d' % frame)
+        if model.m_over:
+            break
+    return native.m_music, frame
+
+
 def rename(commands):
     """The original's files instead of the model's names for them."""
-    names = {name: path[:-4] for name, (path, _index) in TEXTURES.items()
+    names = {name: path[:-4] for name, (path, _index) in (
+                 TEXTURES | RANKING | DEMO | SURVIVOR).items()
              if not name.startswith('title')}
     return [(command[0], names.get(command[1], command[1]), *command[2:])
             if command[0] == 'sprite' else command for command in commands]
@@ -155,7 +255,8 @@ def random_presses(chooser, name, frames):
         presses.append((chooser.choice({
             'video': ('up', 'down', 'down', 'confirm'), 'health': ('start',),
             'logos': ('start', 'confirm'), 'movie': ('start', 'confirm'),
-            'title': ('up', 'confirm', 'start')}[name]),))
+            'title': ('up', 'confirm', 'start'),
+            'ranking': ('up', 'confirm', 'start')}[name]),))
     return presses[:frames]
 
 
@@ -167,7 +268,8 @@ def main():
     arguments = parser.parse_args()
     with open(arguments.elf, 'rb') as stream:
         elf = stream.read()
-    for name in APPS:
+    print('demo fight', compare_demo_fight(elf), flush=True)
+    for name in SCREENS:
         print(name, 'alone', *compare_app(
             elf, name, [()] * arguments.frames), flush=True)
         for seed in range(arguments.runs):

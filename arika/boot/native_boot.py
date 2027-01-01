@@ -337,6 +337,7 @@ class c_native_boot:
     App 5 asks for app 1, which asks for the demo (app 6). The demo runs the
     logos, then the opening movie, and then asks for the title. By itself it
     chooses "To Game" and presses Start. Without a `movie` it is left out.
+    `m_result` is 'menu' in the end, or 'demo' when nobody pressed Start.
     """
 
     SCREENS = {'video': c_video_mode, 'health': c_health_warning,
@@ -357,7 +358,6 @@ class c_native_boot:
         self.m_name, self.m_app = name, self.SCREENS[name]()
         self.m_script = list(self.BY_ITSELF.get(name, ()))
         self.m_wait = 0
-        self.m_idle = False             # the title comes back after the demo
 
     def fade(self):
         return self.m_app.m_fade.m_value
@@ -389,11 +389,8 @@ class c_native_boot:
         place = self.m_order.index(self.m_name) + 1
         if place < len(self.m_order):
             self._show(self.m_order[place])
-        elif self.m_app.m_next == DEMO:
-            self._show('title')         # the demo fight is not reproduced
-            self.m_script, self.m_idle = [], True
         else:
-            self.m_result = 'menu'
+            self.m_result = 'demo' if self.m_app.m_next == DEMO else 'menu'
 
     def draw(self):
         return self.m_app.draw()
