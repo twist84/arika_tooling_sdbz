@@ -75,10 +75,17 @@ take light away (`0x2BAA50`, `0x2BC4B0`). Kind 3 is not here.
 `+0x1CC` of a model is a row of three tables at `0x4630F0`: 0 solid, 1 transparent, 2 adds,
 3 takes away. A new model has 1 (`0x19CFC0`), and `0x19D7C0` sets another one for a model or
 a part of it. `arika_shot_blend.py` has what each kind of shot sets, with its address, and
-the colors and strengths (`0x19D690`, `0x19D620`) that do not change. Colors that change
-while a shot flies are not here (`0x3D28A0`, `0x3D4BE0`, `0x3D5D10`, `0x3DDE20`). The burst of
-a bomb is three copies of its part, the first of which takes light away (`0x3D36F0`); one is
-drawn here. For the throw of 22 it was not looked up.
+the colors and strengths (`0x19D690`, `0x19D620`) that do not change. Some change:
+
+- a bomb that sticks to somebody beats red once a second, and four times in its last three
+  (`0x3D4D44`);
+- a mine on the floor is red and plain in turn for 5 frames each before it goes off (`0x3D5F2C`);
+- the lance pales within 4 frames (`0x3DDEE8`).
+
+The burst of a bomb or a shell is three copies of its part, 5, 5 and 10 frames late (`0x3D36F0`).
+The first takes light away. The other two turn by 40 degrees a frame and go from yellow and from
+light blue to nothing within 20, by key frames (`0x4B0E30`, `0x4B0F30`).
+For the throw of 22 it was not looked up.
 
 Some show only parts of their model: the shot of 23 into the floor `HdAA` and `HdAB` and its
 burst the other four (`0x3AAE40`, `0x3ABCE0`), and what 3 spits `HdAA` or `HdBA` (`0x3B90D0`,

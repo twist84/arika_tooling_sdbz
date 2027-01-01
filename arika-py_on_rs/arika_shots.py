@@ -9,7 +9,7 @@ import math
 
 import numpy as np
 
-from arika_native_shot_curves import CURVES
+from arika_native_shot_curves import CURVES, HUES
 from arika_native_special_data import CARD_MOVES, SHARED
 
 
@@ -790,6 +790,27 @@ class c_curve:
         self.m_time += 1
 
 
+class c_hue:
+    """0x3D3408: a color that changes by key frames, and then is gone."""
+
+    def __init__(self, keys):
+        self.m_keys, self.m_next, self.m_time = keys, 0, 0
+        self.m_value, self.m_speed, self.m_over = [0.0] * 4, (0.0,) * 4, False
+
+    def step(self):
+        if self.m_over:
+            return
+        value, speed, since = self.m_keys[self.m_next]
+        if self.m_time >= since:
+            self.m_value, self.m_speed = [*value], speed
+            self.m_next += 1
+            self.m_over = self.m_next == len(self.m_keys)
+        else:
+            self.m_value = [
+                one + more for one, more in zip(self.m_value, self.m_speed)]
+        self.m_time += 1
+
+
 class c_field(c_shot):
     """What stays where it is; its parts grow, turn and fade by curves."""
     PARTS_BY = ()                   # names, and curves: turn, size, how clear
@@ -1463,6 +1484,13 @@ class c_bomb(c_falling):
     def shows(self, name):
         return name == 'BdAA'
 
+    def hue(self):
+        """0x3D4D44: it beats red, and faster near its end."""
+        less = abs(math.sin(math.pi * self.m_time / (
+            60 if self.m_left > self.HURRIES else 15))) if (
+                self.m_phase == 'sticks') else 0.0
+        return 1.0, 1.0 - less, 1.0 - less, 1.0
+
     def bursts(self, late=0):
         """0x3D3F80"""
         self.m_state, self.m_solid = GONE, False
@@ -1533,14 +1561,36 @@ class c_bomb(c_falling):
 class c_blown(c_field):
     """0x3D3610: the burst of the bomb; its hit ends before it does."""
     STAYS, OVER, m_rises = True, 25, None
+    # 0x3D36F0: a dark copy of its part, and two that turn and change color.
+    BEGINS, TURNS, GLOWS = 5, math.radians(40), (
+        (5, 0x4B0D60, 0x4B0E30), (10, 0x4B0D60, 0x4B0F30))
     PARTS_BY = ((('Bdab',), None, 0x4B0CB0, 0x4B0D30),)
 
     def __init__(self, *arguments, waits=0, **more):
         super().__init__(*arguments, **more)
         self.m_waits, self.m_time, self.m_solid = waits, 0, False
+        self.m_glows = [(begins, c_curve(CURVES[size]), c_hue(HUES[hue]))
+                        for begins, size, hue in self.GLOWS]
 
     def rise(self):
         return self.m_level
+
+    def _curves(self):
+        if self.m_time > self.BEGINS:
+            super()._curves()
+        for begins, size, hue in self.m_glows:
+            if self.m_time > begins:
+                size.step()
+                hue.step()
+
+    def layers(self, name):
+        out = [(*one, (1.0,) * 4, 'dark') for one in self.seen(name)] if (
+            self.m_time > self.BEGINS) else []
+        return out + [
+            (0.0, self.TURNS * (self.m_time - begins), (size.m_value,) * 3,
+             1.0, tuple(hue.m_value), 'clear')
+            for begins, size, hue in self.m_glows
+            if self.m_time > begins and not hue.m_over]
 
     def fly(self):
         """0x3D28A0"""
@@ -1692,8 +1742,13 @@ class c_strewn(c_falling):
         return self.m_level
 
     def shows(self, name):
-        return name == 'BdAA' and not (
-            self.m_phase == 2 and self.m_time // 5 % 2)
+        return name == 'BdAA'
+
+    def hue(self):
+        """0x3D5F2C: red and plain in turn, each for 5 frames."""
+        red = self.m_phase == 2 and self.m_time and not (
+            (self.m_time - 1) // 5 % 2)
+        return (1.0, 0.0, 0.0, 1.0) if red else (1.0,) * 4
 
     def fly(self):
         if self.m_phase == 0:
@@ -1733,6 +1788,7 @@ class c_lance(c_shot):
     """0x3DD910, 0x3DDE20: longer and longer, and it goes through."""
     STAYS, m_rises = True, None
     WIDER, LONGER = 0.19, 0.49
+    PALES = 0.1215686, 0.0431373, 0.1498039     # green, blue, how strong
 
     def __init__(self, *arguments, **more):
         super().__init__(*arguments, spin=20, **more)
@@ -1748,6 +1804,11 @@ class c_lance(c_shot):
             wide = 0.1 + self.WIDER * (self.m_age - 1)
             self.m_size = wide, wide, 0.1 + self.LONGER * (self.m_age - 1)
         super().fly()
+
+    def hue(self):
+        """0x3DDEE8: it pales at first."""
+        since = min(4, max(0, self.m_age - 1))
+        return (1.0, *(1.0 - since * less for less in self.PALES))
 
     def pieces(self):
         """0x3DD9A0"""

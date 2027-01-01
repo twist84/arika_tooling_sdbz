@@ -37,7 +37,7 @@ from arika_stage_break_preview import c_stage_break_preview
 from arika_ruin import STAGE as RUIN, flow, flows, layouts
 from arika_stage_areas import AREAS, MODEL as EDGE_MODEL
 from arika_stages import build_stage_gltf, parse_stg
-from arika_shot_blend import color, way
+from arika_shot_blend import layers, way
 from arika_sight import c_sight
 from arika_shots import (
     c_whip, flares, model as shot_model, models as shot_models)
@@ -680,15 +680,15 @@ class c_fight_view:
         for batch in actor.m_batches:
             if not shot.shows(batch['name']):
                 continue
-            for ahead, turn, size, clear in shot.seen(batch['name']):
+            for ahead, turn, size, clear, (*tint, strong), how in layers(
+                    shot, batch['name']):
                 up, ahead = ahead if isinstance(ahead, tuple) else (0, ahead)
                 part = place_matrix((0, 0, 0), (
                     0, 0, math.sin(turn / 2), math.cos(turn / 2)), size)
-                *tint, strong = color(shot, batch['name'])
                 self._draw_part(matrix, place @ place_matrix(
                     (0, up, ahead)) @ actor.m_worlds[batch['node']] @ part,
                     batch, (*tint, strong * clear * max(0.0, shot.m_shown)),
-                    way(shot, batch['name']))
+                    how)
 
     def _draw_part(self, matrix, world, batch, color, how='light'):
         if batch['name'].startswith('Bl'):          # always seen from ahead

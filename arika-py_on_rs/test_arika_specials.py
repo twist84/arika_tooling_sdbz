@@ -1019,8 +1019,16 @@ class c_original_special_tests(unittest.TestCase):
             self.assertLessEqual({SPECIAL, 36}, seen)
 
     def test_key_frames(self):
-        from arika_native_shot_curves import CURVES
+        from arika_native_shot_curves import CURVES, HUES
         ee = self.m_match.m_ee
+        for place, keys in HUES.items():
+            for index, (value, speed, since) in enumerate(keys):
+                numbers = struct.unpack(
+                    '<13fI', ee.read(place + 64 * index, 56))
+                for ours, theirs in zip((*value, *speed), numbers):
+                    self.assertAlmostEqual(ours, theirs, 5)
+                self.assertEqual(since, numbers[12])
+                self.assertEqual(numbers[13] & 1, index == len(keys) - 1)
         for place, keys in CURVES.items():
             wide = 20 if len(keys) and place in (
                 0x4AB6E0, 0x4ABA30, 0x4ABA60, 0x4ABA90, 0x4ABAC0,
