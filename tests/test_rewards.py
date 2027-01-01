@@ -74,6 +74,12 @@ class c_rule_tests(unittest.TestCase):
 
 @unittest.skipUnless(ELF, 'set SDBZ_EU_BETA_ELF')
 class c_original_tests(unittest.TestCase):
+    def test_runs_of_z_survivor(self):
+        elf = Path(ELF).read_bytes()
+        for seed in range(6):
+            with self.subTest(seed=seed):
+                oracle.compare_run(elf, seed)
+
     def test_a_hundred_matches(self):
         elf, prizes = Path(ELF).read_bytes(), set()
         for seed in range(100):

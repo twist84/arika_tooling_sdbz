@@ -40,6 +40,10 @@ PRIZES = {
     5: ((5, 8, 3), (10, 7, 2), (15, 6, 1), (100, 5, 0), (200, 4, 0),
         (300, 3, 0), (70, 2, 0), (100, 1, 0), (200, 0, 0))}
 
+# What the wheel of Z Survivor gives to a card (0x4F8448, 0x4F8450).
+WHEEL_BALLS, WHEEL_POINTS, WHEEL_POWER = {0: 1, 1: 2, 2: 3}, {
+    6: 25, 7: 60}, {17: 2000, 18: 10000}
+
 # The cards of the opponents (0x475450): level, wins, losses and power.
 OPPONENTS = (
     (1, 20, 30, 1000), (2, 40, 40, 20000), (3, 52, 43, 40000),
@@ -280,6 +284,62 @@ def reward(card, other, record, won, place=None, chooser=random):
     _count(card, won)
     _gain_power(card, other, True, won, out)
     return out
+
+
+@dataclass
+class c_stake:
+    """What a card had when a run of Z Survivor began, and learned since."""
+
+    points: int
+    rank: int
+    power: int
+    balls: int
+    learned: int = 0
+
+    @classmethod
+    def of(cls, card):
+        return cls(card.points, card.rank, card.power, card.balls)
+
+
+def reward_survivor(card, other, record, won, stake, last, chooser=random):
+    """0x3E9B10 in Z Survivor; changes the card, and its `stake`.
+
+    The `last` opponent doubles all that was won in the run (0x1ED490,
+    0x1EE530), or takes it back (0x1EEAD0, 0x1EE650).
+    """
+    if not last:
+        out = reward(card, other, record, won, None, chooser)
+        stake.learned += out.experience()
+        return out
+    out = c_reward(card.points, card.rank, card.power)
+    if won:
+        record.row = min(MOST_COUNT, record.row + 1)
+        out.prize_points = stake.learned
+        learn(card, stake.learned)
+        stake.learned *= 2
+        out.gained_power = card.power - stake.power
+        card.power = max(0, min(MOST_POWER, card.power + out.gained_power))
+        card.power = max(card.power, POWER[card.level][0])
+    else:
+        card.points, card.rank = stake.points, stake.rank
+        card.power, card.balls = stake.power, stake.balls
+        stake.learned = 0
+    _count(card, won)
+    return out
+
+
+def take_prize(card, prize, stake, chooser=random):
+    """0x22D1B0: what the wheel of Z Survivor gives to a card."""
+    for _ball in range(WHEEL_BALLS.get(prize, 0)):          # 0x22D600
+        lacks = [ball for ball in range(7) if not card.balls >> ball & 1]
+        if lacks:
+            card.balls |= 1 << chooser.choice(lacks)
+    if prize in WHEEL_POINTS:                               # 0x22D750
+        learn(card, WHEEL_POINTS[prize])
+        stake.learned += WHEEL_POINTS[prize]
+    if prize in WHEEL_POWER:                                # 0x22D8E0
+        card.power = max(0, min(MOST_POWER, card.power + WHEEL_POWER[prize]))
+        card.power = max(card.power, POWER[card.level][0])
 
 
 def reward_both(cards, records, winner, chooser=random):
