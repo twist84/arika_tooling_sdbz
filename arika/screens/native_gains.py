@@ -18,7 +18,9 @@ from arika.fight.rewards import _places, _single, c_reward, reward_both
 
 TEXTURES = {'result': ('dis/d01/d01t05.pix', 0),
             'small': ('dis/result.pix', 0),
-            'ball_icons': ('dis/result.pix', 22)}
+            'ball_icons': ('dis/result.pix', 22),
+            **{'face %d' % index: ('dis/result.pix', index)
+               for index in range(3, 22)}}
 DIMS, COVERS, DIMMED = 30, 15, 0.5      # 0x40BB00, 0x4104E0
 SCALE = 0.75
 GREEN, RED = (0.0, 0.9, 0.0, 1.0), (0.9, 0.0, 0.0, 1.0)
@@ -59,6 +61,19 @@ LEFTS, SMALL_COMMA = (13, 279), (108, 0, 117, 16)       # 0x410330
 BALL_TEXTS = (('Got a Dragon Ball!',), *(
     ('Bonus Point!', 'They were carrying %s Dragon Ball!' % many)
     for many in ('an additional', 'two additional', 'three additional')))
+
+
+# Z Survivor: the face of each fighter (0x4A6670) and of somebody unknown, where
+# the first one is and how far apart they are, and what is said by the place
+# that was reached (0x4FA1C8, message 189).
+FACE_OF = {1: 3, 2: 4, 3: 5, 4: 6, 5: 7, 9: 8, 10: 9, 11: 10, 12: 11,
+           **{number: number - 10 for number in range(22, 31)}}
+UNKNOWN, FACES_HIGH, FACES_COME = 21, 328.0, 45
+FACE_ROWS = {9: (12.0, 54.0), 10: (4.0, 48.0)}
+REACHED = ((3, 'Keep it up!'), (6, "Let's keep at it!"), (8, 'Almost there!'),
+           (9, "You've defeated all the challengers!"),
+           (10, 'Got double B.P. and EXP!'))
+LOST_ALL = "You've lost everything you gained\u2026"
 
 
 @dataclass
@@ -546,8 +561,16 @@ class c_balls:
         message(out, BALL_TEXTS[self.m_text])
 
 
+class c_no_faces:
+    def draw(self, _out):
+        """Only Z Survivor has them."""
+
+
 class c_card_results:
     """`step` until `m_result` is set."""
+
+    HEADING = 89.0
+    m_faces = c_no_faces()
 
     def __init__(self, gains, stage=1, won=True, last=False):
         """`gains` is None without a card; `last` was the last opponent."""
@@ -572,16 +595,23 @@ class c_card_results:
         self.m_started = True
         self.m_age += 1
         if self.m_leaves:
-            self.m_result = None if self.m_fade.busy() else True
+            if not self.m_fade.busy():
+                self._end()
             return ()
         sounds = self._update(bool(SKIPS.intersection(pressed)))
         if self.m_state == 9:
-            if self.m_won:
-                self.m_leaves = True
-                self.m_fade.start(True, COVERS)
-            else:
-                self.m_result = True        # the next screen covers it
+            self._leave()
         return tuple(sounds)
+
+    def _end(self):
+        self.m_result = True
+
+    def _leave(self):
+        if self.m_won:
+            self.m_leaves = True
+            self.m_fade.start(True, COVERS)
+        else:
+            self.m_result = True            # the next screen covers it
 
     def _update(self, pressed):
         """0x40A6D0"""
@@ -624,6 +654,17 @@ class c_card_results:
             self.m_state = 9
         return sounds
 
+    def _heading(self, out, y):
+        """0x34D760, and the same in app 29."""
+        if self.m_final:
+            out.append(sprite('result', 106.0, y - 3, 50.0, FINAL))
+            out.append(sprite('result', 243.0, y - 4, 50.0, RESULT))
+            return
+        out.append(sprite('result', 78.0, y, 50.0, STAGE))
+        out.append(sprite('result', 264.0, y, 50.0, RESULT))
+        out.append(sprite('result', 222.0 + 3 * (self.m_stage == 1), y - 2,
+                          50.0, STAGES[self.m_stage % len(STAGES)]))
+
     def fade(self):
         return self.m_fade.m_value
 
@@ -635,17 +676,88 @@ class c_card_results:
         out = []
         if self.m_card is None:
             return out
-        if self.m_final:
-            out.append(sprite('result', 106.0, 86.0, 50.0, FINAL))
-            out.append(sprite('result', 243.0, 85.0, 50.0, RESULT))
-        else:
-            out.append(sprite('result', 78.0, 89.0, 50.0, STAGE))
-            out.append(sprite('result', 264.0, 89.0, 50.0, RESULT))
-            out.append(sprite('result', 222.0 + 3 * (self.m_stage == 1), 87.0,
-                              50.0, STAGES[self.m_stage]))
+        self._heading(out, self.HEADING)
         self.m_power.draw(out)
+        self.m_faces.draw(out)
         self.m_experience.draw(out)
         self.m_balls.draw(out)
         seen = 1.0 - self.fade()                    # 0x2C0C70: texts fade
         return [one[:-1] + ((1.0, 1.0, 1.0, seen),) if (
             one[0] == 'text') else one for one in out]
+
+
+class c_faces:
+    """0x354880: who was beaten in a run of Z Survivor."""
+
+    def __init__(self, beaten, place, lost):
+        """`place` is how many were beaten, `lost` whether the tenth won."""
+        count = 10 if lost and place == 9 or place == 10 else 9
+        known = [FACE_OF[number] for number in beaten]
+        self.m_pictures = (known + [UNKNOWN] * count)[:count]
+        self.m_text = LOST_ALL if lost and place == 9 else next(
+            text for most, text in REACHED if place <= most)
+        self.m_age = 0
+
+    def step(self, pressed=False):
+        """0x354AE0; true once they stand."""
+        self.m_age = FACES_COME if pressed else self.m_age + 1
+        return self.m_age >= FACES_COME
+
+    def draw(self, out):
+        """0x354BF0"""
+        if not self.m_age:
+            return
+        x, apart = FACE_ROWS[len(self.m_pictures)]
+        x += _follow((LEAPS, 0.0), (0, 15), self.m_age)
+        for index, picture in enumerate(self.m_pictures):
+            out.append(sprite('face %d' % picture, x + apart * index,
+                              FACES_HIGH, 50.0, (0, 0, 64, 64)))
+        if self.m_age >= 15:
+            message(out, (self.m_text,), y=FACES_HIGH + 64)
+
+
+class c_survivor_results(c_card_results):
+    """App 36 (0x40F1A0): as after a match of the original game.
+
+    There are no Dragon Balls, and the last time it shows who was beaten.
+    """
+
+    HEADING = 85.0
+    COME, WAIT, GOES = 7, 8, 10
+    m_saves = False
+
+    def __init__(self, gains, stage, won, last, beaten):
+        super().__init__(gains, stage, won, last)
+        self.m_faces = c_faces(beaten, stage if won else stage - 1, not won)
+        self.m_shade = c_fade(False)            # whoever shows it is darker
+
+    def _update(self, pressed):
+        """0x40F740"""
+        if self.m_state < 5:
+            sounds = super()._update(pressed)
+            if self.m_state >= 5:
+                self.m_state = self.COME if self.m_final else self.WAIT
+            return sounds
+        self.m_power.update()
+        sounds = self.m_experience.update()
+        if self.m_state == self.COME:
+            if self.m_faces.step(pressed):
+                self.m_state, self.m_age = self.WAIT, 0
+        elif self.m_state == self.WAIT:
+            if self.m_age >= (30 if pressed else 180):
+                self.m_state = self.GOES
+        else:
+            self.m_state = 9
+        return sounds
+
+    def _end(self):
+        """0x40F6D4: first the card is saved, which takes a frame here."""
+        self.m_result, self.m_saves = self.m_saves or None, True
+
+    def _leave(self):
+        """0x40F600: the wheel comes without a fade."""
+        if self.m_final:
+            self.m_leaves = True
+            self.m_fade.start(True, COVERS)
+        else:
+            self.m_result = True
