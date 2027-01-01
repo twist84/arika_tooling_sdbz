@@ -28,7 +28,7 @@ STRONGER = (-400, -150, -100, -50, 0, 15, 30, 50, 100, 200, 300, 450, 600,
             800, 1000)                              # by levels, 0x4C1740
 ALONE, TOGETHER = 0.4, 0.6                          # 0x4F8118
 FEWER = 5000                                        # matches, 0x4F8140
-# What the bonus roulette stops at: more experience, power, or balls.
+# What may be drawn as a bonus: more experience, power, or balls.
 NO_PRIZE = -1
 EXPERIENCE, MORE_POWER, BALLS = {0: 1.5, 1: 2.0, 2: 3.0}, {
     3: 2.0, 4: 3.0, 5: 4.0}, {6: 1, 7: 2, 8: 3}
@@ -217,7 +217,7 @@ def brought_card(number, skills):
 
 
 def draw_prize(card, other, place, chooser=random):
-    """0x1EF2A0: where the roulette will stop, by the place on the way."""
+    """0x1EF2A0: the bonus that is drawn, by the place on the way."""
     rows = PRIZES.get(place)
     if rows is None:
         return NO_PRIZE
@@ -236,7 +236,7 @@ def draw_prize(card, other, place, chooser=random):
 
 
 def _more_balls(card, other, prize, reward, chooser):
-    """0x1EF110: those of the loser, and what the roulette gives."""
+    """0x1EF110: those of the loser, and what the bonus gives."""
     if other is None or not other.balls & ALL_BALLS:
         return
     reward.balls = other.balls & ~card.balls & 0xFF
@@ -271,8 +271,8 @@ def reward(card, other, record, won, place=None, chooser=random):
     """0x3E9B10 after a match with the computer; changes the card.
 
     `other` is the card that the computer has. With a `place` on the way of
-    the original game the opponent there is a strong one, and the bonus
-    roulette may turn.
+    the original game the opponent there is a strong one, and a bonus
+    may be drawn.
     """
     prize = draw_prize(card, other, place, chooser) if won else NO_PRIZE
     if won:

@@ -57,8 +57,8 @@ original with random cards and dice. Both cards learn, whoever wins.
   that is never fallen below.
 * Dragon Balls: every opponent of the original game brings one, and the winner
   takes it. Two players keep theirs.
-* The bonus roulette turns after a win over a *strong* third or sixth opponent
-  and gives 1.5 to 3 times the experience, 2 to 4 times the points on top, or
+* Lots are drawn after a win over a *strong* third or sixth opponent. That
+  gives 1.5 to 3 times the experience, 2 to 4 times the points on top, or
   1 to 3 balls.
 
 ## Original, one player
@@ -68,15 +68,24 @@ one, `c_card_results` shows them after a victory and also before the question
 that follows a defeat, which calls it the final result.
 
 * The battle points slide in, then the experience; the points count up in 60
-  frames, and what the roulette adds follows in a line of its own.
+  frames, and what the lot adds follows in a line of its own.
 * The bar fills in 30 frames for each reason: the match, wins in a row, how
-  one fought, and the roulette. It goes on from nought with each rank.
-* The Dragon Balls come last, those of the roulette after the others. Without
-  one from the opponent those of the roulette are not shown (`0x3593F0`).
+  one fought, and the lot. It goes on from nought with each rank.
+* The Dragon Balls come last, those of the lot after the others. Without
+  one from the opponent those of the lot are not shown (`0x3593F0`). Each also
+  comes into the ring around the clock, which can still be seen (see below).
 * A button hurries each step. After 180 frames the screen leaves by itself.
 
 `tests/gains_oracle.py` plays a random match with a random card and compares each
 frame. The chosen card itself changes; it is written to a memory card only
-where the menus save. Not here: the balls that fly in 3D (`0x309200`), the
-turning roulette itself, and what two players of the
-original game get.
+where the menus save. Not here: what two players of the original game get.
+
+No wheel turns in the original game. Only app 37 of Z Survivor makes one
+(`0x354D10`).
+
+## Behind the results
+
+The gauges of the match stay while the winner is shown and behind the results.
+Only the end of the match, the question after a defeat and the last scene against Cell
+take them away (`0x3E7FE0`, flag 1 at `+0x36`). The cover that makes the picture
+darker lies at depth 40, the gauges lie at 12 and below, and what is written at 50.

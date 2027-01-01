@@ -52,6 +52,14 @@ the right one. `0x3082B0` draws, `0x308990` moves.
 - Below ten seconds the clock is red, with two more digits, cut off.
 - Large digits count the hits in a row; the sum slides in afterwards, like
   the first attack.
+- Seven Dragon Balls lie around the clock (`arika/fight/ball_ring.py`, `0x302E10`,
+  `0x3E80C0`). Alone they are those of one's card, and all seven glow, in and out within
+  a second. In other modes, and with two players, they are of stone. New ones come
+  while the results are shown, half as large again at first, with a chime and up to ten
+  stars (`0x3038B0`). `tests/ball_ring_oracle.py` runs the original beside it.
+- The names stand below the gauges (`0x3E6564`, `0x308680`): that of the card, or of the
+  fighter without one. That of a strong opponent is red. Each letter is 9.1 wide, or 13
+  for those of two bytes, and the right name ends as far from the edge as the left one begins.
 - The words are tables of places and times (`0x2CFCB0`); some shake by the
   remainder of the frame and 3.
 

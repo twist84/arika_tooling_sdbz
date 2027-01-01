@@ -10,9 +10,16 @@ import math
 HEALTH, SUPER = 250, 240
 DIGITS, PANEL, GLOW, WORDS = 'digits', 'panel', 'glow', 'words'
 OVER_WORDS = 'over'
+# The Dragon Balls around the clock, the glow of one and that of all.
+BALLS, BALL_GLOW, ALL_SEVEN = 'balls', 'ball glow', 'all seven'
+BALL_STARS = 'ball stars'
 PICTURES = {DIGITS: 'dis/d01/d01t0401.pix', PANEL: 'dis/d01/d01t0402.pix',
             GLOW: 'dis/d01/d01t0702.pix', WORDS: 'dis/d01/d01t02.pix',
-            OVER_WORDS: 'dis/d01/d01t05.pix'}
+            OVER_WORDS: 'dis/d01/d01t05.pix',
+            BALLS: 'dis/d00/d00t0201.pix', BALL_GLOW: 'dis/d01/d01t0705.pix',
+            ALL_SEVEN: 'dis/d01/d01t0703.pix',
+            BALL_STARS: 'dis/d01/d01t0702.pix'}
+ADDED = GLOW, BALL_GLOW, ALL_SEVEN
 # 0x309FA0: two faces in a picture, each for the left and the right side.
 FACES = {number: ('dis/d01/d01t030%d.pix' % (index // 2 + 1), 64 * (index % 2))
          for index, number in enumerate((1, 2, 3, 4, 5, 9, 10, 11, 12, 22, 23,
@@ -22,7 +29,7 @@ ORANGE = 1.0, 0.33, 0.03, 1.0
 
 # `rect` is x, y, width and height in the picture; a negative width is
 # mirrored. An `angle` turns it around its middle, which is then `x`, `y`.
-# `GLOW` is light that is added to what is behind.
+# Those of `ADDED` are light that is added to what is behind.
 sprite = namedtuple('sprite', 'picture x y z wide tall rect color angle',
                     defaults=(1.0, 1.0, None, WHITE, None))
 
@@ -60,6 +67,31 @@ def number(value, digits, picture_x, y, z, color=WHITE, scale=1.0,
         out.append(sprite(DIGITS, x, y, z, scale, scale, rect, color))
         x += rect[2] * scale
     return out, x
+
+
+# Of a letter of a name by its bytes: how wide, how high it is, and its size.
+NAME_AT, NAME_LONG = (69.0, 443.0), 12              # 0x308714, 0x308750
+NAME_LETTERS = {1: (9.1, 61.0, 0.744), 2: (13.0, 62.0, 0.62)}
+STRONG_NAME = 1.0, 0.3, 0.3, 1.0                    # 0x4B2450
+
+
+def name_letters(side, name, color=WHITE):
+    """0x308680: a name below the gauges; that on the right ends there."""
+    raw, letters = name.encode('cp932', 'replace')[:16], []
+    while raw:
+        size = 1 if 0 < raw[0] < 0x80 else 2
+        letters.append((size, raw[:size].decode('cp932', 'replace')))
+        raw = raw[size:]
+    length = sum(size for size, _letter in letters)
+    x = NAME_AT[side] + (1 if side else -1) * 13.0 * max(0, length - NAME_LONG)
+    if side:
+        x -= sum(NAME_LETTERS[size][0] for size, _letter in letters)
+    out = []
+    for size, letter in letters:
+        wide, y, scale = NAME_LETTERS[size]
+        out.append(('text', x, y, scale, letter, color))
+        x += wide
+    return out
 
 
 class c_gauges:

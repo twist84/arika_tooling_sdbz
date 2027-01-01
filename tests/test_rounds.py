@@ -9,10 +9,11 @@ import unittest
 
 from arika.fight.fight_screen import (
     COMBO, DIGITS, DRAW, FACES, FINAL, FIRST, GLOW, KNOCKOUT, LENGTHS, PANEL,
-    PERFECT, ROUND, TIME_UP, WINNER, c_gauges, c_words, clock)
+    PERFECT, ROUND, TIME_UP, WINNER, c_gauges, c_words, clock, name_letters)
 from arika.fight.rounds import (
     CHEER, FIGHT, NOBODY, OVER, SLOW, SLOWER, c_rounds, c_tally)
 from arika.fight.skills import c_skills
+from arika.screens.native_card_data import FIGHTERS
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 
@@ -268,6 +269,21 @@ class c_original_tests(unittest.TestCase):
                     [one for one in theirs if one.picture in (
                         DIGITS, PANEL, GLOW)],
                     [one for one in ours if one.wide], (seed, frame))
+
+    def test_names(self):
+        for name in (*FIGHTERS.values(), 'Twist.', 'ABCDEFGHIJKLMNOP',
+                     '\u609f\u7a7a', 'A\u609fB\u7a7aC\u609fD\u7a7aEF'):
+            for side in range(2):
+                theirs = self.m_native.name(side, name)
+                ours = name_letters(side, name)
+                self.assertEqual([one[3] for one in theirs],
+                                 [one[4] for one in ours])
+                for one, two in zip(theirs, ours):
+                    for a, b in zip(one[:3], two[1:4]):
+                        self.assertAlmostEqual(a, b, 3)
+        for number, name in FIGHTERS.items():
+            text = self.m_native.m_ee.call(0x2D1AF0, number)
+            self.assertEqual(self.m_native._text(text), name)
 
     def test_the_judge(self):
         """The game needs one frame more until the first words appear."""

@@ -3,7 +3,7 @@ from PySide6 import QtCore as C, QtGui as G
 
 import numpy as np
 
-from arika.fight.fight_screen import FACES, GLOW, PICTURES
+from arika.fight.fight_screen import ADDED, FACES, PICTURES
 from arika.boot.press_start_rendering import decode_press_start_texture
 from arika.fight.scouter import PICTURES as SCOUTER
 
@@ -53,7 +53,7 @@ class c_overlay:
                 image.height() * one.tall)
             painter.save()
             painter.setOpacity(min(1.0, one.color[3]))
-            if one.picture == GLOW:
+            if one.picture in ADDED:
                 painter.setCompositionMode(modes.CompositionMode_Plus)
             x, y = one.x, one.y
             if one.angle is not None:

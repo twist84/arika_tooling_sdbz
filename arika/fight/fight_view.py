@@ -23,6 +23,7 @@ from arika.fight.effects import ADDS, CLEAR, DARKENS, SOLID
 from arika.fight.fight_body import MIDDLE, turned
 from arika.fight.fight import c_eyes, fighter_file, stage_files
 from arika.fight.fight_flashes import MODEL, c_flashes
+from arika.fight.gaze import HEAD as LOOKS
 from arika.fight.last_fight import (
     MODELS as LAST_MODELS, PIECES as COME_AND_GO, RING)
 from arika.fight.launch import c_launch
@@ -160,7 +161,8 @@ class c_body:
                  if name in self.m_names and (
                      self.m_motions.m_bones.get(name, 0) & 7)}
         arm = self.m_skeleton.m_arm
-        for name in (MIDDLE, *self.m_skeleton.m_limbs, *(arm or ())[:1], *(
+        for name in (MIDDLE, LOOKS, *self.m_skeleton.m_limbs, *(
+                arm or ())[:1], *(
                 TAIL if self.m_skeleton.m_tail is not None else ())):
             index = self.m_names.get(name)
             if index is not None:
@@ -228,6 +230,8 @@ class c_body:
             ('L', self.m_hands['L'][self.m_open[0]]),
             ('R', self.m_hands['R'][self.m_open[1]])) if (
                 hand and side not in self.m_hands_off)}
+        # All that hangs on the bone `RForearm` or `LForearm` (0x2F1104).
+        shown = shown - {'Mesh%sArm' % side for side in self.m_hands_off}
         if self.m_flesh:                            # 0x35C370
             shown = shown | {'MeshFlesh'}
         if self.m_golden and GOLDEN in self.m_actor.names():

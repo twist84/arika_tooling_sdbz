@@ -8,6 +8,7 @@ import math
 import numpy as np
 
 from arika.formats.hits import ALWAYS, BODY, on_bones
+from arika.fight.gaze import HEAD, ROOT, STILL, c_gaze
 from arika.fight.limbs import CHICHI, STAFF, TAIL, limbs, staff, tail
 from arika.formats.models import parse_model
 from arika.motion.pose import c_native_pose
@@ -41,6 +42,7 @@ class c_skeleton:
         self.m_index = {node['name']: index for index, node in enumerate(
             nodes)}
         self.m_still = [turned(node) for node in nodes]
+        self.m_gaze = c_gaze()
         self.restart()
 
     @classmethod
@@ -56,6 +58,7 @@ class c_skeleton:
         self.m_playing, self.m_action, self.m_time = None, None, None
         self.m_tumble, self.m_last, self.m_limbs = 0.0, None, {}
         self.m_arm = self.m_tail = self.m_staff = None
+        self.m_gaze.reset()
 
     def step(self, fighter):
         """Follow the action of the fighter by one frame."""
@@ -83,6 +86,21 @@ class c_skeleton:
                           state['blend_weight'] if blends else 1.0, blends)
         self.m_playing = motion
 
+    def look(self, fighter, target):
+        """Turn the head by one frame to where the other one is, or back."""
+        for what, much in fighter.m_gazes:
+            getattr(self.m_gaze, what)(much)
+        fighter.m_gazes = []
+        if not {ROOT, HEAD} <= set(self.m_index):
+            return
+        world, known = self.world(fighter), {}
+        neck = self.m_nodes[self.m_nodes[self.m_index[HEAD]]['parent']]
+        root, neck, head = (world @ self.bone(name, known) for name in (
+            ROOT, neck['name'], HEAD))
+        self.m_gaze.step(*(one[:3, :3] / np.linalg.norm(
+            one[:3, :3], axis=0) for one in (root, neck)), head[:3, 3],
+                         target)
+
     def motions(self, fighter):
         """Its own, or those of who throws it."""
         if fighter.m_borrowed is None:
@@ -99,6 +117,10 @@ class c_skeleton:
             local = local @ turned(dict(
                 translation=(0, 0, 0), scale=(1, 1, 1),
                 rotation=(0, math.sin(half), 0, math.cos(half))))
+        if name == HEAD and self.m_gaze.m_turn != STILL:
+            return local @ turned(dict(
+                translation=(0, 0, 0), scale=(1, 1, 1),
+                rotation=self.m_gaze.m_turn))
         if self.m_tail is not None and name in TAIL:
             return tail(name, local, self.m_tail)
         if name in self.m_limbs:

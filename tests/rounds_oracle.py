@@ -10,6 +10,7 @@ import struct
 from arika.fight.fight_screen import DIGITS, GLOW, PANEL, WORDS, sprite
 from stage_break_oracle import c_break_oracle
 
+NAMES = 0x5DFB00
 PLAIN, TURNED = 0x4EDCF0, 0x4EDCB0          # the two classes of sprites
 DRAW, SPRITES = 0x2FD8A0, 0x5DF840
 OBJECT, TEXTURE, TEXT, ENGINE, CLOCK, TASK, FACE = (
@@ -89,7 +90,7 @@ class c_native_screen:
         out = b''
         while self.m_ee.read(place, 1) != b'\0':
             out, place = out + self.m_ee.read(place, 1), place + 1
-        return out.decode()
+        return out.decode('cp932')
 
     def _format(self, place, form, value, *_):
         form = self._text(form)
@@ -98,7 +99,7 @@ class c_native_screen:
         return len(text)
 
     def _length(self, place, *_):
-        return len(self._text(place))
+        return len(self._text(place).encode('cp932'))
 
     def _double(self, *_):
         self.m_fraction, = struct.unpack('<f', struct.pack(
@@ -154,6 +155,25 @@ class c_native_screen:
         self.m_draws = []
         call(0x3082B0)
         return [one for one in self.m_draws if one.wide]
+
+    def name(self, side, name):
+        """Where the letters of a name are: x, y, size, letter."""
+        call, out = self.m_ee.call, []
+
+        def text(_font, _color, _shadow, letter):
+            raw = b''
+            while (byte := self.m_ee.read(letter + len(raw), 1)) != b'\0':
+                raw += byte
+            out.append((*(struct.unpack('<f', struct.pack(
+                '<I', self.m_ee.m_floats[index]))[0]
+                for index in (12, 13, 14)), raw.decode('cp932')))
+            return 0
+        self.m_ee.m_stubs[0x2CDCA0] = text
+        for one in range(2):
+            self.m_ee.write(NAMES + 17 * one, (
+                name.encode('cp932') if one == side else b'').ljust(17, b'\0'))
+        call(0x3082B0)
+        return out
 
     # -- words --------------------------------------------------------------
 

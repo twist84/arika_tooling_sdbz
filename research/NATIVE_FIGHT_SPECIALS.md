@@ -179,9 +179,9 @@ original looks at the chest and the shin, here it is the middle of both.
 ## The fist of Android 16
 
 `0x20A6F0` copies his part `MeshRWeapon` (`0x2F0550`) and hangs it into the light of the
-shot (`0x3C0110`), a little behind its middle and turned to fly ahead. His right hand is
-not there from frame 18 until 46 (`0x2F0660`). `MeshLWeapon` is loaded and never used:
-at his ki blast the left hand is off until frame 35 (`0x2F1B80`), but no fist flies.
+shot (`0x3C0110`), a little behind its middle and turned to fly ahead. His right forearm,
+with the hand, is not there from frame 18 until 46 (`0x2F0660`, `0x2F1104`). `MeshLWeapon` is loaded and never used:
+at his ki blast the left forearm is off until frame 35 (`0x2F1B80`), but no fist flies.
 
 ## The tail of Cell
 
