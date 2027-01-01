@@ -8,6 +8,7 @@ import base64
 import io
 import json
 import math
+import re
 from pathlib import Path
 import tempfile
 
@@ -23,6 +24,7 @@ from arika_face_bake import resolve_faces
 from arika_import import c_gltf_reader
 from arika_models import build_gltf, local_matrix, parse_model, parse_motions
 from arika_stage_background import STAGE_CLASS_RGB
+from arika_stage_flows import MOVING, SKY, moved, sky_turn
 from arika_stages import build_stage_gltf, parse_stg
 from arika_wish_paths import c_jaw, c_paths
 from arika_wish_stage import (
@@ -44,12 +46,12 @@ FILES = (STAGE + '.stg', STAGE + '.mdl', STAGE + '.pix', DRAGON + '.mdl',
 WIDTH, HEIGHT, ASPECT = 512, 448, 4 / 3
 NEAR, FAR = 0.5, 4000.0
 GROUND = '_3flrall'
-SKY, RIVER, SEA = MOVING = '_2sky00', '_4UVsgmk0500', '_8UVsgmk0501'
+WISH = 11                           # the stage of the scene
+# Parts of a stage that are seen from behind, too: leaves, flags and grass.
+# Their meshes have the programs 6 and 8 (`research/NATIVE_VU_PROGRAMS.md`).
+BOTH_SIDES = re.compile('_[0-9]AF')
 GLOW = 'BLBF'                       # what lights up around each ball
 FRAMES = 60.0
-# The picture of the sea holds eight; it goes through them and back.
-SEA_STEPS = [(half / 2, row / 4) for row in range(4) for half in range(2)]
-SEA_STEPS += SEA_STEPS[-2:0:-1]
 # Of each draw: how much the shader reads, and how far apart they are. So many
 # are recorded together, and so many recordings kept.
 THING, APART, TOGETHER, KEPT = 112, 256, 32, 256
@@ -130,14 +132,8 @@ def place_matrix(position, rotation=(0, 0, 0, 1), scale=(1, 1, 1)):
 def drift(name, age):
     """(turn, shift of the picture) of the sky and the water (0x29AB60)."""
     if name == SKY:
-        turn = 2.4e-3 * age / FRAMES
-        return place_matrix(
-            (0, 0, 0), (0, math.sin(turn / 2), 0, math.cos(turn / 2))), (0, 0)
-    if name == RIVER:
-        return None, (0.0, -(age / 1536 % 1.0))
-    if name == SEA:
-        return None, SEA_STEPS[age // 10 % len(SEA_STEPS)]
-    return None, (0, 0)
+        return place_matrix((0, 0, 0), sky_turn(WISH, age)), (0, 0)
+    return None, moved(name, age)
 
 
 def flare(age):
@@ -258,9 +254,10 @@ class c_actor:
                     world = self.m_worlds[index]
                     positions = positions @ world[:3, :3].T + world[:3, 3]
                     name = document['meshes'][node['mesh']]['name']
-                    name = name if name in MOVING else ''
+                    both = BOTH_SIDES.match(name) is not None
+                    name = name if name == SKY or name in MOVING else ''
                     merged.setdefault(
-                        (name, picture, self.m_part(index)),
+                        (name, picture, self.m_part(index), both),
                         (texture, []))[1].append(
                             (positions, uvs, colors, ids))
                     continue
@@ -285,13 +282,15 @@ class c_actor:
                             self.m_reader.accessor(
                                 skin['inverseBindMatrices'])])
                 self.m_batches.append(batch)
-        for (name, picture, part), (texture, parts) in merged.items():
+        for (name, picture, part, both), (
+                texture, parts) in merged.items():
             starts = np.cumsum([0] + [len(part[0]) for part in parts])
             self.m_batches.append(self.m_renderer.batch(
                 *(np.vstack([part[k] for part in parts]) for k in range(3)),
                 np.concatenate([part[3] + start for part, start in zip(
                     parts, starts)]), texture))
-            self.m_batches[-1].update(name=name, part=part, picture=picture)
+            self.m_batches[-1].update(
+                name=name, part=part, picture=picture, both=both)
 
     def mesh(self, index):
         """The batches of one mesh of the document, with its colors."""
@@ -511,6 +510,8 @@ class c_renderer:
 
         `light` is where that goes, as seen by the batch, when it is 'lit'.
         """
+        if batch.get('both'):
+            how = {'front': 'solid', 'clear front': 'clear'}.get(how, how)
         self.m_draws.append((batch, matrix, color, how, (
             limit, *shift, 0, *light, 0)))
 

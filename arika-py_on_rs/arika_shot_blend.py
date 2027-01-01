@@ -68,6 +68,8 @@ PLAIN = 1.0, 1.0, 1.0, 1.0
 
 def color(shot, name):
     """Of the part `name`: red, green, blue and how strong."""
+    if hasattr(shot, 'hue'):                        # it changes
+        return shot.hue()
     if hasattr(shot, 'tint'):
         return (*shot.tint(name), 1.0)
     for kind in type(shot).__mro__:
@@ -88,3 +90,11 @@ def way(shot, name):
         if kind.__name__ in WAYS:
             return way_of(kind.__name__, name)
     return getattr(shot, 'm_how', ADDS)
+
+
+def layers(shot, name):
+    """All that is drawn of a part: what `seen` has, its color and its way."""
+    if hasattr(shot, 'layers'):
+        return shot.layers(name)
+    return [(*one, color(shot, name), way(shot, name))
+            for one in shot.seen(name)]

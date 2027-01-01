@@ -18,18 +18,12 @@ loads that no code here names.
 | 38 | results of Versus: here but for cards, see `RESULTS.md` | `0x40FF50` |
 | 40 | a picture, "Congratulations!!" (`d03t1001`) | `0x3E33F0` |
 
-## Parts that are not here
+## Pictures that are open
 
-| Part | Pictures | Where |
-| --- | --- | --- |
-| the card of a fighter at the start of a match: a scouter in green, blue or red over it, which can break | `d02t1003` to `d02t1012` | set up `0x2CBF10`, steps `0x2CCAB0`, drawn `0x2CE470` |
+These pictures are loaded and are named nowhere here. Who draws them is open:
 
-These pictures are loaded, too, and are named nowhere here. Who draws them is open:
-
-- `d01t06`: digits, "NAME", "SKILL", "B.P." and a ring
 - `d01t0703`, `d01t0705`: a soft disc, and four sparks
 - `d02t1209`: the dragon balls, with digits
-- `d02t1400`, `d02t1401`: the signs of the skills (`0x2CC590` loads them for a match)
 - `d00t0101`, `d00t0103`: "INSERT COIN(S)", "FREE PLAY", "CHALLENGER" and others, which
   look like the arcade version
 

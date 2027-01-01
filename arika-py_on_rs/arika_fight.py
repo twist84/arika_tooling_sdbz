@@ -29,6 +29,7 @@ from arika_native_fight_data import (
 from arika_native_hit_data import PUSHES
 from arika_native_sound_data import SPARK
 from arika_nimbus import ride
+from arika_rewards import brought_card
 from arika_rounds import (
     CHEER, FIGHT, LEAVE, SECONDS, WINS, c_rounds)
 from arika_scene_script import scripts as scene_scripts
@@ -36,6 +37,7 @@ from arika_scenes import (
     LOSER, c_after_a_match, c_before_a_match, c_film, entrance_script,
     film_script, stage_script, winner_script)
 from arika_planet import BALL, STAGE as PLANET, c_planet
+from arika_scouter import READS_FOR, c_scouter
 from arika_shade import color_of
 from arika_shots import c_house, flares, model, models
 from arika_skills import c_skills
@@ -45,6 +47,7 @@ from arika_stage_walls import house, read_walls
 from arika_ruin import ALWAYS, STAGE as RUIN, c_ruin, layouts
 from arika_stage_areas import (
     AREAS, SCENES, may_follow, sends_away)
+from arika_stage_flows import copies
 from arika_stages import parse_hit, parse_stg
 from arika_training import c_partner, c_training_rounds
 from arika_tremble import KNOCKED_OUT, c_trembles
@@ -162,7 +165,8 @@ class c_fight:
 
     def __init__(self, files, stage, numbers, start=0, seconds=SECONDS,
                  wins=WINS, scenes=False, versus=None, computers=(None, None),
-                 run=None, training=None, skills=None):
+                 run=None, training=None, skills=None,
+                 cards=(None, None)):
         """With `scenes` those are shown that the archive has.
 
         `computers` tells for each whether the computer plays it: as which of
@@ -172,7 +176,7 @@ class c_fight:
         With a `c_run` the first one plays a match of the original game. It
         ends once, and `m_result` tells how. A `c_training` tells how both
         train, without rounds or scenes. `skills` has a `c_skills` for each,
-        which its card gives it.
+        which its card gives it, and `cards` those of both players in Versus.
         """
         self.m_skills = skills or (run.skills() if run is not None else [
             c_skills() for _number in numbers])
@@ -205,6 +209,7 @@ class c_fight:
         self.m_built = parse_hit(files[HOUSE]) if HOUSE in files else None
         self.m_planet = c_planet() if stage == PLANET else None
         self.m_bystanders = bystanders(stage)
+        self.m_copies = copies(stage)           # lightning, water and smoke
         self.m_motions = {number: c_motions(files, number)
                           for number in set(numbers)}
         self.m_hits = {number: c_hits(files[fighter_file(number) + 'act.cht'])
@@ -238,7 +243,15 @@ class c_fight:
         self.m_choices = []             # buttons of a menu, by their names
         self.m_tally = None                     # with one, results follow
         self.m_records = None, None             # what cards learn from
+        self.m_cards = tuple(cards)
         self.restart()
+
+    def _cards(self):
+        """0x2CBF10: of both; each opponent of a game brings one."""
+        if self.m_run is None:
+            return self.m_cards
+        return (getattr(self.m_run, 'm_card', None),
+                brought_card(self.m_numbers[1], self.m_skills[1]))
 
     def restart(self):
         """The match from its first round, and what comes before it."""
@@ -254,6 +267,10 @@ class c_fight:
         self.m_rounds.m_supers = list(self.m_rounds.m_starts)
         for one in self.m_skills:
             one.m_eaten = False
+        self.m_scouters = [
+            c_scouter(card, side) for side, card in enumerate(self._cards())
+            if card is not None]
+        self.m_rounds.m_holds = READS_FOR * bool(self.m_scouters)
         self.m_result = self.m_asks = self.m_finale = None
         for self.m_walls, self.m_things in reversed(self.m_grounds):
             self._repair()
@@ -603,6 +620,8 @@ class c_fight:
         broke = [self.m_things.m_nodes[node]['state_control'][
             'primary_name'] for node, *_rest in self.m_things.m_struck] if (
                 self.m_bystanders) else ()
+        for other in self.m_copies:
+            other.step()
         for other in self.m_bystanders:
             if self.m_planet is not None:
                 other.carry(self.m_planet.parts()[BALL])
@@ -666,6 +685,13 @@ class c_fight:
             self.m_things.rest()
             self.m_trembles.rest()
             return True
+        if self.m_scouters:
+            for scouter in self.m_scouters:
+                scouter.step()
+            self.m_clicks = [sound for scouter in self.m_scouters
+                             for sound in scouter.m_sounds]
+            self.m_scouters = [
+                one for one in self.m_scouters if not one.done()]
         moved = self.m_rounds.moves()
         if self.m_training is not None:
             self.m_rounds.m_history.step(buttons[0])
@@ -867,14 +893,19 @@ class c_fight:
         """What is written over the picture: nothing over a scene but words."""
         if self.m_before is not None or self.m_finale is not None:
             return []
-        return self.m_rounds.sprites() if bars and self.m_after is None else (
-            self.m_rounds.m_words.sprites())
+        over = [one for scouter in self.m_scouters
+                for one in scouter.sprites()]
+        return over + (self.m_rounds.sprites() if bars and (
+            self.m_after is None) else self.m_rounds.m_words.sprites())
 
     def letters(self):
         if self.m_training is not None:
             return self.m_rounds.letters()
         if self.m_before is not None:
             return self.m_before.letters()
+        names = [one.name() for one in self.m_scouters if one.name()]
+        if names:
+            return names
         asks = self.m_asks or self.m_finale
         return asks.letters() if asks is not None else []
 

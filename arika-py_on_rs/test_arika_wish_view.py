@@ -5,6 +5,7 @@ import unittest
 
 import numpy as np
 
+import arika_stage_flows as flows
 from arika_wish_stage import c_wish_stage
 import arika_wish_view as view
 
@@ -48,8 +49,8 @@ class c_picture_tests(unittest.TestCase):
         turn, shift = view.drift(view.SKY, 60)
         self.assertAlmostEqual(turn[0][2], 2.4e-3, 6)
         self.assertEqual(shift, (0, 0))
-        self.assertAlmostEqual(view.drift(view.RIVER, 384)[1][1], -0.25)
-        steps = [view.drift(view.SEA, 10 * step)[1] for step in range(15)]
+        self.assertAlmostEqual(view.drift(flows.RIVER, 384)[1][1], -0.25)
+        steps = [view.drift(flows.SEA, 10 * step)[1] for step in range(15)]
         self.assertEqual(steps[:3], [(0, 0), (0.5, 0), (0, 0.25)])
         self.assertEqual(steps[7:9], [(0.5, 0.75), (0, 0.75)])
         self.assertEqual((steps[13], steps[14]), ((0.5, 0), (0, 0)))
@@ -68,6 +69,45 @@ class c_picture_tests(unittest.TestCase):
     def test_missing_files_are_named(self):
         with self.assertRaisesRegex(ValueError, 's11a.stg'):
             view.c_wish_view({})
+
+
+class c_side_tests(unittest.TestCase):
+    @unittest.skipUnless(ARCHIVE, 'SDBZ_EU_BETA_DATA missing')
+    def test_the_names_tell_what_is_seen_from_behind(self):
+        """Programs 6 and 8 of the fourth family leave no side out."""
+        import re
+        import struct
+        from arika_dat import Archive, container
+        from arika_models import directory, string_list
+        seen = {True: 0, False: 0}
+        with open(ARCHIVE + '/GAME.DAT', 'rb') as file:
+            for entry in Archive(ARCHIVE + '/INFO.DAT',
+                                 ARCHIVE + '/GAME.DAT').entries:
+                if not re.match(r'stg/s\d\d/s\d\d[ab]\.mdl$', entry.name):
+                    continue
+                file.seek(entry.offset)
+                data = file.read(entry.size)
+                chunks = {one['magic']: data[
+                    one['offset']:one['offset'] + one['size']]
+                    for one in container(data)['chunks']}
+                meshes = directory(chunks['DMOD'], b'DMOD')
+                for mesh, name in zip(meshes, string_list(
+                        chunks['XMON'], len(meshes))):
+                    family, program = struct.unpack_from('<2I', mesh, 32)
+                    both = family == 4 and program in (6, 8)
+                    self.assertEqual(
+                        view.BOTH_SIDES.match(name) is not None, both, name)
+                    seen[both] += 1
+        self.assertGreater(min(seen.values()), 400)
+
+    def test_only_what_hides_its_back_shows_it(self):
+        renderer = view.c_renderer.__new__(view.c_renderer)
+        renderer.m_draws = []
+        for both in (False, True):
+            for how in ('front', 'clear front', 'light'):
+                renderer.draw(dict(both=both), None, how=how)
+        self.assertEqual([one[3] for one in renderer.m_draws], [
+            'front', 'clear front', 'light', 'solid', 'clear', 'light'])
 
 
 @unittest.skipUnless(ARCHIVE and HAS_WGPU, 'SDBZ_EU_BETA_DATA or wgpu missing')

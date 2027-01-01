@@ -230,6 +230,7 @@ class c_fight_bar(W.QWidget):
             if name.startswith((
                 *(path for path, _index in TEXTURES.values()),
                 'ply/p', 'ply/exthit', 'stg/s', 'dis/d01/', 'dis/d03/',
+                'dis/d02/d02t10', 'dis/d02/d02t140',
                 'eff/e', 'eff/se00/', 'shd/', 'font/', 'spt/stg/', 'spt/fgt/',
                 'spt/ply/'))}
         self.m_overlay = None
@@ -306,7 +307,7 @@ class c_fight_bar(W.QWidget):
             2 if self.m_sharp.isChecked() else 1)
 
         scenes, computers = self.m_scenes.isChecked(), self.computers()
-        skills = self.m_skills
+        skills, cards = self.m_skills, self.m_cards
         run = self.m_run
         training = self.m_training if self.m_mode == TRAINING else None
         versus = None if any(rank is not None for rank in computers) else (
@@ -315,7 +316,7 @@ class c_fight_bar(W.QWidget):
         def make():
             fight = c_fight(files, stage, numbers, place, scenes=scenes,
                             versus=versus, computers=computers, run=run,
-                            training=training, skills=skills)
+                            training=training, skills=skills, cards=cards)
             return fight, c_fight_view(files, fight, colors, scale)
         return make
 
