@@ -69,10 +69,15 @@ Lightning waits for 0.1 to 0.2 seconds, shows seven pictures for 2 frames each, 
 next place where no other one is. A spout shows four for 5 frames each, and is gone for as long;
 the two kinds take turns.
 
+In stage 5 a large fish (`_1sgmk3400`, `0x2A40D0`, `0x2A4650`) leaps out of the water at
+(-350, 26.5, 230). It waits there for two or three seconds and then swings around that point,
+from -95 to 110 degrees: by 4.5 degrees a frame at first, by 1.8 at the top, and faster again. Two
+splashes and a ring (parts `20` and `21`, twice as large) show where it leaves and, past 75
+degrees, where it dives.
+
 ## Here
 
-- `arika_stage_flows.py` has all of this but for the hydrant and the event of `gm34` in stage 5
-  (`0x2A40D0`, `0x2A4650`, parts `20` and `21`), which was not read.
+- `arika_stage_flows.py` has all of this.
 - The parts that are seen from both sides (4, 6 and 4, 8) are just those with `AF` in their name,
   like leaves, grass and flags. `arika_wish_view.py` goes by that.
 - When each begins is drawn by lot in the original, too. Those that stay begin with their first

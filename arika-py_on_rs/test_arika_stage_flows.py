@@ -52,11 +52,42 @@ class c_flow_tests(unittest.TestCase):
         self.assertEqual(seen[first:first + 15], [1] * 14 + [0])
 
     def test_the_spouts_take_turns(self):
-        low, high = flows.copies(5, random.Random(1))[4:]
+        low, high = flows.copies(5, random.Random(1))[4:6]
         for frame in range(1, 200):
             low.step()
             high.step()
             self.assertEqual(bool(low.seen()), not high.seen(), frame)
+
+    def test_the_fish_leaps_over_and_over(self):
+        fish, angles, phases = flows.c_fish(random.Random(2)), [], []
+        for _ in range(1000):
+            fish.step()
+            if fish.m_phase not in phases[-1:]:
+                phases.append(fish.m_phase)
+            angles.append(fish.m_angle)
+            self.assertEqual(
+                any(one[0] == fish.FILE for one in fish.shown()),
+                fish.m_phase != 'rests')
+        self.assertEqual(phases[:6], ['rests', 'leaps', 'dives'] * 2)
+        self.assertEqual(min(angles), fish.BEGINS)
+        self.assertTrue(fish.ENDS <= max(angles) < fish.ENDS + 5)
+
+    def test_it_splashes_as_it_leaves_and_as_it_comes_back(self):
+        fish, seen = flows.c_fish(random.Random(2)), []
+        for _ in range(300):
+            fish.step()
+            places = {one[1] for one in fish.shown() if one[0] != fish.FILE}
+            if places and not (seen and places <= seen[-1]):
+                seen.append(places)
+        self.assertEqual(len(seen), 2)
+        for places, side in zip(seen, (1, -1)):
+            for place in places:
+                self.assertGreater(side * (place[2] - fish.PLACE[2]), 0)
+
+    def test_a_hydrant_sprays(self):
+        self.assertEqual(
+            [flows.sprayed(age)[0] for age in (0, 1, 5, 6, 10, 11, 16, 21)],
+            [0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.5, 0.75])
 
     def test_smoke_stays(self):
         smoke = flows.copies(7, random.Random(1))

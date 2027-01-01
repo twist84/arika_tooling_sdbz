@@ -6,7 +6,7 @@ offsets. Nothing is written to the STG scene, the glTF document or a project.
 Not original: the default hit position and direction, which the editor takes
 from the camera because no attack exists here, and the 60 updates a second.
 Several families add velocity once per update, so the game's own frame rate sets
-their real speed. The scrolling texture of a fire hydrant's water is not shown.
+their real speed. The water of a fire hydrant moves in matches only.
 """
 import base64
 import math

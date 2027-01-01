@@ -36,7 +36,7 @@ from arika_stage_background import STAGE_CLASS_RGB
 from arika_stage_break_preview import c_stage_break_preview
 from arika_ruin import STAGE as RUIN, flow, flows, layouts
 from arika_stage_areas import AREAS, MODEL as EDGE_MODEL
-from arika_stage_flows import SKY, moved, sky_turn
+from arika_stage_flows import SKY, SPRAY, moved, sky_turn, sprayed
 from arika_stages import build_stage_gltf, parse_stg
 from arika_shot_blend import layers, way
 from arika_sight import c_sight
@@ -300,6 +300,9 @@ class c_breaks:
         self.m_preview = c_stage_break_preview(scene, document, stage)
         self.m_whose, self.m_meshes, self.m_crates = {}, {}, {}
         self.m_now = self.m_gone = None
+        self.m_sprays, self.m_spray = {}, next((
+            index for index, mesh in enumerate(document['meshes'])
+            if mesh.get('name') == SPRAY), None)
         for index, node in enumerate(self.m_nodes):
             if CRATE.match(node['name'] or ''):
                 self.m_crates[index] = node['name']
@@ -355,15 +358,23 @@ class c_breaks:
                 for root, whose in self.m_whose.items()
                 for node in self._under(root) if node in moved}
 
+    def step(self):
+        self.m_preview.update()
+        self.m_sprays = {piece['key']: self.m_sprays.get(piece['key'], -1) + 1
+                         for piece in self.m_preview.draws()
+                         if piece['mesh'] == self.m_spray}
+
     def draw(self, actor, matrix):
         """The pieces that fly."""
         for piece in self.m_preview.draws():
             if piece['mesh'] not in self.m_meshes:
                 self.m_meshes[piece['mesh']] = actor.mesh(piece['mesh'])
+            shift = sprayed(self.m_sprays[piece['key']]) if (
+                piece['key'] in self.m_sprays) else (0, 0)
             for batch in self.m_meshes[piece['mesh']]:
                 actor.m_renderer.draw(
                     batch, matrix @ piece['matrix'],
-                    (1, 1, 1, piece['alpha']), limit=0.5 if (
+                    (1, 1, 1, piece['alpha']), shift=shift, limit=0.5 if (
                         piece['alpha'] >= 1) else 0.0,
                     **({} if piece['alpha'] >= 1 else {'how': 'clear'}))
 
@@ -503,15 +514,15 @@ class c_fight_view:
     def _draw_copies(self, matrix, tint):
         """Lightning, water and smoke that are in several places."""
         for one in self.m_fight.m_copies:
-            key = self.m_area, one.m_name
-            if key not in self.m_copied:
-                meshes = self.m_stage.m_document['meshes']
-                self.m_copied[key] = self.m_stage.mesh(next(
-                    index for index, mesh in enumerate(meshes)
-                    if mesh['name'] == one.m_name))
             facing = self._facing() if one.FACES else np.eye(4)
-            for place, turn, shift in one.seen():
-                world = matrix @ place_matrix(place, turn) @ facing
+            for name, place, turn, size, shift in one.shown():
+                key = self.m_area, name
+                if key not in self.m_copied:
+                    meshes = self.m_stage.m_document['meshes']
+                    self.m_copied[key] = self.m_stage.mesh(next(
+                        index for index, mesh in enumerate(meshes)
+                        if mesh['name'] == name))
+                world = matrix @ place_matrix(place, turn, size) @ facing
                 for batch in self.m_copied[key]:
                     self.m_renderer.draw(
                         batch, world, tint, 'solid', 0.5, shift)
@@ -801,7 +812,7 @@ class c_fight_view:
         else:
             self.m_sight.clear()
         if self.m_breaks is not None:
-            self.m_breaks.m_preview.update()
+            self.m_breaks.step()
             worlds, lifts = self.m_stage.m_worlds, self.m_fight.lifts()
             if lifts:
                 worlds = {index: lifts[self.m_rises[index]] @ world if (

@@ -23,10 +23,11 @@ STEPS = {
     '_5UVsgmk0801': (8, SPREAD),
     '_1AFUVsgmk1100': (8, (                             # 0x2796C0: a fire
         (0.0, 0.0), (0.5, 0.0), (0.0, 0.5), (0.5, 0.5))),
-    '_1UVsgmk1500': (8, (                               # 0x252A80: souls, in a row
+    '_1UVsgmk1500': (8, (                               # 0x252A80: souls
         (0.0, 0.0), (0.0, 0.5), (0.5, 0.0), (0.5, 0.5))),
 }
 STEPS['_1UVsgmk1501'] = STEPS['_1UVsgmk1500']
+SPRAY = '_8AFUVsgmk09'
 MOVING = RIVER, *STEPS
 ONCE = 1536                             # frames in which the river goes round
 TURNS_IN = 1, 11                        # whose sky turns, 0x288A80, 0x29AB60
@@ -44,6 +45,12 @@ def moved(name, frame):
     return places[frame // lasts % len(places)]
 
 
+def sprayed(age):
+    """0x248090: the water of a hydrant, as long as it has been broken."""
+    steps = (age + 4) // 5                          # the first after one
+    return (steps if steps < 2 else 2 + steps % 2) / 4, 0.0
+
+
 def sky_turn(stage, frame):
     """The turn of the sky, as a quaternion, or None where it rests."""
     half = TURN * frame / 2
@@ -59,10 +66,21 @@ class _c_copy:
         self.m_time = 0
 
 
-class c_strikes:
+class _c_copies:
+    """One part in several places."""
+    FACES = False                       # does it turn to who looks?
+    SIZE = 1.0, 1.0, 1.0
+
+    def shown(self):
+        """Name, place, turn, size and how far the picture is moved."""
+        return [(self.m_name, place, turn, self.SIZE, shift)
+                for place, turn, shift in self.seen()]
+
+
+class c_strikes(_c_copies):
     """0x273B40, 0x274280: lightning, 2 frames for each picture."""
     LASTS, SEEN, PICTURES = 2, 7, 8     # as the last comes, it goes on
-    SHIFTS, FACES = SPREAD, False
+    SHIFTS = SPREAD
 
     def __init__(self, name, places, turns, chooser=random):
         self.m_name, self.m_places, self.m_chooser = name, places, chooser
@@ -130,7 +148,7 @@ class c_spouts(c_strikes):
         return self.PICTURES
 
 
-class c_smoke:
+class c_smoke(_c_copies):
     """0x290810: a column of smoke that turns to who looks."""
     LASTS, SHIFTS, FACES = 7, DOWNWARDS, True
 
@@ -147,6 +165,109 @@ class c_smoke:
                 for place, first in zip(self.m_places, self.m_first)]
 
 
+class _c_splash:
+    """Some pictures, one after the other, each time that it starts."""
+
+    def __init__(self, name, lasts, shifts):
+        self.m_name, self.m_lasts, self.m_shifts = name, lasts, shifts
+        self.m_place, self.m_turn, self.m_age = None, None, None
+
+    def start(self, place, turn):
+        self.m_place, self.m_turn, self.m_age = place, quaternion(turn), 0
+
+    def step(self):
+        if self.m_age is not None:
+            self.m_age += 1
+            if self.m_age > self.m_lasts * (len(self.m_shifts) - 1):
+                self.m_age = None       # the last one is never seen
+
+    def shift(self):
+        return self.m_shifts[max(0, self.m_age - 1) // self.m_lasts]
+
+
+class c_fish:
+    """0x2A4650: a large fish that leaps out of the water and back into it.
+
+    It swings around `PLACE`, from -95 to 110 degrees; above 75 it is in the
+    water again.
+    """
+    FACES, FILE = False, '_1sgmk3400'
+    PLACE, TURNED = (-350.0, 26.5, 230.0), math.radians(-75)
+    BEGINS, DIVES, ENDS = -95.0, 75.0, 110.0
+    FAST, SLOW, SLOWER, AFTER = 0.05, 0.02, 0.001, 78       # 1.3 seconds
+    OUT = (((10.0, 13.5, 24.0), (45, -74, -48)),
+           ((20.0, 13.5, 20.0), (45, -74, -48)),
+           ((8.5, 14.8, 29.0), (0, 0, 0)))
+    IN = (((-5.0, 13.5, -27.0), (194, 65, -166)),
+          ((-10.0, 13.5, -30.0), (194, 65, -166)),
+          ((-9.5, 14.8, -35.0), (0, 0, 0)))
+
+    def __init__(self, chooser=random):
+        self.m_chooser = chooser
+        quarters = tuple((half / 2, row / 2) for row in (0, 1)
+                         for half in (0, 1))
+        rings = tuple((column / 4, row / 4) for row in (0, 1)
+                      for column in range(4))
+        self.m_splashes = [
+            _c_splash('_1AFUVsgmk2000', 5, quarters),
+            _c_splash('_1AFUVsgmk2000', 5, quarters),
+            _c_splash('_1AFUVsgmk2100', 9, rings)]
+        self._rest()
+
+    def _rest(self):
+        """Under water for two or three seconds."""
+        self.m_phase, self.m_waits = 'rests', self.m_chooser.uniform(120, 180)
+        self.m_angle = self.BEGINS
+        self.m_speed, self.m_more = self.FAST, -self.SLOWER
+
+    def _splash(self, places):
+        for splash, (place, turn) in zip(self.m_splashes, places):
+            splash.start(place, turn)
+
+    def _swing(self):
+        """Slower as it rises, and then faster again."""
+        if self.m_speed <= self.FAST:
+            self.m_speed += self.m_more
+            if self.m_speed < self.SLOW:
+                self.m_more = self.SLOWER
+        self.m_angle += 90 * self.m_speed
+
+    def step(self):
+        if self.m_phase == 'rests':
+            self.m_waits -= 1
+            if self.m_waits < 0:
+                self.m_phase = 'leaps'
+                self._splash(self.OUT)
+        elif self.m_phase == 'leaps':
+            before = self.m_angle
+            self._swing()
+            if before > self.DIVES:
+                self.m_phase, self.m_waits = 'dives', self.AFTER
+                self._splash(self.IN)
+        else:
+            if self.m_angle < self.ENDS:
+                self._swing()
+            self.m_waits -= 1
+            if self.m_waits < 0:
+                self._rest()
+        for splash in self.m_splashes:
+            splash.step()
+
+    def _turn(self):
+        """Around the vertical, and then around its own side."""
+        y, z = self.TURNED / 2, math.radians(self.m_angle) / 2
+        return (math.sin(y) * math.sin(z), math.sin(y) * math.cos(z),
+                math.cos(y) * math.sin(z), math.cos(y) * math.cos(z))
+
+    def shown(self):
+        out = [] if self.m_phase == 'rests' else [(
+            self.FILE, self.PLACE, self._turn(), (1.0,) * 3, (0.0, 0.0))]
+        return out + [(
+            one.m_name, tuple(map(sum, zip(self.PLACE, one.m_place))),
+            one.m_turn, (2.0,) * 3, one.shift())
+            for one in self.m_splashes if one.m_age is not None]
+
+
 def copies(stage, chooser=random):
     """What a stage sets up in several places."""
     if stage == 5:
@@ -158,7 +279,8 @@ def copies(stage, chooser=random):
             c_spouts('_1AFUVsgmk1900', data.SPOUTS_AT, data.SPOUTS_TURNED,
                      chooser, 4),
             c_spouts('_1AFUVsgmk1901', data.TALL_SPOUTS_AT,
-                     data.TALL_SPOUTS_TURNED, chooser)]
+                     data.TALL_SPOUTS_TURNED, chooser),
+            c_fish(chooser)]
     if stage == 7:
         return [c_smoke(name, data.SMOKE_AT[first:last], chooser)
                 for name, first, last in (
