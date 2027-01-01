@@ -134,6 +134,16 @@ class c_homing_tests(unittest.TestCase):
                 if leaps:
                     self.assertEqual(one.m_kind, kind)
 
+    def test_what_landed_before_does_not_count(self):
+        for number in (24, 3):
+            one, _two = fighters = pair((number, 1))
+            one.m_landed = True                     # as a throw leaves it
+            play(fighters, [GUARD | LIGHT] * 2)
+            self.assertEqual(one.m_state, HOMES)
+            seen = play(fighters, [0] + [GUARD | HEAVY] * 2 + [0] * 60)
+            self.assertNotIn(HOMES_HARD, seen)
+            self.assertNotIn(SPECIAL, seen)
+
     def test_the_next_swing_of_a_string_has_to_hit(self):
         for apart, may in ((14.0, True), (90.0, False)):
             one, _two = fighters = pair((2, 1), apart)
