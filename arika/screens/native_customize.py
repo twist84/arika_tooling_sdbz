@@ -10,6 +10,7 @@ from arika.screens.native_cards import (
     c_message_window)
 from arika.screens.native_customize_change import c_change_screen
 from arika.screens.native_customize_create import c_create_screen
+from arika.formats import builds
 from arika.screens.native_customize_data import HEADINGS, MENU_HELP, MENU_LINES
 from arika.screens.native_options_data import WHITE
 from arika.screens.native_options_menu import _follow, sprite
@@ -104,7 +105,7 @@ class c_choice_list:
         for index, line in enumerate(self.m_lines):
             out.append(('text', self.m_slide + self.m_text[0],
                         self.m_y + self.m_text[1] + self.m_spacing * index,
-                        0.75, line, WHITE))
+                        0.75, builds.line(line), WHITE))
         self.m_pointer.draw(out, 11.0)
 
 

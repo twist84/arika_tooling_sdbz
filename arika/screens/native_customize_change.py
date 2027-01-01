@@ -1,6 +1,7 @@
 """Changing a character card (EU beta, 0x416040)."""
 import copy
 
+from arika.formats import builds
 from arika.screens.native_card_data import MESSAGES, RANK_POINTS, YOUNG_LEVEL
 from arika.screens.native_card_frame import (
     c_card_frame, c_skill_strip, c_spoken_message, skill_text)
@@ -81,9 +82,12 @@ class c_change_screen:
 
     def _say(self, message, choices=(), choice=0, marks=(), flags=0,
              values=()):
-        values = iter(values)
+        values, said = iter(values), MESSAGES[message]
         lines = [line % next(values) if '%s' in line else line
-                 for line in MESSAGES[message]]
+                 for line in builds.message(said)]
+        choices = builds.moved(said, choices)
+        marks = dict(zip(builds.moved(said, dict(marks)),
+                         dict(marks).values()))
         self.m_message.show(lines, choices, choice, -1, marks, flags)
         self.m_frame.show(c_card_frame.MESSAGE)
 

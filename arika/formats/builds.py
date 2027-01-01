@@ -3,6 +3,10 @@
 The program is not in the archive, but these files differ between all that were
 compared: the EU beta, and the final versions for Europe, the USA and Japan.
 """
+from functools import cache
+
+from arika.formats.final_texts import NUMBERED, ROWS, SAME
+
 BETA, EUROPE, USA, JAPAN = 'EU beta', 'Europe', 'USA', 'Japan'
 DISPLAY_MODE = 'dis/d03/d03t1201.pix'   # Europe and the USA have this picture
 GOKU_SPEAKS = 'ply/p01/p01.ase'         # shorter in the USA, whose voices differ
@@ -20,6 +24,49 @@ def use(files):
 
 def current():
     return _USED[0]
+
+
+def _own(build, row):
+    """What this version says for a row of the texts, or None."""
+    _beta, usa, europe, japan = row
+    return {BETA: None, USA: usa, JAPAN: japan,
+            EUROPE: usa if europe == SAME else europe}[build]
+
+
+@cache
+def _messages(build):
+    return {row[0]: _own(build, row) for row in ROWS if _own(build, row)}
+
+
+@cache
+def _lines(build):
+    """Single lines, where a message has as many of them as in the beta."""
+    out = {}
+    for old, new in _messages(build).items():
+        if len(old) == len(new):
+            for one, other in zip(old, new):
+                if one.strip():
+                    out.setdefault(one, other)
+    return out
+
+
+def message(lines, number=None):
+    """These lines of the beta as the version in use words them."""
+    lines = tuple(lines)
+    if number in NUMBERED:
+        return _own(current(), NUMBERED[number]) or lines
+    return _messages(current()).get(lines, lines)
+
+
+def line(text):
+    """The same for one line that stands alone."""
+    return _lines(current()).get(text, text)
+
+
+def moved(lines, places):
+    """Where the lines to choose from are now, which stand at the end."""
+    more = len(message(lines)) - len(lines)
+    return tuple(place + more for place in places)
 
 
 def build_of(files):

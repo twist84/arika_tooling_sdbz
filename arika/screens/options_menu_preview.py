@@ -45,15 +45,22 @@ OF_SAVES = str.maketrans('\uff0d\uff5e\u2225\uffe0\uffe1\uffe2\ufffd',
                          '\u2212\u301c\u2016\xa2\xa3\xac\uff1f')
 
 
+FIRST_KANJI, LEFT_OUT = 16, 9
+
+
 def _glyph(font, character):
-    """Glyph number of a character; the map's pages are JIS rows."""
+    """Glyph number of a character; the map's pages are JIS rows.
+
+    Nothing is in the nine rows before the kanji, and the map leaves them out.
+    """
     if ord(character) < 0x80:
         return arika_ffon._char_to_glyph_id(font, character)
     code = character.translate(OF_SAVES).encode('euc_jp', 'ignore')
     if len(code) != 2 or code[0] < 0xA1:            # it is in no row
         return 0
     row, cell = (value - 0xA0 for value in code)
-    slot = row * font.columns_per_page + cell
+    page = row if row < FIRST_KANJI else row - LEFT_OUT
+    slot = page * font.columns_per_page + cell
     return font.char_map[slot] if slot < len(font.char_map) else 0
 
 
@@ -176,6 +183,9 @@ class c_options_menu_view:
             C.QRectF(0, 0, width, height), self._tinted(texture, pixmap, color),
             C.QRectF(min(left, right), min(top, bottom), width, height))
         painter.restore()
+
+    def word(self, text):
+        return None if self.m_font is None else self._word(text)
 
     def _word(self, text):
         """One line in the font's own size: half cells for ASCII."""

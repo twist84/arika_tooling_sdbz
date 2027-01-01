@@ -5,6 +5,7 @@ card panel. The handicap and stage panel of Versus (0x37C3E0) stands above it.
 """
 import math
 
+from arika.formats import builds
 from arika.screens.native_cards import (
     CANCEL, CHOSEN, CONFIRM, CURSOR, DENIED, EMPTY_CARD, SLIDE, TURN,
     c_button_icon, c_card_panel, c_card_row, c_corner_cursor)
@@ -514,7 +515,8 @@ class c_skill_strip:
         places = ((self.TITLED_PLAIN_LINES if command is None
                    else self.TITLED_COMMAND_LINES) if self.m_titled else
                   self.PLAIN_LINES if command is None else self.COMMAND_LINES)
-        for line, y in zip(SKILL_TEXTS[text], places):
+        for line, y in zip(
+                builds.message(SKILL_TEXTS[text], text), places):
             out.append(('text', x + 8.0, self.m_y + y, 0.75, line,
                         (1.0, 1.0, 1.0, alpha)))
         if command:

@@ -5,6 +5,7 @@ page of the options menu, and draws in the same way.
 """
 import math
 
+from arika.formats import builds
 from arika.fight.native_commands_data import COMMANDS, LAST, PIECES
 from arika.screens.native_options_data import (
     TEXTURES as OPTIONS_TEXTURES, WHITE)
@@ -227,7 +228,7 @@ class _c_ask_page(_c_rows_page):
 def moves_of(number, shared=0, own=0):
     """0x33C3B0: those of a fighter, and what its card taught."""
     def taught(skills, bits):
-        return [(SKILL_TEXTS[text][0], command) for place, (
+        return [(builds.message(SKILL_TEXTS[text], text)[0], command) for place, (
             text, command) in enumerate(skills) if bits >> place & 1]
     moves, mine = COMMANDS.get(number, ()), OWN_SKILLS.get(number, ())
     first = len(moves) - LAST.get(number, 0)

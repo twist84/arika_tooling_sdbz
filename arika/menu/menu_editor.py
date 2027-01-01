@@ -662,6 +662,8 @@ class c_menu_editor(W.QWidget):
     def help_line_pixmap(self, text):
         if self.m_help_font is None or self.m_help_font_data is None:
             return None
+        if any(ord(letter) > 0x7e for letter in text):  # wide letters
+            return self.m_options.m_view.word(text)
         # Separate cached bitmaps: native uses the ELF's fixed 12-unit
         # ASCII cell advance, diagnostic retains its older bbox-trim
         # plus 3px authored spacing for screenshot comparison.

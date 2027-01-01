@@ -24,16 +24,25 @@ the tables by what stands around them.
 - **The hop** of move `0x1F7F80` may land one frame later (`0x1F850C`).
 - **Music.** Two special matches (18 and 20) play `ren_lp` in Europe and the USA.
 - **The map.** Some names of stages stand elsewhere in Europe and Japan.
+- **Texts** (`arika/formats/final_texts.py`). All messages stand in one table (the block
+  numbers of `0x3A3750`), 337 in the beta. Up to 204 the numbers are the same everywhere;
+  those of the memory card after that were matched by what they say. "Super Gauge" became
+  "Ultimate Gauge", "Key Config" became "Controls". Those of Japan have the numbers of the
+  beta. Message 94 of the beta says it has three lines and has four; the last one is never
+  shown there.
+- **Saves.** The folder is called `BESLES-54161SDBZ`, `BASLUS-21442SDBZ` or
+  `BISLPS-25642SDBZ`; the beta has `BISLES-54161SDBZ`. The title in `icon.sys` and where its
+  second line begins differ, too. Settings and cards are packed alike. Compared with one
+  real save of each final version: `icon.sys` is the same in every byte.
 
 ## Different, and not here yet
 
 - **The picture rate.** The final versions divide times by the rate, so that a game at
   50 Hz is as fast as one at 60. Here it always runs at 60, where nothing changes.
-- **Texts.** Many were written anew: "Super Gauge" became "Ultimate Gauge", and those
-  of the memory card follow other rules. The one for Japan is in Japanese.
 - **The credits** name other speakers in the USA.
-- **The folder of a save** is called `BESLES-54161SDBZ`, `BASLUS-21442SDBZ` and
-  `BISLPS-25642SDBZ`; the beta has `BISLES-54161SDBZ`.
+- Messages that the final versions use in another way, such as "Load Failed", which
+  offers more information there. They read as in the beta.
+- Names of fighters in Japanese, where the game does not take them from a picture.
 - The functions for card screens, the end of a match and the memory card differ in many
   places that were not read.
 

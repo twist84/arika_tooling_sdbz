@@ -5,6 +5,7 @@ Numbers come from the drawing code and the tables it reads, texts from the
 string blocks that 0x3A3750 returns. No game artwork is included: pictures are
 named by archive path.
 """
+from arika.formats import builds
 
 # Pictures of dis/custom.pix by their number there (0x2C1560).
 TEXTURES = {'custom%d' % index: ('dis/custom.pix', index)
@@ -133,4 +134,10 @@ MESSAGES = {
     298: ('Is this character card OK?', 'Yes', 'No'),
 }
 LOAD_HINT = 'SELECT button: Loading save data.'      # 0x2D1B50
+# Where it begins, and how the final versions word it (0x346D74).
+LOAD_HINTS = {
+    builds.BETA: (267.0, LOAD_HINT), **dict.fromkeys(
+        (builds.EUROPE, builds.USA), (
+            180.0, 'SELECT button: Load data from the memory card (PS2)')),
+    builds.JAPAN: (267.0, 'SELECTボタン：セーブデータの読み込み')}
 NO_DATA = '\uff2e\uff2f\u3000\u3000\uff24\uff21\uff34\uff21'   # 0x4CC750
