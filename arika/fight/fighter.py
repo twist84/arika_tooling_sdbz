@@ -20,7 +20,8 @@ from arika.fight.fighter_throws import (
     GRABBED, GRABS, HELD, HELPLESS, MAY_GRAB, THROWS)
 from arika.fight.fighter_specials import (
     SPECIAL, actions, burning, c_specials, fire_beam, forget_gone_shots,
-    free_hands, says, shouts, special, throw_globe, throw_shot, wear)
+    free_hands, says, shouts, special, throw_globe, throw_shot, wear,
+    wear_fist)
 from arika.formats.hits import (
     FOR_THROWS, GRABBING, HOLDS_NOTHING, NO_BLOW, PARRIES)
 from arika.fight.gaze import AT_ONCE, CARELESS, FINDS, LETS_GO, WATCHES
@@ -1015,6 +1016,13 @@ class c_fighter(c_gauged):
 
     def wear(self, look):
         wear(self, look)
+
+    def wear_fist(self, look):
+        wear_fist(self, look)
+
+    def feints(self):
+        """0x21A7D0: into a dash, a jump or a walk."""
+        return self._first(self._dash, self._jump, self._walk)
 
     def free_hands(self, buttons):
         return free_hands(self, buttons)

@@ -165,6 +165,14 @@ impl<H: Clone> Shot<H> {
     }
 }
 
+/// The faces that moves make.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Face {
+    Rests = 1,
+    Angry = 4,
+    Teases = 16,
+}
+
 /// Asked when a fighter chooses what to do next, before its script goes on.
 pub type Question<A> = Box<dyn Fn(&A) -> Option<Next> + Send + Sync>;
 
@@ -278,6 +286,8 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn goes_on_with(&self, kind: i64) -> bool;
     /// What one may do out of an afterimage.
     fn leaves_image(&self) -> Option<i64>;
+    /// The dash, jump or walk that the buttons ask for.
+    fn feints(&self) -> Option<i64>;
     /// Any special move may follow this one.
     fn set_open(&self);
     /// Take whom the hand reaches, also out of these reactions.
@@ -340,6 +350,11 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     /// The ball that it may call back.
     fn ball(&self) -> Option<Self::Held>;
     fn set_ball(&self, ball: &Self::Held);
+    /// The wind that stays, in place of the one before.
+    fn set_eye(&self, shot: Shot<Self::Held>);
+    /// The wind in the air becomes a tall one.
+    fn wave_to_wind(&self);
+    fn set_house(&self, shot: Shot<Self::Held>);
     /// The buttons of the hands that may have another wave.
     fn free_hands(&self) -> Vec<u32>;
     fn set_shot(&self, shot: &Self::Held, name: &str, value: With);
@@ -413,6 +428,7 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn weight(&self) -> i64;
     /// Of a beam that hit it.
     fn lean(&self) -> f64;
+    fn add_ki(&self, ki: f64);
     /// As exact as the original has it.
     fn round_ki(&self);
     /// For so many frames more power (0), or more speed (1).
@@ -433,6 +449,11 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn set_slammed(&self);
     fn has_caught(&self) -> bool;
     fn has_parried(&self) -> bool;
+    fn forget_parry(&self);
+    /// A blow met it in this frame.
+    fn was_met(&self) -> bool;
+    /// For so many frames it is quick, or bears blows.
+    fn set_changed(&self, quick: i64, bears: i64);
     /// Against shots (1), blows (2), or nothing.
     fn set_armour(&self, kinds: i64);
     fn forget_catch(&self);
@@ -452,7 +473,12 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn is_golden(&self) -> bool;
     fn turn_golden(&self);
     /// A face that comes, stays and goes in so many seconds.
-    fn looks_angry(&self, comes: f64, stays: f64, goes: f64);
+    /// With less than nought it stays until the next one.
+    fn looks(&self, face: Face, comes: f64, stays: f64, goes: f64);
+    /// It is not to be seen.
+    fn set_unseen(&self, unseen: bool);
+    /// The flesh in the hand of 26.
+    fn set_flesh(&self, shown: bool);
     /// Who is beaten is silent.
     fn cry(&self, kind: i64);
     /// The sound and the shake of a hit, and its flash.
@@ -466,6 +492,8 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn set_glow(&self, glow: Option<Glow>);
     /// An effect that stays where a bone is now.
     fn flare(&self, effect: &str, bone: &str, offset: Point, motion: i64);
+    /// The same, but not turned like the fighter.
+    fn flare_upright(&self, effect: &str, bone: &str, offset: Point, size: f64);
     /// An effect where the fighter is now.
     fn flash(&self, effect: &str);
     fn flare_at(&self, effect: &str, place: Point, motion: Option<i64>);
@@ -479,6 +507,8 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     /// A light around it while it dashes.
     fn wear(&self, light: Option<&str>);
     fn step_worn(&self);
+    /// The light of a fist that flies.
+    fn wear_fist(&self, light: &str);
     fn change_sword(&self);
     fn set_fan(&self, open: bool);
     /// How long the staff in her hand is.
@@ -490,7 +520,11 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn has_bones(&self) -> bool;
     /// The colour of who is charged up: comes, stays, goes.
     fn look_charged(&self, comes: f64, stays: f64, goes: f64);
+    /// Until it ends; `part` of it is gone already.
+    fn look_still_charged(&self, part: f64);
     fn look_plain(&self);
+    /// The tail of 22: how long, bent and raised it is, and its light.
+    fn set_tail(&self, tail: [f64; 4]);
     /// Done in this round already.
     fn was_once(&self) -> bool;
     fn set_once(&self);

@@ -5,7 +5,7 @@ use super::{
     begins_super, by_stance, slot_of, turns, Mash, AT_FEET, BLOWS, DEGREE, FOR_SUPERS, HEAD,
     LEFT_ARM, LEFT_HAND, MIDDLE, RECORD, RIGHT_ARM, RIGHT_HAND,
 };
-use crate::actor::{Actor, Channel, Shot, Sword, With, HURT_STATE};
+use crate::actor::{Actor, Channel, Face, Shot, Sword, With, HURT_STATE};
 use crate::buttons::{HEAVY, LIGHT};
 use crate::mover::GROUND;
 use crate::script::frame;
@@ -146,7 +146,7 @@ async fn fan(one: &impl Actor, kind: i64, heavy: bool) {
         } else if one.frame() >= 20 + 8 * fired as i64 {
             if fired == 0 {
                 one.shouts(0, Some(16));
-                one.looks_angry(0.0, 0.7, 0.25);
+                one.looks(Face::Angry, 0.0, 0.7, 0.25);
             }
             let (way, mut level) = FAN[fired];
             let mut record = i64::from(heavy);

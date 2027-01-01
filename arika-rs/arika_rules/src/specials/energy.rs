@@ -4,7 +4,7 @@ use super::{
     along, begins_super, by_stance, remainder, slot_of, turns, Whistle, AT_FEET, BLOWS, FOR_SUPERS,
     HEAD, LEFT_ARM, MIDDLE, RECORD, RIGHT_ARM, RIGHT_HAND, STEEPEST,
 };
-use crate::actor::{Actor, Beam, Channel, Glow, Next, Out, Shot, With, HURT_STATE};
+use crate::actor::{Actor, Beam, Channel, Face, Glow, Next, Out, Shot, With, HURT_STATE};
 use crate::buttons::{AHEAD, BACK, DOWN, HEAVY, LIGHT, UP};
 use crate::gauges::KI_WAIT;
 use crate::mover::{GROUND, HOVERING};
@@ -299,7 +299,7 @@ async fn lumps(one: &impl Actor, heavy: bool) {
                 continue;
             }
             if gone == 0 {
-                one.looks_angry(0.0, 0.7, 0.25);
+                one.looks(Face::Angry, 0.0, 0.7, 0.25);
             }
             let aside = aside.to_radians() * if way != 0 { -1.0 } else { 1.0 };
             one.sound(1, Channel::Own);

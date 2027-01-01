@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use arika_rules::actor::{
-    Actor, Beam, Blow, Channel, Glow, Happens, Next, Out, Question, Shot, Shout, Sword, With,
+    Actor, Beam, Blow, Channel, Face, Glow, Happens, Next, Out, Question, Shot, Shout, Sword, With,
 };
 use arika_rules::buttons::GUARD;
 use arika_rules::mover::Mover;
@@ -222,6 +222,12 @@ fn plain(py: Python<'_>, what: With) -> PyResult<Py<PyAny>> {
 }
 
 impl Fighter {
+    fn keep_as(&self, name: &str, what: &Held) {
+        if let Some(what) = &what.0 {
+            self.with(|who| who.setattr(name, what.bind(who.py())));
+        }
+    }
+
     fn held<T: Default>(
         &self,
         what: &Held,
@@ -1160,9 +1166,8 @@ impl Actor for Fighter {
         self.get("m_super_form")
     }
 
-    fn looks_angry(&self, comes: f64, stays: f64, goes: f64) {
-        const ANGRY: i64 = 4;
-        self.tell("makes", (ANGRY, comes, stays, goes));
+    fn looks(&self, face: Face, comes: f64, stays: f64, goes: f64) {
+        self.tell("makes", (face as i64, comes, stays, goes));
     }
 
     fn round_ki(&self) {
@@ -1327,9 +1332,7 @@ impl Actor for Fighter {
     }
 
     fn set_ball(&self, ball: &Held) {
-        if let Some(ball) = &ball.0 {
-            self.with(|who| who.setattr("m_ball", ball.bind(who.py())));
-        }
+        self.keep_as("m_ball", ball);
     }
 
     fn free_hands(&self) -> Vec<u32> {
@@ -1367,6 +1370,85 @@ impl Actor for Fighter {
 
     fn step_worn(&self) {
         self.with(|who| who.getattr("m_worn")?.call_method0("step").map(|_| ()));
+    }
+
+    fn set_unseen(&self, unseen: bool) {
+        self.set("m_unseen", unseen);
+    }
+
+    fn set_flesh(&self, shown: bool) {
+        self.set("m_flesh", shown);
+    }
+
+    fn forget_parry(&self) {
+        self.set("m_parried", false);
+    }
+
+    fn was_met(&self) -> bool {
+        self.get("m_met")
+    }
+
+    fn set_changed(&self, quick: i64, bears: i64) {
+        self.set("m_quick", quick);
+        self.set("m_bears", bears);
+    }
+
+    fn set_eye(&self, shot: Shot<Held>) {
+        self.with(|who| {
+            let eye = who.getattr("m_eye")?;
+            if !eye.is_none() {
+                eye.call_method0("ends")?;
+            }
+            Ok(())
+        });
+        self.keep_as("m_eye", &self.throw(shot));
+    }
+
+    fn wave_to_wind(&self) {
+        self.set("m_waves", true);
+    }
+
+    fn set_house(&self, shot: Shot<Held>) {
+        self.keep_as("m_house", &self.throw(shot));
+    }
+
+    fn feints(&self) -> Option<i64> {
+        self.call("feints", ())
+    }
+
+    fn wear_fist(&self, light: &str) {
+        self.with(|who| who.call_method1("wear_fist", (light,)).map(|_| ()));
+    }
+
+    fn look_still_charged(&self, part: f64) {
+        let [red, green, blue, clear] = [1.0, 0.5, 0.5, 1.0].map(|a| a + (1.0 - a) * part);
+        self.with(|who| {
+            let tint = who.getattr("m_tint")?;
+            tint.call_method1("begin", (CHARGED, (red, green, blue, clear)))
+                .map(|_| ())
+        });
+    }
+
+    fn set_tail(&self, [long, bent, raised, left]: [f64; 4]) {
+        self.with(|who| who.setattr("m_tail", (long, bent, raised, left)));
+    }
+
+    fn add_ki(&self, ki: f64) {
+        self.with(|who| {
+            let most: f64 = who.getattr("m_most_ki")?.extract()?;
+            let now: f64 = who.getattr("m_ki")?.extract()?;
+            who.setattr("m_ki", most.min(now + ki))
+        });
+    }
+
+    fn flare_upright(&self, effect: &str, bone: &str, [x, y, z]: Point, size: f64) {
+        self.with(|who| {
+            let place = who.call_method1("reach", (who, bone, (x, y, z)))?;
+            let flare = (effect, (place, 0.0, 0.0, size), 0);
+            who.getattr("m_flares")?
+                .call_method1("append", (flare,))
+                .map(|_| ())
+        });
     }
 }
 

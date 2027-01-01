@@ -9,6 +9,7 @@ mod energy;
 mod held;
 mod shooting;
 mod struck;
+mod tricks;
 
 /// A turn to the opponent in a frame: half a degree.
 const AIM: f64 = 0.5 * DEGREE;
@@ -25,6 +26,7 @@ const FOR_SUPERS: i64 = 80;
 const AT_FEET: i64 = 4;
 const MIDDLE: i64 = 5;
 const HEAD: i64 = 7;
+const CHEST: i64 = 8;
 const LEFT_ARM: i64 = 11;
 const LEFT_HAND: i64 = 12;
 const RIGHT_ARM: i64 = 14;
@@ -33,7 +35,11 @@ const RIGHT_HAND: i64 = 15;
 const RECORD: i64 = 72;
 /// Whether the move of that number is here.
 pub fn has(kind: i64) -> bool {
-    struck::has(kind) || shooting::has(kind) || held::has(kind) || energy::has(kind)
+    struck::has(kind)
+        || shooting::has(kind)
+        || held::has(kind)
+        || energy::has(kind)
+        || tricks::has(kind)
 }
 
 /// Play a move; those without a script stand there.
@@ -44,6 +50,8 @@ pub async fn special<A: Actor>(one: A, kind: i64, heavy: bool) {
         held::play(&one, kind, heavy).await;
     } else if energy::has(kind) {
         energy::play(&one, kind, heavy).await;
+    } else if tricks::has(kind) {
+        tricks::play(&one, kind, heavy).await;
     } else {
         struck::play(&one, kind, heavy).await;
     }
