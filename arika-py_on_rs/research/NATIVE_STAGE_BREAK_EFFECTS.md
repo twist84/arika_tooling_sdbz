@@ -5,7 +5,7 @@
 No game executable or assets are included.
 
 This covers what plays when a
-[breakable stage object](NATIVE_STAGE_RUNTIME_STATE_MACHINE.md) is hit or broken.
+[breakable stage object](NATIVE_STAGE_STATE.md#eu-beta-kind-6-breakable-stage-objects) is hit or broken.
 
 | Part | State |
 |---|---|

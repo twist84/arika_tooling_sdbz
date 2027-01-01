@@ -31,7 +31,7 @@ The screenshot baseline is **4:3**. Do not introduce fresh global scaling or han
 | `0x003763B0 / 0x00376600` | Companion-effect calls, not fully integrated |
 | `0x003FE020` | Post-menu selection route |
 
-Use `arika-py_on_rs/research/main_menu_map.json`, `NATIVE_MENU_INTERACTION.md`, `NATIVE_ITEM_CHARACTERS.md`, `NATIVE_CHARACTER_IDLE.md`, `NATIVE_CUSTOMIZE_IDLE.md`, `NATIVE_ITEM_EMPHASIS.md`, `NATIVE_MENU_TILES.md`, and `NATIVE_VIDEO_DISPLAY.md` as existing evidence. Validate addresses against the exact EU-beta ELF before interpreting instructions. Do not assume they are identical in the final EU/US executable.
+Use `arika-py_on_rs/research/main_menu_map.json`, `NATIVE_MENU_INTERACTION.md`, `research/NATIVE_MENU_ITEMS.md`, `research/NATIVE_MENU_ITEMS.md`, `research/NATIVE_MENU_ITEMS.md`, `research/NATIVE_MENU_ITEMS.md`, `research/NATIVE_MENU_PARTS.md`, and `NATIVE_VIDEO_DISPLAY.md` as existing evidence. Validate addresses against the exact EU-beta ELF before interpreting instructions. Do not assume they are identical in the final EU/US executable.
 
 ## Phase 0 — Baseline and reproducibility
 
@@ -340,7 +340,7 @@ vtable dispatch. These recover raw engine mode fields and the
 0/512/0/448 sprite raster bounds; they **do not** recover the
 hardware GS `ALPHA`, `TEST`, `ZBUF`, or texture filtering.
 Detailed command formats, evidence and remaining unknowns appear in
-[NATIVE_MENU_GS_COMMANDS.md](NATIVE_MENU_GS_COMMANDS.md).
+[research/NATIVE_MENU_GS.md](NATIVE_MENU_GS.md#eu-beta-main-menu-draw-commands-and-sprite-render-state-boundary).
 The next milestone is tracing intermediate engine command consumers to
 real GS state and validating with a game/PCSX2 capture, not inferring
 blend mode from byte values. No timing assumptions were added.
@@ -366,7 +366,7 @@ indices. The next step is tracing the resulting backend functions
 `0x104920 -> 0x104210` and `0x104840 -> 0x103F20`
 to a real GS register dump before altering the Qt compositor's
 blend or depth modes. See
-[NATIVE_MENU_GS_COMMANDS.md](NATIVE_MENU_GS_COMMANDS.md).
+[research/NATIVE_MENU_GS.md](NATIVE_MENU_GS.md#eu-beta-main-menu-draw-commands-and-sprite-render-state-boundary).
 
 ### PCSX2 versus Qt screenshot: banner occlusion regression
 
@@ -387,7 +387,7 @@ native callback order, while the banner is painted after the
 overlapping small sprite. The fix has synthetic-asset offscreen
 pixel coverage and is read-only with respect to logical native
 state/RNG. It introduces no guessed offsets or clocks.
-See [NATIVE_MENU_GS_COMMANDS.md](NATIVE_MENU_GS_COMMANDS.md).
+See [research/NATIVE_MENU_GS.md](NATIVE_MENU_GS.md#eu-beta-main-menu-draw-commands-and-sprite-render-state-boundary).
 
 Unresolved: hardware GS depth compare/write bits, alpha test and
 blending for semitransparent overlapping sprites. The screenshot is
@@ -416,7 +416,7 @@ emitter DMA/GIF packet layout, native lookup selectors and an
 optional exact-ELF alpha table reader. Regression tests cover
 the default mode, alternative comparison selections, AREF
 conversion, packet branches and unknown runtime data.
-See [NATIVE_MENU_GS_COMMANDS.md](NATIVE_MENU_GS_COMMANDS.md).
+See [research/NATIVE_MENU_GS.md](NATIVE_MENU_GS.md#eu-beta-main-menu-draw-commands-and-sprite-render-state-boundary).
 
 The remaining GS task is narrowing **actual active-frame state**
 via PCSX2 GS dumps or instrumentation (including texture
@@ -436,7 +436,7 @@ six-register A+D GIF template at `0x439E70` targets
 and MIPTBP2_1**. A separate native helper
 `0x10C7C0` supplies the mip allocation calculations.
 `0x103E70` submits the fixed six-register packet.
-See [NATIVE_MENU_GS_TEXTURE.md](NATIVE_MENU_GS_TEXTURE.md)
+See [research/NATIVE_MENU_GS.md](NATIVE_MENU_GS.md#eu-beta-gs-texture-registration-native-writer-and-replay)
 for verified offsets, formulas, DMA format, inputs and
 the remaining unknowns.
 
@@ -492,6 +492,6 @@ milestone or reintroduce sample-23/sample-120 timing assumptions.
 
 The original EU-beta ELF now confirms a previously unresolved pointer indirection: sprite +0x44 is a resource **object**, while the 12-byte opcode-1 command +0x08 is the **return from that object's vtable +0x4C** (`0x2FE990–0x2FE9A4`). The command consumer reads texture ID at returned object +0x38 (`0x19B6B4–0x19B6BC`) before `0x10DA20 → 0x10C3E0`. The command producer at `0x2FE920` elides binding when its BSS-cached resource object pointer (`0x4FD40C`) **and all four** sampler bytes (`0x4FD410..0x4FD413`) match, so a sprite's draw is not guaranteed to emit a fresh opcode-1 command.
 
-New asset-free `arika_menu_gs_correlation.py` and synthetic/optional original-ELF tests support capturing and joining a real command buffer, EE memory, descriptor table, and **explicitly observed** vtable-return-to-sprite associations. It emits conditional GS register replay only after valid texture-slot and descriptor checks. Without a same-frame callback return capture, sprite ownership stays unknown. Documentation and precise PCSX2 capture points are in `NATIVE_MENU_RESOURCE_CORRELATION.md`.
+New asset-free `arika_menu_gs_correlation.py` and synthetic/optional original-ELF tests support capturing and joining a real command buffer, EE memory, descriptor table, and **explicitly observed** vtable-return-to-sprite associations. It emits conditional GS register replay only after valid texture-slot and descriptor checks. Without a same-frame callback return capture, sprite ownership stays unknown. Documentation and precise PCSX2 capture points are in `research/NATIVE_MENU_GS.md`.
 
 **Still blocked:** live resource callback returns/texture residency, actual GIF and per-draw GS state, FFON glyph command consumer, controller input and external transition oracle. Do not change Qt's inferred per-atlas filter settings, 4:3 presentation, native timing, or authored diagnostic timeline from this offline trace.

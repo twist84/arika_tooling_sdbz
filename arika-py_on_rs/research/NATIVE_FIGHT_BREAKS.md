@@ -1,6 +1,6 @@
 # What breaks in a match
 
-`NATIVE_STAGE_RUNTIME_STATE_MACHINE.md` has the hit points and halves of each
+`research/NATIVE_STAGE_STATE.md` has the hit points and halves of each
 thing, `NATIVE_STAGE_BREAK_EFFECTS.md` its debris. This is what hits them.
 `arika_breaks.py` and `c_fight._smash` do it, `test_arika_breaks.py` compares.
 

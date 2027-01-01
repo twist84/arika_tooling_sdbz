@@ -141,36 +141,36 @@ Item 0's composite setup `0x00380210` selects resource entry 5 and reads seven 2
 
 ## Composite geometry update
 
-All seven middle composite groups are now extracted: 38 records with resource-entry assignments, UV interpretation, anchor modes, base positions and per-part offset locations. `0x002FD4A0` confirms that the provisional draw-flag field selects one of nine vertex-anchor layouts. `arika_menu_layout.py` exports JSON and separate geometry diagrams; see `MENU_LAYOUT.md`. These diagrams use zero explicit animation offsets and do not reconstruct a complete menu screen.
+All seven middle composite groups are now extracted: 38 records with resource-entry assignments, UV interpretation, anchor modes, base positions and per-part offset locations. `0x002FD4A0` confirms that the provisional draw-flag field selects one of nine vertex-anchor layouts. `arika_menu_layout.py` exports JSON and separate geometry diagrams; see `research/MENU_GEOMETRY.md`. These diagrams use zero explicit animation offsets and do not reconstruct a complete menu screen.
 
 ## Next concrete work
 
-Common label/character emphasis is now in `NATIVE_ITEM_EMPHASIS.md` and connected to the viewer. Actual activation/input/selection timing and interruption rules remain next.
+Common label/character emphasis is now in `research/NATIVE_MENU_ITEMS.md` and connected to the viewer. Actual activation/input/selection timing and interruption rules remain next.
 
-DRAGON SUMMONING combined idle is now in `NATIVE_DRAGON_IDLE.md`, completing idle motion patterns for all seven items (host trig for items 3/6). Emphasis/shake and actual selection timing remain next.
+DRAGON SUMMONING combined idle is now in `research/NATIVE_MENU_ITEMS.md`, completing idle motion patterns for all seven items (host trig for items 3/6). Emphasis/shake and actual selection timing remain next.
 
-OPTIONS circular idle is now in `NATIVE_OPTIONS_IDLE.md`, with explicit host-trig limits. DRAGON SUMMONING idle, native trig fidelity, emphasis and actual selection timing remain next.
+OPTIONS circular idle is now in `research/NATIVE_MENU_ITEMS.md`, with explicit host-trig limits. DRAGON SUMMONING idle, native trig fidelity, emphasis and actual selection timing remain next.
 
-VERSUS per-part idle is now recovered in `NATIVE_VERSUS_IDLE.md`. OPTIONS and DRAGON SUMMONING's trigonometric idle paths, emphasis and actual selection timing remain next.
+VERSUS per-part idle is now recovered in `research/NATIVE_MENU_ITEMS.md`. OPTIONS and DRAGON SUMMONING's trigonometric idle paths, emphasis and actual selection timing remain next.
 
-CUSTOMIZE coupled idle is now recovered in `NATIVE_CUSTOMIZE_IDLE.md`. VERSUS, DRAGON SUMMONING and OPTIONS idle callbacks, emphasis and native selection timing remain next.
+CUSTOMIZE coupled idle is now recovered in `research/NATIVE_MENU_ITEMS.md`. VERSUS, DRAGON SUMMONING and OPTIONS idle callbacks, emphasis and native selection timing remain next.
 
-Per-part idle for items 0, 1 and 4 is now in `NATIVE_CHARACTER_IDLE.md`; remaining concrete idle callbacks, emphasis and actual selection timing are next.
+Per-part idle for items 0, 1 and 4 is now in `research/NATIVE_MENU_ITEMS.md`; remaining concrete idle callbacks, emphasis and actual selection timing are next.
 
-Common whole-character entry/exit is now implemented in `NATIVE_ITEM_CHARACTERS.md` and connected to the textured viewer. Individual part idle/emphasis and actual activation timing remain pending.
+Common whole-character entry/exit is now implemented in `research/NATIVE_MENU_ITEMS.md` and connected to the textured viewer. Individual part idle/emphasis and actual activation timing remain pending.
 
-Selected-item label entry/exit motion is now in `NATIVE_ITEM_LABELS.md` and connected to the textured viewer. Remaining selected-item work includes emphasis/shake, character-part and scenery animation, then native selection scheduling.
+Selected-item label entry/exit motion is now in `research/NATIVE_MENU_ITEMS.md` and connected to the textured viewer. Remaining selected-item work includes emphasis/shake, character-part and scenery animation, then native selection scheduling.
 
-Shared small-component entry/bounce motion and concrete lifecycle callbacks are now implemented in `NATIVE_MENU_SMALL.md`; the integrated example enables them with `--small`. Item-specific animation and full rendering remain pending.
+Shared small-component entry/bounce motion and concrete lifecycle callbacks are now implemented in `research/NATIVE_MENU_PARTS.md`; the integrated example enables them with `--small`. Item-specific animation and full rendering remain pending.
 
-Shared banner entry/exit curves are now implemented in `NATIVE_MENU_BANNER.md`; the integrated example enables them with `--banner`. Small-component animation curves remain next.
+Shared banner entry/exit curves are now implemented in `research/NATIVE_MENU_PARTS.md`; the integrated example enables them with `--banner`. Small-component animation curves remain next.
 
-Shared scheduling, staggered starts and overlay fade are now in `NATIVE_SHARED_SCHEDULER.md`; child animation curves and outer activation timing remain pending.
+Shared scheduling, staggered starts and overlay fade are now in `research/NATIVE_MENU_PARTS.md`; child animation curves and outer activation timing remain pending.
 
-The inner tile/companion owner is now recovered in `NATIVE_MENU_OWNER.md`, including update gating and entry/active/exit order. Its explicit-start trace does not establish outer-menu scheduling or visibility.
+The inner tile/companion owner is now recovered in `research/NATIVE_MENU_PARTS.md`, including update gating and entry/active/exit order. Its explicit-start trace does not establish outer-menu scheduling or visibility.
 
 1. Identify the exact texture-rendered labels, using the newly resolved descriptions as context.
-2. Capture subsequent runtime writes/context RNG state and connect textured rendering. Initial positions and corrected companion heights are now in `MENU_STARTUP.md`; RNG is in `NATIVE_MENU_RNG.md`, companions in `NATIVE_MENU_COMPANIONS.md`, tile scrolling in `NATIVE_MENU_TILES.md`, rotated strips in `ROTATED_MENU_STRIPS.md`, strip clipping in `NATIVE_MENU_STRIPS.md`, plain sprites in `MENU_PLAIN_SPRITES.md`, first-group setup in `MENU_FIRST_COMPONENTS.md`, and shared draw structure in `MENU_LAYERS.md`.
+2. Capture subsequent runtime writes/context RNG state and connect textured rendering. Initial positions and corrected companion heights are now in `research/MENU_GEOMETRY.md`; RNG is in `NATIVE_MENU_RNG.md`, companions in `research/NATIVE_MENU_PARTS.md`, tile scrolling in `research/NATIVE_MENU_PARTS.md`, rotated strips in `research/NATIVE_MENU_PARTS.md`, strip clipping in `research/NATIVE_MENU_PARTS.md`, plain sprites in `research/MENU_GEOMETRY.md`, first-group setup in `research/MENU_GEOMETRY.md`, and shared draw structure in `research/MENU_GEOMETRY.md`.
 3. Recover animation curves, visibility gates, and native compositing order.
 4. Validate the seven routes in an instrumented native run, including cancel and disabled/alternate entries.
 5. Build a menu layout preview/editor only after the texture selection and rectangle representation are verified.

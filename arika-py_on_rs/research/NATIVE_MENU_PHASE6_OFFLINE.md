@@ -52,7 +52,7 @@ in its return delay slot. As a result, **normal
 entry and re-entry into phase 2 reset both clocks**.
 The runtime already models this and the new regression
 directly executes the three native words. See
-[NATIVE_CUSTOMIZE_IDLE.md](NATIVE_CUSTOMIZE_IDLE.md).
+[research/NATIVE_MENU_ITEMS.md](NATIVE_MENU_ITEMS.md#customize-coupled-per-part-idle).
 Do not infer the constructor's bytes from an observed
 post-entry reset.
 

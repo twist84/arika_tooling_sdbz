@@ -39,7 +39,7 @@ Open `previews/menu_textured.html` in a browser. It is self-contained, works off
 
 The viewer offers all seven selected-item startup poses, a shared-animation scrubber/play button, independent scenery/character/label and shared-layer toggles, atlas inspection, optional quad outlines, nearest/smooth sampling and PNG export. It starts at settled diagnostic sample 70. The seven item texture labels read ORIGINAL, Z SURVIVOR, VERSUS, DRAGON SUMMONING, TRAINING, CUSTOMIZE and OPTIONS.
 
-Label entry/exit motion is now enabled by default; use the Recovered label motion checkbox to compare the static pose. See `NATIVE_ITEM_LABELS.md`.
+Label entry/exit motion is now enabled by default; use the Recovered label motion checkbox to compare the static pose. See `research/NATIVE_MENU_ITEMS.md`.
 
 ## Selected-scene sky correction
 
@@ -55,19 +55,19 @@ Depth baselines: background 0; small panels 5; overlay 10; selected scenery 47 (
 
 The ORIGINAL layout was rendered and visually checked against the reference, ignoring its bottom help text. Canvas validation includes a pixel-level regression proving that later low-depth geometry cannot overwrite an earlier high-depth sprite. Native arrow tests check 14 layouts (seven items, both conditional-flag variants). The preview chooses flag zero and zero arrow bob displacement. All 76 menu tests pass.
 
-Whole-character entry/exit is now enabled by default; see `NATIVE_ITEM_CHARACTERS.md`. Individual part idle offsets remain zero.
+Whole-character entry/exit is now enabled by default; see `research/NATIVE_MENU_ITEMS.md`. Individual part idle offsets remain zero.
 
-Per-part idle motion is now enabled for items 0, 1 and 4; see `NATIVE_CHARACTER_IDLE.md`. The idle toggle restores zero part offsets for reference-layout comparison.
+Per-part idle motion is now enabled for items 0, 1 and 4; see `research/NATIVE_MENU_ITEMS.md`. The idle toggle restores zero part offsets for reference-layout comparison.
 
-CUSTOMIZE now adds a coupled two-clock idle callback; four items have verified per-part idle. See `NATIVE_CUSTOMIZE_IDLE.md` for its explicit secondary-clock initialization choice.
+CUSTOMIZE now adds a coupled two-clock idle callback; four items have verified per-part idle. See `research/NATIVE_MENU_ITEMS.md` for its explicit secondary-clock initialization choice.
 
-VERSUS now adds a verified nine-part idle callback, bringing idle support to five items. See `NATIVE_VERSUS_IDLE.md`; OPTIONS and DRAGON SUMMONING idle remain pending.
+VERSUS now adds a verified nine-part idle callback, bringing idle support to five items. See `research/NATIVE_MENU_ITEMS.md`; OPTIONS and DRAGON SUMMONING idle remain pending.
 
-OPTIONS circular idle is now enabled, bringing idle support to six items. Its sine/cosine use host math rather than an emulation of native libm; see `NATIVE_OPTIONS_IDLE.md`.
+OPTIONS circular idle is now enabled, bringing idle support to six items. Its sine/cosine use host math rather than an emulation of native libm; see `research/NATIVE_MENU_ITEMS.md`.
 
-All seven items now have per-part idle motion. DRAGON SUMMONING combines two circles and an eight-case sway pattern; both it and OPTIONS retain host-trig limits. See `NATIVE_DRAGON_IDLE.md`.
+All seven items now have per-part idle motion. DRAGON SUMMONING combines two circles and an eight-case sway pattern; both it and OPTIONS retain host-trig limits. See `research/NATIVE_MENU_ITEMS.md`.
 
-Common label/character emphasis is now available through Play shake, with an authored sample-80 trigger. See `NATIVE_ITEM_EMPHASIS.md` for persistent phase-3 behavior and validation scope.
+Common label/character emphasis is now available through Play shake, with an authored sample-80 trigger. See `research/NATIVE_MENU_ITEMS.md` for persistent phase-3 behavior and validation scope.
 
 ## Source and mapping
 

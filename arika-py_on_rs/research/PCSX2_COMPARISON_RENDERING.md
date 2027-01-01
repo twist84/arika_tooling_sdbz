@@ -173,7 +173,7 @@ The original `--item original` four-line baseline remains the
 default. The pixel-difference metrics are still computed over the
 **entire** screenshot rather than just the help text.
 
-Further native sprite research in `NATIVE_MENU_GS_SAMPLING.md`
+Further native sprite research in `research/NATIVE_MENU_GS.md`
 has now recovered four **specific** texture-attachment initializer
 sites, including the banner and help panel. All four initialize
 filter selector 1 (linear), clamp selector 0 (enabled).
