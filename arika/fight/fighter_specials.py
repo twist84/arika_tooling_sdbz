@@ -5,7 +5,7 @@ all else (0x1CBAA0). A command that is complete still needs a fitting state,
 and some moves fill of the super gauge (0x22B0D0). `SCRIPTS` has those that
 are there; a move without a script is never begun, and its command does not
 stand in the way of others. From the EU-beta ELF, like
-`fighter_attacks.py`.
+`arika_rules::blows`.
 """
 import math
 import random

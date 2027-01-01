@@ -10,7 +10,6 @@ import random
 
 
 from arika.fight.computer import CAREFUL_FOR
-from arika.fight.fighter_attacks import begin_attack
 from arika.fight.fighter_homing import (
     BREAKS_OFF, HOMES, HOMES_HARD, HOMING, KI as HOMING_KI, LEAPS_ON,
     NOT_FROM, THROWN_OFF, script as home)
@@ -38,7 +37,8 @@ from arika.fight.nimbus import mount
 from arika.fight.speech import ANGRY, HURTS, RESTS
 from arika.fight.tint import BLACK, c_tint
 from arika.rules import (
-    c_fight_action, c_gauged, c_presses, c_ways, flat_floor, push_apart, wrap)
+    blow, c_fight_action, c_gauged, c_presses, c_ways, flat_floor, push_apart,
+    wrap)
 from arika.fight.skills import (
     ALL_HITS, GUARD_CANCEL, SHOTS_ONLY, c_skills)
 from arika.stage.stage_walls import SOFT, side_of
@@ -671,9 +671,9 @@ class c_fighter(c_gauged):
             self.m_jumped = self.m_stance == AIR and not self.m_dashed
             self.m_attack = None                    # plays the first motion
             self.m_whistling = False
-            blow = begin_attack(self, before)
-            next(blow)
-            self.m_attack = blow
+            begun = blow(self, self.m_dashed)
+            next(begun)
+            self.m_attack = begun
             self.m_locked, self.m_since = self.m_dashed, 0
             return
         if state in HOMES_IN:

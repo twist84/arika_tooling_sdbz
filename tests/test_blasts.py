@@ -82,10 +82,7 @@ class c_blast_tests(unittest.TestCase):
             step_match(self.m_pair, held, None, lambda *_: False, None,
                        self.m_world)
 
-    def test_when_it_leaves(self):
-        self.assertEqual(blasts.leaves(1, False), (10,))
-        self.assertEqual(blasts.leaves(9, False), (10,))
-        self.assertEqual(blasts.leaves(9, True), (10, 19))
+    def test_which_hand_throws(self):
         self.assertEqual(blasts.hand(1, True)[0], 'RHand')
         self.assertEqual(blasts.hand(12, True)[0], 'LHand')
 

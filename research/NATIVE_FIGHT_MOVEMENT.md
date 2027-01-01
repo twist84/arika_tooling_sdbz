@@ -122,13 +122,13 @@ the last step repeats until the next action.
 
 Most fighters have their own class for some kinds, with strings of blows. A
 string waits for buttons in an order (`0x2D3730`) and looks during certain
-frames how many of them came. `arika/fight/fighter_strings.py` has them as a table:
+frames how many of them came. `arika-rs/arika_rules/src/strings.rs` has them as a table:
 after a light blow of 2-5, 9-12, 22-24, 26-28 and 30, after a heavy one of 3-5,
 10, 12, 22, 23, 26, 27 and 30, and Goku's (`0x3194C0`) after a light one. 25 and
 29 have none. 11 has those of 9, 30 those of 3, and 27 the light one of 5 and
 the heavy one of 12.
 
-Some do more than follow the table (`arika/fight/fighter_attacks.py`):
+Some do more than follow the table (`arika-rs/arika_rules/src/blows.rs`):
 
 - Goku leaps over the opponent (`0x31A1D8`), and with heavy kicks on the way
   down. His body turns over by 24 degrees a frame (`0x31A390`), on top of the

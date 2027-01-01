@@ -1,6 +1,6 @@
 """Grabbing the opponent and throwing it, from the EU-beta ELF.
 
-Like the blows in `fighter_attacks.py` these are scripts with a step for
+Like the blows in `arika_rules::blows` these are scripts with a step for
 every frame. While it lasts the thrower moves both: the other one plays
 motions out of the thrower's own set, until it is let go into a reaction.
 See `research/NATIVE_FIGHT_THROWS.md`.

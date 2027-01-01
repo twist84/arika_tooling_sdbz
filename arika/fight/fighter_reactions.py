@@ -1,6 +1,6 @@
 """What happens to a fighter who is hit, from the EU-beta ELF.
 
-Like the blows in `fighter_attacks.py` these are scripts with a step for
+Like the blows in `arika_rules::blows` these are scripts with a step for
 every frame. `fighter.m_next` tells the state that follows once all hits of the
 frame were dealt.
 """

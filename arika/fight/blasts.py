@@ -20,8 +20,6 @@ FLIES, WAITS, FADES, GONE = 'flies', 'waits', 'fades', 'gone'
 # Of light and heavy ones: units in a frame, and how many frames (0x4AD910).
 SPEEDS, LIVES = (1.3, 1.5), (140, 110)
 OWN_SPEEDS = {22: (2.3, 3.25)}                      # 0x4ADA30
-# When it leaves; heavy blows of some fighters throw a second one.
-FRAMES, SECOND = {22: 14, 23: 12}, {4: 20, 9: 19, 11: 19}
 # Where it starts: a bone, and a place on it in the size of the fighter.
 HANDS = {10: ('Ground', (0.0, 10.0, 8.0)), 22: ('LForearm', (2.0, 0.5, -0.5)),
          23: ('LForearm', (0.0, 0.0, 0.0)), 24: ('LForearm', (3.5, 0.0, 0.0)),
@@ -70,12 +68,6 @@ def look(number, kind=None):
     """The model without its ending (0x49FF70), also of a throw."""
     name = THROWN[kind][-1] if kind else LOOKS.get(number, LOOK)
     return 'eff/%s/%s' % (name[:3], name)
-
-
-def leaves(number, heavy):
-    """At which frames of the blow."""
-    first = FRAMES.get(number, 10)
-    return (first, SECOND[number]) if heavy and number in SECOND else (first,)
 
 
 class c_flash:
