@@ -22,7 +22,7 @@ from arika.fight.blasts import OWN_SPIN, SPIN, SWELL, SWELLS, THROWERS, look
 from arika.formats.dat import container, tim2_rgba
 from arika.formats import arcade
 from arika.fight.effects import ADDS, CLEAR, DARKENS, SOLID, arcade_name
-from arika.fight.fight_body import MIDDLE, turned
+from arika.fight.fight_body import MIDDLE, many_turned, turned
 from arika.fight.fight import c_eyes, fighter_file, stage_files
 from arika.fight.fight_flashes import MODEL, c_flashes
 from arika.fight.gaze import HEAD as LOOKS
@@ -106,6 +106,18 @@ class c_body:
                         for index, node in enumerate(nodes)}
         self.m_still = {index: self._matrix(self.m_rest[index])
                         for index in self.m_rest}
+        # Those that hang on the ones before them, to place them together.
+        depths, rows = {}, {}
+        for index in self.m_order:
+            parent = self.m_parents.get(index)
+            depths[index] = 0 if parent is None else depths[parent] + 1
+            rows.setdefault(depths[index], []).append(index)
+        self.m_levels = [(np.array(row), np.array([
+            self.m_parents[index] for index in row])) for depth, row in sorted(
+                rows.items()) if depth]
+        self.m_locals = np.zeros((len(nodes), 4, 4))
+        for index, local in self.m_still.items():
+            self.m_locals[index] = local
         # How the bone of the head lies in the model, which looks along z.
         head = self.m_actor.m_worlds[self.m_names[HEAD]]
         self.m_upright = np.linalg.inv(head[:3, :3])
@@ -158,26 +170,22 @@ class c_body:
     def place(self, fighter):
         """Where the bones are in the world; returns the matrix of the head."""
         self.m_world = self.m_skeleton.world(fighter)
-        moved = {self.m_names[name]: self._matrix(place)
-                 for name, place in self.m_skeleton.m_pose.m_pose.items()
-                 if name in self.m_names and (
-                     self.m_motions.m_bones.get(name, 0) & 7)}
+        poses = self.m_skeleton.m_pose.m_pose
+        names = [name for name in poses if name in self.m_names and (
+            self.m_motions.m_bones.get(name, 0) & 7)]
+        worlds = self.m_locals.copy()
+        if names:
+            worlds[[self.m_names[name] for name in names]] = many_turned(
+                [poses[name] for name in names])
         arm = self.m_skeleton.m_arm
         for name in (MIDDLE, LOOKS, *self.m_skeleton.m_limbs, *(
                 arm or ())[:1], *(
                 TAIL if self.m_skeleton.m_tail is not None else ())):
             index = self.m_names.get(name)
             if index is not None:
-                moved[index] = self.m_skeleton.shaped(name, moved.get(
-                    index, self.m_still.get(index)))
-        worlds = {}
-        for index in self.m_order:
-            local = moved.get(index)
-            if local is None:
-                local = self.m_still[index]
-            parent = self.m_parents.get(index)
-            worlds[index] = local if parent is None else (
-                worlds[parent] @ local)
+                worlds[index] = self.m_skeleton.shaped(name, worlds[index])
+        for row, parents in self.m_levels:
+            worlds[row] = worlds[parents] @ worlds[row]
         if fighter.m_sword is not None:
             self._place_sword(fighter.m_sword, fighter, worlds)
         if fighter.m_moves.m_number == CHICHI:

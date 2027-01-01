@@ -56,6 +56,7 @@ FRAMES = 60.0
 # Of each draw: how much the shader reads, and how far apart they are. So many
 # are recorded together, and so many recordings kept.
 THING, APART, TOGETHER, KEPT = 112, 256, 32, 256
+ALONE = 90000                       # multiplications in one thread
 SHADER = '''
 struct Thing { matrix: mat4x4<f32>, color: vec4<f32>, limit: vec4<f32>,
  light: vec4<f32> };
@@ -123,6 +124,16 @@ def camera_matrix(eye, target, roll, view):
     lens[2, 2] = FAR / (NEAR - FAR)
     lens[2, 3], lens[3, 2] = FAR * NEAR / (NEAR - FAR), -1
     return lens @ turn
+
+
+def product(one, two):
+    """`one @ two` in pieces so small that numpy uses no other threads.
+
+    Those would go on waiting for more, and hold up all that runs.
+    """
+    rows = max(1, ALONE // two.size)
+    return np.concatenate([
+        one[first:first + rows] @ two for first in range(0, len(one), rows)])
 
 
 def place_matrix(position, rotation=(0, 0, 0, 1), scale=(1, 1, 1)):
@@ -361,10 +372,13 @@ class c_actor:
                     bones)
                 batch['shares'] = (batch['weights'] / batch['weights'].sum(
                     1, keepdims=True)).astype('f4')
+                every = np.zeros((len(batch['joints']), len(bones)), 'f4')
+                np.add.at(every, (np.arange(len(every))[:, None], batch[
+                    'joints']), batch['shares'])
+                batch['every'] = every
             # How each corner moves, which the line around it needs, too.
-            batch['moves'] = np.einsum(
-                'nk,nkij->nij', batch['shares'], bones[:, :3].astype('f4')[
-                    batch['joints']])
+            batch['moves'] = product(batch['every'], bones[:, :3].astype(
+                'f4').reshape(-1, 12)).reshape(-1, 3, 4)
             batch['moved'] = np.einsum(
                 'nij,nj->ni', batch['moves'][:, :, :3], batch.get(
                     'bent', batch['positions'])) + batch['moves'][:, :, 3]
@@ -425,7 +439,7 @@ class c_renderer:
                  'reverse-subtract'))}
         self.m_white = self.texture(Image.new('RGBA', (1, 1), 'white'))
         self.m_draws, self.m_things, self.m_room = [], None, 0
-        self.m_groups, self.m_recorded = {}, {}
+        self.m_groups, self.m_recorded, self.m_changed = {}, {}, {}
 
     def set_scale(self, scale):
         """How many times the size of the console's picture."""
@@ -491,10 +505,53 @@ class c_renderer:
             indices=self.m_device.create_buffer_with_data(
                 data=ids.astype('u4'), usage=usage.INDEX | usage.COPY_DST))
 
+    def share(self, batches):
+        """Put what changes together into one buffer, written in one go."""
+        usage = self.m_wgpu.BufferUsage
+        data = np.vstack([np.hstack((
+            batch['positions'], batch['uvs'], batch['colors']))
+            for batch in batches]).astype('f4')
+        picks = np.concatenate([batch['ids'] for batch in batches]).astype(
+            'u4')
+        group = dict(data=data, picks=picks, vertices=(
+            self.m_device.create_buffer_with_data(
+                data=data, usage=usage.VERTEX | usage.COPY_DST)), indices=(
+            self.m_device.create_buffer_with_data(
+                data=picks, usage=usage.INDEX | usage.COPY_DST)))
+        corner = first = 0
+        for batch in batches:
+            count = len(batch['positions'])
+            batch.update(
+                group=group, vertices=group['vertices'],
+                corners=(corner * data.strides[0], count * data.strides[0]),
+                indices=group['indices'],
+                range=(4 * first, 4 * batch['count']),
+                data=data[corner:corner + count],
+                picks=picks[first:first + batch['count']].reshape(-1, 3))
+            corner, first = corner + count, first + batch['count']
+
+    def _write_shared(self):
+        for group, kinds in self.m_changed.values():
+            for kind, buffer in (('data', 'vertices'), ('picks', 'indices')):
+                if kind in kinds:
+                    self.m_device.queue.write_buffer(
+                        group[buffer], 0, group[kind])
+        self.m_changed = {}
+
+    def _changes(self, batch, kind):
+        group = batch['group']
+        self.m_changed.setdefault(id(group), (group, set()))[1].add(kind)
+
     def pick(self, batch, ids, picked):
         """Draw only the triangles that are `picked`, one flag for each."""
+        ids = ids.reshape(-1, 3)
+        if 'group' in batch:
+            np.multiply(ids, picked[:, None], out=batch['picks'],
+                        casting='unsafe')
+            self._changes(batch, 'picks')
+            return
         self.m_device.queue.write_buffer(batch['indices'], 0, np.where(
-            picked[:, None], ids.reshape(-1, 3), 0).astype('u4'))
+            picked[:, None], ids, 0).astype('u4'))
 
     def write(self, batch, positions, looks=None):
         if 'data' not in batch:
@@ -503,6 +560,9 @@ class c_renderer:
         batch['data'][:, :3] = positions
         if looks is not None:
             batch['data'][:, 5:8] = looks
+        if 'group' in batch:
+            self._changes(batch, 'data')
+            return
         self.m_device.queue.write_buffer(batch['vertices'], 0, batch['data'])
 
     def draw(self, batch, matrix, color=(1, 1, 1, 1), how='solid',
@@ -542,8 +602,8 @@ class c_renderer:
 
         Only what is drawn how counts; where, comes from the buffer.
         """
-        key = first, *((id(batch), how) for batch, _matrix, _color, how,
-                       _limit in draws)
+        key = first, *((id(batch), id(batch['texture']), how)
+                       for batch, _matrix, _color, how, _limit in draws)
         if key in self.m_recorded:
             self.m_recorded[key] = found = self.m_recorded.pop(key)
             return found[0]
@@ -557,8 +617,10 @@ class c_renderer:
                 last = how
             bundle.set_bind_group(0, self._group(
                 batch['texture'] or self.m_white), [APART * index])
-            bundle.set_vertex_buffer(0, batch['vertices'])
-            bundle.set_index_buffer(batch['indices'], 'uint32')
+            bundle.set_vertex_buffer(0, batch['vertices'], *batch.get(
+                'corners', ()))
+            bundle.set_index_buffer(batch['indices'], 'uint32', *batch.get(
+                'range', ()))
             bundle.draw_indexed(batch['count'])
         while len(self.m_recorded) >= KEPT:
             del self.m_recorded[next(iter(self.m_recorded))]
@@ -578,6 +640,7 @@ class c_renderer:
         """
         device, draws, self.m_draws = self.m_device, self.m_draws, []
         self._make_room(len(draws))
+        self._write_shared()
         if draws:
             things = np.zeros((len(draws), APART // 4), 'f4')
             _batches, matrices, colors, _how, limits = zip(*draws)

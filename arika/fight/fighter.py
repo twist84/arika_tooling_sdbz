@@ -35,6 +35,7 @@ from arika.fight.native_fight_data import (
 from arika.fight.native_hit_data import (
     DAMAGE, DEFENCE, FIRST_ATTACK, HEALTH, HIT_SHAKES, HIT_SHAKING, MOST_SUPER,
     STOPS, WEIGHT)
+from arika.formats.face_player import f32
 from arika.fight.native_sound_data import (
     BEATEN, BLOW_VOICES, COMMON, CRY, CUES, EFFECT, HIT_SOUNDS, OWN,
     OWN_HIT_SOUNDS, SILENT, SPARK, STILL, VOICE, WHISTLE, WHISTLE_BEFORE)
@@ -42,7 +43,7 @@ from arika.stage.native_stage_break_runtime import quaternion_product
 from arika.fight.nimbus import mount
 from arika.fight.speech import ANGRY, HURTS, RESTS
 from arika.fight.tint import BLACK, c_tint
-from arika.motion.pose import sample_native_track
+from arika.motion.pose import rounded, sample_rounded
 from arika.fight.skills import (
     ALL_HITS, GUARD_CANCEL, LEAST_DEFENCE, MOST_ATTACK, SHOTS_ONLY, c_skills)
 from arika.stage.stage_walls import LIFTS, SOFT, side_of
@@ -164,6 +165,7 @@ class c_fight_action(c_action_clock):
         self.m_lengths = lengths
         self.m_trails = {} if trails is None else trails
         self.m_turns = {} if turns is None else turns
+        self.m_rounded = {}                         # of them, by its id
         self.m_trail, self.m_moved = (0.0,) * 3, (0.0,) * 3
         self.m_faced = self.m_turned = LEVEL
         if before is not None:
@@ -221,9 +223,14 @@ class c_fight_action(c_action_clock):
         return out
 
     def _facing(self, track):
-        return LEVEL if track is None else tuple(sample_native_track(
-            dict(zip(('times', 'values'), track)),
-            self.m_state['sample_time'], 'rotation'))
+        if track is None:
+            return LEVEL
+        if id(track) not in self.m_rounded:         # held, so its id stays
+            self.m_rounded[id(track)] = track, rounded(
+                dict(zip(('times', 'values'), track)))
+        return tuple(sample_rounded(
+            *self.m_rounded[id(track)][1], f32(self.m_state['sample_time']),
+            'rotation'))
 
     def _way(self, track):
         if track is None:

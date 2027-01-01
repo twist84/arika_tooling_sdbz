@@ -32,6 +32,21 @@ def turned(place):
         (0.0, 0.0, 0.0, 1.0)))
 
 
+def many_turned(places):
+    """The matrices of many places at once."""
+    x, y, z, w = np.array([place['rotation'] for place in places]).T
+    out = np.zeros((len(places), 4, 4))
+    out[:, 0, 0], out[:, 1, 1] = 1 - 2 * (y * y + z * z), 1 - 2 * (
+        x * x + z * z)
+    out[:, 2, 2], out[:, 3, 3] = 1 - 2 * (x * x + y * y), 1.0
+    out[:, 0, 1], out[:, 1, 0] = 2 * (x * y - z * w), 2 * (x * y + z * w)
+    out[:, 0, 2], out[:, 2, 0] = 2 * (x * z + y * w), 2 * (x * z - y * w)
+    out[:, 1, 2], out[:, 2, 1] = 2 * (y * z - x * w), 2 * (y * z + x * w)
+    out[:, :3, :3] *= np.array([place['scale'] for place in places])[:, None]
+    out[:, :3, 3] = [place['translation'] for place in places]
+    return out
+
+
 class c_skeleton:
     m_armed = False                     # with the staff of Chi-Chi
 
