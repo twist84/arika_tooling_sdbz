@@ -57,6 +57,7 @@ class c_poser:
     m_tumble, m_grown, m_bob, m_stretch, m_state = 0.0, 1.0, 0.0, 1.0, 0
     m_arm = m_tail = m_borrowed = m_sword = m_staff = None
     m_super_form = m_flesh = m_fan = False
+    m_hands_off = frozenset()
     m_tint, m_line = _c_plain((1.0,) * 4), _c_plain((0.0, 0.0, 0.0, 1.0))
 
     def __init__(self, player, number, motions):
