@@ -10,9 +10,16 @@ import math
 HEALTH, SUPER = 250, 240
 DIGITS, PANEL, GLOW, WORDS = 'digits', 'panel', 'glow', 'words'
 OVER_WORDS = 'over'
+# The Dragon Balls around the clock, the glow of one and that of all.
+BALLS, BALL_GLOW, ALL_SEVEN = 'balls', 'ball glow', 'all seven'
+BALL_STARS = 'ball stars'
 PICTURES = {DIGITS: 'dis/d01/d01t0401.pix', PANEL: 'dis/d01/d01t0402.pix',
             GLOW: 'dis/d01/d01t0702.pix', WORDS: 'dis/d01/d01t02.pix',
-            OVER_WORDS: 'dis/d01/d01t05.pix'}
+            OVER_WORDS: 'dis/d01/d01t05.pix',
+            BALLS: 'dis/d00/d00t0201.pix', BALL_GLOW: 'dis/d01/d01t0705.pix',
+            ALL_SEVEN: 'dis/d01/d01t0703.pix',
+            BALL_STARS: 'dis/d01/d01t0702.pix'}
+ADDED = GLOW, BALL_GLOW, ALL_SEVEN
 # 0x309FA0: two faces in a picture, each for the left and the right side.
 FACES = {number: ('dis/d01/d01t030%d.pix' % (index // 2 + 1), 64 * (index % 2))
          for index, number in enumerate((1, 2, 3, 4, 5, 9, 10, 11, 12, 22, 23,
@@ -22,7 +29,7 @@ ORANGE = 1.0, 0.33, 0.03, 1.0
 
 # `rect` is x, y, width and height in the picture; a negative width is
 # mirrored. An `angle` turns it around its middle, which is then `x`, `y`.
-# `GLOW` is light that is added to what is behind.
+# Those of `ADDED` are light that is added to what is behind.
 sprite = namedtuple('sprite', 'picture x y z wide tall rect color angle',
                     defaults=(1.0, 1.0, None, WHITE, None))
 

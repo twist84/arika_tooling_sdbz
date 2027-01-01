@@ -515,14 +515,16 @@ class c_versus_power:
 
 
 class c_balls:
-    """0x3592D0: the Dragon Balls won, then those of the roulette."""
+    """0x3592D0: the Dragon Balls won, then those of the bonus."""
 
     def __init__(self, won, prize, y=BALL_HIGH):
         self.m_balls, self.m_prize = won & ~prize, prize
         self.m_y, self.m_state, self.m_age, self.m_text = y, 0, 0, 0
+        self.m_comes = 0                # into the ring around the clock
 
     def update(self):
         """0x3593F0; returns whether it is over, and the sounds."""
+        self.m_comes = 0
         if self.m_state == 7 or not self.m_balls:
             return True, []
         self.m_age += 1
@@ -534,7 +536,7 @@ class c_balls:
             sounds = []
         if self.m_state in (2, 5):
             if self.m_age >= 30:
-                self.m_age = 0
+                self.m_age, self.m_comes = 0, self.m_balls      # 0x359710
                 self.m_state = 6 if self.m_state == 5 or (
                     not self.m_prize) else 3
         elif self.m_state == 3:
@@ -602,6 +604,10 @@ class c_card_results:
         if self.m_state == 9:
             self._leave()
         return tuple(sounds)
+
+    def comes(self):
+        """The Dragon Balls that come into the ring in this frame."""
+        return self.m_balls.m_comes if self.m_state == 6 else 0
 
     def _end(self):
         self.m_result = True
