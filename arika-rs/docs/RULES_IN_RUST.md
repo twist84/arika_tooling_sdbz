@@ -16,8 +16,8 @@ each rule is in one place.
 | Blows and their strings | `arika/fight/fighter_attacks.py`, `fighter_strings.py` | `blows.rs`, `strings.rs`, `script.rs` |
 | Reactions to hits, the homing attack | `arika/fight/fighter_reactions.py`, `fighter_homing.py` | `reactions.rs`, `homing.rs` |
 | Grabs and throws | `arika/fight/fighter_throws.py` | `throws.rs`, `grip.rs` |
-| Special moves, 104 kinds of 114 | `arika/fight/fighter_specials.py` | `specials/` |
-| The other special moves, shots, the states of a fighter | `arika/fight` | next |
+| All 114 kinds of special moves | `arika/fight/fighter_specials.py` | `specials/` |
+| Shots once they fly, the states of a fighter | `arika/fight` | next |
 | The match, rounds, the computer, the camera | `arika/fight` | |
 | Menus, screens, boot, files, the scene editor | `arika/menu`, `arika/screens`, `arika/boot`, `arika/formats`, `arika/editor` | stay in Python |
 
@@ -30,9 +30,7 @@ How a layer moves:
 
 A move is a script that stops once in a frame: in Python a generator, in Rust an `async`
 function that waits for `script::frame()`. It asks things of its fighter by the trait
-`actor::Actor`, which `arika_py` answers from the Python object while that is there. Until
-the special moves are in Rust, `arika/fight/grip.py` keeps a second version of `grip.rs` for
-those that hold the opponent.
+`actor::Actor`, which `arika_py` answers from the Python object while that is there.
 
 Floats are rounded in the same order as before. Two things to know:
 

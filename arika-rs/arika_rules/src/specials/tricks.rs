@@ -1,10 +1,10 @@
 //! Moves that set something up, take something, or change who does them.
 use std::f64::consts::TAU;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use super::{
-    along, begins_super, slot_of, Whistle, AT_FEET, BLOWS, CHEST, DEGREE, FOR_SUPERS, LEFT_ARM,
-    LEFT_HAND, MIDDLE, RECORD, RIGHT_HAND,
+    along, begins_super, shared, slot_of, Whistle, AT_FEET, BLOWS, CHEST, DEGREE, FOR_SUPERS,
+    LEFT_ARM, LEFT_HAND, MIDDLE, RECORD, RIGHT_HAND,
 };
 use crate::actor::{Actor, Channel, Face, Next, Shot, With};
 use crate::buttons::{AHEAD, BACK, DOWN, HEAVY, JUMP, LIGHT, UP};
@@ -897,10 +897,6 @@ fn chest(one: &impl Actor) -> f64 {
     let (me, it) = (one.mover(), one.opponent().0);
     let ([x, y, z], size) = (me.to(it.position), one.size());
     (y + 13.0 * one.other().size() - 7.0 * size).atan2((length(&[x, z]) + size).max(1e-3))
-}
-
-fn shared<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
-    state.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl<A: Actor> Tail<A> {

@@ -10,7 +10,7 @@ from arika.fight.fighter import (
     AHEAD, BACK, BLUE_LINE, DOWN, GILDED, HEAVY, JUMP, LIGHT, RED, RED_LINE,
     UP, c_fighter, c_moves, flat_floor)
 from arika.fight.fighter_specials import (
-    SHOUTS, SPECIAL, c_specials, is_there)
+    SHOUTS, SPECIAL, c_specials)
 from arika.fight.native_fight_data import FIGHTERS
 from arika.fight.native_shot_data import RECORDS
 from arika.screens.native_skill_data import OWN_SKILLS
@@ -23,6 +23,7 @@ from arika.fight.shots import (
     c_stalks, c_strewn, c_tall_burst, c_twister, c_whip, flares, models)
 from arika.fight.skills import c_skills
 from arika.fight.tint import BLACK, PLAIN
+from arika.rules import has_special
 from stage_break_oracle import c_break_oracle
 from test_fighter import c_lengths
 from test_hits import a_hit
@@ -131,13 +132,13 @@ class c_taught_tests(unittest.TestCase):
 
     def test_all_are_there(self):
         for kind, *_rest in SHARED:
-            self.assertTrue(is_there(kind), kind)
+            self.assertTrue(has_special(kind), kind)
             self.assertEqual(set(SHOUTS.get(kind, FIGHTERS)), set(FIGHTERS))
 
     def test_own_moves_of_cards(self):
         kinds = {row[0] for rows in CARD_MOVES.values() for row in rows}
         self.assertEqual(
-            {kind for kind in kinds if not is_there(kind)}, NOT_YET)
+            {kind for kind in kinds if not has_special(kind)}, NOT_YET)
         for number, rows in CARD_MOVES.items():
             self.assertEqual(len(rows), len(OWN_SKILLS[number]))
         for number, wanted in (1, 80), (5, 240):

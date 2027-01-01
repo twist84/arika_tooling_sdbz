@@ -19,9 +19,9 @@ from arika.fight.fighter_reactions import (
 from arika.fight.fighter_throws import (
     GRABBED, GRABS, HELD, HELPLESS, MAY_GRAB, THROWS)
 from arika.fight.fighter_specials import (
-    SPECIAL, actions, burning, c_specials, fire_beam, forget_gone_shots,
-    free_hands, says, shouts, special, throw_globe, throw_shot, wear,
-    wear_fist)
+    SPECIAL, actions, burning, c_presses_of, c_specials, close_cage,
+    fire_beam, forget_gone_shots, free_hands, says, shouts, special,
+    throw_globe, throw_shot, wear, wear_cage, wear_fist, wear_wheel)
 from arika.formats.hits import (
     FOR_THROWS, GRABBING, HOLDS_NOTHING, NO_BLOW, PARRIES)
 from arika.fight.gaze import AT_ONCE, CARELESS, FINDS, LETS_GO, WATCHES
@@ -1019,6 +1019,22 @@ class c_fighter(c_gauged):
 
     def wear_fist(self, look):
         wear_fist(self, look)
+
+    def wear_wheel(self, look):
+        wear_wheel(self, look)
+
+    def wear_cage(self, look):
+        return wear_cage(self, look)
+
+    def close_cage(self, ball):
+        close_cage(self, ball)
+
+    def looks_for(self, command):
+        c_presses_of(self, command)
+
+    def was_given(self):
+        """The command that the move looks for, if it looks for one."""
+        return any(presses.done() for presses in self.m_presses)
 
     def feints(self):
         """0x21A7D0: into a dash, a jump or a walk."""

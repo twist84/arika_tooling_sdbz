@@ -5,7 +5,8 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use arika_rules::actor::{
-    Actor, Beam, Blow, Channel, Face, Glow, Happens, Next, Out, Question, Shot, Shout, Sword, With,
+    Actor, Beam, Blow, Channel, Face, Glow, Happens, News, Next, Out, Question, Shot, Shout, Sword,
+    With,
 };
 use arika_rules::buttons::GUARD;
 use arika_rules::mover::Mover;
@@ -92,6 +93,8 @@ fn blows(hits: &Bound<'_, PyAny>) -> PyResult<Vec<Blow>> {
             flags: of("m_flags")?,
             spark: of("m_spark")?,
             reward: of("m_reward")?,
+            kind: of("m_kind")?,
+            sound: of("m_sound")?,
         })
     };
     hits.try_iter()?.map(|hit| read(hit?)).collect()
@@ -179,7 +182,7 @@ impl Fighter {
     }
 
     /// For what gives nothing back that counts.
-    fn tell(&self, name: &str, with: impl for<'py> PyCallArgs<'py>) {
+    fn calls(&self, name: &str, with: impl for<'py> PyCallArgs<'py>) {
         self.with(|who| who.call_method1(name, with).map(|_| ()));
     }
 
@@ -269,39 +272,39 @@ impl Actor for Fighter {
     }
 
     fn play(&self, slot: i64, index: usize, blend: f64) {
-        self.tell("play", (slot, index, blend));
+        self.calls("play", (slot, index, blend));
     }
 
     fn advance_by(&self, speed: f64) {
-        self.tell("advance", (speed,));
+        self.calls("advance", (speed,));
     }
 
     fn drift(&self) {
-        self.tell("drift", ());
+        self.calls("drift", ());
     }
 
     fn halt(&self) {
-        self.tell("halt", ());
+        self.calls("halt", ());
     }
 
     fn face(&self) {
-        self.tell("face", ());
+        self.calls("face", ());
     }
 
     fn turn(&self, most: f64) {
-        self.tell("turn", (most,));
+        self.calls("turn", (most,));
     }
 
     fn turn_by(&self, angle: f64) {
-        self.tell("turn_by", (angle,));
+        self.calls("turn_by", (angle,));
     }
 
     fn turn_round(&self) {
-        self.tell("turn_round", ());
+        self.calls("turn_round", ());
     }
 
     fn spin(&self) {
-        self.tell("spin", ());
+        self.calls("spin", ());
     }
 
     fn angle(&self) -> f64 {
@@ -321,11 +324,11 @@ impl Actor for Fighter {
     }
 
     fn jump_ahead(&self, far: f64) {
-        self.tell("jump_ahead", (far,));
+        self.calls("jump_ahead", (far,));
     }
 
     fn follow_motion(&self, part: f64, angle: f64) {
-        self.tell("follow_motion", (part, angle));
+        self.calls("follow_motion", (part, angle));
     }
 
     fn lands(&self, hovered: bool) -> bool {
@@ -333,11 +336,11 @@ impl Actor for Fighter {
     }
 
     fn come_to_rest(&self) {
-        self.tell("come_to_rest", ());
+        self.calls("come_to_rest", ());
     }
 
     fn enter(&self, state: i64) {
-        self.tell("enter", (state,));
+        self.calls("enter", (state,));
     }
 
     fn goes_on_with(&self, kind: i64) -> bool {
@@ -458,11 +461,11 @@ impl Actor for Fighter {
             Channel::Voice => "voice",
             Channel::Cry => "cry",
         };
-        self.tell("sound", (number, channel));
+        self.calls("sound", (number, channel));
     }
 
     fn shout(&self, what: Shout) {
-        self.tell("shout", (what as i64,));
+        self.calls("shout", (what as i64,));
     }
 
     fn has_sword(&self) -> bool {
@@ -470,7 +473,7 @@ impl Actor for Fighter {
     }
 
     fn sword(&self, what: Sword, frame: i64) {
-        self.tell("sword", (what as i64, frame));
+        self.calls("sword", (what as i64, frame));
     }
 
     fn set_fan(&self, open: bool) {
@@ -485,7 +488,7 @@ impl Actor for Fighter {
     }
 
     fn shoot(&self, heavy: bool) {
-        self.tell("shoot", (i64::from(heavy),));
+        self.calls("shoot", (i64::from(heavy),));
     }
 
     fn first_hit(&self) -> Option<i64> {
@@ -527,7 +530,7 @@ impl Actor for Fighter {
     }
 
     fn drift_against(&self) {
-        self.tell("drift_against", ());
+        self.calls("drift_against", ());
     }
 
     fn set_angle(&self, angle: f64) {
@@ -674,7 +677,7 @@ impl Actor for Fighter {
     }
 
     fn lose(&self, damage: f64) {
-        self.tell("lose", (damage,));
+        self.calls("lose", (damage,));
     }
 
     fn ki(&self) -> f64 {
@@ -682,7 +685,7 @@ impl Actor for Fighter {
     }
 
     fn pay(&self, ki: f64, wait: i64) {
-        self.tell("pay", (ki, wait));
+        self.calls("pay", (ki, wait));
     }
 
     fn super_gauge(&self) -> i64 {
@@ -690,11 +693,11 @@ impl Actor for Fighter {
     }
 
     fn gain(&self, amount: f64) {
-        self.tell("gain", (amount,));
+        self.calls("gain", (amount,));
     }
 
     fn spend(&self, amount: i64) {
-        self.tell("spend", (amount,));
+        self.calls("spend", (amount,));
     }
 
     fn combo(&self) -> i64 {
@@ -725,7 +728,7 @@ impl Actor for Fighter {
     }
 
     fn keep_safe_for(&self, frames: i64) {
-        self.tell("keep_safe", (frames,));
+        self.calls("keep_safe", (frames,));
     }
 
     fn set_unpushed(&self) {
@@ -760,7 +763,7 @@ impl Actor for Fighter {
     }
 
     fn drift_over(&self) {
-        self.tell("drift", (false,));
+        self.calls("drift", (false,));
     }
 
     fn settle(&self) -> bool {
@@ -780,7 +783,7 @@ impl Actor for Fighter {
     }
 
     fn enter_hit(&self, kind: i64, then: Option<i64>, damage: f64) {
-        self.tell("enter", (HIT, (kind, then, damage)));
+        self.calls("enter", (HIT, (kind, then, damage)));
     }
 
     fn shoot_own(&self, kind: &str) {
@@ -812,7 +815,7 @@ impl Actor for Fighter {
     }
 
     fn tell_throw(&self) {
-        self.tell("tell_throw", ());
+        self.calls("tell_throw", ());
     }
 
     fn thrown_damage(&self, blow: &Blow) -> f64 {
@@ -820,15 +823,15 @@ impl Actor for Fighter {
     }
 
     fn struck(&self, number: i64) {
-        self.tell("struck", (number,));
+        self.calls("struck", (number,));
     }
 
     fn shaken_by(&self, blow: &Blow) {
-        self.tell("shaken_by", (PyBlow(*blow),));
+        self.calls("shaken_by", (PyBlow(*blow),));
     }
 
     fn spark(&self, kind: i64, [x, y, z]: Point) {
-        self.tell("spark", (kind, (x, y, z)));
+        self.calls("spark", (kind, (x, y, z)));
     }
 
     fn reach(&self, of: &Self, bone: &str, [x, y, z]: Point) -> Point {
@@ -868,11 +871,11 @@ impl Actor for Fighter {
     }
 
     fn cry(&self, kind: i64) {
-        self.tell("cry", (kind,));
+        self.calls("cry", (kind,));
     }
 
     fn shake(&self, kind: i64, strength: f64) {
-        self.tell("shake", (kind, strength));
+        self.calls("shake", (kind, strength));
     }
 
     fn effect(&self, kind: i64, bone: &str, size: f64, group: i64) {
@@ -951,7 +954,7 @@ impl Actor for Fighter {
     }
 
     fn come_to_rest_in(&self, state: i64) {
-        self.tell("come_to_rest", (state,));
+        self.calls("come_to_rest", (state,));
     }
 
     fn leaves_image(&self) -> Option<i64> {
@@ -1016,11 +1019,11 @@ impl Actor for Fighter {
     }
 
     fn shouts(&self, which: usize, other: Option<i64>) {
-        self.tell("shouts", (which, other.unwrap_or(-1)));
+        self.calls("shouts", (which, other.unwrap_or(-1)));
     }
 
     fn says(&self, which: usize) {
-        self.tell("says", (which,));
+        self.calls("says", (which,));
     }
 
     fn stop_time(&self, bone: &str) {
@@ -1167,7 +1170,7 @@ impl Actor for Fighter {
     }
 
     fn looks(&self, face: Face, comes: f64, stays: f64, goes: f64) {
-        self.tell("makes", (face as i64, comes, stays, goes));
+        self.calls("makes", (face as i64, comes, stays, goes));
     }
 
     fn round_ki(&self) {
@@ -1340,7 +1343,7 @@ impl Actor for Fighter {
     }
 
     fn forget_gone_shots(&self) {
-        self.tell("forget_gone_shots", ());
+        self.calls("forget_gone_shots", ());
     }
 
     fn forget_question(&self) {
@@ -1448,6 +1451,128 @@ impl Actor for Fighter {
             who.getattr("m_flares")?
                 .call_method1("append", (flare,))
                 .map(|_| ())
+        });
+    }
+
+    fn forget_touch(&self) {
+        self.with(|who| who.setattr("m_touch", who.py().None()));
+    }
+
+    fn tell(&self, news: News) {
+        self.with(|who| {
+            let all = who.getattr("m_news")?;
+            match news {
+                News::Film(number) => all.call_method1("append", (("film", number),)),
+                News::Cut => all.call_method1("append", (("cut",),)),
+                News::Slow(frames) => all.call_method1("append", (("slow", frames),)),
+            }
+            .map(|_| ())
+        });
+    }
+
+    fn is_mirrored(&self) -> bool {
+        self.get("m_mirrored")
+    }
+
+    fn set_keeps_view(&self, keeps: bool) {
+        self.set("m_keeps_view", keeps);
+    }
+
+    fn looks_for(&self, command: &[u32]) {
+        self.with(|who| who.call_method1("looks_for", (command,)).map(|_| ()));
+    }
+
+    fn was_given(&self) -> bool {
+        self.call("was_given", ())
+    }
+
+    fn skill(&self) -> Option<i64> {
+        self.with(|who| {
+            let computer = who.getattr("m_computer")?;
+            if computer.is_none() {
+                return Ok(None);
+            }
+            computer.getattr("m_skill")?.extract().map(Some)
+        })
+    }
+
+    fn rated(&self) -> i64 {
+        self.with(|who| {
+            let rating = who.getattr("m_rating")?;
+            if rating.is_none() {
+                return Ok(0);
+            }
+            rating.getattr("m_skill")?.extract()
+        })
+    }
+
+    fn set_unwalled(&self, unwalled: bool) {
+        self.set("m_unwalled", unwalled);
+    }
+
+    fn takes_first(&self) {
+        self.calls("_lands_first", ());
+    }
+
+    fn drivers(&self) -> i64 {
+        self.get("m_drivers")
+    }
+
+    fn set_drivers(&self, drivers: i64) {
+        self.set("m_drivers", drivers);
+    }
+
+    fn grown(&self) -> f64 {
+        self.get("m_grown")
+    }
+
+    fn set_grown(&self, grown: f64) {
+        self.set("m_grown", grown);
+    }
+
+    fn wear_wheel(&self, light: &str) {
+        self.with(|who| who.call_method1("wear_wheel", (light,)).map(|_| ()));
+    }
+
+    fn turn_wheel(&self, size: f64) {
+        self.with(|who| {
+            let wheel = who.getattr("m_worn")?;
+            if wheel.is_none() {
+                return Ok(());
+            }
+            wheel.call_method0("step")?;
+            wheel.setattr("m_size", (1.0, 1.0, size))
+        });
+    }
+
+    fn wear_cage(&self, look: &str) -> Held {
+        self.with(|who| Ok(Held::of(who.call_method1("wear_cage", (look,))?)))
+    }
+
+    fn close_cage(&self, ball: &Held) {
+        if let Some(ball) = &ball.0 {
+            self.with(|who| {
+                let ball = ball.bind(who.py());
+                who.call_method1("close_cage", (ball,)).map(|_| ())
+            });
+        }
+    }
+
+    fn look_caged(&self, comes: f64) {
+        self.with(|who| {
+            let (tint, color) = (who.getattr("m_tint")?, (0.973, 0.235, 0.863, 1.0));
+            tint.call_method1("begin", (CHARGED, color, comes))
+                .map(|_| ())
+        });
+    }
+
+    fn take_both_swords(&self) {
+        self.with(|who| who.getattr("m_sword")?.setattr("m_both", true));
+    }
+
+    fn let_go_whip(&self, whip: &Held, long: f64) {
+        self.held(whip, |whip| {
+            whip.call_method1("let_go", (long,)).map(|_| ())
         });
     }
 }

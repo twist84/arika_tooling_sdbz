@@ -2,10 +2,10 @@
 //! staff, a disc over the head.
 use std::collections::VecDeque;
 use std::f64::consts::{FRAC_PI_3, PI, TAU};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use super::{
-    along, by_stance, goes_on, remainder, slot_of, Whistle, AIM, AT_FEET, BLOWS, DEGREE,
+    along, by_stance, goes_on, remainder, shared, slot_of, Whistle, AIM, AT_FEET, BLOWS, DEGREE,
     FOR_SUPERS, HEAD, LEFT_HAND, MIDDLE, RECORD, RIGHT_HAND, STEEPEST,
 };
 use crate::actor::{Actor, Channel, Shot, Sword, With};
@@ -771,10 +771,6 @@ async fn circle_of_discs(one: &impl Actor) {
             one.set_shot(disc, "m_leaves", With::Is(index < gone));
         }
     }
-}
-
-fn shared<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
-    state.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The flight of a charge (0x214590), and what each hit does to it.

@@ -1,13 +1,16 @@
 //! Special moves: a command, and then a script of its own (state 54).
 use std::f64::consts::{PI, TAU};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::actor::{Actor, Channel};
 use crate::buttons::{DOWN, HEAVY, LIGHT, UP};
 use crate::mover::GROUND;
 
 mod energy;
+mod grabs;
 mod held;
 mod shooting;
+mod spins;
 mod struck;
 mod tricks;
 
@@ -40,6 +43,8 @@ pub fn has(kind: i64) -> bool {
         || held::has(kind)
         || energy::has(kind)
         || tricks::has(kind)
+        || grabs::has(kind)
+        || spins::has(kind)
 }
 
 /// Play a move; those without a script stand there.
@@ -52,9 +57,18 @@ pub async fn special<A: Actor>(one: A, kind: i64, heavy: bool) {
         energy::play(&one, kind, heavy).await;
     } else if tricks::has(kind) {
         tricks::play(&one, kind, heavy).await;
+    } else if grabs::has(kind) {
+        grabs::play(&one, kind, heavy).await;
+    } else if spins::has(kind) {
+        spins::play(&one, kind, heavy).await;
     } else {
         struck::play(&one, kind, heavy).await;
     }
+}
+
+/// What a move shares with what happens when it hits.
+fn shared<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
+    state.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// What a move adds to the slots on the ground, or in the air.

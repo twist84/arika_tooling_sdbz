@@ -76,6 +76,9 @@ pub struct Blow {
     pub spark: i64,
     /// For the super gauge.
     pub reward: i64,
+    /// Where it hits, and how that sounds.
+    pub kind: i64,
+    pub sound: i64,
 }
 
 /// The state of who was hit.
@@ -163,6 +166,16 @@ impl<H: Clone> Shot<H> {
         self.with.push((name, what));
         self
     }
+}
+
+/// What the camera and the gauges hear of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum News {
+    Film(i64),
+    /// The film is over.
+    Cut,
+    /// All is slow for so many frames.
+    Slow(i64),
 }
 
 /// The faces that moves make.
@@ -293,6 +306,7 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     /// Take whom the hand reaches, also out of these reactions.
     fn on_catch(&self, reactions: &[i64], takes: Happens<Self>);
     fn forget_hand(&self);
+    fn forget_touch(&self);
     /// When its blow hits.
     fn on_touch(&self, strikes: Happens<Self>);
     /// Which of the commands of its move was given.
@@ -366,6 +380,7 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn send_shot(&self, shot: &Self::Held, record: i64, aimed: (f64, f64));
     /// What grew in the hand goes off, if it is still there.
     fn let_fly(&self, shot: &Self::Held);
+    fn let_go_whip(&self, whip: &Self::Held, long: f64);
     /// The fist of 23 is this shot.
     fn carry_fist(&self, shot: &Self::Held);
     /// Shots that it has to wait for before the next ones.
@@ -387,6 +402,9 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     /// Is guard held, wherever the opponent is?
     fn guards(&self) -> bool;
     fn pressed(&self, buttons: u32) -> u32;
+    /// Look for a command while the move goes on; was it given?
+    fn looks_for(&self, command: &[u32]);
+    fn was_given(&self) -> bool;
     /// All that is held, with up and down as seen from far.
     fn held_from_far(&self) -> u32;
     fn held_from_near(&self) -> u32;
@@ -410,6 +428,9 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn set_mashed(&self, mashed: i64);
     /// Who is played by a computer: how many frames until it gets free.
     fn struggles(&self) -> Option<i64>;
+    /// How good its computer is, and how good who plays it is thought to be.
+    fn skill(&self) -> Option<i64>;
+    fn rated(&self) -> i64;
 
     // Its gauges.
     fn health(&self) -> i64;
@@ -445,6 +466,16 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn keep_safe_for(&self, frames: i64);
     /// Nobody pushes it away in this frame.
     fn set_unpushed(&self);
+    /// No wall stops it.
+    fn set_unwalled(&self, unwalled: bool);
+    /// The first attack of a round counts more.
+    fn takes_first(&self);
+    /// How many of the three throws of 16 follow the next time.
+    fn drivers(&self) -> i64;
+    fn set_drivers(&self, drivers: i64);
+    /// How much larger it is than it was.
+    fn grown(&self) -> f64;
+    fn set_grown(&self, grown: f64);
     fn set_ungrabbed(&self, frames: i64);
     fn set_slammed(&self);
     fn has_caught(&self) -> bool;
@@ -462,6 +493,10 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
 
     // What is heard and seen.
     fn sound(&self, number: i64, channel: Channel);
+    fn tell(&self, news: News);
+    /// It is on the other side for the camera, which may stay there.
+    fn is_mirrored(&self) -> bool;
+    fn set_keeps_view(&self, keeps: bool);
     fn sound_of_opponent(&self, number: i64);
     fn shout(&self, what: Shout);
     /// What everybody shouts in a move of these, or `other` in the rest.
@@ -502,6 +537,7 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn has_sword(&self) -> bool;
     /// The second one of 27.
     fn has_other_sword(&self) -> bool;
+    fn take_both_swords(&self);
     /// Once the motion is that far.
     fn sword(&self, what: Sword, frame: i64);
     /// A light around it while it dashes.
@@ -509,6 +545,13 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn step_worn(&self);
     /// The light of a fist that flies.
     fn wear_fist(&self, light: &str);
+    /// What a turning staff looks like, and how wide that is.
+    fn wear_wheel(&self, light: &str);
+    fn turn_wheel(&self, size: f64);
+    /// A ball over it, which closes around the opponent.
+    fn wear_cage(&self, look: &str) -> Self::Held;
+    fn close_cage(&self, ball: &Self::Held);
+    fn look_caged(&self, comes: f64);
     fn change_sword(&self);
     fn set_fan(&self, open: bool);
     /// How long the staff in her hand is.
