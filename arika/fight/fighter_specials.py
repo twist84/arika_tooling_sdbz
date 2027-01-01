@@ -12,6 +12,7 @@ import random
 
 import numpy as np
 
+from arika.formats import builds as releases
 from arika.fight.beams import c_beam, c_beam_kind
 from arika.fight.commands import c_command, c_pad, strength
 from arika.fight.fighter_homing import aim
@@ -382,7 +383,8 @@ def hop(fighter, slot):
         elif frame >= 36 and fighter.m_grounded:
             phase = 4
             touch_down(fighter, slot)
-        elif frame >= 37:
+        elif frame >= (
+                37 if releases.current() == releases.BETA else 38):
             phase = 4
             fighter.halt()
             fighter.play(slot, 4, 0.02)

@@ -7,6 +7,7 @@ as the original; `tests/select_stage_oracle.py` runs both side by side.
 """
 import math
 
+from arika.formats import builds
 from arika.screens.native_cards import (
     CENTRE, CHOSEN, _follow, _single, c_corner_cursor, c_fade, sprite)
 
@@ -16,6 +17,14 @@ PLACES = (
     None, (164, 130, 136, 109, 1), (56, 130, 12, 109, 2),
     (56, 216, 14, 195, 3), (433, 306, 388, 335, 4), (433, 130, 398, 108, 5),
     (56, 306, 14, 335, 6), (244, 130, 226, 110, 7), (433, 216, 376, 195, 12))
+# The names are pictures of another width in two of the final versions.
+OTHER_PLACES = {
+    builds.EUROPE: (*PLACES[:4], (433, 306, 378, 335, 4), *PLACES[5:]),
+    builds.JAPAN: (
+        None, (152, 130, 148, 109, 1), (56, 130, 44, 109, 2),
+        (56, 216, 32, 195, 3), (433, 300, 420, 279, 4),
+        (433, 130, 406, 108, 5), (56, 300, 29, 279, 6),
+        (244, 130, 220, 109, 7), (433, 216, 422, 195, 12))}
 LAST_STAGE = 12                 # has to be unlocked first
 PLACE_OF = {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 1, 9: 2, 12: 8}
 # The strip from left to right; the second row of each holds the night stages.
@@ -58,7 +67,8 @@ class c_stage_map:
 
     def __init__(self, unlocked, picking):
         self.m_picking = picking
-        self.m_places = PLACES if unlocked else PLACES[:-1]
+        places = OTHER_PLACES.get(builds.current(), PLACES)
+        self.m_places = places if unlocked else places[:-1]
         self.m_marks = [place and c_unfolding(place[1])
                         for place in self.m_places]
         self.m_names = [place and c_unfolding(place[3])

@@ -6,7 +6,7 @@ opponent does what the pages of the pause menu tell (0x407D60 and others), or
 is played by somebody.
 """
 from arika.fight.computer import (
-    GUARDED, GUARDS, HELD, HIT, UP_AGAIN, c_computer)
+    GUARDED, GUARDS, HELD, HIT, UP_AGAIN, c_computer, can_guard)
 from arika.stage.crates import crates
 from arika.fight.native_computer_data import ESCAPES, RISES
 from arika.screens.native_options_data import WHITE
@@ -138,7 +138,7 @@ class c_partner(c_computer):
     def guards(self):
         """0x1CA310"""
         does = self._does(GUARDING)
-        return bool(self._allows(GUARDS)) and (
+        return can_guard(self.m_fighter) and bool(self._allows(GUARDS)) and (
             does == ALWAYS or does == AUTO and self.m_careful > 0)
 
     def escapes(self):

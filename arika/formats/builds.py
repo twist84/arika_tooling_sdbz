@@ -10,6 +10,18 @@ ENGLISH_SIZE = 273536
 LEFTOVER = 'eff/e00/_e00z.pix'          # only the beta still has it
 
 
+_USED = [BETA]                          # by the archive that was opened last
+
+
+def use(files):
+    """Play like the release that this archive is from."""
+    _USED[0] = build_of(files)
+
+
+def current():
+    return _USED[0]
+
+
 def build_of(files):
     """One of the four; the beta when nothing tells another."""
     sizes = {name.replace('\\', '/').lower().lstrip('/'): len(data)
