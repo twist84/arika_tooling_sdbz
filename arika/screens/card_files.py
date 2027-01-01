@@ -11,13 +11,14 @@ from arika.formats.memory_card import HEAD, c_card_image, open_card
 from arika.screens.native_memory_card import (
     DAMAGED, FAILED, OK, SAVE_KB, c_memory_cards)
 from arika.screens.save_data import (
-    CARDS, FOLDER, c_damaged, files_of, is_save, save_of)
+    CARDS, c_damaged, files_of, is_save, own_folder, save_of)
 
 
 def saves_on(card):
     """The folders with a save of any version, that of this one first."""
-    return sorted((name for name in card.folders() if name == FOLDER or (
-        is_save(name, card.names(name)))), key=lambda name: name != FOLDER)
+    own = own_folder()
+    return sorted((name for name in card.folders() if name == own or (
+        is_save(name, card.names(name)))), key=lambda name: name != own)
 
 
 class c_card_files(c_memory_cards):
@@ -109,7 +110,7 @@ class c_card_files(c_memory_cards):
             if name == 'format':
                 card.format()
             else:
-                folder = self.saves(slot)[1] or FOLDER
+                folder = self.saves(slot)[1] or own_folder()
                 card.write(folder, self._files(name, slot, data, folder))
             card.save(self.m_paths[slot])
         except (OSError, ValueError):
@@ -134,7 +135,7 @@ class c_card_files(c_memory_cards):
             return answer
         try:
             card = self._card(slot)
-            folder = self.saves(slot)[1] or FOLDER
+            folder = self.saves(slot)[1] or own_folder()
             self.m_saves[slot] = save_of(card.read(folder) or {}, folder)
         except OSError:
             return FAILED
