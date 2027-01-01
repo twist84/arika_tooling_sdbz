@@ -177,6 +177,21 @@ class c_blast_tests(unittest.TestCase):
 
 
 @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
+class c_follow_tests(unittest.TestCase):
+    def test_what_a_shot_leaves_when_it_meets_something(self):
+        """A bomb on the floor is over at once, but its burst is not."""
+        from types import SimpleNamespace
+        places = []
+        burst = SimpleNamespace(m_state=blasts.FLIES, start=places.append)
+        bomb = SimpleNamespace(
+            m_state=blasts.OVER, m_after=[burst], m_place=(1, 2, 3))
+        flying = blasts.c_blasts((), None, None, None)
+        flying.m_beams = [bomb]
+        flying._sweep()
+        self.assertEqual(flying.m_beams, [burst])
+        self.assertEqual(places, [(1, 2, 3)])
+
+
 class c_original_tests(unittest.TestCase):
     def setUp(self):
         self.m_elf = Path(ELF).read_bytes()

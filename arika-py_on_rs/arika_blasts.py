@@ -298,13 +298,20 @@ class c_blasts:
                 blast.m_flash = None
         for beam in list(self.m_beams):
             beam.step()
-            while getattr(beam, 'm_after', None):       # where it ended
-                one = beam.m_after.pop(0)
-                one.start(beam.m_place)
-                self.m_beams.append(one)
+            self._follow(beam)
         self._sweep()
 
+    def _follow(self, beam):
+        """What comes where it ended."""
+        while getattr(beam, 'm_after', None):
+            one = beam.m_after.pop(0)
+            one.start(beam.m_place)
+            self.m_beams.append(one)
+
     def _sweep(self):
+        for beam in list(self.m_beams):
+            if beam.m_state == OVER:        # it may end as it meets something
+                self._follow(beam)
         self.m_beams = [one for one in self.m_beams if one.m_state != OVER]
         self.m_blasts = [one for one in self.m_blasts if one.m_state != GONE]
 
