@@ -87,21 +87,21 @@ an explicit opt-in *editor diagnostic*.
 Run without an original executable or original stage assets:
 
 ```bash
-python -m unittest discover -s tests -p 'test_native_stage_controls.py' -v
+python -m unittest discover -s tests -p test_native_stage_controls.py -v
 ```
 
 Run the exact-ELF oracle if the locally owned, exact
 EU-beta ELF is available:
 
 ```bash
-SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest discover -s tests -p 'test_native_stage_controls.py' -v
+SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest discover -s tests -p test_native_stage_controls.py -v
 ```
 
 Windows (PowerShell):
 
 ```powershell
 $env:SDBZ_EU_BETA_ELF = "C:\\Games\\SDBZ_EU_BETA\\SLES_541.61"
-python -m unittest discover -s tests -p 'test_native_stage_controls.py' -v
+python -m unittest discover -s tests -p test_native_stage_controls.py -v
 ```
 
 All ordinary tests, including the Qt opt-in toggle, run on both
@@ -227,8 +227,8 @@ control, flag word and hit block after each step. All 13 shipped stages matched
 over 1,259 compared states.
 
 ```sh
-python -m unittest discover -s tests -p 'test_native_stage_state_runtime.py' -v
-SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest discover -s tests -p 'test_native_stage_state_runtime.py' -v
+python -m unittest discover -s tests -p test_native_stage_state_runtime.py -v
+SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest discover -s tests -p test_native_stage_state_runtime.py -v
 python tests/stage_damage_oracle.py /path/to/SLES_541.61 extracted/stg/s06/s06a.stg
 ```
 
@@ -348,15 +348,15 @@ restores the authored viewport state.
 Pure tests and optional Qt integration:
 
 ```sh
-python -m unittest discover -s tests -p 'test_native_stage_controls.py' -v
-python -m unittest discover -s tests -p 'test_native_stage_state_switch.py' -v
+python -m unittest discover -s tests -p test_native_stage_controls.py -v
+python -m unittest discover -s tests -p test_native_stage_state_switch.py -v
 ```
 
 An exact **original EU-beta ELF** oracle can be opted into locally
 without distributing the executable:
 
 ```sh
-SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest discover -s tests -p 'test_native_stage_state_switch.py' -v
+SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest discover -s tests -p test_native_stage_state_switch.py -v
 ```
 
 Acceptance criteria:

@@ -28,8 +28,8 @@ implement their own matrix math; those paths are not silently switched until
 broader parity tests are in place.
 
 ```bat
-python -m unittest discover -s tests -p 'test_gizmo.py' -v
-python -m unittest discover -s tests -p 'test_stage_view3d.py' -v
+python -m unittest discover -s tests -p test_gizmo.py -v
+python -m unittest discover -s tests -p test_stage_view3d.py -v
 ```
 
 ## Native model hierarchy and inverse-bind transforms
@@ -101,5 +101,5 @@ without requiring a graphics device.
 
 ```bat
 python native/build.py
-python -m unittest discover -s tests -p 'test_skinning.py' -v
+python -m unittest discover -s tests -p test_skinning.py -v
 ```

@@ -569,9 +569,9 @@ Run locally with the *exact* original beta ELF (the ELF is not distributed with 
 
 ```bash
 python -m arika.boot.native_app_extract /path/to/SLES_541.61
-SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest discover -s tests -p 'test_app_registry.py' -v
-SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest discover -s tests -p 'test_native_app_registry.py' -v
-SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest discover -s tests -p 'test_native_app_lifecycle.py' -v
+SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest discover -s tests -p test_app_registry.py -v
+SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest discover -s tests -p test_native_app_registry.py -v
+SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest discover -s tests -p test_native_app_lifecycle.py -v
 ```
 
 For Windows PowerShell, set `$env:SDBZ_EU_BETA_ELF` before the test invocation. Without the original file in CI, deterministic metadata checks remain active; exact-ELF assertions skip. The Windows/Ubuntu workflow runs both deterministic suites.

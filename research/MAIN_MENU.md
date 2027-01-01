@@ -99,7 +99,7 @@ Run from the tools folder:
 
 ```sh
 python -m arika.menu.menus SLES_541.61 main_menu_map.json
-python -m unittest discover -s tests -p 'test_menus.py'
+python -m unittest discover -s tests -p test_menus.py
 ```
 
 `arika/menu/menus.py` refuses an ELF with a different SHA-256. It extracts navigation getters (including conditional `movz` returns), constructor/route tables, text IDs and addresses. Version 2 also resolves the seven help-text blocks, records selection-history flag rules, and exports arrow/composite sprite tables. It does not patch the ELF. The included JSON was generated from the supplied ELF.

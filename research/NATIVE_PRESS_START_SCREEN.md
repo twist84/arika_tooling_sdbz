@@ -391,13 +391,13 @@ configurations would be guessed behavior.
 Run CI-equivalent tests with:
 
 ```sh
-python -m unittest discover -s tests -p 'test_press_start_runtime.py' -v
-python -m unittest discover -s tests -p 'test_press_start_resources.py' -v
-python -m unittest discover -s tests -p 'test_press_start_preview.py' -v
-python -m unittest discover -s tests -p 'test_press_start_rendering.py' -v
-python -m unittest discover -s tests -p 'test_press_start_animation.py' -v
-python -m unittest discover -s tests -p 'test_press_start_copyright.py' -v
-python -m unittest discover -s tests -p 'test_press_start_prompt_layout.py' -v
+python -m unittest discover -s tests -p test_press_start_runtime.py -v
+python -m unittest discover -s tests -p test_press_start_resources.py -v
+python -m unittest discover -s tests -p test_press_start_preview.py -v
+python -m unittest discover -s tests -p test_press_start_rendering.py -v
+python -m unittest discover -s tests -p test_press_start_animation.py -v
+python -m unittest discover -s tests -p test_press_start_copyright.py -v
+python -m unittest discover -s tests -p test_press_start_prompt_layout.py -v
 ```
 
 On local original ELF builds set `SDBZ_EU_BETA_ELF` for additional

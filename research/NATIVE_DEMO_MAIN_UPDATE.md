@@ -143,9 +143,9 @@ application switching is claimed.
 ## Verification
 
 ```sh
-python -m unittest discover -s tests -p 'test_app_registry.py' -v
-python -m unittest discover -s tests -p 'test_demo_main_update.py' -v
-python -m unittest discover -s tests -p 'test_demo_main_preview.py' -v
+python -m unittest discover -s tests -p test_app_registry.py -v
+python -m unittest discover -s tests -p test_demo_main_update.py -v
+python -m unittest discover -s tests -p test_demo_main_preview.py -v
 ```
 
 For exact user-owned original ELF checks, set

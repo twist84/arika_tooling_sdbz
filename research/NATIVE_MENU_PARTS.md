@@ -213,7 +213,7 @@ Next work: actual outer menu activation/input/exit timing, item-specific animati
 ```sh
 python -m arika.menu.menu_tiles SLES_541.61 tiles.json --svg tiles.svg
 python -m arika.menu.menu_tiles SLES_541.61 tiles_offset.json --phase 1024 --offset 20 -10 --steps 120
-python -m unittest discover -s tests -p 'test_menu*.py'
+python -m unittest discover -s tests -p "test_menu*.py"
 ```
 
 The tool uses the supported ELF's recovered base position (0, 320), resource entry 2, source rectangle (0, 384, 512, 128), and initial sprite depth 85. X/Y animation offsets default to explicit zero and can be supplied using `--offset`. This is not an integrated owner animation/state simulation.
@@ -268,7 +268,7 @@ Shared companion lifecycle rules are now ported in [Shared ten-slot companion ef
 ```sh
 python -m arika.menu.menu_companions SLES_541.61 companions.json --svg companions.svg --rng native --seed 1
 python -m arika.menu.menu_companions SLES_541.61 replay.json --random-values examples/menu_companion_random_values.json
-python -m unittest discover -s tests -p 'test_menu*.py'
+python -m unittest discover -s tests -p "test_menu*.py"
 ```
 
 Native RNG algorithm mode is now the default; see `NATIVE_MENU_RNG.md`. Its seed is an explicit context-state input, with default 1 as a diagnostic choice rather than a recovered game seed. Use `--rng python` for the earlier stream. `--random-values` accepts an array of nonnegative 31-bit integers. Every consumed value and role is recorded. Runtime context state and calls made by other game systems are not inferred.
@@ -401,7 +401,7 @@ The default active CLI trace remains identical to the bundled earlier native tra
 python -m arika.menu.menu_strips SLES_541.61 strip2.json --item 2 --steps 2522
 python -m arika.menu.menu_strips SLES_541.61 strip6.json --item 6 --steps 2452
 python -m arika.menu.menu_strips SLES_541.61 strip0.json --item 0 --origin 0 0 --steps 120
-python -m unittest discover -s tests -p 'test_menu*.py'
+python -m unittest discover -s tests -p "test_menu*.py"
 ```
 
 All four strip origins can now be derived from the verified startup baseline: items 0/2/4/6 use (0, 0), (128, 86), (0, 134) and (208, 230), with zero component animation offsets. `--origin X Y` remains an explicit override. See `research/MENU_GEOMETRY.md`; startup defaults are not captured runtime positions.
@@ -451,7 +451,7 @@ Restricted rotated geometry previews are in [Rotated strip quads and animated ge
 ```sh
 python -m arika.menu.menu_strip_preview SLES_541.61 examples/menu_strip_item2_trace.json strip2.svg --json strip2_quads.json
 python -m arika.menu.menu_strip_preview SLES_541.61 examples/menu_strip_item6_trace.json strip6.svg --stride 1 --ticks-per-second 120
-python -m unittest discover -s tests -p 'test_menu*.py'
+python -m unittest discover -s tests -p "test_menu*.py"
 ```
 
 The trace must match the supported ELF's SHA-256. Generate the command trace with `arika/menu/menu_strips.py` first; see [Native menu strip clock and clipping](#native-menu-strip-clock-and-clipping). Input/output paths must differ, and the exporter rejects unsupported rotations, invalid piece IDs and non-finite command positions/depths.

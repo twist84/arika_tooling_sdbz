@@ -147,7 +147,7 @@ Run the validator on the debugger JSON file:
 
 ```bash
 python -m arika.boot.native_ee_trace path/to/your_ee_trace.json
-python -m unittest discover -s tests -p 'test_native_ee_trace.py' -v
+python -m unittest discover -s tests -p test_native_ee_trace.py -v
 ```
 
 The validator rejects wrong-version hashes, impossible factory

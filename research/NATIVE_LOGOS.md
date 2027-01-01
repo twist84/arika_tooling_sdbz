@@ -93,7 +93,7 @@ Give its CLI a JSON array of observed/synthetic per-update inputs:
 
 ```sh
 python -m arika.boot.logo_runtime samples.json --elf path/to/EU-beta/SLES_541.61
-python -m unittest discover -s tests -p 'test_logo_runtime.py' -v
+python -m unittest discover -s tests -p test_logo_runtime.py -v
 ```
 
 Pass `--elf` to hash-check the original input and its key instruction
@@ -274,9 +274,9 @@ is a resource/placement diagnostic, not a PCSX2 pixel-perfect match.
 
 ```sh
 python -m arika.boot.logo_resources SLES_541.61 --assets-root extracted
-python -m unittest discover -s tests -p 'test_logo_runtime.py' -v
-python -m unittest discover -s tests -p 'test_logo_resources.py' -v
-python -m unittest discover -s tests -p 'test_logo_preview.py' -v
+python -m unittest discover -s tests -p test_logo_runtime.py -v
+python -m unittest discover -s tests -p test_logo_resources.py -v
+python -m unittest discover -s tests -p test_logo_preview.py -v
 ```
 
 The exact-ELF tests opt into the private binary through

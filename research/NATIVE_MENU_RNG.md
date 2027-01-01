@@ -17,7 +17,7 @@ Native RNG mode is now the default. The seed is an explicit context-state input;
 python -m arika.menu.menu_companions SLES_541.61 native.json --rng native --seed 0x1 --svg native.svg
 python -m arika.menu.menu_companions SLES_541.61 old_python.json --rng python --seed 1
 python -m arika.menu.menu_companions SLES_541.61 replay.json --random-values examples/menu_companion_native_random_values.json
-python -m unittest discover -s tests -p 'test_menu*.py'
+python -m unittest discover -s tests -p "test_menu*.py"
 ```
 
 `--seed` accepts decimal or Python-style hexadecimal notation. Native seeds must fit an unsigned 64-bit integer. `--rng python` retains the earlier diagnostic stream. A recorded-input file takes precedence over either generator.

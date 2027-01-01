@@ -41,7 +41,8 @@ Rust tests before being marked complete.
 ### Validation commands
 
 ```sh
-python -m unittest discover -s ../arika-py -p 'test_*.py'
+python -m unittest discover -s tests
+cd arika-rs
 cargo test -p arika_core
 cargo test -p arika_core --test validate_assets
 ```
@@ -54,7 +55,7 @@ so real-world model/stage parity still needs local asset validation.
 
 `arika_core/tests/fixtures/parity_fixtures.json` is the shared semantic baseline
 for both languages. The Python suite reads it in
-`arika-py/test_arika_rust_parity.py`; Rust reads the same file in
+`tests/test_rust_parity.py`; Rust reads the same file in
 `arika_core/tests/validate_assets.rs::shared_python_rust_parity_manifest`.
 The fixture set covers STG hierarchy/transforms, HIT object and polygon counts,
 MOT2 timing and track samples, and TIM2 dimensions plus decoded RGBA bytes.
@@ -65,10 +66,11 @@ accepting a fixture that Python rejects is not parity. Keep fixtures valid for
 both parsers and update the shared manifest only when the intended behavior
 changes.
 
-Windows CMD validation from `arika-rs`:
+Windows CMD validation from the top folder:
 
 ```bat
-python -m unittest discover -s ..\arika-py -p "test_*.py"
+python -m unittest discover -s tests
+cd arika-rs
 cargo test -p arika_core
 cargo test -p arika_core --test validate_assets
 ```
@@ -93,17 +95,18 @@ Rust extraction now canonicalizes the destination root and checks existing path 
 
 ## Python/Rust parity test workflow (Windows CMD)
 
-Run these commands from the `arika-rs` directory. In Windows Command Prompt, use **double quotes** for the unittest pattern; single quotes are passed literally and can result in `Ran 0 tests`.
+Run these commands from the top folder. In Windows Command Prompt, use **double quotes** for the unittest pattern; single quotes are passed literally and can result in `Ran 0 tests`.
 
 ```bat
-python -m unittest discover -s ..\arika-py -p "test_*.py" -v
+python -m unittest discover -s tests -v
+cd arika-rs
 cargo test -p arika_core
 cargo test -p arika_core --test validate_assets
 ```
 
-The Python suite imports the `arika-py` directory as top-level modules. Run from `arika-rs` or set `PYTHONPATH=..\arika-py` if invoking tests from another directory.
+The Python suite imports the package `arika`, which is found from the top folder. Set `PYTHONPATH` to that folder when invoking tests from another directory.
 
-Most Python tests do not require a GPU. The pure WebGPU camera/color math tests should remain runnable without `wgpu` installed; constructing the actual renderer still requires the dependencies in `arika-py\requirements_scene_editor.txt`.
+Most Python tests do not require a GPU. The pure WebGPU camera/color math tests should remain runnable without `wgpu` installed; constructing the actual renderer still requires the dependencies in `requirements_scene_editor.txt`.
 
 ### Parity expectations
 

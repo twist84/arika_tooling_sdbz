@@ -131,8 +131,8 @@ The main-menu, warning and splash views remain independent.
 ## Verification
 
 ```sh
-python -m unittest discover -s tests -p 'test_app_registry.py' -v
-python -m unittest discover -s tests -p 'test_demo_main_preview.py' -v
+python -m unittest discover -s tests -p test_app_registry.py -v
+python -m unittest discover -s tests -p test_demo_main_preview.py -v
 ```
 
 For a locally owned verified EU-beta executable:

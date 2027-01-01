@@ -74,7 +74,7 @@ Decoder comparison reference:
 https://github.com/FFmpeg/FFmpeg/blob/master/libavcodec/adpcm.c
 https://github.com/vgmstream/vgmstream/blob/master/src/coding/psx_decoder.c
 
-Run unit tests: `python -m unittest discover -s tests -p 'test_audio.py' -v`.
+Run unit tests: `python -m unittest discover -s tests -p test_audio.py -v`.
 See `tests/validation/audio_validation.json` for the supplied-archive export and decoder comparison results.
 
 # Rebuild audio from WAV
@@ -142,8 +142,8 @@ several minutes in pure Python.
 Run tests:
 
 ```bash
-python -m unittest discover -s tests -p 'test_audio.py' -v
-python -m unittest discover -s tests -p 'test_audio_import.py' -v
+python -m unittest discover -s tests -p test_audio.py -v
+python -m unittest discover -s tests -p test_audio_import.py -v
 ```
 
 See `tests/validation/audio_import_validation.json` for full no-op reconstruction, edited-audio

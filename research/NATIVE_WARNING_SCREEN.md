@@ -107,8 +107,8 @@ instruction-gated report can be generated with a user-owned ELF:
 
 ```sh
 python -m arika.boot.warning_runtime SLES_541.61
-python -m unittest discover -s tests -p 'test_warning_runtime.py' -v
-python -m unittest discover -s tests -p 'test_warning_preview.py' -v
+python -m unittest discover -s tests -p test_warning_runtime.py -v
+python -m unittest discover -s tests -p test_warning_preview.py -v
 ```
 
 To exercise the exact-ELF regression cases locally, set

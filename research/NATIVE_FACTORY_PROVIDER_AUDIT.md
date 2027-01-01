@@ -110,14 +110,14 @@ count**, and the **67 literal registered requests** unchanged.
 Run the deterministic tests without an ELF:
 
 ```bash
-python -m unittest discover -s tests -p 'test_native_factory_provider.py' -v
+python -m unittest discover -s tests -p test_native_factory_provider.py -v
 ```
 
 For an exact-ELF oracle, set `SDBZ_EU_BETA_ELF` and run:
 
 ```bash
 python -m arika.boot.native_factory_provider_extract /path/to/SLES_541.61
-SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest discover -s tests -p 'test_native_factory_provider.py' -v
+SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest discover -s tests -p test_native_factory_provider.py -v
 ```
 
 The oracle SHA-256 guards the original beta ELF, verifies

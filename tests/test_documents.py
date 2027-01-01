@@ -5,7 +5,7 @@ import unittest
 
 TOP = Path(__file__).resolve().parents[1]
 DOCUMENTS = sorted(
-    path for folder in ('', 'docs', 'research', 'arika-py', 'arika-rs',
+    path for folder in ('', 'docs', 'research', 'arika-rs',
                         'elf_tooling')
     for path in ((TOP / folder).rglob('*.md') if folder else (
         TOP.glob('*.md')))

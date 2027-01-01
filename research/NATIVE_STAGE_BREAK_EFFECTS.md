@@ -193,8 +193,8 @@ are compared first, then copied to the model: a leaf stops when drag has used up
 its speed exactly, which hangs on the last bit.
 
 ```sh
-python -m unittest discover -s tests -p 'test_native_stage_break_effects.py' -v
-SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest discover -s tests -p 'test_native_stage_break_effects.py' -v
+python -m unittest discover -s tests -p test_native_stage_break_effects.py -v
+SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 python -m unittest discover -s tests -p test_native_stage_break_effects.py -v
 python tests/stage_break_oracle.py /path/to/SLES_541.61
 ```
 

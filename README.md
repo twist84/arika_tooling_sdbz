@@ -42,7 +42,6 @@ the folder of `INFO.DAT` and `GAME.DAT` gives everything. [The guide](docs/EDITO
 | `examples`, `previews` | small inputs for the tools, and pictures that they made |
 | [`elf_tooling`](elf_tooling) | tools that take the game's program apart, and [notes on the American release](elf_tooling/research) |
 | [`arika-rs`](arika-rs/README.md) | an earlier version of the tools all in Rust; `native` uses its core |
-| [`arika-py`](arika-py/README.md) | the first version, all in Python |
 
 ## Tests
 

@@ -577,7 +577,7 @@ layout. Two optional tests run with:
 
 ```sh
 SDBZ_EU_BETA_ELF=/path/to/SLES_541.61 \
-  python -m unittest discover -s tests -p 'test_menu_gs_texture.py' -v
+  python -m unittest discover -s tests -p test_menu_gs_texture.py -v
 ```
 
 One checks the original six-register template against its
@@ -1154,7 +1154,7 @@ Asset-free synthetic example (not a real SDBZ measurement):
 
 ```sh
 python -m arika.menu.menu_gs_draw_trace trace.json > draw-states.json
-python -m unittest discover -s tests -p 'test_menu_gs_draw_trace.py' -v
+python -m unittest discover -s tests -p test_menu_gs_draw_trace.py -v
 ```
 
 Draw A has observed linear TEX1_1 (`0x60`), draw B has

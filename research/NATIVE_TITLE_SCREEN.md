@@ -108,8 +108,8 @@ from the interactive main-menu program.
 ## Tests
 
 ```sh
-python -m unittest discover -s tests -p 'test_title_runtime.py' -v
-python -m unittest discover -s tests -p 'test_title_preview.py' -v
+python -m unittest discover -s tests -p test_title_runtime.py -v
+python -m unittest discover -s tests -p test_title_preview.py -v
 ```
 
 The optional hash/ELF oracle runs when the user supplies

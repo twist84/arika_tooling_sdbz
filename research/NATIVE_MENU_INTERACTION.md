@@ -163,11 +163,11 @@ in-memory synthetic preview as the reference.
 ## Validation and next research
 
 ```sh
-python -m unittest discover -s tests -p 'test_menu_navigation.py' -v
-python -m unittest discover -s tests -p 'test_menu_selection_effect.py' -v
-python -m unittest discover -s tests -p 'test_menu_arrow_preview.py' -v
-python -m unittest discover -s tests -p 'test_ffon_spacing.py' -v
-python -m unittest discover -s tests -p 'test_menu_editor_navigation.py' -v
+python -m unittest discover -s tests -p test_menu_navigation.py -v
+python -m unittest discover -s tests -p test_menu_selection_effect.py -v
+python -m unittest discover -s tests -p test_menu_arrow_preview.py -v
+python -m unittest discover -s tests -p test_ffon_spacing.py -v
+python -m unittest discover -s tests -p test_menu_editor_navigation.py -v
 ```
 
 The CI matrix also runs these checks headlessly on Windows and Ubuntu. Native

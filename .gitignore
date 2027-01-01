@@ -7,9 +7,6 @@
 
 # python
 __pycache__/
-/arika-py/node_modules
-/arika-py/package-lock.json
-/arika-py/package.json
 
 # rust
 /arika-rs/target

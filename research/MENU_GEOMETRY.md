@@ -16,7 +16,7 @@ Supported build: the same SHA-256-guarded `SLES_541.61` used by `arika/menu/menu
 
 ```sh
 python -m arika.menu.menu_layout SLES_541.61 menu_layout.svg --json menu_layout.json
-python -m unittest discover -s tests -p 'test_menu*.py'
+python -m unittest discover -s tests -p "test_menu*.py"
 ```
 
 The SVG contains seven **separate** auto-fitted diagrams. Each rectangle is a native sprite quad at zero explicit animation offsets, labeled with its part number and resource texture entry. The diagrams do not assume a native viewport size and do not assemble the seven composites into one screen. `previews/menu_composite_layout.svg` is the supplied build's example.
@@ -130,7 +130,7 @@ This is a static setup extraction for the SHA-256-guarded `SLES_541.61`. The ver
 
 ```sh
 python -m arika.menu.menu_first SLES_541.61 first_components.json
-python -m unittest discover -s tests -p 'test_menu*.py'
+python -m unittest discover -s tests -p "test_menu*.py"
 ```
 
 All seven first-group components are now represented. This pass recovers nine literal sprite rectangles, twelve decoration records, four scrolling-strip descriptors and four particle templates used by a six-slot system. These are setup records, not a recovered frame or an integrated effects player. The existing geometry SVG remains at 45 quads from the other two component groups.
@@ -204,7 +204,7 @@ Version 6 introduced `plain_sprite_geometry`; the version 12 startup model expan
 ```sh
 python -m arika.menu.menu_plain SLES_541.61 plain_sprites.json
 python -m arika.menu.menu_layout SLES_541.61 menu_layout.svg --json menu_layout.json
-python -m unittest discover -s tests -p 'test_menu*.py'
+python -m unittest discover -s tests -p "test_menu*.py"
 ```
 
 ### Recovered calculation
