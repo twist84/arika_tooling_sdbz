@@ -19,6 +19,7 @@ STARTS, FLIES, HITS, FADES, ENDS, GONE = (
 # Of a record (0x4AD490 and on): what the shot can do.
 STEERED, FOLLOWS = 0x400, 0x800
 HIT, THROWN, GUARDS = 36, 51, (43, 44)  # states of a fighter
+SPECIAL = 54
 CLEAR = 2.0                             # 256 of 128: goes around (8 bits)
 NEAR = 10.0                             # so close it does not turn
 HIGH = 10.0                             # what it aims at, above the feet
@@ -297,7 +298,7 @@ class c_shot:
 
 class c_ray(c_shot):
     """0x3B1CA0: part of a row that turns along with who fires it."""
-    m_phase = 0
+    m_phase, m_guided = 0, True
 
     def start(self, place):
         aimed, self.m_pitch = self.m_pitch, 0.0
@@ -305,6 +306,7 @@ class c_ray(c_shot):
         self.m_pitch = aimed
         super().start(place)
         self.m_begin, self.m_frames = self.m_place, 0
+        self.m_move = self.m_owner.m_attack
         thin = THINNER[min(self.m_phase, 2)] * self.m_data.m_looks
         self.m_size = thin, thin, self.m_data.m_looks
 
@@ -314,16 +316,15 @@ class c_ray(c_shot):
         self.m_from = self.m_place if self.m_frames > 1 else self.m_from
         self.m_place = self.m_begin + self.m_way * (
             self.m_frames * self.m_data.m_speed)
-        if self.m_guided():
+        # Until its owner is out of the move, and then never again.
+        self.m_guided = self.m_guided and (
+            self.m_owner.m_state == SPECIAL and (
+                self.m_owner.m_attack is self.m_move))
+        if self.m_guided:
             self.m_yaw = self.m_owner.m_angle
-        else:
-            self.m_guided = lambda: False
         self.m_way = self.ahead()                   # seen a frame later
         if self.m_life <= 0:
             self.m_state, self.m_solid = ENDS, False
-
-    def m_guided(self):
-        return False
 
 
 class c_first(c_shot):

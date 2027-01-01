@@ -490,7 +490,6 @@ def final_flash(fighter, _heavy):
     fighter.keep_safe(fires + 1)
     phase = pressed = fired = 0
     time, waits, steers = 0.0, 70, False
-    move = fighter.m_attack
     while True:
         yield
         golden = fighter.m_super_form
@@ -523,7 +522,6 @@ def final_flash(fighter, _heavy):
                 shot = shoot(fighter, c_ray, 0x4AD370 + 72 * golden,
                              RIGHT_HAND, level=(3 if golden else 1) + (
                                  fired > 0), look='e02340')
-                shot.m_guided = lambda: fighter.m_attack is move
                 shot.m_phase = fired
                 fired += 1
                 fighter.sound(0, OWN)

@@ -301,6 +301,26 @@ class c_special_tests(unittest.TestCase):
                 self.assertTrue(is_there(kind), kind)
             self.assertTrue(rows)
 
+    def test_rays_turn_along_with_who_fires_them(self):
+        fighters = pair((2, 1), 60.0)
+        one, blasts, turned = fighters[0], shots(fighters), 0
+        for fighter in fighters:
+            fighter.m_moves.m_hits = c_shot_hits()
+        one.m_super = 240
+        place = next(place for place, (kind, _commands) in enumerate(
+            one.m_specials.m_moves) if kind == 103)
+        one.m_specials.m_used = one.m_specials.m_moves[place][1][0]
+        one.enter(SPECIAL, place)
+        for _frame in range(400):
+            step_match(fighters, (UP, 0), None, near, None, blasts)
+            if one.m_state == SPECIAL:
+                for ray in blasts.m_beams:
+                    self.assertEqual(ray.m_yaw, one.m_angle)
+                    turned += ray.m_age > 5
+                    leaves = ray
+        self.assertGreater(turned, 20)
+        self.assertFalse(leaves.m_guided)           # not by another move
+
     def _fire(self, held, steer=0, number=1):
         fighters = pair((number, 2), 50.0)
         blasts, longest, bends = shots(fighters), 0, set()
