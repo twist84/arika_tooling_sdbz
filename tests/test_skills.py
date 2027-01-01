@@ -101,6 +101,18 @@ class c_skill_tests(unittest.TestCase):
             for part, amount in zip(PARTS, parts):
                 self.assertAlmostEqual(float(skills.part(part)), amount, 6)
             self.assertEqual(skills.guards(), name != 'omega charge')
+            told = [news[1] for news in one.m_news if news[0] == 'wakes']
+            self.assertEqual(told, [] if name == 'infinite rage' else [(
+                round(100 * parts[0]), round(100 * parts[1]),
+                name != 'omega charge')])
+
+    def test_a_move_at_the_last_moment_is_told(self):
+        for last in (False, True):
+            one, _two = a_pair()
+            one.m_news, one.m_reversal = [], last
+            one.m_specials.m_used = one.m_specials.m_moves[0][1][0]
+            one.enter(SPECIAL, 0)
+            self.assertEqual(('reversal', 10) in one.m_news, last)
 
     def test_armour(self):
         skills = c_skills(system=('armor strike', 'shield sprint'))
@@ -213,6 +225,13 @@ class c_original_tests(unittest.TestCase):
         self.assertEqual(self._at(0x4C13B0, '<20i'), DRAINS)
         rows = {number: self._at(0x4C1810 + 20 * place, '<5f')
                 for place, number in enumerate(self._at(0x4C1800, '<4i'))}
+        masks, kinds = self._at(0x4C17A0, '<10I'), self._at(0x4C17D0, '<10i')
+        told = {}
+        for mask, kind in zip(masks, kinds):        # what a skill reads
+            tells = c_skills(system=mask).tells()
+            self.assertEqual(kind < 0, tells is None)
+            self.assertEqual(told.setdefault(tells, kind), kind)
+        self.assertEqual(sorted(told.values()), [-1, 3, 4, 5, 6, 7, 8])
         for name, parts in WAKES.items():
             for one, two in zip(rows[SYSTEM[name]], parts):
                 self.assertAlmostEqual(one, two, 6)

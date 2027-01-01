@@ -53,8 +53,33 @@ LARGE = [(0, 143, 32, 44), (33, 143, 25, 44), (58, 143, 33, 44),
          (130, 187, 31, 44)]
 HIT, LITTLE_HIT = (160, 142, 57, 30), (176, 77, 39, 21)
 FIRST_ATTACK, PLUS = (162, 206, 89, 22), (0, 76, 16, 22)
+REVERSAL_WORD = 0, 231, 103, 22
 NUMBERS = _row(0, 52, 44, 30, 46, 46, 44, 44, 46, 44, 44, 44)
-COMBO, FIRST = 'combo', 'first'
+COMBO, FIRST, REVERSAL, WAKES = 'combo', 'first', 'reversal', 'wakes'
+# What a skill does that wakes: a sword and a shield with numbers (0x49ABB0).
+SWORD, SHIELD, NO_GUARD = (0, 98, 18, 22), (18, 98, 18, 22), (75, 98, 49, 22)
+MORE, LESS, PERCENT = (50, 98, 13, 22), (63, 98, 12, 22), (36, 98, 14, 22)
+THIN = [(0, 120, 13, 23), (13, 120, 10, 23), *(
+    (23 + 14 * index, 120, 14, 23) for index in range(5))]
+BETTER, WORSE = (0.2, 0.45, 1.0, 1.0), (1.0, 0.25, 0.2, 1.0)
+WAKES_WIDE = 291                                    # 0x4F9768
+
+
+def _wakes(x, attack, defence, guards):
+    """0x306940: where each part is, from the left end."""
+    out = []
+    for start, sign, value in (35, SWORD, attack), (118, SHIELD, defence):
+        color = BETTER if value > 0 else WORSE
+        tens, ones = divmod(abs(value), 10)
+        for rect, place, y, size in (
+                (sign, 0, 100, 1.1), (MORE if value > 0 else LESS, 20, 100, 1),
+                (THIN[tens], 33, 99, 1), (THIN[ones], 47, 99, 1),
+                (PERCENT, 61, 100, 1)):
+            out.append(sprite(DIGITS, x + start + place, y, 11, size, size,
+                              rect, color))
+    if not guards:
+        out.append(sprite(DIGITS, x + 209, 99, 11, 1.1, 1.1, NO_GUARD, WORSE))
+    return out
 
 
 def number(value, digits, picture_x, y, z, color=WHITE, scale=1.0,
@@ -253,9 +278,13 @@ class c_gauges:
                     + shake, 103, 11, ORANGE, right=bool(right))
                 out += figures + [sprite(DIGITS, end + 8, 103, 11, 1, 1,
                                          LITTLE_HIT, ORANGE)]
+            elif message['what'] == WAKES:
+                out += _wakes((512 - WAKES_WIDE - x if right else x) + shake,
+                              *message['value'])
             else:
                 x = (312 - x if right else 48 + x) + shake
-                out.append(sprite(DIGITS, x, 103, 11, 1, 1, FIRST_ATTACK))
+                out.append(sprite(DIGITS, x, 103, 11, 1, 1, FIRST_ATTACK if (
+                    message['what'] == FIRST) else REVERSAL_WORD))
                 x += 112 + shake * right
                 out.append(sprite(DIGITS, x, 103, 11, 1, 1, PLUS))
                 out += number(message['value'], LITTLE, x + 16, 103, 11)[0]

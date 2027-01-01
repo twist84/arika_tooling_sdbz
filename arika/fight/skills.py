@@ -33,6 +33,7 @@ WAKES = {'assault style': (0.25, -0.2, 0.0, 0.0, 0.0),
          'omega charge': (0.4, 0.3, 0.5, 0.0, 0.0),
          'infinite rage': (0.0, 0.0, 0.0, 0.5, 0.5),
          'enhanced force': (0.1, 0.1, 0.1, 0.0, 0.0)}
+TOLD = 'assault style', 'omega charge', 'enhanced force'
 LITTLE_HEALTH = 0.35
 SUPER_LEVEL = 80
 MOST_ATTACK, LEAST_DEFENCE = 1.75, -0.3             # 0x1CCAD0
@@ -117,6 +118,16 @@ class c_skills:
             return False
         self.m_awake = True
         return True
+
+    def tells(self):
+        """0x1F0798: what it reads when they wake, as (attack, defence, has it
+        a guard) in percent, or None. Three together tell nothing.
+        """
+        awake = [WAKES[skill][:2] for skill in TOLD if self.knows(skill)]
+        if not 0 < len(awake) < len(TOLD):
+            return None
+        return (*(round(100 * sum(part)) for part in zip(*awake)),
+                not self.knows('omega charge'))
 
     def guards(self):
         """0x1C98A8: in a rage without a limit one has no guard."""

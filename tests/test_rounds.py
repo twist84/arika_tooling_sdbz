@@ -9,12 +9,17 @@ import unittest
 
 from arika.fight.fight_screen import (
     COMBO, DIGITS, DRAW, FACES, FINAL, FIRST, GLOW, KNOCKOUT, LENGTHS, PANEL,
-    PERFECT, ROUND, TIME_UP, WINNER, c_gauges, c_words, clock, name_letters)
+    PERFECT, REVERSAL, ROUND, TIME_UP, WAKES, WINNER, c_gauges, c_words,
+    clock, name_letters)
 from arika.fight.rounds import (
     CHEER, FIGHT, NOBODY, OVER, SLOW, SLOWER, c_rounds, c_tally)
 from arika.fight.skills import c_skills
 from arika.screens.native_card_data import FIGHTERS
 
+TELLS = [skills.tells() for skills in (c_skills(system=names) for names in (
+    ('assault style',), ('omega charge',), ('enhanced force',),
+    ('assault style', 'omega charge'), ('assault style', 'enhanced force'),
+    ('omega charge', 'enhanced force')))]
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 
 
@@ -246,8 +251,9 @@ class c_original_tests(unittest.TestCase):
                         news.append(('hits', chance.randint(2, 120)))
                         gauges.count(news[-1][1])
                     if chance.random() < 0.02:
-                        what = chance.choice((COMBO, FIRST))
-                        news.append((what, chance.randint(2, 120)))
+                        what = chance.choice((COMBO, FIRST, REVERSAL, WAKES))
+                        news.append((what, chance.choice(TELLS) if (
+                            what == WAKES) else chance.randint(2, 120)))
                         gauges.say(*news[-1])
                     if chance.random() < 0.01 and gauges.m_wins < wins:
                         news.append(('won',))

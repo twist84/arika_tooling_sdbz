@@ -1071,6 +1071,8 @@ class c_fighter:
                 self.m_health / HEALTH):
             self.effect(19, size=self.m_moves.m_size)
             self.sound(0x4C)
+            if skills.tells() is not None:
+                self.m_news.append(('wakes', skills.tells()))
 
     def _update(self):
         state = self.m_state
