@@ -139,5 +139,6 @@ LOAD_HINTS = {
     builds.BETA: (267.0, LOAD_HINT), **dict.fromkeys(
         (builds.EUROPE, builds.USA), (
             180.0, 'SELECT button: Load data from the memory card (PS2)')),
-    builds.JAPAN: (267.0, 'SELECTボタン：セーブデータの読み込み')}
+    **dict.fromkeys((builds.JAPAN, builds.ARCADE), (
+        267.0, 'SELECTボタン：セーブデータの読み込み'))}
 NO_DATA = '\uff2e\uff2f\u3000\u3000\uff24\uff21\uff34\uff21'   # 0x4CC750

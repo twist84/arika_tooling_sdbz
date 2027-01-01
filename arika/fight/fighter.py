@@ -144,7 +144,11 @@ class c_moves:
                     again=bool(flags & AGAIN))
 
     def action(self, slot, index=0, blend=0.0, before=None):
-        return c_fight_action(self.m_actions[slot], index, blend,
+        records = self.m_actions[slot]
+        if not any((one['motion_id'], one['variant']) in self.m_lengths
+                   for one in records):
+            records, index = self.m_actions[101], 0     # stands there instead
+        return c_fight_action(records, index, blend,
                               self.m_lengths, self.m_trails, before,
                               self.m_turns)
 
@@ -179,6 +183,9 @@ class c_fight_action(c_action_clock):
     def start(self, index, blend, reason, carry):
         if reason == 'initial':
             index = self.m_first
+        if index not in self.m_segments:        # the arcade disc has fewer
+            index = max((one for one in self.m_segments if one < index),
+                        default=min(self.m_segments))
         super().start(index, blend, reason, carry)
 
     def _goes_on(self, old, new):

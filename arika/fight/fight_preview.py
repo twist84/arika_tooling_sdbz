@@ -10,7 +10,7 @@ from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
 from arika.fight.fight import (
     CHANGE, GIVE_UP, JOINED, NEXT, SAME, STAGES, START as START_BUTTON,
-    c_fight, c_free_camera, needed)
+    c_fight, c_free_camera, fighter_file, lacking, stage_files)
 from arika.boot.title_ranking import FIGHT, c_title_ranking
 from arika.fight.demo import TEXTURES as DEMO_TEXTURES, c_demo, c_demo_fight
 from arika.fight.fight_overlay import c_overlay
@@ -249,11 +249,24 @@ class c_fight_bar(W.QWidget):
                 'spt/ply/'))}
         self.m_overlay = None
         self.m_letters.load_archive_assets(self.m_files)
+        self._offer()
+
+    def _offer(self):
+        """Only the fighters and stages that the archive has."""
+        def has(box, index, name):
+            box.model().item(index).setEnabled(
+                not self.m_files or name in self.m_files)
+        for box in self.m_who:
+            for index in range(box.count()):
+                has(box, index, fighter_file(box.itemData(index)) + 'act.cht')
+        for index in range(self.m_stage.count()):
+            has(self.m_stage, index, stage_files(
+                self.m_stage.itemData(index))[1] + '.mdl')
 
     def ready(self):
         """Can the match that is set up be shown?"""
-        return all(name in self.m_files for name in needed(
-            self.m_stage.currentData(), self.numbers()))
+        return not lacking(
+            self.m_files, self.m_stage.currentData(), self.numbers())
 
     def active(self):
         """Is a match shown, or the screen before or after it?"""
@@ -890,7 +903,7 @@ class c_fight_bar(W.QWidget):
             if self.m_overlay is not None:
                 self.m_overlay.paint(
                     painter, self.m_over.sprites(), self.m_over.shade())
-            if self.m_letters.ready():
+            if self.m_letters.writes():
                 self.m_letters.paint(
                     painter, self.m_over.letters(), smooth=smooth)
             if isinstance(self.m_over, c_congratulations):
@@ -911,7 +924,7 @@ class c_fight_bar(W.QWidget):
                     painter, (), self.m_fight.dark() if (
                         self.m_menu is None) else self.m_menu.m_shade,
                     self.m_fight.white())
-                if self.m_letters.ready():
+                if self.m_letters.writes():
                     self.m_letters.paint(
                         painter, self.m_fight.letters() if (
                             self.m_menu is None) else self.m_menu.draw(),
@@ -924,7 +937,7 @@ class c_fight_bar(W.QWidget):
         """And all else that lies below what makes the picture darker."""
         bars = self.m_bars.isChecked()
         self.m_overlay.paint(painter, self.m_fight.sprites(bars))
-        if bars and self.m_letters.ready():
+        if bars and self.m_letters.writes():
             self.m_letters.paint(painter, self.m_fight.names(), smooth=smooth)
 
     def _paint_results(self, painter, smooth):
@@ -934,10 +947,10 @@ class c_fight_bar(W.QWidget):
         for shade, over in ((self.m_results.shade(), True),
                             (self.m_results.fade(), False)):
             painter.fillRect(SCREEN, G.QColor.fromRgbF(0.0, 0.0, 0.0, shade))
-            if over and self.m_letters.ready():
+            if over and self.m_letters.writes():
                 self.m_letters.paint(
                     painter, self.m_results.draw(), smooth=smooth)
-        if self.m_saving is not None and self.m_letters.ready():
+        if self.m_saving is not None and self.m_letters.writes():
             out = []                            # above the black (0x4F8D98)
             self.m_saving.draw(out)
             self.m_letters.paint(painter, out, smooth=smooth)

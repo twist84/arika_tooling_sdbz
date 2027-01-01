@@ -52,6 +52,7 @@ def _glyph(font, character):
     """Glyph number of a character; the map's pages are JIS rows.
 
     Nothing is in the nine rows before the kanji, and the map leaves them out.
+    The font of the arcade disc leaves out seven, and has narrow kana first.
     """
     if ord(character) < 0x80:
         return arika_ffon._char_to_glyph_id(font, character)
@@ -60,6 +61,8 @@ def _glyph(font, character):
         return 0
     row, cell = (value - 0xA0 for value in code)
     page = row if row < FIRST_KANJI else row - LEFT_OUT
+    if font.flags & arika_ffon.ARCADE_LETTERS:
+        page += 1 if row < FIRST_KANJI else 3
     slot = page * font.columns_per_page + cell
     return font.char_map[slot] if slot < len(font.char_map) else 0
 
@@ -99,6 +102,10 @@ class c_options_menu_view:
         except (KeyError, ValueError):
             self.m_errors.append(FONT_FILE)
         return tuple(dict.fromkeys(self.m_errors))
+
+    def writes(self):
+        """Has it a font? Pictures that are missing are left out."""
+        return self.m_font is not None
 
     def ready(self):
         return not self.m_errors

@@ -31,7 +31,7 @@ from arika.menu.menu_pcsx2_comparison import s_pcsx2_comparison_settings
 from arika.menu.menu_pcsx2_dialog import c_pcsx2_comparison_dialog
 from arika.formats import ffon as arika_ffon
 from arika.boot.boot_preview import c_boot_bar, find_movie
-from arika.formats import builds
+from arika.formats import arcade, builds
 from arika.screens.card_screens_preview import (
     SCREENS, SELECT_APP_ID, WISH_APP_ID, c_card_screens_bar, example_cards)
 from arika.screens.native_cards import c_fade
@@ -160,6 +160,9 @@ class c_menu_canvas(W.QWidget):
 
 
 FORCED = [stage for stage in PLACE_OF if stage]     # stages to choose from
+
+NO_MENUS = ('The arcade disc has no menus that could be shown. Press Fight to '
+            'play with its fighters and stages.')
 
 
 class c_menu_editor(W.QWidget):
@@ -849,11 +852,16 @@ class c_menu_editor(W.QWidget):
             data for name, data in virtual_files.items()
             if name.replace('\\', '/').lower().lstrip('/') == ICON), None)
         builds.use(virtual_files)
+        if builds.current() == builds.ARCADE:
+            virtual_files = arcade.as_later(virtual_files)
         self.m_sound.load(virtual_files)
         self.m_boot.load_archive_assets(virtual_files)
         self.m_fight.load_archive_assets(virtual_files)
         missing = (self.m_options.load_archive_assets(virtual_files) +
                    self.m_card_screens.load_archive_assets(virtual_files))
+        if builds.current() == builds.ARCADE:
+            self.m_texture_status.setText(NO_MENUS)
+            self.m_texture_status.show()
         self.m_canvas.update()
         return tuple(dict.fromkeys(missing))
 

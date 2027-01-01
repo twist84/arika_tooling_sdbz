@@ -19,7 +19,8 @@ from arika.formats.face_bake import resolve_faces
 from arika.fight.beams import JOINTS, LOOK, c_beam
 from arika.fight.blasts import OWN_SPIN, SPIN, SWELL, SWELLS, THROWERS, look
 from arika.formats.dat import container, tim2_rgba
-from arika.fight.effects import ADDS, CLEAR, DARKENS, SOLID
+from arika.formats import arcade
+from arika.fight.effects import ADDS, CLEAR, DARKENS, SOLID, arcade_name
 from arika.fight.fight_body import MIDDLE, turned
 from arika.fight.fight import c_eyes, fighter_file, stage_files
 from arika.fight.fight_flashes import MODEL, c_flashes
@@ -461,6 +462,7 @@ class c_fight_view:
                         number, skills.m_shared, skills.m_own))}))
             if name + '.mdl' in files
             for batch in self._model(files, name).m_batches}
+        self.m_squares = self._squares(files)
         self.m_eyes, self.m_seen = c_eyes(), fight.camera()
         self.m_bystanders = [
             (one, c_bystander_body(render, files, one.FILE, one.SUFFIX))
@@ -541,9 +543,11 @@ class c_fight_view:
                 key = self.m_area, name
                 if key not in self.m_copied:
                     meshes = self.m_stage.m_document['meshes']
-                    self.m_copied[key] = self.m_stage.mesh(next(
-                        index for index, mesh in enumerate(meshes)
-                        if mesh['name'] == name))
+                    found = [index for index, mesh in enumerate(meshes)
+                             if mesh['name'] == name]
+                    # The stages of the arcade disc have fewer pieces.
+                    self.m_copied[key] = self.m_stage.mesh(
+                        found[0]) if found else ()
                 world = matrix @ place_matrix(place, turn, size) @ facing
                 for batch in self.m_copied[key]:
                     self.m_renderer.draw(
@@ -579,6 +583,29 @@ class c_fight_view:
             document = build_gltf(parse_model(files[name + '.mdl']),
                                   texture_path=path)
         return c_actor(self.m_renderer, document.to_document())
+
+    def _squares(self, files):
+        """What the effects of the arcade disc copy: each a picture."""
+        out, pictures = {}, {
+            name.rsplit('/', 1)[-1][:-4]: data for name, data in files.items()
+            if name.startswith('eff/') and name.endswith('.pix')}
+        for data in files.values():
+            if data[:4] != arcade.MAGIC:
+                continue
+            for index, one in enumerate(arcade.parse_effect(data).elements):
+                picture = pictures.get(one.picture)
+                if picture is None:
+                    continue
+                part = container(picture)['chunks'][0]
+                width, height, pixels = tim2_rgba(picture[
+                    part['offset'] + 32:part['offset'] + part['size']])
+                corners = np.array(one.corners)
+                out[arcade_name(data, index)] = self.m_renderer.batch(
+                    corners[:, :3], corners[:, 3:] / one.cells,
+                    np.ones((4, 4)), np.array((0, 1, 2, 2, 1, 3)),
+                    self.m_renderer.texture(Image.frombytes(
+                        'RGBA', (width, height), bytes(pixels))))
+        return out
 
     def _streak(self, files):
         """0x2EC280: a band of 21 edges, clear at its old end."""
@@ -637,7 +664,8 @@ class c_fight_view:
         """The effects of hits and dust (0x38F490)."""
         facing = self._facing()
         for place, copy, model in self.m_flashes.copies():
-            batch = self.m_lights.get((model, copy.name))
+            batch = self.m_lights.get((model, copy.name)) or (
+                self.m_squares.get(copy.name))
             if batch is None:
                 continue
             at, size = place @ copy.matrix, np.linalg.norm(place[:3, 0])
