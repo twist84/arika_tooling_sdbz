@@ -23,9 +23,11 @@ def turned_away(places, ids, eye):
 
     Only they are drawn, by how they are before they grow (0x42E378).
     """
-    a, b, c = places[ids.reshape(-1, 3)].transpose(1, 0, 2)
-    (ax, ay, az), (bx, by, bz), (cx, cy, cz) = (
-        (b - a).T, (c - a).T, (eye - a).T)
+    one, two, three = ids.reshape(-1, 3).T
+    x, y, z = np.subtract(places, eye, dtype=places.dtype).T
+    cx, cy, cz = -x[one], -y[one], -z[one]
+    ax, ay, az = x[two] + cx, y[two] + cy, z[two] + cz
+    bx, by, bz = x[three] + cx, y[three] + cy, z[three] + cz
     return (ay * bz - az * by) * cx + (az * bx - ax * bz) * cy + (
         ax * by - ay * bx) * cz < 0
 
@@ -39,8 +41,14 @@ class c_outline:
             one = renderer.batch(batch['positions'], batch['uvs'],
                                  batch['colors'], batch['ids'],
                                  batch['texture'])
-            one.update(uvs=batch['uvs'], colors=batch['colors'])
+            one.update({name: batch[name] for name in (
+                'positions', 'uvs', 'colors', 'ids')})
             self.m_parts.append((batch, one))
+        if self.m_parts:
+            renderer.share([one for _batch, one in self.m_parts])
+        bent = [batch for batch in actor.m_batches if 'bones' in batch]
+        if bent:
+            renderer.share(bent)
 
     def draw(self, shown, matrix, world, eye, middle, size, color):
         """`world` is where the model is, `middle` where the fighter is."""
