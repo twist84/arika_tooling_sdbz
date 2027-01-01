@@ -3,7 +3,9 @@ use std::f64::consts::{PI, TAU};
 
 use crate::actor::{Actor, Channel};
 use crate::buttons::{HEAVY, LIGHT};
+use crate::mover::GROUND;
 
+mod held;
 mod shooting;
 mod struck;
 
@@ -18,15 +20,27 @@ const LEVELS: f64 = 6.0 * DEGREE;
 /// Of the super gauge.
 const FOR_SUPERS: i64 = 80;
 
+/// What shots start at: bones, by their number.
+const AT_FEET: i64 = 4;
+const MIDDLE: i64 = 5;
+const HEAD: i64 = 7;
+const LEFT_ARM: i64 = 11;
+const LEFT_HAND: i64 = 12;
+const RIGHT_ARM: i64 = 14;
+const RIGHT_HAND: i64 = 15;
+/// How long a record of a shot is.
+const RECORD: i64 = 72;
 /// Whether the move of that number is here.
 pub fn has(kind: i64) -> bool {
-    struck::has(kind) || shooting::has(kind)
+    struck::has(kind) || shooting::has(kind) || held::has(kind)
 }
 
 /// Play a move; those without a script stand there.
 pub async fn special<A: Actor>(one: A, kind: i64, heavy: bool) {
     if shooting::has(kind) {
         shooting::play(&one, kind, heavy).await;
+    } else if held::has(kind) {
+        held::play(&one, kind, heavy).await;
     } else {
         struck::play(&one, kind, heavy).await;
     }
@@ -35,6 +49,11 @@ pub async fn special<A: Actor>(one: A, kind: i64, heavy: bool) {
 /// What a move adds to the slots on the ground, or in the air.
 fn slot_of(one: &impl Actor, kind: i64) -> i64 {
     kind + if one.is_grounded() { 237 } else { 537 }
+}
+
+/// Which of four by stance and strength.
+fn by_stance(one: &impl Actor, heavy: bool) -> usize {
+    usize::from(heavy) + if one.stance() == GROUND { 0 } else { 2 }
 }
 
 /// 0x300E40, 0x300FD0: that way, slower by so much each frame.

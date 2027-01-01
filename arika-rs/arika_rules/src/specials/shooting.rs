@@ -1,22 +1,15 @@
 //! Moves that shoot, one shot or many, each on its own way from then on.
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-use super::{remainder, slot_of, Mash, BLOWS, DEGREE, FOR_SUPERS};
+use super::{
+    by_stance, remainder, slot_of, Mash, AT_FEET, BLOWS, DEGREE, FOR_SUPERS, HEAD, LEFT_ARM,
+    LEFT_HAND, MIDDLE, RECORD, RIGHT_ARM, RIGHT_HAND,
+};
 use crate::actor::{Actor, Channel, Shot, Sword, With, HURT_STATE};
 use crate::buttons::{DOWN, HEAVY, LIGHT, UP};
 use crate::mover::GROUND;
 use crate::script::frame;
 
-/// What shots start at: bones, by their number.
-const AT_FEET: i64 = 4;
-const MIDDLE: i64 = 5;
-const HEAD: i64 = 7;
-const LEFT_ARM: i64 = 11;
-const LEFT_HAND: i64 = 12;
-const RIGHT_ARM: i64 = 14;
-const RIGHT_HAND: i64 = 15;
-/// How long a record of a shot is.
-const RECORD: i64 = 72;
 /// How much earlier the last motion ends, by stance and strength: 0x4F81C8.
 const ENDS: [i64; 4] = [-2, -1, -4, -3];
 
@@ -54,11 +47,6 @@ pub async fn play<A: Actor>(one: &A, kind: i64, heavy: bool) {
         117 => barrier(one).await,
         _ => {}
     }
-}
-
-/// Which of four by stance and strength.
-fn by_stance(one: &impl Actor, heavy: bool) -> usize {
-    usize::from(heavy) + if one.stance() == GROUND { 0 } else { 2 }
 }
 
 /// Up and down turn who fires.
@@ -244,7 +232,7 @@ async fn final_flash(one: &impl Actor) {
                 let record = 0x4AD370 + RECORD * i64::from(golden);
                 let shot = Shot::new("c_ray", record, RIGHT_HAND).look("e02340");
                 let ray = one.throw(shot.level(level));
-                one.set_shot(&ray, "m_phase", fired);
+                one.set_shot(&ray, "m_phase", With::Whole(fired));
                 fired += 1;
                 one.sound(0, Channel::Own);
             }
@@ -878,7 +866,7 @@ async fn through(one: &impl Actor, heavy: bool) {
                 one.play(slot, 2, 0.02);
                 one.set_careful(false);
                 if let Some(seen) = &seen {
-                    one.set_shot(seen, "m_done", 1);
+                    one.set_shot(seen, "m_done", With::Is(true));
                 }
             } else if hit {
                 phase = 3;

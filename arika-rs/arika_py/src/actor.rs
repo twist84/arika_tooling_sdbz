@@ -40,6 +40,8 @@ impl Trouble {
 }
 
 const HIT: i64 = 36;
+/// The place of that among the colours of a fighter.
+const CHARGED: i64 = 4;
 
 /// A fighter, which does not live longer because of its script.
 pub struct Fighter {
@@ -205,6 +207,16 @@ impl Held {
     fn of(what: Bound<'_, PyAny>) -> Self {
         Self(Some(Arc::new(what.unbind())))
     }
+}
+
+/// As Python has it; a record by where it is.
+fn plain(py: Python<'_>, what: With) -> PyResult<Py<PyAny>> {
+    Ok(match what {
+        With::Whole(value) | With::Record(value) => value.into_pyobject(py)?.into_any().unbind(),
+        With::Part(value) => value.into_pyobject(py)?.into_any().unbind(),
+        With::Is(value) => value.into_pyobject(py)?.to_owned().into_any().unbind(),
+        With::Turns([x, y, z]) => (x, y, z).into_pyobject(py)?.into_any().unbind(),
+    })
 }
 
 impl Fighter {
@@ -1044,15 +1056,16 @@ impl Actor for Fighter {
     fn throw(&self, shot: Shot<Held>) -> Held {
         self.with(|who| {
             let (more, records) = (PyDict::new(who.py()), PyDict::new(who.py()));
-            more.set_item("look", shot.look)?;
+            if !shot.look.is_empty() {
+                more.set_item("look", shot.look)?;
+            }
             for (name, what) in shot.with {
-                match what {
-                    With::Whole(value) => more.set_item(name, value)?,
-                    With::Part(value) => more.set_item(name, value)?,
-                    With::Is(value) => more.set_item(name, value)?,
-                    With::Turns([x, y, z]) => more.set_item(name, (x, y, z))?,
-                    With::Record(at) => records.set_item(name, at)?,
-                }
+                let to = if matches!(what, With::Record(_)) {
+                    &records
+                } else {
+                    &more
+                };
+                to.set_item(name, plain(who.py(), what)?)?;
             }
             let hits = match shot.hits.and_then(|hits| hits.0) {
                 Some(hits) => hits.clone_ref(who.py()),
@@ -1065,8 +1078,40 @@ impl Actor for Fighter {
         })
     }
 
-    fn set_shot(&self, shot: &Held, name: &str, value: i64) {
-        self.held(shot, |shot| shot.setattr(name, value));
+    fn no_hits(&self) -> Held {
+        self.with(|who| Ok(Held::of(PyTuple::empty(who.py()).into_any())))
+    }
+
+    fn set_shot(&self, shot: &Held, name: &str, value: With) {
+        self.held(shot, |shot| shot.setattr(name, plain(shot.py(), value)?));
+    }
+
+    fn shot_is(&self, shot: &Held, name: &str) -> bool {
+        self.held(shot, |shot| shot.getattr(name)?.is_truthy())
+    }
+
+    fn tell_shot(&self, shot: &Held, what: &str) {
+        self.held(shot, |shot| shot.call_method0(what).map(|_| ()));
+    }
+
+    fn aim_shot(&self, shot: &Held, record: i64) -> (f64, f64) {
+        self.with(|who| match &shot.0 {
+            Some(shot) => {
+                let shot = shot.bind(who.py());
+                who.call_method1("aim_shot", (shot, record))?.extract()
+            }
+            None => Ok((0.0, 0.0)),
+        })
+    }
+
+    fn send_shot(&self, shot: &Held, record: i64, aimed: (f64, f64)) {
+        if let Some(shot) = &shot.0 {
+            self.with(|who| {
+                let shot = shot.bind(who.py());
+                who.call_method1("send_shot", (shot, record, aimed))
+                    .map(|_| ())
+            });
+        }
     }
 
     fn let_fly(&self, shot: &Held) {
@@ -1116,6 +1161,102 @@ impl Actor for Fighter {
     fn looks_angry(&self, comes: f64, stays: f64, goes: f64) {
         const ANGRY: i64 = 4;
         self.tell("makes", (ANGRY, comes, stays, goes));
+    }
+
+    fn round_ki(&self) {
+        self.set("m_ki", f64::from(self.ki() as f32));
+    }
+
+    fn boost(&self, which: usize, frames: i64) {
+        self.with(|who| who.getattr("m_boosts")?.set_item(which, frames));
+    }
+
+    fn has_parried(&self) -> bool {
+        self.get("m_parried")
+    }
+
+    fn set_armour(&self, kinds: i64) {
+        self.with(|who| {
+            let skills = who.getattr("m_skills")?;
+            skills.call_method1("armour", (kinds,)).map(|_| ())
+        });
+    }
+
+    fn held_near(&self) -> u32 {
+        self.get("m_buttons")
+    }
+
+    fn used_buttons(&self) -> u32 {
+        self.with(|who| {
+            let used = who.getattr("m_specials")?.getattr("m_used")?;
+            used.getattr("m_buttons")?.extract()
+        })
+    }
+
+    fn change_sword(&self) {
+        self.with(|who| who.getattr("m_sword")?.call_method0("change").map(|_| ()));
+    }
+
+    fn set_staff(&self, long: Option<f64>) {
+        self.set("m_staff", long);
+    }
+
+    fn set_arm(&self, bone: &str, angle: f64) {
+        self.with(|who| who.setattr("m_arm", (bone, angle)));
+    }
+
+    fn set_stretch(&self, long: f64) {
+        self.set("m_stretch", long);
+    }
+
+    fn has_bones(&self) -> bool {
+        self.with(|who| Ok(!who.getattr("m_reach")?.is_none()))
+    }
+
+    fn look_charged(&self, comes: f64, stays: f64, goes: f64) {
+        self.with(|who| {
+            let (tint, color) = (who.getattr("m_tint")?, (1.0, 0.5, 0.5, 1.0));
+            tint.call_method1("begin", (CHARGED, color, comes, stays, goes))
+                .map(|_| ())
+        });
+    }
+
+    fn look_plain(&self) {
+        self.with(|who| {
+            let tint = who.getattr("m_tint")?;
+            tint.call_method1("end", (CHARGED,)).map(|_| ())
+        });
+    }
+
+    fn was_once(&self) -> bool {
+        self.get("m_once")
+    }
+
+    fn set_once(&self) {
+        self.set("m_once", true);
+    }
+
+    fn set_gliding(&self, glides: bool) {
+        self.set("m_glides", glides);
+        self.set("m_open", glides);
+    }
+
+    fn flare_at(&self, effect: &str, place: Point, motion: Option<i64>) {
+        self.with(|who| {
+            let (flares, place) = (who.getattr("m_flares")?, PyList::new(who.py(), place)?);
+            match motion {
+                Some(motion) => flares.call_method1("append", ((effect, place, motion),)),
+                None => flares.call_method1("append", ((effect, place),)),
+            }
+            .map(|_| ())
+        });
+    }
+
+    fn random_below(&self, end: usize) -> usize {
+        self.with(|who| {
+            let random = who.py().import("random")?;
+            random.call_method1("randrange", (end,))?.extract()
+        })
     }
 }
 

@@ -13,6 +13,7 @@ pub const THROWN: i64 = 16;
 pub const LANDS: i64 = 17;
 pub const FLOORED: i64 = 22;
 pub const SENT_DOWN: i64 = 24;
+pub const SKIPS: i64 = 25;
 pub const BOUNCES: i64 = 27;
 
 pub struct Grip<A> {

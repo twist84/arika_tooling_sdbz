@@ -303,7 +303,14 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
 
     // Its shots.
     fn throw(&self, shot: Shot<Self::Held>) -> Self::Held;
-    fn set_shot(&self, shot: &Self::Held, name: &str, value: i64);
+    fn no_hits(&self) -> Self::Held;
+    fn set_shot(&self, shot: &Self::Held, name: &str, value: With);
+    fn shot_is(&self, shot: &Self::Held, name: &str) -> bool;
+    fn tell_shot(&self, shot: &Self::Held, what: &str);
+    /// Up or down and to the side, from a shot that is held to the opponent,
+    /// as far as a record lets it.
+    fn aim_shot(&self, shot: &Self::Held, record: i64) -> (f64, f64);
+    fn send_shot(&self, shot: &Self::Held, record: i64, aimed: (f64, f64));
     /// What grew in the hand goes off, if it is still there.
     fn let_fly(&self, shot: &Self::Held);
     /// The fist of 23 is this shot.
@@ -328,6 +335,10 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn pressed(&self, buttons: u32) -> u32;
     /// All that is held, with up and down as seen from far.
     fn held_from_far(&self) -> u32;
+    /// The same by where the opponent is, seen from near.
+    fn held_near(&self) -> u32;
+    /// Those that ended the command of its move.
+    fn used_buttons(&self) -> u32;
     /// For how many frames only ahead was held.
     fn forward(&self) -> i64;
     /// Count these buttons in their order from the next frame on. Of the lists
@@ -360,6 +371,10 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn weight(&self) -> i64;
     /// Of a beam that hit it.
     fn lean(&self) -> f64;
+    /// As exact as the original has it.
+    fn round_ki(&self);
+    /// For so many frames more power (0), or more speed (1).
+    fn boost(&self, which: usize, frames: i64);
     /// What its card gives for the next blast in a row that it caught.
     fn drains(&self, count: usize) -> i64;
     fn revives(&self) -> bool;
@@ -375,6 +390,9 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn set_ungrabbed(&self, frames: i64);
     fn set_slammed(&self);
     fn has_caught(&self) -> bool;
+    fn has_parried(&self) -> bool;
+    /// Against shots (1), blows (2), or nothing.
+    fn set_armour(&self, kinds: i64);
     fn forget_catch(&self);
     fn set_reaction(&self, kind: i64);
     fn set_no_way_out(&self, none: bool);
@@ -408,6 +426,7 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn flare(&self, effect: &str, bone: &str, offset: Point, motion: i64);
     /// An effect where the fighter is now.
     fn flash(&self, effect: &str);
+    fn flare_at(&self, effect: &str, place: Point, motion: Option<i64>);
     fn tell_dazed(&self, effect: i64);
     fn set_trails(&self, trails: bool);
     fn has_sword(&self) -> bool;
@@ -415,9 +434,26 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn has_other_sword(&self) -> bool;
     /// Once the motion is that far.
     fn sword(&self, what: Sword, frame: i64);
+    fn change_sword(&self);
     fn set_fan(&self, open: bool);
+    /// How long the staff in her hand is.
+    fn set_staff(&self, long: Option<f64>);
+    /// A bone, and how far it is raised, for this frame.
+    fn set_arm(&self, bone: &str, angle: f64);
+    fn set_stretch(&self, long: f64);
+    /// It is known where the bones are.
+    fn has_bones(&self) -> bool;
+    /// The colour of who is charged up: comes, stays, goes.
+    fn look_charged(&self, comes: f64, stays: f64, goes: f64);
+    fn look_plain(&self);
+    /// Done in this round already.
+    fn was_once(&self) -> bool;
+    fn set_once(&self);
+    /// It glides, and any special move may follow.
+    fn set_gliding(&self, glides: bool);
     /// The hand of 23 that flies: L or R, or none.
     fn set_hands_off(&self, which: &str);
     /// From 0 up to 1.
     fn random(&self) -> f64;
+    fn random_below(&self, end: usize) -> usize;
 }

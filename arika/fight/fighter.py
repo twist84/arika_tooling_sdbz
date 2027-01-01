@@ -32,6 +32,7 @@ from arika.fight.native_fight_data import (
     SAME_SWING, SHORT_JUMP, WIDE, JUMPS as JUMP_TABLE)
 from arika.fight.native_hit_data import (
     DAMAGE, DEFENCE, FIRST_ATTACK, HEALTH, HIT_SHAKES, HIT_SHAKING, STOPS, WEIGHT)
+from arika.fight.native_shot_data import RECORDS
 from arika.fight.native_sound_data import (
     BEATEN, BLOW_VOICES, COMMON, CRY, CUES, EFFECT, HIT_SOUNDS, OWN,
     OWN_HIT_SOUNDS, SILENT, SPARK, STILL, VOICE, WHISTLE, WHISTLE_BEFORE)
@@ -996,6 +997,12 @@ class c_fighter(c_gauged):
 
     def throw_shot(self, *shot):
         return throw_shot(self, *shot)
+
+    def aim_shot(self, shot, record):
+        return shot.aims(RECORDS[record].m_cone)
+
+    def send_shot(self, shot, record, aimed):
+        shot.throw(RECORDS[record], aimed)
 
     def waits_for_shots(self):
         """Whether anything that it threw before is left."""
