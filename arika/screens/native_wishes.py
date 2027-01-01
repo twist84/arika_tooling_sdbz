@@ -34,7 +34,9 @@ class c_wish_save:
     states: list = dataclasses.field(default_factory=lambda: [
         OPEN, OPEN, OPEN, SECRET, SECRET, OPEN, OPEN, OPEN, SECRET, SECRET,
         SECRET, SECRET])        # 0x381A60
-    dragons: int = 0                    # +0x10, opens King Kai's planet
+    # +0x10: how often the original game was finished, up to five, after which
+    # one may wish for King Kai's planet (0x381DB0).
+    finished: int = 0
     wishes: int = 0                     # +0x11, how many were granted
     fighters: set = dataclasses.field(
         default_factory=lambda: set(FIGHTERS) - {11, 26, 27, 28, 29, 30})
@@ -157,7 +159,7 @@ class c_wish_book:
                 not save.bits & bit, 150, 180, FIGHTERS[fighter],
                 FIGHTERS[fighter], told=(FIGHTERS[fighter],))
         add(5, 10, save.bits & 0x202 == 2, 153, 183)
-        add(5, 11, not save.bits & 0x400 and save.dragons >= 5, 151, 181)
+        add(5, 11, not save.bits & 0x400 and save.finished >= 5, 151, 181)
 
     def _teacher(self):
         """Another fighter whose move the card does not have yet."""

@@ -89,7 +89,7 @@ The editor takes a save under any name and leaves the name as it is.
 | Offset | What it is |
 | --- | --- |
 | `0x000` | version 7 |
-| `0x004` | of the wishes: bits, 12 states, dragons, how many (`0x5E8470`) |
+| `0x004` | of the wishes: bits, 12 states, how often the original game was finished, how many were granted (`0x5E8470`) |
 | `0x018` | difficulty 1, 3, 5 or 8; damage; time; rounds 0 to 2 for 1, 3 and 5; stage select |
 | `0x01D` | screen position x and y, upper and lower gauges, wallpaper; then 3 and 3, unknown |
 | `0x024` | ranking: 20 of 48 bytes: name 17, fighter, 12 digits with the last one first, rest unknown |
@@ -106,6 +106,10 @@ Whoever has a card in either slot is free as well (`0x405610`).
 Version 1, then 30 cards of 164 bytes (`0x5E3CE0`); `c_card` has the fields. A place
 without a card has the fighter -1, level 1 and a power of 1000 (`0x2C9E70`). Names are in
 code page 932, and what is behind their end is left over from before.
+
+`arika/screens/save_file.py` changes a save by hand, and `save_editor.py` is the window for
+it. Open: here nothing raises the count of how often the original game was finished
+(`0x381DB0`), which also marks the card with which that was done.
 
 ## How it was checked
 

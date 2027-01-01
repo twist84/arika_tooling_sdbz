@@ -104,7 +104,7 @@ def pack_settings(save):
     data = bytearray(save.get('kept') or fresh_bytes())
     settings, wishes = save['settings'], save['wishes']
     struct.pack_into('<I12sBB', data, WISHES, wishes.bits,
-                     bytes(wishes.states), wishes.dragons, wishes.wishes)
+                     bytes(wishes.states), wishes.finished, wishes.wishes)
     struct.pack_into(
         '<5b4bb', data, MATCH, DIFFICULTIES[settings['difficulty']],
         settings['damage'], settings['time'],
@@ -121,8 +121,7 @@ def pack_settings(save):
             data[at + 18 + place] = score // 10 ** place % 10
     freed, = struct.unpack_from('<I', data, FIGHTERS)
     for fighter, bits in FREED.items():
-        if fighter in wishes.fighters:
-            freed |= bits
+        freed = freed | bits if fighter in wishes.fighters else freed & ~bits
     struct.pack_into('<I', data, FIGHTERS, freed)
     for player, keys in enumerate(settings['keys']):
         struct.pack_into('<8H', data, BUTTONS + 16 * player, *(
@@ -141,7 +140,7 @@ def unpack_settings(data):
             '<I', SETTINGS_VERSION):
         raise c_damaged('settings of another version')
     settings, wishes = default_settings(), c_wish_save()
-    wishes.bits, states, wishes.dragons, wishes.wishes = struct.unpack_from(
+    wishes.bits, states, wishes.finished, wishes.wishes = struct.unpack_from(
         '<I12sBB', data, WISHES)
     wishes.states = list(states)
     (difficulty, settings['damage'], settings['time'], rounds,

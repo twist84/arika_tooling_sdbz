@@ -61,7 +61,7 @@ class c_native_wishes(options.c_native_options):
         self.m_flags = flags
         ee.write_int(SAVE, save.bits, 4)
         ee.write(SAVE + 4, bytes(save.states))
-        ee.write(SAVE + 16, bytes((save.dragons, save.wishes)))
+        ee.write(SAVE + 16, bytes((save.finished, save.wishes)))
         ee.call(BUILD, self.m_card)
         self.m_wish_manager = self._allocate(0x20)
         ee.call(MANAGER, self.m_wish_manager)
@@ -111,7 +111,7 @@ class c_native_wishes(options.c_native_options):
 
 
 def pack_save(save):
-    return (save.bits, save.states, save.dragons, save.wishes,
+    return (save.bits, save.states, save.finished, save.wishes,
             save.fighters & set(FREE))
 
 
@@ -189,7 +189,7 @@ def random_case(seed):
         card.wishes = bytes(states(19))
     save = c_wish_save()
     save.wishes = chooser.choice((0, 1, 2, 7, 9, 12, MOST_WISHES))
-    save.dragons = chooser.choice((0, 5))
+    save.finished = chooser.choice((0, 5))
     save.bits = chooser.randrange(0x800)
     if chooser.random() < 0.7:
         save.states = states(12)

@@ -44,7 +44,7 @@ def a_save(seed=1):
                     se_volume=3, voice_volume=7, auto_save=0,
                     position=[-4, 7], layout=[4, -2])
     settings['keys'][1].update(button_0=9, button_5=5, vibration=0)
-    wishes.bits, wishes.dragons, wishes.wishes = 0x3F0, 2, 11
+    wishes.bits, wishes.finished, wishes.wishes = 0x3F0, 2, 11
     wishes.states = [chooser.randrange(5) for _index in range(12)]
     wishes.fighters |= {11, 29}
     return dict(settings=settings, wishes=wishes,
