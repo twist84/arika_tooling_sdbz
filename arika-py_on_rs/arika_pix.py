@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Super Dragon Ball Z FPIX texture container and XPIX/TIM2 chunk parser."""
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import struct
 import sys
 
-import arika_dat as archive
 
 
 MAGIC_FPIX = b"FPIX"

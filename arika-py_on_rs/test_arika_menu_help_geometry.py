@@ -4,7 +4,6 @@ Measurements are approximate pixel picks from the two user-provided
 screenshots, NOT recovered ELF help-frame offsets. Do not bundle the
 original screenshots or game art with these numeric regressions.
 """
-import math
 import unittest
 
 from arika_menu_help_geometry import (

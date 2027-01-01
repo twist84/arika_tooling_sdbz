@@ -14,7 +14,7 @@ from arika_native_stage_break_effects import (
     verify_native_stage_break_effects_elf,
 )
 from arika_native_stage_break_runtime import (
-    LIFE, c_native_random, c_native_stage_debris, c_native_stage_shake,
+    LIFE, c_native_random, c_native_stage_shake,
 )
 from arika_native_stage_debris_motion import (
     LEAVES, SOLID, create_native_stage_debris, debris_piece_names,

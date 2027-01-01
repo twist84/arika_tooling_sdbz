@@ -26,7 +26,7 @@ from arika_native_summoning import c_native_summoning_screen
 from arika_native_wish_menu import TEXTURES as WISH_TEXTURES
 from arika_native_wish_scene import c_native_wish_scene
 from arika_native_wishes import c_wish_book
-from arika_options_menu_preview import KEYS, SCREEN, c_options_menu_view
+from arika_options_menu_preview import KEYS, c_options_menu_view
 from arika_stands_view import c_stands_view
 from arika_wish_stage import c_wish_stage
 from arika_wish_view import (

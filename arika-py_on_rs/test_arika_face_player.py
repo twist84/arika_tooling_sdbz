@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-import arika_faces as faces
 import arika_models as models
 from arika_face_player import c_face_player, sample_program, f32
 from arika_face_bake import resolve_faces,bake_gltf

@@ -6,7 +6,7 @@ opponent does what the pages of the pause menu tell (0x407D60 and others), or
 is played by somebody.
 """
 from arika_computer import (
-    CAREFUL_FOR, GUARDED, GUARDS, HELD, HIT, UP_AGAIN, c_computer)
+    GUARDED, GUARDS, HELD, HIT, UP_AGAIN, c_computer)
 from arika_crates import crates
 from arika_native_computer_data import ESCAPES, RISES
 from arika_native_options_data import WHITE

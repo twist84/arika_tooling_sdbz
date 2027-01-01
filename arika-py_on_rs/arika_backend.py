@@ -7,7 +7,6 @@ No silent pure-Python fallback: if the library is missing, importing fails.
 """
 import ctypes
 import json
-import os
 import sys
 import weakref
 from pathlib import Path

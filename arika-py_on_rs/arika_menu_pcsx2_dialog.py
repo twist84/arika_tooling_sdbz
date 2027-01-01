@@ -4,7 +4,7 @@ Only supersampling and a broad nearest/linear texture filter have a Qt
 preview effect. All other controls describe the PCSX2 reference session
 and are intentionally NOT portrayed as emulated GS/renderer switches.
 """
-from PySide6 import QtCore as C, QtWidgets as W
+from PySide6 import QtWidgets as W
 
 from arika_menu_pcsx2_comparison import (
     ANISOTROPIC_FILTERS, BLENDING_MODES, DITHERING_MODES,

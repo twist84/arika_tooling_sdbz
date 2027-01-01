@@ -9,8 +9,8 @@ from pathlib import Path
 import unittest
 
 from arika_menu_runtime import c_menu_runtime
-from arika_menu_banner import draw_banner, initialize_banner, step_banner
-from arika_menu_small import initialize_small, step_small, draw_small
+from arika_menu_banner import draw_banner, step_banner
+from arika_menu_small import draw_small
 from arika_menu_tiles import tile_draw
 
 

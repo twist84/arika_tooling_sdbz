@@ -11,7 +11,7 @@ import tempfile
 import wave
 
 import arika_backend as backend
-from arika_audio import (HEADER, INTERLEAVE, COEFFICIENTS, ams_channels,
+from arika_audio import (HEADER, INTERLEAVE, ams_channels,
                          ase_samples, decode_adpcm, sample_rate)
 from arika_dat import asset_path
 

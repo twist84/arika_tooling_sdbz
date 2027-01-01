@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from arika_models import c_gltf
 from arika_import import c_gltf_reader
-from arika_scene_characters import EXAMPLE_CHARACTER,bake_character,load_character,merge_character
+from arika_scene_characters import EXAMPLE_CHARACTER,load_character,merge_character
 from arika_scene_project import c_scene_project
 from arika_scene_state import node_state
 

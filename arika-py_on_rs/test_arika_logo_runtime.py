@@ -1,6 +1,5 @@
 """Deterministic CAppLogoMain state machine tests, no copyrighted game data."""
 import json
-import math
 import os
 from pathlib import Path
 import struct
@@ -10,7 +9,7 @@ import tempfile
 import unittest
 
 from arika_logo_runtime import (
-    c_logo_runtime, ELF_SHA256, LOGO_DURATION, LOOP_PAUSE,
+    c_logo_runtime, LOGO_DURATION, LOOP_PAUSE,
     LOOP_PAUSE_BITS, verify_logo_elf,
 )
 

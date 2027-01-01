@@ -8,11 +8,9 @@ the global -0xFD4($gp) exit flag are explicit diagnostic inputs.
 Calls are trace entries, NOT executed in the host editor.
 """
 import hashlib
-import struct
 
 from arika_app_registry import (
-    DEMO_MAIN_CHILD_CHOICES, DEMO_MAIN_CHOICE_SITES, APP_CHILD_REQUEST,
-    APP_TRANSITION_REQUEST, resolve_app, _word,
+    DEMO_MAIN_CHILD_CHOICES, DEMO_MAIN_CHOICE_SITES, resolve_app, _word,
 )
 from arika_logo_runtime import ELF_SHA256
 

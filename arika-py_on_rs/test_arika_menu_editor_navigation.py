@@ -193,7 +193,6 @@ class MenuEditorNavigationTests(unittest.TestCase):
         editor.m_timer.stop()
 
     def test_presentation_mode_changes_display_only(self):
-        from PySide6 import QtCore as C, QtGui as G
         editor = self.m_editor
         self.assertEqual(editor.m_presentation, 'tv_4_3')
         self.assertEqual(editor.presentation_height(), 384)
@@ -350,7 +349,7 @@ class MenuEditorNavigationTests(unittest.TestCase):
 
     def test_native_help_entry_exit_phases_reposition_frame_and_gate_text(self):
         from unittest.mock import patch
-        from PySide6 import QtCore as C, QtGui as G
+        from PySide6 import QtGui as G
         from arika_menu_help_lifecycle import start_help, exit_help, step_help
 
         editor = self.m_editor

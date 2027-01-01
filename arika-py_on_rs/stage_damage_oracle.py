@@ -13,7 +13,6 @@ import hashlib
 import json
 from pathlib import Path
 import random
-import struct
 
 from arika_native_stage_controls import ELF_BIAS, ELF_SHA256, INITIAL_MASK
 from arika_native_stage_damage import DAMAGE_FUNCTION, STAGE_RESET_FUNCTION

@@ -8,7 +8,7 @@ GS or application-switch subsystems.
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
 from arika_logo_preview import decode_logo_texture
-from arika_app_registry import title_handoff_request, resolve_app
+from arika_app_registry import title_handoff_request
 from arika_title_runtime import (
     TITLE_RESOURCE, TITLE_SOURCE_RECT, TITLE_DEST_RECT, c_title_runtime,
 )

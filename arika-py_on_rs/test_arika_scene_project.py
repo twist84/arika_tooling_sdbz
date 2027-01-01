@@ -179,8 +179,6 @@ class SceneProjectTests(unittest.TestCase):
 
     def test_audio_import_ase_and_ams(self):
         import struct
-        from array import array
-        import arika_audio as audio
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);obj=self.project(root)
             # ASE bank with one sample

@@ -9,7 +9,7 @@ STG and glTF data are never changed.
 """
 
 from arika_native_stage_controls import (
-    INITIAL_MASK, _descendants, inspect_native_initial_stage_state,
+    INITIAL_MASK, inspect_native_initial_stage_state,
     native_stage_preview_hidden_nodes,
 )
 from arika_native_stage_damage import (

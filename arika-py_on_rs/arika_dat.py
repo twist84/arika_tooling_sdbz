@@ -3,12 +3,10 @@
 import argparse
 import binascii
 import csv
-import fnmatch
 import json
 from pathlib import Path, PurePosixPath
 import struct
 import sys
-import tempfile
 import zlib
 
 import arika_backend as backend

@@ -12,7 +12,7 @@ from arika_native_stage_break_runtime import (
     _nonzero, _rotate, _single, _unrotate, quaternion_matrix,
     quaternion_product, turn_piece)
 from arika_native_stage_debris_motion import (
-    JITTER, QUARTER_TURN, REST_SPEED, _aimed, _c_native_debris, _flat_direction)
+    QUARTER_TURN, REST_SPEED, _aimed, _c_native_debris, _flat_direction)
 
 TILT_ANGLE = 1.400796  # how far bins and the capsule building tip over
 SLERP_LIMIT = 0.001

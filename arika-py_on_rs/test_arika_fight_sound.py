@@ -332,7 +332,7 @@ class c_original_tests(unittest.TestCase):
                 self.assertIn(name.encode() + b'.ams\0', entry)
 
     def test_the_referee(self):
-        from rounds_oracle import OBJECT, c_native_screen
+        from rounds_oracle import c_native_screen
         for what, values in ((ROUND, (0, 1, 2, 3, FINAL)), (KNOCKOUT, (0,)),
                              (DRAW, (0,)), (PERFECT, (0,)), (TIME_UP, (0,))):
             for value in values:

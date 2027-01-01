@@ -1,6 +1,5 @@
 """Deterministic 47-ID registry/graph checks; exact ELF oracle is opt-in."""
 import copy
-import json
 import os
 from pathlib import Path
 import unittest

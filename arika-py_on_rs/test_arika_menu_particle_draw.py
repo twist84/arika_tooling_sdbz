@@ -5,10 +5,9 @@ The sprite vtable +0x10 (GS draw) is captured, not emulated.
 """
 import json
 from pathlib import Path
-import struct
 import unittest
 
-from arika_menu_particles import c_dragon_particle_pool, f32
+from arika_menu_particles import c_dragon_particle_pool
 from menu_strip_oracle import c_strip_oracle, bits
 
 

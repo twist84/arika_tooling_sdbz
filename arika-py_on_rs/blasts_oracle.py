@@ -14,7 +14,7 @@ import numpy as np
 from arika_blasts import (
     FADES, FLASHES, FLIES, GONE, WAITS, c_blast, c_flash)
 from arika_beams import (
-    ENDS, FLIES as BEAMS, HITS, c_beam, c_beam_kind)
+    ENDS, FLIES as BEAMS, HITS, c_beam)
 from arika_shots import (
     ENDS as SHOT_ENDS, FADES as SHOT_FADES, FLIES as SHOT_FLIES,
     GONE as SHOT_GONE, HITS as SHOT_HITS, c_bomb, c_called, c_charged,

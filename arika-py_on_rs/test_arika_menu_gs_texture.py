@@ -11,8 +11,8 @@ import unittest
 from pathlib import Path
 
 from arika_menu_gs_texture import (
-    GS_TEXTURE_ADDRESSES, GS_TEXA, GS_TEX0_1, GS_TEX1_1,
-    GS_CLAMP_1, GS_MIPTBP1_1, GS_MIPTBP2_1,
+    GS_TEXTURE_ADDRESSES, GS_TEXA, GS_TEX1_1,
+    GS_CLAMP_1, GS_MIPTBP2_1,
     ELF_DESCRIPTOR_TABLE, ELF_PACKET_TEMPLATE, parse_native_texture_record,
     texture_register_writes, texture_gif_ad_packet,
     decode_texture_gif_ad_packet, decode_tex0, decode_tex1, decode_texa,

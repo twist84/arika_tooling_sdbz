@@ -8,7 +8,7 @@ import struct
 from arika_actions import c_elf_reader,REFERENCE_SHA256
 from arika_action_clock import startup_control
 from arika_action_player import c_action_player
-from arika_clock import c_native_clock,DIRTY
+from arika_clock import c_native_clock
 from arika_face_player import f32
 from arika_import import write_output
 from validate_native_clock import native_step,native_blend_weight

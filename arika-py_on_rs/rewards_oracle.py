@@ -10,7 +10,7 @@ import random
 import struct
 
 from arika_rewards import c_record, reward, reward_both
-from native_app_oracle import CARD_SIZE, PLAYER_SIZE, PLAYERS, c_native_app
+from native_app_oracle import CARD_SIZE, PLAYERS, c_native_app
 from select_oracle import (
     DEFAULT_OPTIONS, FIRST_PLAYER, RESET_PLAYERS, SECOND_PLAYER, SET_OPTIONS)
 from summoning_oracle import NEW_SAVE, TEXTS, random_card

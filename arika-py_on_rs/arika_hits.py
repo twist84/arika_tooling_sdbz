@@ -6,7 +6,6 @@ them (0x2AC930, 0x2ADCE0, 0x1CF410). See `research/NATIVE_FIGHT_HITS.md`.
 import math
 import struct
 
-import numpy as np
 
 # The bones that a number means (0x49FBD0 and 0x1CF410).
 BONES = ('Head', 'Chest', 'HipBone', 'LBicep', 'LForearm', 'LHand', 'RBicep',

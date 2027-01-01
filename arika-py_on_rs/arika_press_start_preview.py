@@ -6,7 +6,7 @@ references rather than replacements for unsupported native GS operations.
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
 from arika_press_start_runtime import (
-    PRESS_START_APP_ID, PRESS_START_UPDATE, PRESS_START_BUTTON_BIT,
+    PRESS_START_APP_ID, PRESS_START_BUTTON_BIT,
     PHASE_WAIT_FOR_START, c_press_start_runtime,
 )
 from arika_app_registry import resolve_app

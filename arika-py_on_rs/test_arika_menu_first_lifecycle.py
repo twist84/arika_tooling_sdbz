@@ -8,7 +8,7 @@ from pathlib import Path
 import unittest
 
 from arika_menu_children import (
-    initialize_child, start_first, exit_first, emphasize_first, step_first,
+    initialize_child, start_first, exit_first, step_first,
     first_offset, draw_first_strip, translate_first_geometry,
 )
 from test_arika_menu_banner import c_banner_oracle

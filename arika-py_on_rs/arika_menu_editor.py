@@ -1,7 +1,5 @@
 """Native 2D preview/editor for the recovered Super Dragon Ball Z menu."""
-import base64
 import json
-import math
 import re
 from pathlib import Path
 

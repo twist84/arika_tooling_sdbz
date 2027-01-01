@@ -12,7 +12,7 @@ import numpy as np
 import arika_fighter as fight
 import arika_native_hit_data as data
 from arika_fighter import (
-    AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves)
+    AHEAD, BACK, DOWN, GUARD, JUMP, LIGHT, UP, c_fighter, c_moves)
 from arika_hits import c_hit, c_hits, touch
 from arika_stage_walls import c_stop
 

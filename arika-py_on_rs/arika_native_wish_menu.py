@@ -9,7 +9,7 @@ import math
 
 from arika_native_options_data import WHITE
 from arika_native_options_menu import (
-    CENTRE, CLOSING, FONT_CELL, HIDDEN, OPENING, SHOWN, _c_manager, _c_window,
+    CENTRE, CLOSING, HIDDEN, OPENING, SHOWN, _c_manager, _c_window,
     _follow, sprite)
 from arika_native_wish_data import TEXTS
 from arika_native_wishes import CLOSED, GENRES, NEW, OPEN, SECRET

@@ -11,7 +11,7 @@ import arika_fighter_reactions as reactions
 import arika_fighter_throws as throws
 import arika_native_fight_data as data
 from arika_fighter import (
-    AHEAD, ATTACK, BACK, FALL, GUARD, HEAVY, HOVERING, JUMP, LIGHT, RECOVER,
+    ATTACK, BACK, FALL, GUARD, HEAVY, JUMP, LIGHT, RECOVER,
     STAND, c_fighter, c_moves, step_match)
 from arika_fighter_throws import GRABS, HELD, THROWS
 from test_arika_hits import a_hit, c_lengths

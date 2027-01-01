@@ -9,7 +9,6 @@ Several families add velocity once per update, so the game's own frame rate sets
 their real speed. The water of a fire hydrant moves in matches only.
 """
 import base64
-import math
 
 import numpy as np
 

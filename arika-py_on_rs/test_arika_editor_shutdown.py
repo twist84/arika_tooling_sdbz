@@ -37,7 +37,7 @@ class EditorShutdownTests(unittest.TestCase):
         self.assertFalse(any('QLayout::addChildLayout' in warning for warning in warnings), warnings)
 
     def test_filter_handles_deleted_tree_wrapper_during_shutdown(self):
-        from PySide6 import QtCore as C,QtWidgets as W
+        from PySide6 import QtCore as C
         import shiboken6
         from arika_editor import c_outliner_pinned_columns,c_outliner_tree
 

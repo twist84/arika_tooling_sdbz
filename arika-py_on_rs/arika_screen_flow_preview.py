@@ -11,7 +11,7 @@ from PySide6 import QtCore as C, QtWidgets as W
 from arika_app_registry import title_handoff_request
 from arika_native_ee_trace import load_native_ee_trace
 from arika_screen_flow import (
-    SCREEN_SEQUENCE, SCREEN_TAB_ORDER, SCREEN_LABELS,
+    SCREEN_TAB_ORDER, SCREEN_LABELS,
     native_view_request, observed_screen_completion, screen_step,
 )
 

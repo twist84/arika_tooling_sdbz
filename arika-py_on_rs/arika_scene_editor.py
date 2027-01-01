@@ -1,25 +1,19 @@
 #!/usr/bin/env python3
 """Lightweight Qt/WebGPU stage editor with textured material previews."""
 import base64
-import copy
-import io
-import json
 import math
 from pathlib import Path
 import random
 import sys
-from PIL import Image
 from PySide6 import QtCore as C,QtGui as G,QtWidgets as W
 from rendercanvas.qt import QRenderWidget
 from arika_webgpu import c_webgpu_renderer,DEFAULT_BACKGROUND,camera_matrix
-from arika_gizmo import (gizmo_geometry,rotate_euler_local_axis,
-    quaternion_from_axis_angle,quaternion_from_matrix,quaternion_inverse,
+from arika_gizmo import (gizmo_geometry,quaternion_from_axis_angle,quaternion_from_matrix,quaternion_inverse,
     quaternion_multiply,quaternion_to_euler)
 from arika_scene_project import c_scene_project,material_preview_document
 from arika_editor_settings import c_editor_settings
 from arika_window_layout import CENTRE_MINIMUM,reset_docks,scrolling
-from arika_import import c_gltf_reader
-from arika_models import identity,local_matrix,multiply
+from arika_models import local_matrix,multiply
 from arika_animation_preview import c_animation_preview
 from arika_scene_state import node_state,hidden_nodes,selection_nodes,transform_locks
 from arika_native_stage_state_switch import (
