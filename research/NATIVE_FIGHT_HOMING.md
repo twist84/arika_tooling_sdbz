@@ -44,6 +44,8 @@ than 4 on a wall break it off.
 
 ## Own versions
 
-24 and 25 may go on from the light one into a special move (`0x32AC90`), which is
-not played yet. 12 and 27 draw their swords for the heavy one (`0x2E80C0`): the
+24 and 25 go on from the light one into their leap with a kick (moves 49 and 44;
+`0x32AC90`): it has to hit unguarded (`0x32AEA0`), and light has to be pressed
+while both stand still after it. The computer's chance of one half to do so
+(`0x32AE04`) is not here. 12 and 27 draw their swords for the heavy one (`0x2E80C0`): the
 streak comes at frame 4 of the blow, goes at 18, and the sword at 33.

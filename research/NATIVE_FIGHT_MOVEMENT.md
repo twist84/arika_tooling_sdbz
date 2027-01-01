@@ -88,7 +88,7 @@ walking, guarding, crouching and in the air, not from a dash. An air dash ends
 hovering, or falling when no ki is left.
 
 The guard (`0x1DFA30`) holds as long as its button, and turns to the opponent
-only when it begins. What it does against a hit is not played yet.
+only when it begins. What it does against a hit is in `NATIVE_FIGHT_HITS.md`.
 
 In a jump one hovers from the seventh frame on by pressing jump or guard, with
 any ki left. Hovering costs 0.14 ki a frame, walks 1.8 times as fast as the
@@ -131,8 +131,9 @@ the heavy one of 12.
 Some do more than follow the table (`arika/fight/fighter_attacks.py`):
 
 - Goku leaps over the opponent (`0x31A1D8`), and with heavy kicks on the way
-  down. The game also turns his body over (`0x31A390`), as in the leap of 26;
-  that is not drawn yet.
+  down. His body turns over by 24 degrees a frame (`0x31A390`), on top of the
+  motion, which only holds him curled up. 26 turns by 17.1 in his leap
+  (`0x35CCBC`). Both are upright again when they strike, land or are hit.
 - 9 and 11 appear 30 further on (light, heavy, heavy; `0x2D7858`), and their
   heavy blow after a dash waits while heavy is held (`0x2D7CB0`).
 - 12 leaps at the opponent, up to 30 degrees aside, up or down (`0x2EA210`), and
@@ -161,8 +162,8 @@ Every class sets its model up in virtual `0x118`. It hides what belongs to
 special moves: the lump of flesh of 26 (`0x35C370`), the long tail of 22
 (`0x2EDEF0`), the second sword of 27 (`0x360E20`), the weapons of 10 and 23.
 
-Fighter 4 may go on from its heavy string into state 54 (`0x321574`) with light;
-that state is not played yet.
+Fighter 4 may go on from its heavy string with light (`0x321574`): from frame 16
+of the second blow on, it vanishes as in its afterimage move (34, `0x4A2E38`).
 
 ## The floor
 
