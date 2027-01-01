@@ -37,6 +37,7 @@ from arika_stage_break_preview import c_stage_break_preview
 from arika_ruin import STAGE as RUIN, flow, flows, layouts
 from arika_stage_areas import AREAS, MODEL as EDGE_MODEL
 from arika_stages import build_stage_gltf, parse_stg
+from arika_shot_blend import color, way
 from arika_sight import c_sight
 from arika_shots import (
     c_whip, flares, model as shot_model, models as shot_models)
@@ -559,7 +560,7 @@ class c_fight_view:
         spin = [0.0, 0.0, 0.0, math.cos(turn / 2)]
         spin[axis] = math.sin(turn / 2)
         self.m_renderer.draw(batch, place @ place_matrix(where, spin, size),
-                             (1, 1, 1, clear), 'light', 0.0)
+                             (1, 1, 1, clear), flash.m_way, 0.0)
 
     def _draw_beams(self, matrix):
         """0x3B2CB0: the head, and a body that bends with the joints."""
@@ -603,7 +604,7 @@ class c_fight_view:
                 self.m_renderer.draw(
                     batch, matrix if 'bones' in batch else matrix @ (
                         actor.m_worlds[batch['node']]),
-                    (1, 1, 1, 1), 'light', 0.0)
+                    (1, 1, 1, 1), way(whip, batch['name']), 0.0)
 
     def _draw_gathering(self, matrix, whip):
         """0x32AF70: it beats at the hand while the whip is charged."""
@@ -628,7 +629,6 @@ class c_fight_view:
         if getattr(shot, 'UPRIGHT', False):         # ahead becomes up
             place = place @ place_matrix((0, 0, 0), (
                 -math.sqrt(0.5), 0, 0, math.sqrt(0.5)))
-        tint = getattr(shot, 'tint', lambda _name: (1.0, 1.0, 1.0))
         for batch in actor.m_batches:
             if not shot.shows(batch['name']):
                 continue
@@ -636,10 +636,11 @@ class c_fight_view:
                 up, ahead = ahead if isinstance(ahead, tuple) else (0, ahead)
                 part = place_matrix((0, 0, 0), (
                     0, 0, math.sin(turn / 2), math.cos(turn / 2)), size)
+                *tint, strong = color(shot, batch['name'])
                 self._draw_part(matrix, place @ place_matrix(
                     (0, up, ahead)) @ actor.m_worlds[batch['node']] @ part,
-                    batch, (*tint(batch['name']), clear * max(
-                        0.0, shot.m_shown)), getattr(shot, 'm_how', 'light'))
+                    batch, (*tint, strong * clear * max(0.0, shot.m_shown)),
+                    way(shot, batch['name']))
 
     def _draw_part(self, matrix, world, batch, color, how='light'):
         if batch['name'].startswith('Bl'):          # always seen from ahead
@@ -661,7 +662,7 @@ class c_fight_view:
             for batch in ball.m_batches:
                 if not batch['name'].startswith('Fi'):
                     self.m_renderer.draw(batch, core @ ball.m_worlds[
-                        batch['node']], color, 'light', 0.0)
+                        batch['node']], color, blast.way(batch['name']), 0.0)
         self._draw_beams(matrix)
         for flash in self.m_fight.m_blasts.m_flashes:
             ball = self.m_shots.get(flash.m_look) or self.m_balls.get(
@@ -677,7 +678,7 @@ class c_fight_view:
                     self.m_renderer.draw(batch, place @ place_matrix(
                         (0, 0, ahead), (0, 0, math.sin(turn / 2),
                                         math.cos(turn / 2)), size),
-                        (1, 1, 1, flash.m_shown), 'light', 0.0)
+                        (1, 1, 1, flash.m_shown), flash.m_way, 0.0)
 
     @staticmethod
     def _part(document):

@@ -91,6 +91,7 @@ class c_mouth_tests(unittest.TestCase):
 class c_look_tests(unittest.TestCase):
     def test_the_spirit_bomb_shines_golden(self):
         ball = c_spirit.__new__(c_spirit)
+        ball.m_phase = ball.HELD
         self.assertEqual(ball.tint('BlAB'), (1.0, 1.0, 1.0))
         self.assertEqual(ball.tint('BlBA'), (0.7451, 0.5451, 0.0))
         self.assertEqual([size for _ahead, _turn, size, _clear in ball.seen(

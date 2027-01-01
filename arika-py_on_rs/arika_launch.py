@@ -6,9 +6,12 @@ See `research/NATIVE_FIGHT_BLASTS.md`.
 """
 import math
 
+from arika_shot_blend import ADDS, TAKES
+
 X, Y, Z = range(3)
 STILL = Z, 0.0
 PLAIN = 0, 1, 11, 12                        # these four do the same
+DARK = 12                                   # but this takes light (0x2BC4B0)
 
 
 def _burst(name, age):
@@ -124,6 +127,7 @@ class c_launch:
         self.m_pitch, self.m_yaw, self.m_age = shot.m_pitch, shot.m_yaw, 0
         self.m_lights = RECORDS.get(shot.m_data.m_at)
         self.m_lasts = lasts(self.m_lights)
+        self.m_way = TAKES if self.m_lights == DARK else ADDS
 
     def seen(self, name):
         return pose(self.m_lights, name, self.m_age)

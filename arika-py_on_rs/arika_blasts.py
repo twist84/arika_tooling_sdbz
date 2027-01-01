@@ -12,6 +12,7 @@ import numpy as np
 from arika_beams import BONES, FLIES as BEAMS, GONE as OVER, c_beam
 from arika_launch import c_launch
 from arika_native_sound_data import LANDS, SPARK
+from arika_shot_blend import ADDS, TAKES, way_of
 from arika_shots import c_shot, follow
 
 FLIES, WAITS, FADES, GONE = 'flies', 'waits', 'fades', 'gone'
@@ -100,6 +101,7 @@ class c_flash:
         self.m_place = np.array(blast.m_place)
         self.m_pitch, self.m_yaw = blast.m_pitch, blast.m_yaw
         self.m_age = 0
+        self.m_way = TAKES if blast.m_kind == 'piccolo' else ADDS   # 0x2BC4B0
 
     @property
     def m_shown(self):
@@ -141,6 +143,11 @@ class c_mouth(c_flash):
 
 class c_blast:
     """One of them. `hits` are those of the motion that threw it."""
+
+    def way(self, name):
+        """That of 3 is the one of its special move (0x31FA60)."""
+        return way_of('c_spit' if self.m_kind == 'piccolo' else 'c_shot',
+                      name)
 
     def __init__(self, owner, heavy, place, hits):
         number = owner.m_moves.m_number

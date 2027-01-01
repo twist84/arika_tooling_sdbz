@@ -284,10 +284,6 @@ class c_shot:
         """How far ahead of its place a part of its model is seen."""
         return (0.0,)
 
-    def tint(self, _name):
-        """The color of a part of its model."""
-        return 1.0, 1.0, 1.0
-
     def seen(self, name):
         """How far ahead, turned, how large and how clear, for each copy."""
         part = self.part(name)
@@ -925,7 +921,10 @@ class c_drill(c_shot):
 
 
 class c_spit(c_shot):
-    """0x3B9000: out of the mouth, up at an angle."""
+    """0x3B9000, 0x3B9C20: out of the mouth, up at an angle."""
+
+    def shows(self, name):
+        return name == ('HdBA' if self.m_began == 2 else 'HdAA')
 
     def start(self, place):
         super().start(place)
@@ -2177,6 +2176,9 @@ class c_flash_down(c_shot):
         super().__init__(*arguments, **more)
         self.m_burst = burst
 
+    def shows(self, name):
+        return name in ('HdAA', 'HdAB')
+
     def rise(self):
         return self.m_level
 
@@ -2195,6 +2197,9 @@ class c_flash_down(c_shot):
 class c_crater(c_field):
     """0x3ABC10: the burst of a shot that went into the floor."""
     STAYS, m_rises = True, None
+
+    def shows(self, name):
+        return name in ('HdBA', 'HdBB', 'BlAA', 'BlAB')
 
     def rise(self):
         return self.m_level
@@ -2698,6 +2703,7 @@ class c_spirit(c_shot):
     HELD, THROWN, LEFT, SEEN = 0, 1, 2, 'eff/e01/e01370'
     # What shines around it, and how much larger that is seen once more.
     SHINES, GOLD, AGAIN = 'BlBA', (0.7451, 0.5451, 0.0), 1.15
+    BLUE = 0.0, 0.1686, 0.6275              # once it is alone, 0x3CC470
 
     def __init__(self, owner, data, hits, bone, offset, level=2, golden=False,
                  hovers=False, records=(), index=1, **more):
@@ -2724,7 +2730,9 @@ class c_spirit(c_shot):
         self.m_size = (size,) * 3
 
     def tint(self, name):
-        return self.GOLD if name == self.SHINES else super().tint(name)
+        if name != self.SHINES:
+            return 1.0, 1.0, 1.0
+        return self.BLUE if self.m_phase == self.LEFT else self.GOLD
 
     def seen(self, name):
         seen = super().seen(name)
