@@ -12,9 +12,9 @@ import numpy as np
 
 from arika.stage.breaks import puff_file, puff_look
 from arika.fight.effects import c_effect
-from arika.fight.fighter_homing import nose
 from arika.fight.native_sound_data import EFFECTS, SPARK
 from arika.fight.shots import ENDS, GONE
+from arika.rules import nose
 
 MODEL, FILE = 'eff/e00/e00z', 'eff/e00/e%05d.ebz'
 GUARDED, STAGE = 50, 200
@@ -134,8 +134,9 @@ class c_flashes:
         size = fighter.m_moves.m_size
         middle = fighter.reach(fighter, 'Center', (0.0, 0.0, 0.0))
         trail = self.m_trails[index]
+        ahead = nose(fighter.m_angle, fighter.m_tumble)
         trail[1] = turned([a + b * AHEAD * size for a, b in zip(
-            middle, nose(fighter))], fighter.m_angle, fighter.m_tumble, size)
+            middle, ahead)], fighter.m_angle, fighter.m_tumble, size)
         if trail[0] is not None and not trail[0].step():
             trail[0] = None
 

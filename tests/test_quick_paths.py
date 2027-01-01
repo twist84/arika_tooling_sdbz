@@ -1,15 +1,16 @@
 """What is done in bulk gives the same as one by one."""
 import random
 import struct
+from types import SimpleNamespace
 import unittest
 
 import numpy as np
 
 from arika.formats.dat import tim2_rgba
-from arika.fight.fight_body import turned
+from arika.fight.fight_body import c_skeleton
 from arika.formats.importing import c_gltf_reader
 from arika.formats.models import c_gltf, local_matrix
-from arika.motion.pose import sample_native_track
+from arika.rules import sample_native_track
 
 
 def tim2(kind, width, height, image, palette=b'', colors=0, clut=3):
@@ -73,7 +74,10 @@ class c_tests(unittest.TestCase):
             place = dict(translation=[lot.uniform(-9, 9) for _ in range(3)],
                          rotation=[lot.gauss(0, 1) for _ in range(4)],
                          scale=[lot.uniform(0.1, 3) for _ in range(3)])
-            np.testing.assert_allclose(turned(place), local_matrix(place))
+            bones = c_skeleton([dict(place, name='one', parent=-1)],
+                               SimpleNamespace(m_bones={}))
+            np.testing.assert_allclose(
+                bones.bone('one'), local_matrix(place))
 
     def test_a_track(self):
         times = [index / 30 for index in range(40)]

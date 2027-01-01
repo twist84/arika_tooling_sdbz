@@ -56,7 +56,7 @@ class c_planet_tests(unittest.TestCase):
         for step in range(1, 48):               # about a quarter round
             planet.step((step * 10, 0, 0))
         walls.move(planet.parts())
-        now = walls._now(one)
+        now = walls.where(one)
         middle = np.array(now.m_center) - (470, MIDDLE[1], 0)
         self.assertAlmostEqual(np.linalg.norm(middle), RADIUS, 3)
         self.assertLess(middle[0], -0.99 * RADIUS)

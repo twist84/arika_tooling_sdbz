@@ -147,7 +147,7 @@ class c_match_tests(unittest.TestCase):
             match = fight.c_fight(self.m_files, stage, numbers)
             one, two = match.m_fighters
             self.assertAlmostEqual(math.hypot(
-                *one._distance()[::2]), 30, 3)
+                *one.distance()[::2]), 30, 3)
             for _ in range(30):
                 match.step()
             for fighter, place in zip(match.m_fighters, match.m_places):

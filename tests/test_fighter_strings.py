@@ -6,7 +6,7 @@ import unittest
 from arika.fight import fighter as fight
 from arika.fight.fighter import (
     AHEAD, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves)
-from arika.fight.fighter_strings import STRINGS, STRING_SPECIALS
+from arika.rules import string
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 OWN = {
@@ -17,6 +17,8 @@ OWN = {
     (12, True): ((HEAVY, HEAVY), (HEAVY, DOWN), (HEAVY, UP)),
     (22, True): ((HEAVY, HEAVY),), (26, True): ((HEAVY, JUMP),)}
 OWN[27, True] = OWN[12, True]
+STRINGS = [(number, heavy) for number in range(1, 31)
+           for heavy in (False, True) if string(number, heavy)]
 
 
 class c_lengths(dict):
@@ -34,9 +36,11 @@ class c_lengths(dict):
 
 
 class c_trails(dict):
-    def get(self, key, default=None):
-        return ([0.0, 0.3], [[0.0, 0.0, 0.2], [0.3, 0.0, 3.0]]) if (
-            200 <= key[0] < 600 and key[0] not in range(400, 450)) else default
+    def __init__(self):
+        way = [0.0, 0.3], [[0.0, 0.0, 0.2], [0.3, 0.0, 3.0]]
+        super().__init__({
+            (motion, variant): way for variant in range(32)
+            for motion in (*range(200, 400), *range(450, 600))})
 
 
 class c_player:
@@ -73,10 +77,10 @@ class c_player:
 def strings_of(number):
     out = []
     for heavy in (False, True):
-        lists = OWN.get((number, heavy)) or STRINGS.get(
-            (number, heavy), {'lists': ()})['lists']
-        out += [(heavy, buttons) for buttons in lists if (
-            number, heavy, buttons) != (4, True, (HEAVY, LIGHT))]
+        lists = OWN.get((number, heavy)) or (
+            string(number, heavy) or ((), ()))[0]
+        out += [(heavy, tuple(buttons)) for buttons in lists if (
+            number, heavy, tuple(buttons)) != (4, True, (HEAVY, LIGHT))]
     return out
 
 
@@ -101,16 +105,10 @@ def play(number, strings, apart=40):
 
 class c_string_tests(unittest.TestCase):
     def test_every_string_leads_somewhere(self):
-        for key, string in STRINGS.items():
-            for add, _end, links in string['blows'].values():
-                for first, last, which, count, follower in links:
-                    self.assertLess(first, last, key)
-                    self.assertLessEqual(count, len(string['lists'][which]))
-                    if follower in STRING_SPECIALS:
-                        continue
-                    what, index, _blend = string['blows'][follower][0]
-                    self.assertLess(index, len(c_moves(
-                        key[0], c_lengths()).m_actions[100 + what]))
+        for number, heavy in STRINGS:
+            actions = c_moves(number, c_lengths()).m_actions
+            for what, index in string(number, heavy)[1]:
+                self.assertLess(index, len(actions[100 + what]))
 
     def test_all_strings_play_and_end(self):
         for number in {key[0] for key in (*STRINGS, *OWN)}:

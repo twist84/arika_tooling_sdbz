@@ -8,7 +8,8 @@ import numpy as np
 
 from arika.fight.fight_body import c_skeleton
 from arika.formats.hits import on_bones
-from arika.fight.limbs import LIMBS, STAFF, grown, limbs, staff
+from arika.fight.limbs import STAFF
+from arika.rules import grown, limb_motions, limbs
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 # The records of the game, by fighter and motion.
@@ -39,13 +40,12 @@ class c_limb_tests(unittest.TestCase):
                         rotation=[0, 0, 0, 1], scale=[1, 1, 1])
         nodes = [node('RBicep', -1, 1.0), node('RForearm', 0, 3.0),
                  node('RHand', 1, 2.0)]
-        motion = dict(nodes=[], frame_count=40, duration=40 / 60)
+        motion = dict(nodes=[], channel_counts=[0, 0, 0])
         skeleton = c_skeleton(nodes, SimpleNamespace(
             m_bones={}, m_motions={(201, 0): motion}))
-        skeleton.m_pose = SimpleNamespace(m_pose={}, apply=lambda *_: None)
         action = SimpleNamespace(
-            frame=15, m_index=0, m_segments=[{'record': dict(
-                motion_id=201, variant=0)}], m_state=dict(
+            frame=15, m_index=0, m_records=[dict(
+                motion_id=201, variant=0)], m_state=dict(
                     sample_time=0.25, blend_remaining=0, blend_weight=1))
         fighter = SimpleNamespace(
             m_moves=SimpleNamespace(m_number=3, m_size=1.0), m_angle=0.0,
@@ -53,7 +53,7 @@ class c_limb_tests(unittest.TestCase):
             m_borrowed=None, m_action=action, m_state=53, m_arm=None,
             m_stretch=1.0, m_turn=None, m_tail=None, m_staff=None)
         for state, far in ((53, 1 + 5 * 5), (0, 1 + 5)):
-            fighter.m_state, skeleton.m_action = state, None
+            fighter.m_state = state
             skeleton.step(fighter)
             self.assertAlmostEqual(skeleton.point(fighter, 'RHand')[0], far)
         # Who has moved since then leaves the bone where it was seen.
@@ -80,12 +80,11 @@ class c_staff_tests(unittest.TestCase):
             node('Chest', -1), node('RHand', 0, (5.0, 0.0, 0.0)),
             node(STAFF[1], 0), node('AtkB', 2, (0.0, 0.0, 7.0))],
             SimpleNamespace(m_bones={}, m_motions={}))
-        skeleton.m_armed, skeleton.m_staff = True, long
-        return skeleton.bone('AtkB', {})[:3, 3]
+        skeleton.m_bones.shape({}, armed=True, staff=long)
+        return skeleton.bone('AtkB')[:3, 3]
 
     def test_it_reaches_as_far_as_it_is_long(self):
-        grip = np.array((5.0, 0.0, 0.0)) + staff(STAFF[1], 1.0)[1][
-            'translation']
+        grip = np.array((5.823, 0.219, 0.154))
         for long in (1.0, 2.5, 6.0):
             self.assertAlmostEqual(float(np.linalg.norm(
                 self._end(long) - grip)), 7.0 * long, 4)
@@ -136,14 +135,16 @@ class c_original_tests(unittest.TestCase):
                                 number, motion, frame, bone))
                     self.assertLessEqual(set(ours), set(wanted))
                 checked.add((number, motion))
-        for number, motions in LIMBS.items():
-            for motion, entries in motions.items():
+        for number in (3, 26, 30):
+            kind = 3 if number == 30 else number
+            for motion in limb_motions(number):
                 low = motion if motion in (ARMS if number != 26 else SWELLS) \
                     else (motion[0] - 300 * (motion[0] in (
                         501, 505, 506, 526)), min(motion[1], 1))
-                self.assertIn((3 if number == 30 else number, low), checked)
-                self.assertEqual(entries, LIMBS[
-                    3 if number == 30 else number][low])
+                self.assertIn((kind, low), checked)
+                for frame in range(120):
+                    self.assertEqual(limbs(number, motion, frame),
+                                     limbs(kind, low, frame))
 
     def test_buu_turns_in_his_heavy_dash_blow(self):
         """0x364E00, with a motion that goes round."""

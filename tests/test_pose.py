@@ -1,5 +1,6 @@
 import unittest
-from arika.motion.pose import apply_bone,apply_bone_pair,blend_quaternion,sample_native_track,c_native_pose,sample_pose
+from arika.motion.pose import sample_pose
+from arika.rules import apply_bone,apply_bone_pair,blend_quaternion,sample_native_track,c_native_pose
 
 
 class NativePoseTests(unittest.TestCase):
@@ -42,10 +43,11 @@ class NativePoseTests(unittest.TestCase):
     def test_player_missing_node_and_scale_gate(self):
         player=c_native_pose({'bone':self.target},{'bone':7})
         motion=dict(nodes=[],channel_counts=[0,0,0])
-        out=player.apply(motion,0,1,False)['bone']
-        self.assertEqual(out,self.target) # Its explicit rest buffer is the initial pose.
-        motion['channel_counts'][2]=1
-        self.assertEqual(player.apply(motion,0,1,False)['bone']['scale'],[1.,1.,1.])
+        player.apply(motion,0,1,False)
+        self.assertEqual(player.pose()['bone'],self.target) # Its explicit rest buffer is the initial pose.
+        motion=dict(motion,channel_counts=[0,0,1])
+        player.apply(motion,0,1,False)
+        self.assertEqual(player.m_pose['bone']['scale'],[1.,1.,1.])
 
     def test_clock_end_holds_pose(self):
         model=dict(nodes=[dict(name='bone',**self.rest)])

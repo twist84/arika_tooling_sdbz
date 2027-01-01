@@ -77,7 +77,7 @@ class c_poser:
     def rest(self, skeleton):
         """The chest stays at one height, however the motion goes."""
         self.m_position[1] = 0.0
-        chest = skeleton.world(self) @ skeleton.bone('Chest', {})
+        chest = skeleton.world(self) @ skeleton.bone('Chest')
         self.m_position[1] = self.m_chest - float(chest[1, 3])
 
 

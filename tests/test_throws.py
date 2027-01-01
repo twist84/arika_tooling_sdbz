@@ -14,6 +14,7 @@ from arika.fight.fighter import (
     ATTACK, BACK, FALL, GUARD, HEAVY, JUMP, LIGHT, RECOVER,
     STAND, c_fighter, c_moves, step_match)
 from arika.fight.fighter_throws import GRABS, HELD, THROWS
+from arika.rules import BOUNCING, STRIKES
 from test_hits import a_hit, c_lengths
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
@@ -50,13 +51,12 @@ class c_grabs(dict):
 class c_turns(dict):
     """Every part of a throw goes round, each a bit faster than the last."""
 
-    def get(self, key, default=None):
-        if key[0] not in (226, 526):
-            return default
+    def __init__(self):
         times = [index / 10 for index in range(25)]
-        halves = [(key[1] + 2) * time for time in times]
-        return times, [[0.0, math.sin(half), 0.0, math.cos(half)]
-                       for half in halves]
+        super().__init__({(motion, variant): (times, [
+            [0.0, math.sin((variant + 2) * time), 0.0,
+             math.cos((variant + 2) * time)] for time in times])
+            for motion in (226, 526) for variant in range(32)})
 
 
 def near(one, two, _hit):
@@ -226,10 +226,11 @@ class c_throw_tests(unittest.TestCase):
                 words(at, 4)))
             self.assertEqual(wanted, {state for state in range(83)
                                       if mask >> state & 1} - {31})
-        for index, bounce in enumerate(reactions.BOUNCES):
+        for index, bounce in enumerate(BOUNCING):
             for one, two in zip(bounce, words(0x4A0D90 + 12 * index, 3, 'f')):
                 self.assertAlmostEqual(one, two, 5)
-        for index, strike in enumerate(throws._STRIKES):
+        for index, strike in enumerate(
+                (*place, *sent) for place, sent in STRIKES):
             at = 0x491F40 + 44 * index
             along, up, turn = words(at, 3, 'f')
             mine, = words(at + 12, 1)

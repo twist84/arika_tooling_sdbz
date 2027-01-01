@@ -2,7 +2,7 @@
 
 What happens when a blow meets the opponent, in the EU-beta ELF. The blows
 themselves are in `NATIVE_FIGHT_MOVEMENT.md`. `arika/formats/hits.py` reads the records,
-`arika/fight/fight_body.py` places the spheres, `arika/fight/fighter_reactions.py` plays the
+`arika/fight/fight_body.py` places the spheres, `arika-rs/arika_rules/src/reactions.rs` plays the
 reactions; `tests/fighter_oracle.py` runs the original beside them.
 
 ## Records

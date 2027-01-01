@@ -10,7 +10,7 @@ import random
 import struct
 from arika.motion.actions import c_elf_reader,REFERENCE_SHA256
 from arika.formats.face_player import f32
-from arika.motion.pose import apply_bone,apply_bone_pair
+from arika.rules import apply_bone,apply_bone_pair
 from arika.formats.importing import write_output
 from tests.validation.validate_cht_mapping import check_gltf
 

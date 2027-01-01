@@ -9,7 +9,8 @@ import unittest
 from arika.fight.fighter import (
     AHEAD, BACK, BLUE_LINE, DOWN, GILDED, HEAVY, JUMP, LIGHT, RED, RED_LINE,
     UP, c_fighter, c_moves, flat_floor)
-from arika.fight.fighter_specials import SCRIPTS, SHOUTS, SPECIAL, c_specials
+from arika.fight.fighter_specials import (
+    SHOUTS, SPECIAL, c_specials)
 from arika.fight.native_fight_data import FIGHTERS
 from arika.fight.native_shot_data import RECORDS
 from arika.screens.native_skill_data import OWN_SKILLS
@@ -22,6 +23,7 @@ from arika.fight.shots import (
     c_stalks, c_strewn, c_tall_burst, c_twister, c_whip, flares, models)
 from arika.fight.skills import c_skills
 from arika.fight.tint import BLACK, PLAIN
+from arika.rules import has_special
 from stage_break_oracle import c_break_oracle
 from test_fighter import c_lengths
 from test_hits import a_hit
@@ -129,13 +131,14 @@ class c_taught_tests(unittest.TestCase):
         self.assertEqual(len(c_specials(1).m_moves), len(SPECIALS[1]))
 
     def test_all_are_there(self):
-        self.assertLessEqual({row[0] for row in SHARED}, set(SCRIPTS))
         for kind, *_rest in SHARED:
+            self.assertTrue(has_special(kind), kind)
             self.assertEqual(set(SHOUTS.get(kind, FIGHTERS)), set(FIGHTERS))
 
     def test_own_moves_of_cards(self):
         kinds = {row[0] for rows in CARD_MOVES.values() for row in rows}
-        self.assertEqual(kinds - set(SCRIPTS), NOT_YET)
+        self.assertEqual(
+            {kind for kind in kinds if not has_special(kind)}, NOT_YET)
         for number, rows in CARD_MOVES.items():
             self.assertEqual(len(rows), len(OWN_SKILLS[number]))
         for number, wanted in (1, 80), (5, 240):
@@ -169,7 +172,7 @@ class c_taught_tests(unittest.TestCase):
         x, y, z = owner.m_position
         self.assertAlmostEqual(math.dist(fire.m_place[::2], (x, z)), 50.0)
         heights = set()
-        for _frame in range(fire.SMALLER):
+        for _frame in range(25):
             fire.step()
             heights.add(round(float(fire.pieces()[0][0][1] - fire.m_place[1])))
             for name in ('BdAA', 'BdAB', 'BdBA', 'BdBB'):
@@ -179,7 +182,7 @@ class c_taught_tests(unittest.TestCase):
         self.assertEqual(heights, {15, 22, 29})
         while fire.m_state != GONE:
             fire.step()
-        self.assertGreater(fire.m_age, fire.OVER)
+        self.assertGreater(fire.m_age, 35)
         self.assertFalse(fire.m_solid)
 
     def test_their_files(self):
@@ -205,12 +208,16 @@ class c_taught_tests(unittest.TestCase):
     def test_the_flash_stays_at_the_hand(self):
         from types import SimpleNamespace
         owner = SimpleNamespace(
-            m_other=None, m_moves=SimpleNamespace(m_number=3), m_angle=0.0)
+            m_moves=SimpleNamespace(m_number=3, m_height=6.0), m_angle=0.0,
+            m_seen=[(0, 0)], m_position=(0.0, 6.0, 0.0))
+        owner.m_other = owner
         ball = c_called(owner, RECORDS[0x4AF340], [None] * 9, 15)
+        ball.start((0.0, 6.0, 0.0))
         parts = ['BlAA', 'BlAB', 'FiAA', 'FiAB', *(
             'BlB' + letter for letter in 'ABCDEFG')]
         seen = set()
-        for ball.m_age in range(60):
+        for _frame in range(60):
+            ball.step()
             shown = [name for name in parts if ball.shows(name)]
             self.assertLessEqual(len(shown), 3)
             seen.update(shown)
@@ -617,7 +624,7 @@ class c_original_tests(unittest.TestCase):
             0x700, 0x2000, 0x400))
         ee.write_int(at + 0x4F8, owner, 4)
         ee.write_int(at + 0x5D4, model, 4)
-        ee.write_float(at + 0x534, one.LASTS)
+        ee.write_float(at + 0x534, one.m_life)
         built, gone = [], []
         ee.m_stubs.update({
             0x1D07E0: lambda *_: self._one(ee), 0x20FA00: lambda *_: 0,
@@ -636,7 +643,7 @@ class c_original_tests(unittest.TestCase):
                 ee.read_float(at + 0x5EC), one.m_grown, 4)
             self.assertAlmostEqual(
                 ee.read_float(at + 0x5F4), one.m_shown, 4)
-        self.assertEqual(frame, one.LASTS + 1)
+        self.assertEqual(frame, 600 + 1)
 
     @staticmethod
     def _one(ee):
@@ -718,7 +725,7 @@ class c_original_tests(unittest.TestCase):
         from blasts_oracle import compare_shot
 
         class c_here(c_fire):
-            start = c_shot.start                # not ahead of anybody
+            start = c_shot.start_at             # not ahead of anybody
         for control, record, kind in (
                 (0x3C03D0, 0x4AECC0, dict(shot=c_guided, button=LIGHT)),
                 (0x3C03D0, 0x4AED08, dict(
@@ -781,20 +788,17 @@ class c_original_tests(unittest.TestCase):
         """Held, thrown, and left alone when who holds it is hit."""
         from blasts_oracle import compare_shot
 
-        class c_ball(c_spirit):
-            def __init__(self, *arguments, **more):
-                super().__init__(*arguments, records=(
-                    RECORDS[0x4B05A8], RECORDS[0x4B05F0]), **more)
+        records = RECORDS[0x4B05A8], RECORDS[0x4B05F0]
         for turn, frames in (
                 (None, 220),
                 ((60, (0x3CC2E0, 0x3CC3A0), ('aim', 'throw')), 220),
-                ((60, (0x3CC470,), ('_leave',)), 400)):
+                ((60, (0x3CC470,), ('leave',)), 400)):
             for seed in range(4):
                 with self.subTest(turn=turn, seed=seed):
                     self.assertIn('flies', compare_shot(
                         self.m_elf, c_lengths(), 0x3CBCC0, 0x4B0560, seed,
-                        shot=c_ball, level=2, index=1, turn_at=turn,
-                        frames=frames))
+                        shot=c_spirit, level=2, index=1, turn_at=turn,
+                        frames=frames, records=records))
 
     def test_the_balls_of_the_kiai(self):
         for row, (far, wide) in enumerate(c_kiai.BALLS):

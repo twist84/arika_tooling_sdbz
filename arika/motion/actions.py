@@ -9,7 +9,7 @@ import sys
 
 from arika.formats import models
 from arika.formats.importing import write_output
-from arika.formats.face_player import f32
+from arika.rules import c_hands
 
 
 REFERENCE_SHA256 = '80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0'
@@ -98,30 +98,13 @@ def resolve_hands(model):
 
 def sample_hands(motion, times, loop=False, initial=(0,0)):
     """HandAni translation X/Z -> left/right; negative integers retain selection."""
-    node = next((n for n in motion['nodes'] if n.get('name') == 'HandAni'), None)
-    track = node['tracks']['translation'] if node else None
+    hands = c_hands(motion)
     left, right = initial
     output = []
     for time in times:
         sample_time = time
         time = time % motion['duration'] if loop else min(time, motion['last_frame_time'])
-        if track:
-            # 0x1D7C38 passes t1=1: 0x1B7E90 zeros the interpolation factor.
-            # The native search also snaps to a key within float32 1e-5 seconds.
-            keys = track['times']; values = track['values']
-            i = 0
-            if f32(time) > 0:
-                for j,key in enumerate(keys):
-                    if abs(f32(key-f32(time))) < f32(1e-5):
-                        i = j; break
-                    if key > f32(time): break
-                    i = j
-            value = list(values[i])
-        else:
-            value = [0,0,0]
-        requested = (int(value[0]), int(value[2]))
-        for index in requested:
-            models.require(index < 10, 'HandAni index exceeds the runtime hand table')
+        requested = hands.at(time)
         if requested[0] >= 0: left = requested[0]
         if requested[1] >= 0: right = requested[1]
         output.append(dict(time=sample_time, motion_time=time, left=left, right=right,

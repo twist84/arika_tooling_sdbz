@@ -11,7 +11,8 @@ from arika.motion.action_clock import c_action_clock,load_action
 from arika.motion.actions import sample_hands
 from arika.formats.face_player import f32,sample_program
 from arika.formats.models import parse_model,require
-from arika.motion.pose import c_native_pose,synthetic_motion
+from arika.motion.pose import synthetic_motion
+from arika.rules import c_native_pose
 from arika.formats.importing import write_output
 
 

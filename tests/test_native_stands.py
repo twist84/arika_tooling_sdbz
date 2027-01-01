@@ -96,7 +96,7 @@ class c_place_tests(unittest.TestCase):
             drawn.step()
             for figure in (one, two):
                 chest = figure.m_skeleton.world(figure.m_poser) @ (
-                    figure.m_skeleton.bone('Chest', {}))
+                    figure.m_skeleton.bone('Chest'))
                 self.assertAlmostEqual(chest[1, 3], 6.0, 5)
         self.assertEqual(one.m_poser.m_position[0], -5.0)
         self.assertEqual(two.m_poser.m_position[0], 5.0)

@@ -27,12 +27,12 @@ from arika.fight.fight_screen import (
     STRONG_NAME, WHITE, c_challenger_words, in_a_row, name_letters)
 from arika.screens.native_card_data import FIGHTERS
 from arika.fight.game import OTHER, RETRY, c_continue, c_run
-from arika.formats.hits import PARRIES, c_hits, touch
+from arika.formats.hits import PARRIES, c_hits
+from arika.rules import PUSHES, touch
 from arika.fight.last_fight import CELL, RING, c_cell_arrives, c_finale
 from arika.formats.models import parse_motions
 from arika.fight.native_fight_data import (
     CHEERS, HEIGHT, SECOND_CHEERS, SECOND_STARTS, START_APART, STARTS)
-from arika.fight.native_hit_data import PUSHES
 from arika.fight.native_sound_data import SPARK
 from arika.fight.nimbus import ride
 from arika.fight.rewards import brought_card
@@ -1037,7 +1037,7 @@ class c_fight:
             self._look()
         else:
             for skeleton in self.m_skeletons:
-                skeleton.m_gaze.reset()
+                skeleton.look_ahead()
         for fighter in self.m_fighters:
             fighter.carry_sword()
             fighter.color()

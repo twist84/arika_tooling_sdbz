@@ -1,6 +1,7 @@
 # What Rust does for the Python tools
 
-`native/build.py` builds the library that `arika/backend.py` loads. Build it again after an update: an older one
+`native/build.py` builds the library that `arika/backend.py` loads, and the module `arika.rules`
+(`arika-rs/arika_rules`, made importable by `arika-rs/arika_py`): what a fight works out in each frame. Build it again after an update: an older one
 lacks what newer code asks for, and there is no Python version to fall back to.
 
 ```bat

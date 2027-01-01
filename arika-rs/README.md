@@ -1,6 +1,6 @@
 # arika-rs
 
-Rust rewrite of the **Super Dragon Ball Z** (SLES-541.61 / Arika) INFO.DAT / GAME.DAT toolkit.
+The Rust part of the tools for **Super Dragon Ball Z** (SLES-541.61 / Arika): the archives and formats, and the rules of a fight.
 
 ## Crates
 
@@ -8,13 +8,13 @@ Rust rewrite of the **Super Dragon Ball Z** (SLES-541.61 / Arika) INFO.DAT / GAM
 |----------------|---------|
 | `arika_core`   | Formats + glTF export with embedded PNG textures |
 | `arika_cli`    | `arika` CLI |
-| `arika_editor` | Bevy viewport + egui; **load FMDL/PIX into the 3D scene** |
+| `arika_rules`  | How things move and meet in a fight: poses, floors and walls. No files, no window, no Python |
+| `arika_py`     | Makes `arika_rules` the Python module `arika.rules`; `native/build.py` builds it |
 
 ## Build
 
 ```bash
 cargo build -p arika_core -p arika_cli
-cargo build -p arika_editor   # needs GPU deps / larger download
 ```
 
 ## CLI
@@ -26,18 +26,6 @@ arika motion-json|stg-json|hit-json|hit-obj|texture-ppm|face-json …
 ```
 
 `model-gltf` now embeds TIM2/XPIX textures as PNG data-URIs and wires `baseColorTexture` on materials.
-
-## Editor
-
-```bash
-cargo run -p arika_editor
-```
-
-1. Enter FMDL (+ optional PIX) → **Load model**  
-2. Or enter STG (+ MDL/PIX) → **Load stage** (places kind-2 mesh instances)  
-3. Select in outliner → edit T/R/S in Properties → **Apply transform**  
-4. Axis helpers draw on the selection; camera frames bounds  
-5. MMB orbit · Shift+MMB pan · +/- zoom · Home reset  
 
 `arika stage-gltf s01a.stg out.gltf` exports MDL geometry with instance list in extras.
 
@@ -152,8 +140,7 @@ IOP driver compatibility.
 
 Full-size files still require game-side validation. Matching lengths alone
 does not guarantee byte-identical record ordering or runtime compatibility.
-The GUI/frontend is maintained in [`arika`](../arika); the standalone Rust
-editor is legacy.
+The editor is in [`arika`](../arika).
 
 ## Implemented
 
@@ -162,13 +149,11 @@ editor is legacy.
 - FPIX/TIM2 decode + **PNG encode**
 - **glTF with embedded textures**, skins, animations
 - RFSM/MOT2, STG, HIT, facial ANI
-- **Bevy FMDL loader** (meshes + textures + outliner)
 
 ## Still open
 
 - Full facial morph/texture endpoints in glTF animations
 - Menu reconstruction, audio
-- Interactive drag gizmos / undo stack (panel Apply transform is available)
 - Hierarchical STG parent transforms (kind-2 instances are placed)
 
 

@@ -1,0 +1,27 @@
+//! How things move and meet in a fight.
+//!
+//! Each function does what the original program does at the address it names,
+//! in the same order, as the order decides how numbers are rounded.
+pub mod action;
+pub mod actor;
+pub mod blows;
+pub mod bones;
+pub mod buttons;
+pub mod clock;
+pub mod commands;
+pub mod gauges;
+pub mod gaze;
+pub mod grip;
+pub mod homing;
+pub mod limbs;
+pub mod mover;
+pub mod pose;
+pub mod reactions;
+pub mod script;
+pub mod shots;
+pub mod skills;
+pub mod space;
+pub mod specials;
+pub mod strings;
+pub mod throws;
+pub mod walls;

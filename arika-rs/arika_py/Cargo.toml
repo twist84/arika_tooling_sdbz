@@ -1,0 +1,17 @@
+[package]
+name = "arika_py"
+description = "Makes `arika_rules` the Python module `arika.rules`"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "arika_py"
+crate-type = ["cdylib"]
+# It has no tests of its own: those of `arika_rules` and of `tests/` use it.
+test = false
+doctest = false
+
+[dependencies]
+arika_rules = { workspace = true }
+pyo3 = { version = "0.30", features = ["abi3-py310", "extension-module"] }

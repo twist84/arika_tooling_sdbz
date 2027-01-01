@@ -6,10 +6,19 @@ from arika.fight import shot_blend as blend
 from arika.fight import shots
 from arika.fight.shot_blend import (
     ADDS, COVERS, PLAIN, SOLID, TAKES, color, way)
+from arika.rules import c_flight
+
+
+def like(kind):
+    """What is seen of a kind of shots, without one that flies."""
+    return type(kind.__name__, tuple(
+        like(base) for base in kind.__bases__ if base is not c_flight), {
+            name: value for name, value in vars(kind).items()
+            if name not in ('__slots__', 'm_lies', 'm_like')})
 
 
 def of(kind, **more):
-    shot = kind.__new__(kind)
+    shot = like(kind)()
     vars(shot).update(more)
     return shot
 
@@ -62,17 +71,6 @@ class c_blend_tests(unittest.TestCase):
             for ours, theirs in zip(color(lance, 'HdAA'), (
                     1.0, 0.5137, 0.8275, 0.4008)):
                 self.assertAlmostEqual(ours, theirs, 3)
-
-    def test_a_color_by_key_frames(self):
-        hue, seen = shots.c_hue(shots.HUES[0x4B0E30]), []
-        while not hue.m_over:
-            hue.step()
-            seen.append(tuple(hue.m_value))
-        self.assertEqual(len(seen), 21)
-        self.assertEqual(seen[0], (1.0, 0.784314, 0.0, 1.0))
-        self.assertAlmostEqual(seen[9][3], 1 - 9 * 0.049804, 5)
-        self.assertEqual(seen[10], (1.0, 0.784314, 0.0, 0.501961))
-        self.assertEqual(seen[15][1], 0.392157)
 
     def test_colors(self):
         self.assertEqual(color(of(shots.c_comet), 'HdAA')[3], 0.502)

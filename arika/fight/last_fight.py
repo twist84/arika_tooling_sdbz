@@ -8,7 +8,7 @@ import math
 import random
 
 from arika.fight.game import c_credits
-from arika.fight.native_hit_data import PUSHES
+from arika.rules import PUSHES
 from arika.fight.native_last_data import FILMS, SPEEDS, TARGETS, WAYS
 from arika.fight.native_sound_data import LANDS, SPARK, TANK_BREAKS
 from arika.fight.nimbus import HOVERING, mount, ride

@@ -1,7 +1,7 @@
 """Special moves of the EU-beta ELF; `tests/test_specials.py` compares them.
 
 By the number of the move, which is the one in the game less 137. A command is
-explained in `commands.py`.
+explained in `arika_rules::commands`.
 """
 # Fighter: the moves it has without a card, as they are asked: which one, and
 # its commands (0x318F70 and those of the others, 0x1EBAE0).

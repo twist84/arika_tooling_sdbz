@@ -16,7 +16,6 @@ pub mod spt;
 pub mod tim2;
 pub mod audio;
 pub mod cht;
-pub mod clock;
 pub mod rng;
 pub mod project;
 

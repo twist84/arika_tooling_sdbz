@@ -461,7 +461,7 @@ python -m tests.validation.validate_native_pose SLES_541.61 tests/validation/nat
 
 ## Native segment clock research
 
-`arika/motion/clock.py` ports the scalar MOT2 player clock from the European beta's `0x001B9690` setup and `0x001B84A0` update paths. It exposes the timing state, unused delta carry, loop-gap interpolation factor and scalar blend countdown coefficient. This is a separate trace tool; existing action glTF previews retain their documented authored-frame timing model.
+`arika-rs/arika_rules/src/clock.rs`, which `arika/motion/clock.py` traces, ports the scalar MOT2 player clock from the European beta's `0x001B9690` setup and `0x001B84A0` update paths. It exposes the timing state, unused delta carry, loop-gap interpolation factor and scalar blend countdown coefficient. This is a separate trace tool; existing action glTF previews retain their documented authored-frame timing model.
 
 ### Trace a mapped motion
 

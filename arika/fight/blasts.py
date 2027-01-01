@@ -13,14 +13,13 @@ from arika.fight.beams import BONES, FLIES as BEAMS, GONE as OVER, c_beam
 from arika.fight.launch import c_drilled, c_launch
 from arika.fight.native_sound_data import LANDS, SPARK
 from arika.fight.shot_blend import ADDS, TAKES, way_of
-from arika.fight.shots import c_drill, c_shot, follow
+from arika.fight.shots import c_drill, c_shot
+from arika.rules import apart, follow
 
 FLIES, WAITS, FADES, GONE = 'flies', 'waits', 'fades', 'gone'
 # Of light and heavy ones: units in a frame, and how many frames (0x4AD910).
 SPEEDS, LIVES = (1.3, 1.5), (140, 110)
 OWN_SPEEDS = {22: (2.3, 3.25)}                      # 0x4ADA30
-# When it leaves; heavy blows of some fighters throw a second one.
-FRAMES, SECOND = {22: 14, 23: 12}, {4: 20, 9: 19, 11: 19}
 # Where it starts: a bone, and a place on it in the size of the fighter.
 HANDS = {10: ('Ground', (0.0, 10.0, 8.0)), 22: ('LForearm', (2.0, 0.5, -0.5)),
          23: ('LForearm', (0.0, 0.0, 0.0)), 24: ('LForearm', (3.5, 0.0, 0.0)),
@@ -69,26 +68,6 @@ def look(number, kind=None):
     """The model without its ending (0x49FF70), also of a throw."""
     name = THROWN[kind][-1] if kind else LOOKS.get(number, LOOK)
     return 'eff/%s/%s' % (name[:3], name)
-
-
-def leaves(number, heavy):
-    """At which frames of the blow."""
-    first = FRAMES.get(number, 10)
-    return (first, SECOND[number]) if heavy and number in SECOND else (first,)
-
-
-def apart(start, end, one, two):
-    """How close two lines come to each other."""
-    a, b, c = end - start, two - one, start - one
-    aa, bb, ab = a @ a, b @ b, a @ b
-    ac, bc, det = a @ c, b @ c, aa * bb - ab * ab
-    best = math.inf
-    s = max(0.0, min(1.0, (ab * bc - bb * ac) / det)) if det > 1e-9 else 0.0
-    for part in (s, 0.0, 1.0):
-        t = max(0.0, min(1.0, (ab * part + bc) / bb)) if bb > 1e-9 else 0.0
-        part = max(0.0, min(1.0, (ab * t - ac) / aa)) if aa > 1e-9 else 0.0
-        best = min(best, float(np.linalg.norm(c + a * part - b * t)))
-    return best
 
 
 class c_flash:
@@ -312,13 +291,12 @@ class c_blasts:
                 shot.m_owner, BONES[shot.m_bone], shot.m_offset))
             for flash in self.m_flashes:
                 if getattr(flash, 'm_drill', None) is shot:
-                    flash.m_place = shot.m_place.copy()
+                    flash.m_place = np.array(shot.m_place)
         self.m_fresh = []
 
     def _follow(self, beam):
         """What comes where it ended."""
-        while getattr(beam, 'm_after', None):
-            one = beam.m_after.pop(0)
+        for one in beam.take_after() if hasattr(beam, 'take_after') else ():
             one.start(beam.m_place)
             self.m_beams.append(one)
 
