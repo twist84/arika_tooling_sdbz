@@ -133,6 +133,42 @@ class c_launch:
         return pose(self.m_lights, name, self.m_age)
 
 
+class c_drilled:
+    """0x2BAA50, 0x2BADF0, by 0x3B60D0: a disc that trembles at the hand.
+
+    It is there until the beam leaves the hand, and takes light away.
+    That of the longest beam is another one, and adds light.
+    """
+    FADES, SMALLER, TREMBLES = 10, 0.009, (0.006, 0.006, 0.05)
+    WAVE = 0, 1, 2, 1
+    m_number = m_kind = m_since = None
+
+    def __init__(self, drill):
+        self.m_drill, self.m_look = drill, drill.m_look
+        self.m_place, self.m_age = drill.m_place.copy(), 0
+        self.m_pitch, self.m_yaw = drill.m_pitch, drill.m_yaw
+        longest, self.m_wide = drill.m_level == 3, drill.m_data.m_looks
+        self.m_name = 'FiBA' if longest else 'FiAA'
+        self.m_way = ADDS if longest else TAKES
+
+    @property
+    def m_lasts(self):
+        if self.m_since is None and (
+                self.m_drill.whole() or self.m_drill.over()):
+            self.m_since = self.m_age
+        return math.inf if self.m_since is None else (
+            self.m_since + self.FADES)
+
+    def seen(self, name):
+        if name != self.m_name:
+            return None
+        less, wave = self.SMALLER * self.m_age, self.WAVE[self.m_age % 4]
+        size = tuple(max(0.0, self.m_wide - less - wave * much)
+                     for much in self.TREMBLES)
+        return (0, 0, 0), STILL, size, 1.0 if self.m_since is None else (
+            max(0.0, 1 - (self.m_age - self.m_since) / self.FADES))
+
+
 def lasts(kind):
     return KINDS[kind][1] if kind in KINDS else 0
 

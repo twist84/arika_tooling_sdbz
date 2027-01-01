@@ -387,6 +387,7 @@ class c_rumble(c_fight):
             fighter.settle()
         self.m_blasts.step()
         self._pose()
+        self.m_blasts.settle()
         self.m_known.clear()
         self._blows(inside)
         self._targets()

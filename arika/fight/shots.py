@@ -11,6 +11,7 @@ import numpy as np
 
 from arika.fight.native_shot_curves import CURVES, HUES
 from arika.fight.native_special_data import CARD_MOVES, SHARED
+from arika.fight.shot_blend import LONGEST
 
 
 STARTS, FLIES, HITS, FADES, ENDS, GONE = (
@@ -899,7 +900,12 @@ class c_mine(c_field):
 class c_drill(c_shot):
     """0x3B4EE0: a long beam that goes through everybody."""
     STAYS, FADE, LONG, WHOLE = True, 1 / 30, 97.6, 182.6
+    LEAVES = 80.0
     RINGS, APART, LATER = 'BdBA', 13.0, 4
+
+    def __init__(self, *arguments, **more):
+        super().__init__(*arguments, **more)
+        self.m_like = LONGEST if self.m_level == 3 else None
 
     def start(self, place):
         super().start(place)
@@ -915,6 +921,14 @@ class c_drill(c_shot):
 
     def _far(self):
         return float(np.linalg.norm(self.m_place - self.m_begin))
+
+    def whole(self):
+        """0x3B5A48: does it leave the hand soon?"""
+        return self.m_place is not None and (
+            self._far() >= self.WHOLE - self.LEAVES)
+
+    def over(self):
+        return self.m_state in (FADES, ENDS, GONE)
 
     def pieces(self):
         """0x3B5AA0: as long as it has come, up to its whole length."""
