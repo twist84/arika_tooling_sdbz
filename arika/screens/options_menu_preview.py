@@ -40,11 +40,19 @@ def _decode(data, index):
         G.QImage.Format.Format_RGBA8888).copy())
 
 
+# Names in a save are in code page 932, which calls a few signs otherwise.
+OF_SAVES = str.maketrans('\uff0d\uff5e\u2225\uffe0\uffe1\uffe2\ufffd',
+                         '\u2212\u301c\u2016\xa2\xa3\xac\uff1f')
+
+
 def _glyph(font, character):
     """Glyph number of a character; the map's pages are JIS rows."""
     if ord(character) < 0x80:
         return arika_ffon._char_to_glyph_id(font, character)
-    row, cell = (value - 0xA0 for value in character.encode('euc_jp'))
+    code = character.translate(OF_SAVES).encode('euc_jp', 'ignore')
+    if len(code) != 2 or code[0] < 0xA1:            # it is in no row
+        return 0
+    row, cell = (value - 0xA0 for value in code)
     slot = row * font.columns_per_page + cell
     return font.char_map[slot] if slot < len(font.char_map) else 0
 
