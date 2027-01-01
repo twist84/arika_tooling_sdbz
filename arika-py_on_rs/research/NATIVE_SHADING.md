@@ -40,8 +40,29 @@ A body whose colour slots are all free is not white but has the colour of the st
 (`0x1F1EB8`, `0x23AC50`). It is white except in the second area of stage 5
 (0.843, 0.882, 0.882), stage 8 (0.549, 0.667, 0.588) and stage 9 (1, 0.784, 0.706).
 
+## The shadow (`0x2C9610`, `0x2C96F0`)
+
+One picture (`shd/shd`) for each fighter, half clear, 0.5 above the floor below the bone
+`Top0`. It is four times as wide as the second number of the fighter at `0x49FDF0`, and
+gets smaller with the height: half as wide from 15 up. It tilts with the ground up to
+45 degrees.
+
+## The flames of a Super Saiyan (`0x2DEAC0`, `0x2B5DC0`)
+
+Eight bones have three flames each: the picture `BdAA` of `eff/e05/e05345p01`, which looks
+at the camera and is added to what is behind it. One lives for 20 frames (`0x4F8D50`): it
+rises faster and faster, gets a little higher, shrinks and fades. It comes again after 10
+frames, or up to 15 more or less. Gohan has four with other colours while he is
+stronger (`0x323E30`).
+
+## The ball of a beam (kind 2 of `0x2B7430`)
+
+`FiAA` of the beam's model stays at the hands as it is while more of the beam comes out of
+them, and then fades within 10 frames (`0x2B9F50`). It is as large as the record of the
+beam says (+0x18): 2 for the great Kamehameha. The head of a beam turns by 6 degrees a
+frame, with its tip ahead (`0x3B2CB0`).
+
 ## Not done
 
 - Some effects are lights, too (`0x2F2F50`), which shine on who is near.
-- The round shadow on the ground.
 - The scene of the wishes has no shade or outlines yet.
