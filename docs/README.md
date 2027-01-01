@@ -12,7 +12,7 @@ Run one from the top folder, like `python -m arika.formats.dat --help`.
 
 | Tool | For |
 | --- | --- |
-| `arika.formats.dat` | list, extract and rebuild the archive ([format](ARCHIVE_FORMAT.md)) |
+| `arika.formats.dat` | list, extract, rebuild and make the archive ([format](ARCHIVE_FORMAT.md)) |
 | `arika.formats.models`, `arika.formats.importing` | models and motions to glTF or OBJ, and edits back ([models](MODEL_FORMAT.md), [importing](FACES.md#importing-edits-and-working-with-expressions)) |
 | `arika.formats.faces` | expressions and how they move ([faces](FACES.md)) |
 | `arika.formats.cht`, `arika.motion.actions`, `arika.motion.sequence`, `arika.motion.action_clock`, `arika.motion.action_player`, `arika.motion.transitions`, `arika.motion.clock`, `arika.motion.pose` | which motion an action plays, when, and how poses blend ([actions](ACTIONS.md)) |

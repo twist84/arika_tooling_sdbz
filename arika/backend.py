@@ -143,6 +143,11 @@ _lib.arika_archive_rebuild.argtypes = [
 ]
 _lib.arika_archive_rebuild.errcheck = _raise_negative
 
+_lib.arika_archive_create.restype = ctypes.c_int
+_lib.arika_archive_create.argtypes = [ctypes.c_char_p] * 5 + [
+    ctypes.c_size_t]
+_lib.arika_archive_create.errcheck = _raise_negative
+
 _lib.arika_decode_info.restype = ArikaBuffer
 _lib.arika_decode_info.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
 
@@ -584,6 +589,13 @@ class Archive:
             str(Path(destination)).encode("utf-8"),
             replacements_b,
         )
+
+
+def create_archive(assets, info, game, region, key, info_size):
+    """INFO.DAT and GAME.DAT from a folder alone."""
+    text = [None if part is None else str(part).encode('utf-8')
+            for part in (assets, info, game, region)]
+    _lib.arika_archive_create(*text, key, info_size)
 
 
 class Entry:

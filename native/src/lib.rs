@@ -15,6 +15,7 @@ use std::slice;
 
 use arika_core::dat::{Archive, Entry};
 use arika_core::error::ArikaError;
+use arika_core::info::InfoRegion;
 use arika_core::stages::{hit_to_json, stage_to_json};
 use base64::engine::general_purpose::STANDARD as base64_engine;
 use base64::Engine as _;
@@ -397,6 +398,50 @@ pub extern "C" fn arika_archive_rebuild(
     };
 
     match archive.rebuild_from_dir(asset_dir, &out_info, Some(&out_game)) {
+        Ok(()) => 0,
+        Err(e) => {
+            set_last_error(e.to_string());
+            -1
+        }
+    }
+}
+
+/// Build INFO.DAT and GAME.DAT from a folder alone. `key` is null or 16 bytes,
+/// `info_size` 0 for a file that is only as long as it must be.
+#[no_mangle]
+pub extern "C" fn arika_archive_create(
+    assets: *const c_char,
+    info: *const c_char,
+    game: *const c_char,
+    region: *const c_char,
+    key: *const u8,
+    info_size: usize,
+) -> c_int {
+    let (assets, info) = match (read_c_string(assets), read_c_string(info)) {
+        (Some(assets), Some(info)) => (assets, info),
+        _ => {
+            set_last_error("a path is null".into());
+            return -1;
+        }
+    };
+    let game = read_c_string(game);
+    let key = if key.is_null() {
+        None
+    } else {
+        let mut bytes = [0u8; 16];
+        bytes.copy_from_slice(unsafe { slice::from_raw_parts(key, 16) });
+        Some(bytes)
+    };
+    let name = read_c_string(region).unwrap_or_else(|| "eu-beta".into());
+    let region = match InfoRegion::from_str(&name) {
+        Some(region) => region,
+        None => {
+            set_last_error(format!("unknown region: {name}"));
+            return -1;
+        }
+    };
+    let size = (info_size > 0).then_some(info_size);
+    match Archive::create_from_dir_sized(region, key, assets, info, game, size, None) {
         Ok(()) => 0,
         Err(e) => {
             set_last_error(e.to_string());

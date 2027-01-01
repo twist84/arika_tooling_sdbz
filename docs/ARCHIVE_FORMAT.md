@@ -14,9 +14,12 @@ python -m arika.formats.dat decode-info INFO.DAT INFO.decoded.bin
 python -m arika.formats.dat encode-info INFO.decoded.bin INFO.encoded.bin
 python -m arika.formats.dat repack INFO.DAT GAME.DAT rebuilt
 python -m arika.formats.dat repack INFO.DAT GAME.DAT modified --replacements extracted
+python -m arika.formats.dat create extracted new --version eu
 ```
 
 `repack` writes a new INFO.DAT/GAME.DAT pair in the output folder. It never overwrites either input. Replacement files are matched by relative asset name; missing replacement files retain original content. Sizes and sector offsets are recalculated. The rebuilt GAME.DAT retains the original total size, so larger replacements must fit in the available space. Preserve the pair together. Do not place the decoded index in the game: the game expects the encoded form.
+
+`create` needs no original archive: it writes every file of a folder, by name, into a new pair. `--version` is `eu-beta`, `eu`, `usa`, `jpn` or `db1`, which decides the first byte of the codec key; `--key` gives all 16 bytes. INFO.DAT of `usa` gets the length of the original, with room for more files. Such a pair has not been tried in the game.
 
 An unmodified full extraction/repack of the supplied files was verified byte-for-byte against both originals. Modified resources still need testing in the game. The extracted disc backend also has file-size metadata; this tool retains the outer archive sizes so that metadata does not need changing.
 
@@ -66,7 +69,7 @@ encoded[i] = swap_nibbles(~(decoded[i] + key[i & 15]) & 255)
 
 The first 16 bytes remain unchanged. Byte zero varies between releases (EU beta: `7F`, EU: `11`, USA: `C2`, JPN: `60`, arcade (DB1 Ver. B): `BB`); validation checks only bytes 1–15, `www.arika.co.jp`. All 16 bytes, including byte zero, remain part of the codec key. The sizes and record counts above describe the EU beta sample. The codec is reversible obfuscation. headers/arika_info.h supplies equivalent C/C++ code and structure definitions; callers must handle little-endian conversion on other architectures.
 
-Rebuilding INFO.DAT requires a seed INFO.DAT: the 16-byte codec key, including region-specific byte 0, exists only in INFO.DAT and is not stored in GAME.DAT, so GAME.DAT alone cannot be re-encoded. Keep an original INFO.DAT of the matching region as the seed; encode-info/repack derive the key from it.
+`repack` requires a seed INFO.DAT, and `create` the version by name: the 16-byte codec key, including region-specific byte 0, exists only in INFO.DAT and is not stored in GAME.DAT, so GAME.DAT alone cannot be re-encoded. Keep an original INFO.DAT of the matching region as the seed; encode-info/repack derive the key from it.
 
 | Header offset | Size | Meaning |
 | --- | --- | --- |

@@ -123,6 +123,44 @@ def rebuild(archive, destination, replacements=None):
     archive.rebuild(Path(destination), replacements)
 
 
+# As long as INFO.DAT of the American release, with room for more files.
+US_INFO_SIZE = 98304
+
+
+def create_from_dir(region, key, assets, info, game=None):
+    """Write an archive of the files in a folder, without an older archive.
+
+    `region` is eu-beta, eu, usa, jpn or db1. `key` takes its place: 16 bytes.
+    """
+    assets, info = Path(assets), Path(info)
+    outputs = [info] + ([Path(game)] if game else [])
+    if not assets.is_dir():
+        raise ValueError("asset directory does not exist: " + str(assets))
+    if region is None and key is None:
+        raise ValueError("region or codec key is required")
+    if key is not None and (len(key) != 16 or key[1:] != MAGIC[1:]):
+        raise ValueError(
+            "codec key must be 16 bytes ending in www.arika.co.jp")
+    if len({path.resolve() for path in outputs}) < len(outputs):
+        raise ValueError("output INFO.DAT and GAME.DAT must differ")
+    for path in outputs:
+        if path.resolve().is_relative_to(assets.resolve()):
+            raise ValueError(
+                "archive output must be outside the source asset directory")
+    names = set()
+    for path in assets.rglob("*"):
+        if path.is_file():
+            name = path.relative_to(assets).as_posix()
+            if name.casefold() in names:
+                raise ValueError(
+                    "duplicate/case-colliding asset name: " + name)
+            names.add(name.casefold())
+    american = region is not None and region.strip().lower() == "usa"
+    fits = HEADER + len(names) * RECORD <= US_INFO_SIZE
+    backend.create_archive(assets, info, game or None, region, key,
+                           US_INFO_SIZE if american and fits else 0)
+
+
 def container(data):
     if len(data) < 32 or data[:4] not in [b"FPIX", b"FMDL"]:
         raise ValueError("expected FPIX or FMDL")
@@ -292,6 +330,14 @@ def main():
     extracting.add_argument("info"); extracting.add_argument("game"); extracting.add_argument("output"); extracting.add_argument("--pattern", action="append", default=[]); extracting.add_argument("--overwrite", action="store_true")
     repacking = subs.add_parser("repack")
     repacking.add_argument("info"); repacking.add_argument("game"); repacking.add_argument("output"); repacking.add_argument("--replacements")
+    creating = subs.add_parser(
+        "create", help="INFO.DAT and GAME.DAT from a folder alone")
+    creating.add_argument("assets", type=Path)
+    creating.add_argument("output", type=Path)
+    which = creating.add_mutually_exclusive_group(required=True)
+    which.add_argument("--version", help="eu-beta, eu, usa, jpn or db1")
+    which.add_argument("--key", type=bytes.fromhex,
+                       help="16 bytes in hex, in place of a version")
     splitting = subs.add_parser("split-container")
     splitting.add_argument("input"); splitting.add_argument("output"); splitting.add_argument("--overwrite", action="store_true")
     motions = subs.add_parser("split-rfsm")
@@ -305,6 +351,10 @@ def main():
                 raise ValueError("decoded output must differ from input")
             transform = decode_info if args.command == "decode-info" else encode_info
             args.output.write_bytes(transform(args.info.read_bytes()))
+        elif args.command == "create":
+            create_from_dir(args.version, args.key, args.assets,
+                            args.output / "INFO.DAT", args.output / "GAME.DAT")
+            print("Wrote INFO.DAT and GAME.DAT to %s" % args.output)
         elif args.command == "split-container":
             split_container(args.input, args.output, args.overwrite)
         elif args.command == "split-rfsm":
