@@ -19,7 +19,8 @@ import struct
 
 import folders  # noqa: F401, finds the tools
 from arika.motion.actions import c_elf_reader
-from arika.fight.fight_camera import c_fight_camera, row
+from arika.fight.fight_camera import c_fight_camera
+from arika.rules import row
 from arika.fight.fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, TURN, TURN_STEP, UP,
     SPECIAL, THROWS, c_fighter, c_moves, flat_floor, step_match)

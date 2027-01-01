@@ -19,7 +19,7 @@ from arika.fight.computer import c_computer
 from arika.formats import builds
 from arika.formats.cht import parse_cht
 from arika.fight.fight_body import c_skeleton
-from arika.fight.fight_camera import c_fight_camera, turn
+from arika.fight.fight_camera import c_fight_camera
 from arika.fight.fighter import (
     DOWN, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves, step_match)
 from arika.fight.gaze import LOOKS_AT, c_gaze
@@ -28,7 +28,7 @@ from arika.fight.fight_screen import (
 from arika.screens.native_card_data import FIGHTERS
 from arika.fight.game import OTHER, RETRY, c_continue, c_run
 from arika.formats.hits import PARRIES, c_hits
-from arika.rules import PUSHES, touch
+from arika.rules import PUSHES, touch, turn
 from arika.fight.last_fight import CELL, RING, c_cell_arrives, c_finale
 from arika.formats.models import parse_motions
 from arika.fight.native_fight_data import (

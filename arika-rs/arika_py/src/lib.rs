@@ -5,6 +5,7 @@ mod actor;
 mod blasts;
 mod bones;
 mod buttons;
+mod camera;
 mod commands;
 mod convert;
 mod gauges;
@@ -25,6 +26,7 @@ fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     blasts::add(module)?;
     bones::add(module)?;
     buttons::add(module)?;
+    camera::add(module)?;
     commands::add(module)?;
     gauges::add(module)?;
     meeting::add(module)?;

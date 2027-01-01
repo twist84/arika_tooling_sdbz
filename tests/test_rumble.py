@@ -10,8 +10,9 @@ from arika.fight.fighter import (
     ATTACK, HEAVY, STAND, c_fighter, c_moves, flat_floor)
 from arika.fight.fighter_throws import HELD
 from arika.fight.rounds import FIGHT, NOBODY, OVER
+from arika.fight.fight_camera import c_fight_camera
 from arika.fight.rumble import (
-    FARTHEST, LIES_FOR, OUT_FOR, c_rumble, c_rumble_camera, c_rumble_rounds,
+    FARTHEST, LIES_FOR, OUT_FOR, c_rumble, c_rumble_rounds,
     drawn)
 from arika.screens.native_card_data import FIGHTERS
 from test_fight import ARCHIVE, read_files
@@ -124,10 +125,10 @@ class c_rules_tests(unittest.TestCase):
 
     def test_the_camera_goes_back_for_all(self):
         fight = crowd([(0, 0), (20, 0), (10, 110)])
-        near = c_rumble_camera(fight.pair(), fight.pair)
-        far = c_rumble_camera(fight.pair(), fight.inside)
-        self.assertGreater(far.m_goal_distance, 2 * near.m_goal_distance)
-        self.assertGreater(far.m_goal[2], 20)
+        near = c_fight_camera(fight.pair(), fight.pair)
+        far = c_fight_camera(fight.pair(), fight.inside)
+        self.assertGreater(far.m_distance, 2 * near.m_distance)
+        self.assertGreater(far.m_target[2], 20)
 
     def test_what_is_written(self):
         fight = crowd([(0, 0), (20, 0), (10, 110)])

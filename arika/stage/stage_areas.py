@@ -8,10 +8,10 @@ edge of stage 3 both fall past the sea to another place (0x279850, 0x27E0F0).
 """
 import math
 
-from arika.fight.fight_camera import wrap
 from arika.fight.fighter_reactions import OFF_FLOOR
 from arika.fight.fighter_throws import HELD, THROWN
 from arika.fight.native_sound_data import EFFECT
+from arika.rules import wrap
 from arika.fight.last_fight import c_film, c_mesh, c_way, turned_by
 from arika.fight.nimbus import ride
 from arika.fight.scenes import c_scene_camera, c_veil

@@ -9,6 +9,7 @@ pub mod blasts;
 pub mod blows;
 pub mod bones;
 pub mod buttons;
+pub mod camera;
 pub mod clock;
 pub mod commands;
 pub mod frame;

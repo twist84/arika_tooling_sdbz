@@ -36,8 +36,6 @@ CAUGHT = HELD, TAKEN
 BUSY = {ATTACK, GRABS, SPECIAL, THROWS, HIT, GUARDED, *CAUGHT, *HOMES_IN}
 FARTHEST = 110.0                        # from the opponent; 100 in a match
 LEFT_AT = 88.0                          # the line that counts them
-WIDEST = 200.0                          # how far the camera goes away
-EDGE = 0.8                              # of the picture, for all to be in
 OUT_FOR = 120                           # frames that tell who is out
 
 
@@ -60,47 +58,6 @@ class c_rumble_blasts(c_blasts):
     def __init__(self, *args, foes):
         super().__init__(*args)
         self.m_foes = foes
-
-
-class c_rumble_camera(c_fight_camera):
-    """Turns with two of them, and goes back until all are seen."""
-
-    def __init__(self, pair, everybody):
-        self.m_everybody = everybody
-        super().__init__(pair)
-
-    def watch(self, pair):
-        self.m_fighters = tuple(pair)
-        if {id(self.m_left), id(self.m_right)} != {id(one) for one in pair}:
-            self._find_sides()
-
-    def _aim(self):
-        super()._aim()
-        places = np.array([one.m_position for one in self.m_everybody()])
-        if len(places) < 3:
-            return
-        middle = (places.min(axis=0) + places.max(axis=0)) / 2
-        both = np.array([one.m_position for one in self.m_fighters])
-        goal = np.array((middle[0], self.m_goal[1], middle[2]))
-        needed = self._needs(goal, places)
-        if needed > WIDEST:                     # then at least those two
-            goal = self.m_goal
-            needed = max(self._needs(goal, both), min(
-                WIDEST, self._needs(goal, places)))
-        self.m_goal = goal
-        self.m_goal_distance = max(self.m_goal_distance, needed)
-
-    def _needs(self, goal, places):
-        """How far away the camera has to be for all of them to be seen."""
-        pitch, yaw, _roll = self.m_goal_turn
-        back = np.array((math.cos(pitch) * math.sin(yaw), -math.sin(pitch),
-                         math.cos(pitch) * math.cos(yaw)))
-        right = np.array((math.cos(yaw), 0.0, -math.sin(yaw)))
-        up = np.cross(back, right)
-        high = EDGE * math.tan(math.radians(self.m_goal_view) / 2)
-        gaps = places - goal
-        return float(max(np.max(gaps @ back + np.abs(gaps @ right) / (
-            high * 4 / 3)), np.max(gaps @ back + np.abs(gaps @ up) / high)))
 
 
 class c_rumble_rounds(c_rounds):
@@ -254,7 +211,7 @@ class c_rumble(c_fight):
         return c_rumble_rounds(self)
 
     def _make_camera(self):
-        return c_rumble_camera(self.pair(), self.inside)
+        return c_fight_camera(self.pair(), self.inside)
 
     def _choose_lines(self):
         """Nobody speaks."""
