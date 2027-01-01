@@ -4,6 +4,7 @@ mod action;
 mod bones;
 mod commands;
 mod convert;
+mod mover;
 mod pose;
 mod walls;
 
@@ -14,6 +15,7 @@ fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     action::add(module)?;
     bones::add(module)?;
     commands::add(module)?;
+    mover::add(module)?;
     pose::add(module)?;
     walls::add(module)
 }

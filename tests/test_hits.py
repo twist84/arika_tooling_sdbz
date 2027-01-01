@@ -70,7 +70,7 @@ class c_blows(dict):
 
 
 def near(one, two, _hit):
-    x, y, z = one._distance()
+    x, y, z = one.distance()
     return math.hypot(x, z) < 26 and abs(y) < 16
 
 

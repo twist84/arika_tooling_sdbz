@@ -10,7 +10,8 @@ each rule is in one place.
 | Poses: tracks, blending, two sources | `arika/motion/pose.py` | `pose.rs` |
 | Bones in the world, the head that turns, balls that hit | `arika/fight/fight_body.py`, `gaze.py`, `limbs.py` | `bones.rs`, `gaze.rs` |
 | Clocks of actions, commands, limbs that grow | `arika/motion`, `arika/fight/commands.py`, `limbs.py` | `clock.rs`, `action.rs`, `commands.rs`, `limbs.rs` |
-| Fighters, blows, throws, moves, shots | `arika/fight` | next |
+| How a fighter moves, turns and is stopped | `arika/fight/fighter.py` | `mover.rs` |
+| The rest of fighters, blows, throws, moves, shots | `arika/fight` | next |
 | The match, rounds, the computer, the camera | `arika/fight` | |
 | Menus, screens, boot | `arika/menu`, `arika/screens`, `arika/boot` | |
 

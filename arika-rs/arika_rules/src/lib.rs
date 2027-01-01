@@ -8,6 +8,7 @@ pub mod clock;
 pub mod commands;
 pub mod gaze;
 pub mod limbs;
+pub mod mover;
 pub mod pose;
 pub mod space;
 pub mod walls;

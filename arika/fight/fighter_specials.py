@@ -5569,7 +5569,7 @@ def cage(fighter, _heavy):
         elif phase == 4 and fighter.m_action.m_finished:
             fighter.come_to_rest()
     two = fighter.m_other
-    x, _y, z = fighter._distance()
+    x, _y, z = fighter.distance()
     apart, phase, time, holds = math.hypot(x, z), 0, 0, True
 
     def place():
@@ -5606,7 +5606,7 @@ def cage(fighter, _heavy):
         elif phase == 2:
             held = fighter.m_seen[0][1] & (UP | DOWN)
             if held:                                # 0x2125E0
-                x, _y, z = fighter._distance()
+                x, _y, z = fighter.distance()
                 fighter.turn_by(math.radians(-3 if held & DOWN else 3))
                 apart = math.hypot(x, z)
                 two.m_position = place()

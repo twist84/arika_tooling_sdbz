@@ -120,7 +120,7 @@ class c_fighter_tests(unittest.TestCase):
         play(fighters, (UP, 0), 60)
         self.assertEqual(one.m_state, 3)
         self.assertGreater(abs(one.m_position[2]), 10)
-        x, _y, z = one._distance()
+        x, _y, z = one.distance()
         self.assertAlmostEqual(math.hypot(x, z), 40, delta=2)
 
     def test_a_jump_goes_up_and_lands(self):
@@ -172,7 +172,7 @@ class c_fighter_tests(unittest.TestCase):
         play(fighters, (0, 0), 4)
         self.assertLess(one.m_speed[1], 0)
         play(fighters, (0, 0), 60)
-        self.assertEqual(one.m_position[1], fight.LOWEST)
+        self.assertEqual(one.m_position[1], -10.0)
 
     def test_a_double_tap_dashes_and_costs_a_bar(self):
         one, _two = fighters = pair(80)
@@ -208,7 +208,7 @@ class c_fighter_tests(unittest.TestCase):
         play(fighters, (JUMP | GUARD | DOWN, 0))
         self.assertEqual(one.m_state, 21)
         play(fighters, (0, 0), 14)
-        x, _y, z = one._distance()
+        x, _y, z = one.distance()
         self.assertAlmostEqual(math.hypot(x, z), 40, delta=1)
         self.assertAlmostEqual(math.degrees(abs(math.atan2(z, x))), 56.25,
                                delta=1.5)
