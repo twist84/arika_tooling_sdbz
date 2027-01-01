@@ -883,21 +883,28 @@ class c_fight_bar(W.QWidget):
             elif self.m_results is not None:
                 self._paint_results(painter, smooth)
             elif self.m_overlay is not None and self.playing():
+                self._paint_gauges(painter, smooth)
                 self.m_overlay.paint(
-                    painter, self.m_fight.sprites(self.m_bars.isChecked()),
-                    self.m_fight.dark() if self.m_menu is None else (
-                        self.m_menu.m_shade), self.m_fight.white())
+                    painter, (), self.m_fight.dark() if (
+                        self.m_menu is None) else self.m_menu.m_shade,
+                    self.m_fight.white())
                 if self.m_letters.ready():
                     self.m_letters.paint(
                         painter, self.m_fight.letters() if (
                             self.m_menu is None) else self.m_menu.draw(),
                         smooth=smooth)
 
+    def _paint_gauges(self, painter, smooth):
+        """And all else that lies below what makes the picture darker."""
+        bars = self.m_bars.isChecked()
+        self.m_overlay.paint(painter, self.m_fight.sprites(bars))
+        if bars and self.m_letters.ready():
+            self.m_letters.paint(painter, self.m_fight.names(), smooth=smooth)
+
     def _paint_results(self, painter, smooth):
         """Over the last picture of the match, which is darker."""
         if self.m_overlay is not None:
-            self.m_overlay.paint(
-                painter, self.m_fight.sprites(self.m_bars.isChecked()))
+            self._paint_gauges(painter, smooth)
         for shade, over in ((self.m_results.shade(), True),
                             (self.m_results.fade(), False)):
             painter.fillRect(SCREEN, G.QColor.fromRgbF(0.0, 0.0, 0.0, shade))

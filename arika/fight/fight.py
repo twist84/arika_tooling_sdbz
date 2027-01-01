@@ -22,6 +22,8 @@ from arika.fight.fight_camera import c_fight_camera, turn
 from arika.fight.fighter import (
     DOWN, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves, step_match)
 from arika.fight.gaze import LOOKS_AT, c_gaze
+from arika.fight.fight_screen import STRONG_NAME, WHITE, name_letters
+from arika.screens.native_card_data import FIGHTERS
 from arika.fight.game import OTHER, RETRY, c_continue
 from arika.formats.hits import PARRIES, c_hits, touch
 from arika.fight.last_fight import CELL, RING, c_cell_arrives, c_finale
@@ -908,19 +910,34 @@ class c_fight:
         return DARK if self.m_still and self.scene() is None else 1.0
 
     def sprites(self, bars=True):
-        """What is written over the picture.
-
-        The gauges stay while the winner is shown and behind the results;
-        only who is asked to go on sees none (0x3E7FE0).
-        """
+        """What is written over the picture: nothing over a scene."""
         if self.m_before is not None or self.m_finale is not None:
             return []
         over = [one for scouter in self.m_scouters
                 for one in scouter.sprites()]
-        if not bars or self.m_asks is not None:
+        if not bars or not self._gauges_shown():
             return over + self.m_rounds.m_words.sprites()
         return over + sorted(self.m_rounds.sprites() + self.m_ring.sprites(),
                              key=lambda one: one.z)
+
+    def _gauges_shown(self):
+        """0x3E7FE0: also while the winner is shown, and behind the results."""
+        return self.m_before is None and self.m_finale is None and (
+            self.m_asks is None)
+
+    def names(self):
+        """0x3E6564: below the gauges; a strong opponent's is red."""
+        if not self._gauges_shown():
+            return []
+        out = []
+        for side, (card, number) in enumerate(zip(
+                self._cards(), self.m_numbers)):
+            strong = side and self.m_run is not None and (
+                self.m_run.stronger())
+            out += name_letters(
+                side, FIGHTERS[number] if card is None else card.name,
+                STRONG_NAME if strong else WHITE)
+        return out
 
     def letters(self):
         if self.m_training is not None:

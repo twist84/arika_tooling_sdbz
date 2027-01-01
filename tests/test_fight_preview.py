@@ -19,7 +19,7 @@ else:
     from arika.fight.fight_overlay import c_overlay
     from arika.fight.ball_ring import c_ball_ring
     from arika.fight.fight_overlay import NAMES
-    from arika.fight.fight_screen import DIGITS, sprite
+    from arika.fight.fight_screen import DIGITS, name_letters, sprite
     from arika.fight.fighter import AHEAD, BACK, GUARD, HEAVY, JUMP, LIGHT, UP
     from arika.menu.menu_editor import c_menu_editor
     from arika.fight.fight import CHANGE, GIVE_UP, NEXT, SAME
@@ -68,6 +68,9 @@ class c_nothing:
     def sprites(self, _bars=True):
         return [sprite(DIGITS, 10, 20, 0, 3, 1, (1, 0, -1, 1), (
             1.0, 0.0, 0.0, 1.0))]
+
+    def names(self):
+        return name_letters(0, 'KRILLIN')
 
     def dark(self):
         return 0.0

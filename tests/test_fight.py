@@ -12,7 +12,7 @@ import numpy as np
 from arika.fight import fight
 from arika.fight.ball_ring import STONE
 from arika.fight.fight_camera import c_fight_camera
-from arika.fight.fight_screen import BALLS, PANEL
+from arika.fight.fight_screen import BALLS, PANEL, STRONG_NAME, WHITE
 from arika.fight.fighter import DOWN, JUMP, LIGHT
 from arika.fight.fighter_throws import GRABS
 from arika.fight.game import c_run
@@ -300,6 +300,20 @@ class c_match_tests(unittest.TestCase):
         match = fight.c_fight(self.m_files, 3, (5, 23))
         self.assertEqual([one.rect for one in match.sprites() if (
             one.picture == BALLS)], [STONE] * 7)
+        self.assertEqual(''.join(one[4] for one in match.names()),
+                         'GOHANANDROID16')
+
+    def test_a_strong_opponent_has_a_red_name(self):
+        run = c_run(5, chooser=random.Random(1))
+        run.m_opponents, run.m_stages = (23,) * 7, (3,) * 7
+        run.become(5, card=c_card(name='Twist.', fighter=5, level=1))
+        match = fight.c_fight(self.m_files, 3, (5, 23), run=run)
+        for strong, color in ((False, WHITE), (True, STRONG_NAME)):
+            run.stronger = lambda strong=strong: strong
+            names = match.names()
+            self.assertEqual(''.join(one[4] for one in names),
+                             'Twist.ANDROID16')
+            self.assertEqual({one[5] for one in names[6:]}, {color})
 
     def _run(self, losers, presses=(), card=None):
         """A match of the original game; `losers` fall in their rounds."""
@@ -321,6 +335,7 @@ class c_match_tests(unittest.TestCase):
             if asks is not None and len(seen) < 200:
                 seen.append(match.dark())
                 self.assertNotIn(PANEL, self._pictures(match))
+                self.assertEqual(match.names(), [])
             held = 0
             if asks is not None and presses and asks.m_age % 12 == 11:
                 held, *presses = presses

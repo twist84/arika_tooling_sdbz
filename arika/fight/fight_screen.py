@@ -69,6 +69,31 @@ def number(value, digits, picture_x, y, z, color=WHITE, scale=1.0,
     return out, x
 
 
+# Of a letter of a name by its bytes: how wide, how high it is, and its size.
+NAME_AT, NAME_LONG = (69.0, 443.0), 12              # 0x308714, 0x308750
+NAME_LETTERS = {1: (9.1, 61.0, 0.744), 2: (13.0, 62.0, 0.62)}
+STRONG_NAME = 1.0, 0.3, 0.3, 1.0                    # 0x4B2450
+
+
+def name_letters(side, name, color=WHITE):
+    """0x308680: a name below the gauges; that on the right ends there."""
+    raw, letters = name.encode('cp932', 'replace')[:16], []
+    while raw:
+        size = 1 if 0 < raw[0] < 0x80 else 2
+        letters.append((size, raw[:size].decode('cp932', 'replace')))
+        raw = raw[size:]
+    length = sum(size for size, _letter in letters)
+    x = NAME_AT[side] + (1 if side else -1) * 13.0 * max(0, length - NAME_LONG)
+    if side:
+        x -= sum(NAME_LETTERS[size][0] for size, _letter in letters)
+    out = []
+    for size, letter in letters:
+        wide, y, scale = NAME_LETTERS[size]
+        out.append(('text', x, y, scale, letter, color))
+        x += wide
+    return out
+
+
 class c_gauges:
     """The bars of one fighter; `side` 0 is left."""
 
