@@ -258,6 +258,7 @@ class c_blasts:
         self.m_landed = []                  # sounds: which, how far, where
         self.m_sparks = []                  # as a fighter has them
         self.m_blasts, self.m_met, self.m_flashes = [], [], []
+        self.m_fresh = []                           # to begin once more
         self.m_beams = []
 
     def quiet(self):
@@ -275,6 +276,8 @@ class c_blasts:
                         fighter, BONES.get(heavy.m_bone, 'Ground'),
                         heavy.m_offset))
                     self.m_beams.append(heavy)
+                    if isinstance(heavy, c_drill):
+                        self.m_fresh.append(heavy)
                     self.m_flashes.append(c_drilled(heavy) if isinstance(
                         heavy, c_drill) else c_launch(heavy) if isinstance(
                             heavy, c_shot) else c_mouth(heavy) if isinstance(
@@ -301,6 +304,16 @@ class c_blasts:
             beam.step()
             self._follow(beam)
         self._sweep()
+
+    def settle(self):
+        """0x3CFE10, after the pose: it begins where the hand is by now."""
+        for shot in self.m_fresh:
+            shot.start(self.m_place(
+                shot.m_owner, BONES[shot.m_bone], shot.m_offset))
+            for flash in self.m_flashes:
+                if getattr(flash, 'm_drill', None) is shot:
+                    flash.m_place = shot.m_place.copy()
+        self.m_fresh = []
 
     def _follow(self, beam):
         """What comes where it ended."""

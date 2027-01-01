@@ -3,6 +3,9 @@ import math
 from types import SimpleNamespace
 import unittest
 
+import numpy as np
+
+from arika.fight.blasts import c_blasts
 from arika.fight.launch import c_drilled
 from arika.fight.shot_blend import (
     ADDS, COVERS, LONGEST, PLAIN, RED, SOLID, TAKES, color, further, way)
@@ -60,6 +63,21 @@ class c_disc_tests(unittest.TestCase):
         self.assertEqual(disc.m_lasts, 17)
         disc.m_age = 12
         self.assertAlmostEqual(disc.seen('FiAA')[3], 0.5)
+
+    def test_it_begins_where_the_hand_is_by_now(self):
+        hand = [0.0, 10.0, 0.0]
+        blasts = c_blasts.__new__(c_blasts)
+        blasts.m_place = lambda _who, _bone, _offset: np.array(hand)
+        drill = self.drill(2)
+        drill.m_bone, drill.m_offset = 12, (0.0, 0.0, 0.0)
+        drill.m_owner = None
+        drill.start = lambda place: vars(drill).update(m_place=place)
+        disc = c_drilled(drill)
+        blasts.m_fresh, blasts.m_flashes = [drill], [disc]
+        hand[0] = 4.0
+        blasts.settle()
+        self.assertEqual(list(disc.m_place), [4.0, 10.0, 0.0])
+        self.assertEqual(blasts.m_fresh, [])
 
     def test_it_goes_when_the_beam_ends(self):
         drill = self.drill(3)

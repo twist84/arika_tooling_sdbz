@@ -361,6 +361,8 @@ def step_match(fighters, buttons, camera=None, meets=None, pose=None,
         blasts.step()                       # from where the hands were
     if pose:
         pose()
+        if blasts is not None:
+            blasts.settle()
     met = exchange(fighters, meets, blasts, smash) if meets else []
     if camera is not None:
         camera.step()

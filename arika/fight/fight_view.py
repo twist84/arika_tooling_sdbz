@@ -689,8 +689,12 @@ class c_fight_view:
         where, (axis, turn), size, clear = pose
         spin = [0.0, 0.0, 0.0, math.cos(turn / 2)]
         spin[axis] = math.sin(turn / 2)
-        self.m_renderer.draw(batch, place @ place_matrix(where, spin, size),
-                             (1, 1, 1, clear), flash.m_way, 0.0)
+        place = place @ place_matrix(where, spin, size)
+        one = batch, place, (1, 1, 1, clear), flash.m_way, 0.0
+        if isinstance(flash, c_drilled):            # before its beam
+            self.m_clear.append((float(place[3, 3]) + 0.1, one))
+        else:
+            self.m_renderer.draw(*one)
 
     def _draw_beams(self, matrix):
         """0x3B2CB0: the head, and a body that bends with the joints."""
@@ -812,8 +816,16 @@ class c_fight_view:
                     self.m_renderer.draw(batch, core @ ball.m_worlds[
                         batch['node']], color, blast.way(batch['name']), 0.0)
         self._draw_beams(matrix)
+        flashes = self.m_fight.m_blasts.m_flashes
+        discs = [one for one in flashes if isinstance(one, c_drilled)]
+        self._draw_flares(matrix, discs)
         self._draw_clear()
-        for flash in self.m_fight.m_blasts.m_flashes:
+        self._draw_flares(matrix, [
+            one for one in flashes if one not in discs])
+
+    def _draw_flares(self, matrix, flashes):
+        """The light at the hands that threw them."""
+        for flash in flashes:
             ball = self.m_shots.get(flash.m_look) or self.m_balls.get(
                 (flash.m_number, flash.m_kind))
             if ball is None:                        # only its effects

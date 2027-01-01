@@ -147,7 +147,7 @@ class c_drilled:
         self.m_drill, self.m_look = drill, drill.m_look
         self.m_place, self.m_age = drill.m_place.copy(), 0
         self.m_pitch, self.m_yaw = drill.m_pitch, drill.m_yaw
-        longest = drill.m_level == 3
+        longest, self.m_wide = drill.m_level == 3, drill.m_data.m_looks
         self.m_name = 'FiBA' if longest else 'FiAA'
         self.m_way = ADDS if longest else TAKES
 
@@ -163,7 +163,7 @@ class c_drilled:
         if name != self.m_name:
             return None
         less, wave = self.SMALLER * self.m_age, self.WAVE[self.m_age % 4]
-        size = tuple(max(0.0, 1 - less - wave * much)
+        size = tuple(max(0.0, self.m_wide - less - wave * much)
                      for much in self.TREMBLES)
         return (0, 0, 0), STILL, size, 1.0 if self.m_since is None else (
             max(0.0, 1 - (self.m_age - self.m_since) / self.FADES))

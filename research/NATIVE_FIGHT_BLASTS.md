@@ -70,7 +70,9 @@ some move only one part, sink, tumble or whirl. 13 was not read. Beams have kind
 The flash at the hand adds its light to what is behind it, except for kinds 3 and 12, which
 take light away (`0x2BAA50`, `0x2BC4B0`). Kind 3 is the disc at the hand for the beam of move
 106, and kind 4 that of its longest one (`0x3B6178`). It trembles, gets smaller, and fades
-within 10 frames once the beam has come 102.6 units far (`0x3B5A48`).
+within 10 frames once the beam has come 102.6 units far (`0x3B5A48`). Beam and disc begin
+where the hand is after the pose of that frame (`0x3CFE10`); other shots here still take the
+one before.
 
 ## How a shot goes over what is behind it
 
