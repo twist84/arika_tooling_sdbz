@@ -2768,26 +2768,9 @@ class c_scene_editor(W.QMainWindow):
             self.statusBar().showMessage('Opened '+absolute)
             if kind=='stage':
                 try:
-                    self._show_stage_xrefs(str(path),data)
+                    self._show_stage_xrefs(absolute,Path(absolute).read_bytes())
                 except Exception:
                     pass
-        except Exception as error:
-            self.fail(error)
-        try:
-            absolute=str(Path(path).expanduser().resolve())
-            if kind=='project':
-                project=c_scene_project.load(absolute)
-                project_path=absolute
-            elif kind=='stage':
-                project=c_scene_project(absolute)
-                project_path=None
-            else:
-                raise ValueError('Unknown scene file type: '+str(kind))
-            self.m_project=project;self.m_project_path=project_path;self.m_virtual=False
-            self.populate(True)
-            self.clear_motion()
-            if remember:self.remember_file(absolute,kind)
-            self.statusBar().showMessage('Opened '+absolute)
         except Exception as error:
             self.fail(error)
 
