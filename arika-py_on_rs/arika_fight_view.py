@@ -249,11 +249,12 @@ class c_onlooker:
     """The model of somebody who watches, and its motions."""
     LARGE = 30.0                                # more than any of them
 
-    def __init__(self, renderer, files, name):
+    def __init__(self, renderer, files, name, looks=''):
+        motions = parse_motions(files[name + '.pmt'])['motions']
+        name += looks
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'model.pix'       # it wants a file
             path.write_bytes(files[name + '.pix'])
-            motions = parse_motions(files[name + '.pmt'])['motions']
             document = build_gltf(
                 parse_model(files[name + '.mdl']), motions=motions,
                 texture_path=path, clamp_skin_weights=True)
@@ -270,17 +271,21 @@ class c_onlooker:
         return w > -c_onlooker.LARGE and abs(x) < edge and abs(y) < edge
 
     def draw(self, matrix, one, tint):
-        if not self.in_sight(matrix, one.m_position):
+        if one.m_within is not None:
+            matrix = matrix @ one.m_within
+        if one.m_shown <= 0 or not self.in_sight(matrix, one.m_position):
             return
         lasts = self.m_lasts.get(one.m_motion, 0)
         self.m_actor.pose(one.m_motion, one.m_seconds % lasts if (
             lasts) else 0.0)
         self.m_actor.bend(None)
-        world = matrix @ place_matrix(one.m_position, one.m_rotation)
+        world = matrix @ place_matrix(
+            one.m_position, one.m_rotation, (one.SIZE,) * 3)
+        tint = *tint[:3], one.m_shown
         for batch in self.m_actor.m_batches:
             self.m_renderer.draw(batch, world if 'bones' in batch else (
                 world @ self.m_actor.m_worlds[batch['node']]),
-                tint, 'front', 0.5)
+                tint, 'front', 0.5 * one.m_shown)
 
 
 class c_breaks:
@@ -423,10 +428,10 @@ class c_fight_view:
             for batch in self._model(files, name).m_batches}
         self.m_eyes, self.m_seen = c_eyes(), fight.camera()
         self.m_onlookers = [
-            (one, c_onlooker(render, files, one.FILE))
+            (one, c_onlooker(render, files, one.FILE, one.LOOKS))
             for one in fight.m_bystanders if all(
                 one.FILE + end in files for end in (
-                    '.mdl', '.pix', '.pmt'))]
+                    one.LOOKS + '.mdl', one.LOOKS + '.pix', '.pmt'))]
         self.restart()
 
     def _ground(self, files, area):

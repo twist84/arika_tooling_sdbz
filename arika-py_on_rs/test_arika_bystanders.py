@@ -1,11 +1,15 @@
-"""Mr. Satan and Chiaotzu, who watch the match."""
+"""Those who live on the stages and watch the match."""
 import math
 import os
 import random
 import struct
 import unittest
 
-from arika_bystanders import bystanders, c_chiaotzu, c_satan
+import numpy as np
+
+from arika_bystanders import (
+    bystanders, c_announcer, c_boy, c_bubbles, c_carpet, c_chiaotzu,
+    c_driver, c_hero, c_namek, c_satan)
 from arika_fight_view import c_onlooker
 from arika_wish_view import camera_matrix
 
@@ -51,6 +55,117 @@ class c_satan_tests(unittest.TestCase):
         self.assertNotIn('msgmk3104', self._play(600)[1:])
 
 
+class c_breaking_tests(unittest.TestCase):
+    def test_satan_runs_when_the_plane_breaks(self):
+        satan = c_satan(random.Random(1))
+        satan.broke('_1scims10B')
+        satan.step(FAR)
+        self.assertEqual(satan.m_position, satan.PLACE)
+        satan.broke(satan.PLANE)
+        for _ in range(60 * 20):
+            satan.step(FAR)
+        self.assertEqual(satan.m_position, satan.HAVENS[-1])
+        self.assertIn(satan.m_motion[:9], ('msgmk3101', 'msgmk3102',
+                                           'msgmk3103'))
+        satan.broke(satan.PLANE)                    # he stays there
+        self.assertFalse(satan.m_flees)
+
+    def test_the_hero_comes_out_of_the_box_each_time(self):
+        hero = c_hero(random.Random(1))
+        for _ in range(2):
+            self.assertEqual(hero.m_shown, 0.0)
+            hero.broke(hero.BOX)
+            seen, high = [], 0
+            for _ in range(60 * 8):
+                hero.step(FAR)
+                high = max(high, hero.m_position[1])
+                if hero.m_motion not in seen[-1:]:
+                    seen.append(hero.m_motion)
+            self.assertEqual(seen, ['msgmk2700', 'msgmk2701a', 'msgmk2701l'])
+            self.assertAlmostEqual(high, hero.PLACE[1] + 7.0)
+            self.assertGreater(hero.m_position[2], hero.PLACE[2] + 150)
+
+    def test_the_driver_gets_up_once(self):
+        driver = c_driver(random.Random(1))
+        driver.broke('_4postB')
+        self.assertEqual(driver.m_shown, 0.0)
+        driver.broke('_1taxi01B')
+        seen = []
+        for _ in range(60 * 14):
+            driver.step(FAR)
+            if driver.m_motion not in seen[-1:]:
+                seen.append(driver.m_motion)
+        self.assertEqual(seen, [does[0] for does in driver.DOES])
+        self.assertEqual(driver.m_shown, 0.0)
+        self.assertGreater(driver.m_position[0], driver.PLACE[0] + 100)
+        driver.broke('_1taxi01B')
+        self.assertEqual(driver.m_shown, 0.0)
+
+
+class c_others_tests(unittest.TestCase):
+    def test_the_announcer_steps_aside_and_comes_back(self):
+        one = c_announcer(random.Random(3))
+        near = [(5.0, 24.0, -100.0), (200.0, 0.0, 0.0)]
+        for _ in range(60 * 10):
+            one.step(near)
+        self.assertEqual(one.m_state, 'aside')
+        self.assertGreaterEqual(abs(one.m_position[0]), one.AWAY)
+        for _ in range(60 * 4):
+            one.step([(200.0, 0.0, 0.0)] * 2)
+        self.assertLess(abs(one.m_position[0]), one.FAR + 1)
+        farthest = 0
+        for _ in range(60 * 200):
+            one.step([(200.0, 0.0, 0.0)] * 2)
+            farthest = max(farthest, abs(one.m_position[0]))
+        self.assertTrue(one.FAR <= farthest <= one.FAR + 1)
+
+    def test_somebody_of_namek_walks_and_is_startled(self):
+        one, been = c_namek(random.Random(5)), set()
+        for _ in range(60 * 300):
+            one.step(FAR)
+            been.add(one.m_at)
+            self.assertEqual(one.m_position[1], one.WAY[0][1])
+        self.assertGreater(len(been), 1)
+        while one.m_motion not in (one.STANDS, one.LOOKS_ON):
+            one.step(FAR)
+        one.step([one.m_position] * 2)
+        self.assertEqual(one.m_motion, one.STARTLED)
+        for _ in range(90):
+            one.step(FAR)
+        self.assertEqual(one.m_motion, one.WALKS)
+
+    def test_the_carpet_circles(self):
+        one = c_carpet()
+        for _ in range(1000):
+            one.step(FAR)
+        x, _y, z = one.m_position
+        self.assertAlmostEqual(math.hypot(x, z), one.FAR)
+        self.assertAlmostEqual(math.atan2(z, x), 1.0)
+
+    def test_the_boy_keeps_to_his_circle(self):
+        one, states = c_boy(random.Random(1)), set()
+        for frame in range(60 * 60):
+            one.step([one.m_position] * 2 if 900 < frame < 1500 else FAR)
+            x, y, z = (a - b for a, b in zip(one.m_position, one.MIDDLE))
+            self.assertAlmostEqual(math.hypot(x, z), one.FAR)
+            self.assertGreaterEqual(y, 0)
+            states.add(one.m_state)
+        self.assertEqual(states, {'watches', 'jumps', 'runs'})
+
+    def test_bubbles_runs_on_his_planet(self):
+        one = c_bubbles(random.Random(1))
+        self.assertEqual(tuple(one.place()), (0.0, 150.0, 0.0))
+        fighters = [(-15.0, 152.0, 0.0), (15.0, 152.0, 0.0)]
+        for _ in range(600):
+            one.carry(np.eye(4))
+            one.step(fighters)
+        place = one.place() + (0.0, 150.0, 0.0)
+        self.assertGreaterEqual(float(np.linalg.norm(place)), 300 - 1e-6)
+        self.assertLess(float(np.linalg.norm(place)), 307.1)
+        self.assertGreater(min(math.dist(one.place(), other)
+                               for other in fighters), math.sqrt(1000) - 1)
+
+
 class c_sight_tests(unittest.TestCase):
     def test_only_who_is_in_the_picture_is_drawn(self):
         matrix = camera_matrix((0, 20, 100), (0, 20, 0), 0.0, 40.0)
@@ -76,8 +191,11 @@ class c_chiaotzu_tests(unittest.TestCase):
 
     def test_who_lives_where(self):
         self.assertEqual([[type(one) for one in bystanders(stage)]
-                          for stage in (4, 7, 10)],
-                         [[c_chiaotzu], [c_satan], []])
+                          for stage in (2, 3, 4, 5, 6, 7, 10, 12)],
+                         [[c_hero, c_driver], [c_carpet, c_boy],
+                          [c_chiaotzu], [c_namek], [c_announcer], [c_satan],
+                          [], [c_bubbles]])
+        self.assertEqual([one.LOOKS for one in bystanders(9)], ['b', 'b'])
 
 
 @unittest.skipUnless(ELF, 'needs the ELF of the EU beta')
@@ -98,6 +216,22 @@ class c_native_tests(unittest.TestCase):
         for index, name in enumerate(c_chiaotzu.CHEERS):
             address, = self._at('I', 0x48E820 + 4 * index)
             self.assertEqual(self._at('9s', address)[0].decode(), name)
+
+    def test_the_places_of_others(self):
+        for address, places in (
+                (0x48DE50, c_namek.WAY), (0x48B4F0, (c_hero.PLACE,)),
+                (0x48E920, (c_driver.PLACE,))):
+            for index, place in enumerate(places):
+                for ours, theirs in zip(place, self._at(
+                        '3f', address + 16 * index)):
+                    self.assertAlmostEqual(ours, theirs, 2)
+
+    def test_how_often_they_do_what(self):
+        self.assertEqual(self._at('16b', 0x48DEA0), tuple(
+            {c_namek.STANDS: 1, c_namek.LOOKS_ON: 2, c_namek.WALKS: 4}[one]
+            for one in c_namek.WHAT))
+        self.assertEqual(self._at('16b', 0x487BD0).count(3),
+                         16 // c_announcer.STROLLS)
 
     def test_what_satan_does(self):
         kinds = {1: c_satan.LAUGHS, 3: c_satan.BOASTS, 5: c_satan.OTHER}
