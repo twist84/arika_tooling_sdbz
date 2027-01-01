@@ -10,7 +10,8 @@ import random
 import struct
 
 import folders  # noqa: F401, finds the tools
-from arika.fight.rewards import c_record, reward, reward_both
+from arika.fight.rewards import (
+    c_record, c_stake, reward, reward_both, reward_survivor, take_prize)
 from native_app_oracle import CARD_SIZE, PLAYERS, c_native_app
 from select_oracle import (
     DEFAULT_OPTIONS, FIRST_PLAYER, RESET_PLAYERS, SECOND_PLAYER, SET_OPTIONS)
@@ -21,7 +22,8 @@ IN_FIGHT, HAS_CARD, HAS_CARD_STEP = 6088816, 6089808, 33
 RECORDS, GAINS, NEW_RECORD, NEW_MATCH = (
     0x5B06A0, 0x5B07B0, 0x1ECE50, 0x1ECDE0)
 LUCK, BEGIN_GAINS, REWARD, SCREEN = 0x1ECCB0, 0x1EDB00, 0x3E9B10, 0x4FE500
-MODES = {True: 1, False: 3}
+MODES = {True: 1, False: 3, 'survivor': 2}
+LAST_PLACE, SURVIVORS, TAKE = 0x4FE3A8, 0x22CB50, 0x22D1B0
 
 
 class c_dice:
@@ -39,6 +41,13 @@ class c_dice:
 
     def choice(self, some):
         return some[self.next() % len(some)]
+
+
+class c_wheel_dice(c_dice):
+    """0x30E5A0 takes them apart in another way."""
+
+    def choice(self, some):
+        return some[(self.next() >> 5) % len(some)]
 
 
 class c_native_rewards(c_native_app):
@@ -150,6 +159,55 @@ def compare_reward(elf, seed):
     return got[0]
 
 
+def compare_run(elf, seed):
+    """A whole run of Z Survivor with its wheels; tells how it ended."""
+    chooser = random.Random(seed)
+    card = random_card(chooser)
+    card.level = max(1, card.level)
+    card.wins, card.losses = chooser.randrange(60), chooser.randrange(60)
+    if card.level < 5:
+        card.points = min(card.points, card.needed() - 1)
+    others = [random_card(chooser) for _match in range(10)]
+    for other in others:
+        other.level, other.balls = max(1, other.level), 0
+    record, stake = c_record(), c_stake.of(card)
+    native = c_native_rewards(elf, [card, others[0]], [record, c_record()],
+                              0, 'survivor', None, seed)
+    ee, dice = native.m_ee, c_wheel_dice(seed)
+    ee.write_int(LAST_PLACE, 10, 1)
+    native.m_dice, loses = c_dice(seed), chooser.choice((3, 9, 9, 10, 10, 10))
+    for place, other in enumerate(others):
+        won = place != loses
+        record.begin()
+        record.first, record.perfect = (
+            chooser.randrange(2) for _one in range(2))
+        at = native.record(0)
+        ee.call(NEW_MATCH, at)
+        for offset, value in ((0x1C, record.perfect), (0x24, record.first)):
+            ee.write_int(at + offset, value, 4)
+        ee.write_int(native.gains(0) + 0x4D, 0, 1)
+        ee.write(IN_FIGHT + CARD_SIZE, other.pack())
+        ee.write_int(PLAYERS + 3, place, 1)
+        ee.write_int(WINNER, int(not won), 1)
+        ee.call(REWARD, 0)
+        got = reward_survivor(card, other, record, won, stake, place == 9,
+                              dice)
+        theirs = native.result(0)
+        for name in ('fought', 'in_a_row', 'special', 'prize_points',
+                     'gained_power', 'balls'):
+            if theirs[name] != getattr(got, name):
+                raise AssertionError('ELF divergence in match %d: %s %r' % (
+                    place, name, (theirs[name], getattr(got, name))))
+        _same_card(native, 0, card)
+        if not won:
+            break
+        prize = chooser.choice((0, 1, 2, 6, 7, 17, 18))
+        ee.call(TAKE, ee.call(SURVIVORS, 0), prize)
+        take_prize(card, prize, stake, dice)
+        _same_card(native, 0, card)
+    return place + won, stake.learned
+
+
 def _same(native, player, card, got):
     theirs = native.result(player)
     ours = {name: getattr(got, name) for name in theirs}
@@ -157,6 +215,10 @@ def _same(native, player, card, got):
         raise AssertionError('ELF divergence: %r' % {
             name: (theirs[name], ours[name]) for name in ours
             if theirs[name] != ours[name]})
+    _same_card(native, player, card)
+
+
+def _same_card(native, player, card):
     one, two = native.card(player), card.pack()
     if one != two:
         raise AssertionError('ELF divergence in a card: %r' % [

@@ -10,15 +10,19 @@ from pathlib import Path
 import random
 
 import folders  # noqa: F401, finds the tools
-from arika.screens.native_gains import c_card_results, c_gains, gains_of_two
+from arika.screens.native_gains import (
+    c_card_results, c_gains, c_survivor_results, gains_of_two)
 from arika.screens.native_results import c_versus_results
-from arika.fight.rewards import c_record, reward
+from arika.fight.rewards import (
+    c_record, c_stake, reward, reward_survivor)
+from arika.fight.native_survivor_data import FIGHTERS, LAST
+from arika.fight.survivor import STRONG, c_challenger, c_survivor, c_wheel
 from native_app_oracle import (
     FADE_STATE, FADE_VALUE, PLAYER_SIZE, PLAYERS, PRESS_MASKS)
 from options_menu_oracle import BUTTONS, FONT_VTABLE
 from results_oracle import (
     DRAWS, VERSUS, VERSUS_SIZE, WINS_OF, c_native_versus)
-from rewards_oracle import WINNER, c_dice, c_native_rewards
+from rewards_oracle import SURVIVORS, WINNER, c_dice, c_native_rewards
 from menu_strip_oracle import bits
 from summoning_oracle import compare_commands, random_card
 
@@ -82,6 +86,92 @@ class c_native_alone(c_native_gains):
             ee.write_int(WINNER, winner, 1)
             self.in_sight()
         self.begin(ALONE, ALONE_SIZE, 0, before)
+
+
+class c_native_survivor(c_native_gains):
+    """App 36, and the heading that app 34 draws."""
+
+    APP, APP_SIZE, HEADING, HEADING_SIZE = 0x40F1A0, 0x940, 0x40ECA0, 0x1E0
+
+    def __init__(self, elf, cards, record, place, won, final, beaten, seed):
+        """`place` is the number of the match, from 0."""
+        self.m_place = place
+        super().__init__(elf, cards, [record, c_record()], int(not won),
+                         'survivor', None, seed)
+        ee = self.m_ee
+        for start in 0x4E17C0, 0x4E17E0:        # numbers of both screens
+            ee.call(start)
+
+        def before():
+            ee.write_int(PLAYERS, 1, 1)
+            ee.write_int(PLAYERS + 3, place + won, 1)
+            ee.write_int(LAST_PLACE, 10, 1)
+            ee.write_int(WINNER, int(not won), 1)
+            run = ee.call(SURVIVORS, 0)
+            ee.write_int(run + 0x54, place, 4)
+            ee.write(run + 0x60, bytes(beaten) + bytes(10 - len(beaten)))
+            if place == 8 and won and not final:
+                ee.write_int(run + 0x58, 1, 4)  # the last one is taken on
+            self.in_sight()
+        self.m_heading = self.allocate(self.HEADING_SIZE, 0)
+        ee.m_stubs.update({
+            0x3F5520: lambda *_: place + won if won else place + 1,
+            0x4030F0: lambda *_: 0, 0x4031E0: lambda *_: 0,
+            0x403350: lambda *_: 1, 0x403480: lambda *_: 0})
+        self.begin(self.APP, self.APP_SIZE, 0, before)
+        ee.call(0x40E7A0, self.m_heading)
+        ee.write_int(self.m_heading + 0x1D1, int(final), 1)
+        ee.call(self.HEADING, self.m_heading)
+
+    def run(self):
+        self.m_ee.write_int(PLAYERS + 3, self.m_place, 1)
+        self.m_ee.write_int(LAST_PLACE, 10, 1)
+        super().run()
+
+    def _picture(self, file, index, *_):
+        return super()._picture(file, index) if index in (0, 22, 26) else (
+            self.image('face %d' % index, 64, 64))
+
+    def draw(self):
+        self.m_out = []
+        self.m_ee.call(0x34DA30, self.m_heading + 0x30)
+        self.method(0x50)
+        return self.m_out
+
+
+class c_native_wheel(c_native_survivor):
+    """App 37, for somebody with these points."""
+
+    APP, APP_SIZE, WHEEL = 0x40FB70, 0x890, 0x30
+    NAMES = {1: 'wheel', 2: 'prizes', 22: 'balls', 23: 'ball light'}
+
+    def __init__(self, elf, cards, place, points, seed):
+        self.m_points = points
+        super().__init__(elf, cards, c_record(), place, True, False, (),
+                         seed)
+
+    def _picture(self, _file, index, *_):
+        return self.image(self.NAMES[index], 256, 256) if (
+            index in self.NAMES) else super()._picture(_file, index)
+
+    def in_sight(self):
+        self.m_ee.write_int(
+            self.m_ee.call(SURVIVORS, 0) + 0x48, self.m_points, 4)
+        for place in STRONG:
+            self.m_ee.write_int(PLAYERS + 0x18 + place, 0x80, 1)
+        super().in_sight()
+        self.m_dice = c_dice(self.m_seed)
+
+    def drawn(self):
+        """What it stands on, and the prizes of all seven."""
+        word = self.m_ee.word
+        at = self.m_app + self.WHEEL + 0x6D0
+        return word(at), [word(at + 4 + 4 * ball) for ball in range(7)]
+
+    def draw(self):
+        self.m_out = []
+        self.method(0x50)
+        return self.m_out
 
 
 class c_native_both(c_native_gains):
@@ -196,6 +286,147 @@ def compare_alone(elf, seed, frames=1200):
                 where, (native.m_ended, model.m_result)))
         if native.m_ended:
             return frame + 1, got
+        compare_commands(native.draw(), model.draw(), where)
+    raise AssertionError('it does not end')
+
+
+def compare_survivor(elf, seed, frames=900):
+    """One match of a run; returns how long it took and what was said."""
+    chooser = random.Random(seed)
+    cards = [random_card(chooser) for _player in range(2)]
+    for card in cards:
+        card.level = max(1, card.level)
+        card.wins, card.losses = chooser.randrange(60), chooser.randrange(60)
+        if card.level < 5:
+            card.points = min(card.points, card.needed() - 1)
+    cards[1].balls = 0
+    place, won = chooser.choice((0, 2, 4, 6, 7, 8, 8, 9, 9, 9)), (
+        chooser.random() < 0.6)
+    beaten = chooser.sample(FIGHTERS, min(9, place + won)) + [
+        chooser.choice(LAST)] * (place == 9 and won)
+    final = not won or place == 9 or place == 8 and chooser.random() < 0.5
+    record = c_record(place, 0, chooser.randrange(2), chooser.randrange(2))
+    native = c_native_survivor(elf, cards, copy.copy(record), place, won,
+                               final, beaten, seed)
+    before, stake = copy.copy(cards[0]), c_stake.of(cards[0])
+    got = reward_survivor(cards[0], cards[1], record, won, stake, place == 9,
+                          c_dice(seed))
+    before.points, before.rank = got.points, got.rank
+    model = c_survivor_results(c_gains(before, got), place + 1, won, final,
+                               beaten)
+    often = chooser.choice((0, 0.01, 0.05))
+    for frame in range(frames):
+        pressed = (chooser.choice(('confirm', 'cancel', 'start')),) if (
+            chooser.random() < often) else ()
+        where = 'frame %d of %d after %s' % (frame, seed, pressed)
+        sounds = tuple(native.step(pressed)), model.step(pressed)
+        if sounds[0] != sounds[1]:
+            raise AssertionError('ELF divergence in sounds, %s: %r != %r' % (
+                (where,) + sounds))
+        if abs(native.fade() - model.fade()) > 1e-4:
+            raise AssertionError('ELF divergence in the fade, %s: %r' % (
+                where, (native.fade(), model.fade())))
+        if native.m_ended != (model.m_result is not None):
+            raise AssertionError('ELF divergence in the end, %s: %r' % (
+                where, (native.m_ended, model.m_result)))
+        if native.m_ended:
+            return frame + 1, model.m_final and model.m_faces.m_text
+        compare_commands(native.draw(), model.draw(), where)
+    raise AssertionError('it does not end')
+
+
+class c_shifted_dice(c_dice):
+    def randrange(self, most):
+        return (self.next() >> 5) % most
+
+
+def compare_wheel(elf, seed, frames=2400):
+    """The bonus roulette of Z Survivor, and when somebody stops it."""
+    chooser = random.Random(seed)
+    cards = [random_card(chooser) for _player in range(2)]
+    place, points = chooser.randrange(9), chooser.randrange(500)
+    native = c_native_wheel(elf, cards, place, points, seed)
+    run = c_survivor(1, chooser=chooser)
+    run.m_place, run.m_points = place + 1, points
+    run.m_chooser = c_shifted_dice(seed)
+    model = c_wheel(run)
+    if (model.m_chosen, model.m_prizes) != native.drawn():
+        raise AssertionError('ELF divergence in the prizes of %d: %r' % (
+            seed, (native.drawn(), model.m_chosen, model.m_prizes)))
+    press = chooser.choice((60, 300, 412, 413, 900, None))
+    for frame in range(frames):
+        pressed = ('confirm',) if frame == press else ()
+        where = 'frame %d of %d' % (frame, seed)
+        sounds = tuple(native.step(pressed)), model.step(pressed)
+        if sounds[0] != sounds[1]:
+            raise AssertionError('ELF divergence in sounds, %s: %r != %r' % (
+                (where,) + sounds))
+        if abs(native.fade() - model.fade()) > 1e-4 or (
+                native.m_ended != (model.m_result is not None)):
+            raise AssertionError('ELF divergence, %s: %r' % (where, (
+                native.fade(), model.fade(), native.m_ended,
+                model.m_result)))
+        if native.m_ended:
+            return frame + 1
+        compare_commands(native.draw(), model.draw(), where)
+    raise AssertionError('it does not end')
+
+
+class c_native_challenge(c_native_survivor):
+    """App 35, after the ninth of a run."""
+
+    APP, APP_SIZE = 0x40ED40, 0x640
+    NAMES = {1: 'wheel', 25: 'encounter'}
+
+    def __init__(self, elf, cards, number, seed):
+        self.m_number = number
+        super().__init__(elf, cards, c_record(), 8, True, False, (), seed)
+
+    def _picture(self, _file, index, *_):
+        return self.image(self.NAMES.get(
+            index, 'shadow %d' % self.m_number), 256, 256)
+
+    def in_sight(self):
+        super().in_sight()
+        opened = {}
+        self.m_ee.write_int(self.m_ee.call(SURVIVORS, 0) + 0x58, 0, 4)
+        self.m_ee.call(0x4E1E24)                # the place of the heading
+        self.m_ee.m_stubs.update({
+            0x2FB9B0: lambda this, *_: this, 0x2FB8C0: lambda *_: 1,
+            0x2FB850: lambda this, name, *_: opened.update({
+                this: self.image(self.string(name).decode(), 256, 256)}),
+            0x2FB960: lambda this, *_: opened.get(this, this)})
+
+    def draw(self):
+        self.m_out = []
+        self.method(0x50)
+        return self.m_out
+
+
+def compare_challenge(elf, seed, frames=400):
+    """Is the last one taken on? Returns how long that took."""
+    chooser = random.Random(seed)
+    run = c_survivor(1, chooser=chooser)
+    run.m_place = 9
+    native = c_native_challenge(
+        elf, [random_card(chooser) for _player in range(2)],
+        run.m_opponents[9], seed)
+    model = c_challenger(run)
+    for frame in range(frames):
+        pressed = (chooser.choice(('confirm', 'cancel', 'down', 'up')),) if (
+            chooser.random() < 0.15) else ()
+        where = 'frame %d of %d after %s' % (frame, seed, pressed)
+        seen = [(tuple(one.step(pressed)), ended()) for one, ended in (
+            (native, lambda: native.m_ended),
+            (model, lambda: model.m_result is not None))]
+        if seen[0] != seen[1]:
+            raise AssertionError('ELF divergence, %s: %r' % (where, seen))
+        if native.m_ended:
+            taken = native.m_ee.word(native.m_ee.call(SURVIVORS, 0) + 0x58)
+            if bool(taken) != model.m_result:
+                raise AssertionError('ELF divergence in the answer of %d: '
+                                     '%r' % (seed, taken))
+            return frame + 1, model.m_result
         compare_commands(native.draw(), model.draw(), where)
     raise AssertionError('it does not end')
 

@@ -263,6 +263,8 @@ class c_fight:
         if getattr(self.m_run, 'm_card', None) is not None:
             self.m_rounds.m_waits = True
             self.m_records = self.m_run.m_record, None
+        if self.m_run is not None and not self.m_run.m_rated:
+            self.m_rounds.m_waits = True        # app 34 comes in any case
         self._begin_records()
         self.m_rounds.m_starts = [one.begins() for one in self.m_skills]
         self.m_rounds.m_supers = list(self.m_rounds.m_starts)
@@ -762,6 +764,10 @@ class c_fight:
         won = self.m_rounds.m_ended
         if self.m_rounds.stays():                   # 0x3EA0C0, app 28
             if self.m_gains is None:
+                if won == 0 and hasattr(self.m_run, 'leaves'):
+                    self.m_run.leaves(
+                        self.m_fighters[0], self.m_rounds.m_left,
+                        self.m_rules[0])
                 self.m_gains = self.m_run.gains(won == 0)
             return True
         if won == 1 and not self.m_run.m_rated:     # 0x3E7774
@@ -769,9 +775,6 @@ class c_fight:
         elif won == 1:
             self.m_asks = c_continue()
         elif won == 0 and self.m_rounds.m_next:
-            if hasattr(self.m_run, 'leaves'):
-                self.m_run.leaves(self.m_fighters[0], self.m_rounds.m_left,
-                                  self.m_rules[0])
             self.m_run.won()
             if self.m_run.over() and self.m_scenes and (
                     self.m_stage == RING and self.m_numbers[1] == CELL):

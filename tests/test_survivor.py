@@ -7,6 +7,8 @@ from types import SimpleNamespace
 import unittest
 
 from arika.fight.fight_sound import CONGRATULATES, SURVIVES, SURVIVING
+from arika.screens.native_cards import c_card
+from arika.screens.native_gains import COVERS, c_survivor_results
 from arika.screens.native_select import Z_SURVIVOR
 from arika.screens.native_select_flow import c_native_select_flow
 from arika.fight.native_survivor_data import (
@@ -14,15 +16,15 @@ from arika.fight.native_survivor_data import (
     SUPERS, WHEELS)
 from arika.fight.skills import c_skills
 from arika.fight.survivor import (
-    CHALLENGE, HEALTH, MOST_POINTS, MOST_SUPER, OPPONENTS, STANDS, STOPS,
-    STRONG, TICK, TURNS, c_challenger, c_congratulations,
+    CHALLENGE, HEALTH, MOST_POINTS, MOST_SUPER, OPPONENTS, STAMPED_ON, STANDS,
+    STOPS, STRONG, TICK, c_challenger, c_congratulations,
     c_survivor, c_wheel)
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 
 
-def run_of(place=0, points=0, seed=1):
-    run = c_survivor(1, chooser=random.Random(seed))
+def run_of(place=0, points=0, seed=1, card=None):
+    run = c_survivor(1, chooser=random.Random(seed), card=card)
     run.m_place, run.m_points = place, points
     return run
 
@@ -52,13 +54,16 @@ class c_run_tests(unittest.TestCase):
         self.assertEqual(run.m_points, MOST_POINTS)
 
     def test_only_the_best_meet_the_last_one(self):
-        for points, over in ((399, True), (400, False)):
+        for points, offers in ((399, False), (400, True)):
             run = run_of(8, points)
             run.begin()
-            run.won()
+            run.gains(True)
             self.assertTrue(run.last())
-            self.assertEqual(run.over(), over)
-        run.won()
+            self.assertEqual(run.offers(), offers)
+            self.assertTrue(run.over())
+        run.m_accepted = True
+        self.assertFalse(run.over())
+        run.gains(True)
         self.assertTrue(run.over())
 
     def test_a_fighter_goes_on_as_it_was(self):
@@ -99,11 +104,19 @@ class c_wheel_tests(unittest.TestCase):
                 HEALTH, 100 + int(250 * HEALTHS.get(prize, 0))))
             self.assertEqual(run.m_super, min(
                 MOST_SUPER, 50 + SUPERS.get(prize, 0)))
-            self.assertEqual(run.m_balls, prize + 1 if prize < 3 else 0)
+
+    def test_a_card_gets_the_others(self):
+        for prize, balls, points in ((0, 1, 0), (1, 2, 0), (2, 3, 0),
+                                     (6, 0, 25), (7, 0, 60)):
+            run = run_of(card=c_card(fighter=1, level=1))
+            run.take(prize)
+            self.assertEqual((bin(run.m_card.balls).count('1'),
+                              run.m_card.points),
+                             (balls, points))
 
     def test_a_better_rank_and_a_stronger_one_have_better_prizes(self):
         good = []
-        for place, points in ((1, 0), (3, 0), (1, 450)):
+        for place, points in ((1, 0), (2, 0), (1, 450)):
             run = run_of(place, points)
             good.append(sum(prize in (2, 5, 13, 16) for _turn in range(400)
                             for prize in run.prizes()))
@@ -122,53 +135,104 @@ class c_wheel_tests(unittest.TestCase):
         wheel = c_wheel(run)
         self._until(wheel, wheel.TURN)
         wheel.m_prizes = [16] * 7
-        wheel.m_free = False
-        wheel.step(['confirm'])                     # still held from before
-        self.assertEqual(wheel.m_state, wheel.TURN)
         before = wheel.m_chosen
         for _frame in range(STEPS[0]):
             wheel.step()
         self.assertEqual(wheel.m_chosen, (before + 1) % 7)
-        wheel.step(['confirm'])
-        self.assertEqual(wheel.m_sounds, [STOPS])
-        self.assertEqual(run.m_health, HEALTH)
+        self.assertEqual(wheel.step(['confirm']), (STOPS,))
         for _frame in range(STANDS):
-            self.assertFalse(wheel.m_over)
+            self.assertEqual(run.m_health, 100)
             wheel.step()
-        self.assertTrue(wheel.m_over)
+        self._until(wheel, wheel.LEAVES)
+        self.assertEqual(run.m_health, HEALTH)
+        for _frame in range(COVERS):
+            self.assertIsNone(wheel.m_result)
+            wheel.step()
+        self.assertTrue(wheel.m_result)
 
     def test_it_stops_by_itself_and_can_be_drawn(self):
         wheel, heard, drawn = c_wheel(run_of(9, 450)), set(), set()
-        for _frame in range(TURNS + 700):
-            wheel.step()
-            heard.update(wheel.m_sounds)
-            drawn.update(one[1] for one in wheel.letters())
-            self.assertTrue(0 <= wheel.shade() <= 1)
-        self.assertTrue(wheel.m_over)
-        self.assertEqual(heard, {TICK, STOPS})
-        self.assertEqual(drawn, {'result', 'balls', 'ball light', 'prizes'})
+        while wheel.m_result is None:
+            heard.update(wheel.step())
+            drawn.update(one[1] for one in wheel.draw())
+            self.assertTrue(0 <= wheel.fade() <= 1)
+        self.assertEqual(heard, {TICK, STOPS, STAMPED_ON})
+        self.assertEqual(drawn, {'wheel', 'balls', 'ball light', 'prizes'})
         self.assertEqual(wheel.m_stamps, 5)
 
     def test_the_challenger_asks(self):
         for keys, answer in ((('confirm',), True), (('down', 'confirm'), False),
                              (('down', 'up', 'confirm'), True),
-                             (('cancel',), False)):
+                             (('cancel', 'up', 'confirm'), True)):
             run = run_of(9)
             shown = c_challenger(run)
-            for _frame in range(30):
+            for _frame in range(140):
                 shown.step()
-            drawn = shown.letters()
+            drawn = shown.draw()
             self.assertIn('shadow %d' % run.m_opponents[9],
                           [one[1] for one in drawn])
             self.assertLessEqual({*CHALLENGE, 'Yes', 'No'}, {
                 one[4] for one in drawn if one[0] == 'text'})
             for key in keys:
-                self.assertFalse(shown.m_over)
+                self.assertIsNone(shown.m_result)
                 shown.step([key])
-            for _frame in range(30):
+            for _frame in range(6):
                 shown.step()
-            self.assertTrue(shown.m_over)
-            self.assertEqual(shown.m_answer, answer)
+            self.assertEqual(shown.m_result, answer)
+
+
+class c_after_a_match_tests(unittest.TestCase):
+    def parts(self, run, won, pressed=()):
+        """What is seen one after the other, and how long it takes."""
+        run.begin()
+        shown, seen = run.gains(won), []
+        for frame in range(20000):
+            part = type(shown.m_part)
+            if not seen or seen[-1] is not part:
+                seen.append(part)
+            shown.step(() if frame % 40 or not pressed else (
+                pressed[frame // 40 % len(pressed)],))
+            shown.draw()
+            if shown.m_result is not None:
+                self.assertEqual(shown.fade(), 1.0)
+                return seen, frame + 1
+        raise AssertionError('it never ends')
+
+    def test_without_a_card_it_only_gets_dark(self):
+        self.assertEqual(self.parts(run_of(), True),
+                         ([type(None)], COVERS))
+
+    def test_results_and_wheel(self):
+        run = run_of(card=c_card(fighter=1, level=1))
+        self.assertEqual(self.parts(run, True, ('confirm',))[0],
+                         [c_survivor_results, c_wheel])
+        self.assertEqual((run.m_place, run.over()), (1, False))
+        self.assertEqual(self.parts(run, False, ('confirm',))[0],
+                         [c_survivor_results])
+        self.assertEqual(run.m_place, 1)
+
+    def test_the_last_one_asks_first(self):
+        for keys, after, over in (
+                (('confirm',), [c_survivor_results, c_wheel], False),
+                (('down', 'confirm'), [c_survivor_results], True)):
+            run = run_of(8, 450, card=c_card(fighter=1, level=1))
+            self.assertEqual(self.parts(run, True, keys)[0],
+                             [c_challenger] + after)
+            self.assertEqual(run.over(), over)
+
+    def test_the_last_one_doubles_or_takes(self):
+        for won in (True, False):
+            run = run_of(0, 450, card=c_card(fighter=1, level=1))
+            before = run.m_card.points, run.m_card.power
+            self.parts(run, True, ('confirm',))
+            run.m_place, run.m_accepted = 9, True
+            learned = run.m_card.power
+            self.parts(run, won, ('confirm',))
+            if won:
+                self.assertGreater(run.m_card.power, learned)
+            else:
+                self.assertEqual(
+                    (run.m_card.points, run.m_card.power), before)
 
 
 class c_flow_tests(unittest.TestCase):
@@ -218,6 +282,17 @@ class c_original_tests(unittest.TestCase):
             music, _frame = compare_congratulations(
                 Path(ELF).read_bytes(), presses)
             self.assertEqual(music, [CONGRATULATES])
+
+    def test_the_screens_between_two_matches(self):
+        """Apps 35, 36 and 37 in every frame."""
+        import gains_oracle as oracle
+        elf = Path(ELF).read_bytes()
+        for compare, seeds in ((oracle.compare_challenge, range(4)),
+                               (oracle.compare_survivor, (0, 1, 2, 3)),
+                               (oracle.compare_wheel, (7, 8))):
+            for seed in seeds:
+                with self.subTest(what=compare.__name__, seed=seed):
+                    compare(elf, seed)
 
     def test_the_tables(self):
         self.assertEqual(self._at(0x4B24E8, '<12b'), FIGHTERS)

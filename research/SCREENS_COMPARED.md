@@ -9,11 +9,8 @@ loads that no code here names.
 
 | App | What it is | Where |
 | --- | --- | --- |
-| 28 | leads to one of the results below | `0x40BAC0` |
-| 29, 30 | results of a card, for one player and for two | `0x40A160`, `0x40AAA0` |
+| 30 | results of two cards in the original game | `0x40AAA0` |
 | 31 to 33 | the dragon balls among the results | `0x3EA680`, `0x3EAA70`, `0x3EA560` |
-| 34, 36 | results in Z Survivor | `0x40E7A0`, `0x40F1A0` |
-| 38 | results of Versus: here but for cards, see `RESULTS.md` | `0x40FF50` |
 
 ## Pictures that are open
 
@@ -28,5 +25,5 @@ These pictures are loaded and are named nowhere here. Who draws them is open:
 
 Oracles run these beside the original, sprite by sprite in every frame: the boot, the
 title, the main menu, options and ranking, the choice of fighter and stage, loading,
-customize, summoning and the wishes, the memory card, and the gauges, clock and words of
-a match. What each of them leaves out is at the end of its own note.
+customize, summoning and the wishes, the memory card, the gauges, clock and words of a
+match, its results (`RESULTS.md`), and the screens between two matches of Z Survivor. What each of them leaves out is at the end of its own note.

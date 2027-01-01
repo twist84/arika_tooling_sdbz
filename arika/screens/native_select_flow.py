@@ -71,7 +71,8 @@ class c_native_select_flow:
         if self.m_mode == Z_SURVIVOR and result != 'menu':
             self.m_run = c_survivor(
                 self.m_match['fighters'][0], self.m_match['costumes'][0],
-                self.m_chooser, self.m_match['skills'][0])
+                self.m_chooser, self.m_match['skills'][0],
+                (self.m_match.get('cards') or (None,))[0])
             self.m_run.m_forces = self.m_forces
         if isinstance(before, (c_native_ladder_screen,
                                c_native_stage_select_screen)):

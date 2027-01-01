@@ -54,6 +54,7 @@ def _glyph(font, character):
 # counts and the edge stays as it was. Drawn from far to near, they have to
 # paint that edge again.
 MASK = 'custom45', 0.03
+ADDED = {'ball light'}                  # light that is added to what is there
 
 
 class c_options_menu_view:
@@ -160,6 +161,9 @@ class c_options_menu_view:
             painter.translate(width * flip_x, height * flip_y)
             painter.scale(-1 if flip_x else 1, -1 if flip_y else 1)
         painter.setOpacity(1.0 if (texture, color[3]) == MASK else color[3])
+        if texture in ADDED:
+            painter.setCompositionMode(
+                G.QPainter.CompositionMode.CompositionMode_Plus)
         painter.drawPixmap(
             C.QRectF(0, 0, width, height), self._tinted(texture, pixmap, color),
             C.QRectF(min(left, right), min(top, bottom), width, height))
