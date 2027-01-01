@@ -7,7 +7,8 @@ import unittest
 
 import boot_oracle as oracle
 from arika.boot.native_boot import (
-    DEMO, HEALTH, MENU, c_native_boot, c_title, c_video_mode)
+    DEMO, HEALTH, MENU, c_display_mode, c_native_boot, c_title, c_video_mode)
+from arika.formats.builds import BETA, EUROPE, JAPAN, USA, build_of
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
@@ -60,6 +61,49 @@ class c_model_tests(unittest.TestCase):
             shown += app.draw()[0][0] == 'sprite'
         self.assertGreater(shown, 300)
         self.assertEqual((app.m_phase, app.m_next), (app.CHOOSE, None))
+
+    def test_each_build_begins_in_its_own_way(self):
+        for build, first, app in (
+                (BETA, 'video', c_video_mode),
+                (EUROPE, 'video', c_display_mode)):
+            boot = c_native_boot(build=build)
+            self.assertIs(type(boot.m_app), app)
+            self.assertEqual(run(boot, 2000)[0], first)
+            self.assertEqual(boot.m_result, 'menu')
+        for build in USA, JAPAN:
+            boot = c_native_boot(build=build)
+            self.assertEqual(run(boot, 2000), ['health', 'logos', 'title'])
+
+    def test_what_tells_the_builds_apart(self):
+        voice, shown = 'ply/p01/p01.ase', 'dis/d03/d03t1201.pix'
+        self.assertEqual(build_of({}), BETA)
+        self.assertEqual(build_of({
+            voice: bytes(362448), 'EFF\\e00\\_e00z.pix': b''}), BETA)
+        self.assertEqual(build_of({voice: bytes(362448)}), JAPAN)
+        self.assertEqual(build_of({
+            voice: bytes(362448), shown: b''}), EUROPE)
+        self.assertEqual(build_of({voice: bytes(273536), shown: b''}), USA)
+
+    def test_the_display_mode_of_the_final_version(self):
+        app = c_display_mode()
+        for _ in range(40):
+            app.step()
+        self.assertEqual(app.m_phase, app.CHOOSE)
+        app.step(('up',))
+        self.assertEqual((app.m_line, app.m_sounds), (2, [1]))
+        self.assertIn(app.ADVICE[2], [one[4] for one in app.draw()])
+        app.step(('confirm',))
+        frames = sum(bool(app.step() or 1) and app.draw()[0][1] == (
+            'display test') for _ in range(700))
+        # It comes up, stays for five seconds, goes, and a second passes.
+        self.assertAlmostEqual(frames, 30 + 300 + 30 + 60, delta=8)
+        self.assertEqual(app.m_phase, app.CHOOSE)
+        app.step(('down',))
+        self.assertEqual(app.m_line, 0)
+        app.step(('confirm',))
+        for _ in range(70):
+            app.step()
+        self.assertEqual(app.m_next, HEALTH)
 
     def test_the_movie_comes_before_the_title(self):
         boot = c_native_boot('logos', movie=True)
