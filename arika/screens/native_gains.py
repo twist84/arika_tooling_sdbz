@@ -64,8 +64,8 @@ BALL_TEXTS = (('Got a Dragon Ball!',), *(
 
 
 # Z Survivor: the face of each fighter (0x4A6670) and of somebody unknown,
-# where the first one is and how far apart they are, and what is said by the place
-# that was reached (0x4FA1C8, message 189).
+# where the first one is and how far apart they are, and what is said by the
+# place that was reached (0x4FA1C8, message 189).
 FACE_OF = {1: 3, 2: 4, 3: 5, 4: 6, 5: 7, 9: 8, 10: 9, 11: 10, 12: 11,
            **{number: number - 10 for number in range(22, 31)}}
 UNKNOWN, FACES_HIGH, FACES_COME = 21, 328.0, 45
