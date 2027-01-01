@@ -60,6 +60,20 @@ class c_face_player:
         self.m_fall = max(epsilon, f32(fall))
         self.m_flags = ((self.m_flags | 1) & ~0x8FE | 0x400) & ~0x300
 
+    def express(self, mask, rise, hold, fall):
+        """0x1E6130 (mask 2), 0x1E61B0 (4), 0x1E6230 (16): a face that stays
+        for `hold` seconds, or with less than nought until the next one."""
+        epsilon = f32(1e-5)
+        self.m_rise, self.m_hold = max(epsilon, f32(rise)), f32(hold)
+        self.m_fall = max(epsilon, f32(fall))
+        self.m_flags = ((self.m_flags | mask) & ~(0x8FF & ~mask) | 0x100) & (
+            ~0x600)
+
+    def change_form(self, super_form):
+        """0x1E62B0: the face of the other form, in the same pose."""
+        self.m_super = int(super_form)
+        self.set_pose(self.m_pair, self.m_progress)
+
     def phase(self, mask, pair, amplitude, delta):
         if not self.m_flags & mask:
             return

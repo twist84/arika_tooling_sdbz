@@ -1,5 +1,6 @@
 import copy
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -81,6 +82,16 @@ class FacePlayerTests(unittest.TestCase):
         with self.assertRaises(ValueError):sample_program([],0)
         with self.assertRaises(ValueError):sample_program([],1,rate=59)
         with self.assertRaises(ValueError):c_face_player([event(0)])
+
+
+@unittest.skipUnless(os.environ.get('SDBZ_EU_BETA_ELF'), 'needs the ELF')
+class c_original_tests(unittest.TestCase):
+    def test_the_faces_of_a_fight(self):
+        from face_oracle import compare
+        elf = Path(os.environ['SDBZ_EU_BETA_ELF']).read_bytes()
+        seen = set().union(*(compare(elf, seed) for seed in range(1, 5)))
+        self.assertLessEqual({(pair, golden) for pair in (0, 2, 3, 5)
+                              for golden in (False, True)} - {(0, True)}, seen)
 
 
 if __name__=='__main__':unittest.main()
