@@ -86,7 +86,10 @@ fighters (`0x3E0B80`), loads them behind the loading screen, and then shows:
 
 1. The ranking (app 8, `0x3E2160`): the same class as in the options menu (`0x419710`), so this is
    no demo of cards. It leaves five seconds after the first place has landed (`0x3E25D0`).
-   `arika/boot/title_ranking.py`
+   It lies over the stage of the fight, without fighters, while the camera flies through it by a
+   script of its own (`spt/stg/titNN00.spt`, table `0x4B2600`, the sixth kind at `0x3EFD30`); the
+   bars of the ranking are half clear for that. The music of the stage plays already.
+   `arika/boot/title_ranking.py`, `c_behind_the_ranking` of `arika/fight/scenes.py`
 2. A fight of two computers (app 9, `0x3E0DF0`, `arika/fight/demo.py`) for twenty seconds, between
    two fades of one second. After it the logos come again.
 
@@ -101,7 +104,8 @@ Start in either leads to the title, in white (`0x3E2600`, `0x3E19E0`).
 | nobody goes down | flag `0x800` of a fighter (`0x1D0750`) |
 | on the picture | no gauges or clock, only GAME OVER of `d00t0101`, as in an arcade (`0x3E1900`) |
 
-`tests/boot_oracle.py` compares the ranking in every frame, and the fades and words of the fight.
+`tests/boot_oracle.py` compares the ranking in every frame, and the fades and words of the fight;
+`tests/test_scenes.py` the way of the camera behind the ranking, for all stages.
 The fight itself is the one of the other matches. Open: how skilled both are. Here it is as the
 first opponent of the original game, by difficulty. At the end the original also lets the music
 fade (`0x3E1360`); here it stops with the picture.

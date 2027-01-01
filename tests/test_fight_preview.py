@@ -39,7 +39,7 @@ class c_nothing:
         self.m_more = more
         self.m_camera = self.m_eyes = self.m_renderer = self
         self.m_seen, self.m_steady = self.SEEN, True
-        self.m_steps, self.m_drawn = [], []
+        self.m_steps, self.m_drawn, self.m_skipped = [], [], 0
         self.m_fighters = [self, self]
         self.m_rounds = self.m_words = self
         self.m_result = self.m_finale = self.m_gains = self.m_asks = None
@@ -71,6 +71,12 @@ class c_nothing:
 
     def pauses(self):
         return self.winner() is None
+
+    def skip(self):
+        self.m_skipped += 1
+
+    def over(self):
+        return False
 
     def white(self):
         return False
@@ -138,22 +144,22 @@ class c_bar_tests(unittest.TestCase):
         bar.m_timer.stop()
         bar.stop()
         bar.m_demo = preview.c_demo()
+        bar._begin(*bar._maker()())
+        bar.m_timer.stop()
         bar.m_ranking = preview.c_title_ranking()
-        bar.m_made = bar._maker()()
         self.assertTrue(bar.active())
         return bar, went
 
     def test_the_demo_fight_follows_the_ranking(self):
         bar, went = self.demo()
-        for _frame in range(2000):
+        for frame in range(2000):
             bar.step()
+            # The stage below it lives on.
+            self.assertEqual(len(bar.m_fight.m_steps), frame + 1)
             if bar.m_ranking is None:
                 break
-        self.assertTrue(bar.playing())
-        bar.m_timer.stop()
-        bar.m_fight.over = lambda: False
-        bar.step()
-        self.assertEqual(went, [])
+            self.assertEqual(bar.m_fight.m_skipped, 0)
+        self.assertEqual((bar.m_fight.m_skipped, went), (1, []))
         bar.m_fight.over = lambda: True
         bar.step()
         self.assertEqual((went, bar.active()), (['logos'], False))
@@ -164,7 +170,7 @@ class c_bar_tests(unittest.TestCase):
             if fights:
                 bar.m_ranking.m_next = preview.FIGHT
                 bar.step()
-                self.assertTrue(bar.playing())
+                self.assertIsNone(bar.m_ranking)
             bar.pad(1, 'start', True, False)
             self.assertEqual((went, bar.active()), (['title'], False))
             self.assertIsNone(bar.m_menu)

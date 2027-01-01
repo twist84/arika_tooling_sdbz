@@ -10,6 +10,7 @@ from arika.fight.computer import c_computer
 from arika.fight.fight import c_fight
 from arika.fight.game import LEVELS, c_rating
 from arika.fight.rounds import FIGHT, c_rounds
+from arika.fight.scenes import c_behind_the_ranking
 from arika.fight.skills import brought
 from arika.fight.training import c_no_words
 from arika.screens.native_cards import c_fade
@@ -98,16 +99,20 @@ class c_demo_rounds(c_rounds):
 
 
 class c_demo_fight(c_fight):
-    """`over` tells when the demo goes on."""
+    """The stage alone until `skip`, for the ranking; `over` ends the fight."""
 
     def __init__(self, files, demo, place=0):
         self.m_demo, self.m_rating = demo, c_rating(demo.m_level)
+        self.m_scripts = files
         super().__init__(files, demo.m_stage, demo.m_fighters, place,
                          computers=(0, 0), skills=demo.m_skills)
 
     def restart(self):
         self.m_clock = c_demo_clock()
         super().restart()
+        self.m_before = c_behind_the_ranking(
+            self.m_scripts, self.m_stage, self.m_fighters,
+            self.m_camera.camera(), self._pose)
 
     def _make_rounds(self):
         return c_demo_rounds()
@@ -121,7 +126,8 @@ class c_demo_fight(c_fight):
                 None, self.m_blasts.of(self.m_fighters[other]))
 
     def step(self, buttons=(0, 0)):
-        self.m_clock.step()
+        if self.m_before is None:
+            self.m_clock.step()
         return super().step((0, 0))
 
     def pauses(self):
@@ -132,11 +138,14 @@ class c_demo_fight(c_fight):
         return self.m_clock.over()
 
     def dark(self):
-        return self.m_clock.m_fade.m_value or super().dark()
+        return 0.0 if self.m_before is not None else (
+            self.m_clock.m_fade.m_value or super().dark())
 
     def white(self):
         return not self.m_clock.m_fade.m_value and super().white()
 
     def letters(self):
+        if self.m_before is not None:
+            return []
         x, y, part = WORDS
         return [sprite('demo words', x, y, 1.0, part)]

@@ -2,6 +2,7 @@
 import argparse
 import random
 import struct
+from types import SimpleNamespace
 
 import folders  # noqa: F401, finds the tools
 from arika.boot.native_boot import MENU, TEXTURES, c_native_boot
@@ -214,7 +215,7 @@ def compare_demo_fight(elf):
             raise AssertionError('ELF divergence in frame %d: %r != %r' % (
                 frame, *state))
         compare_commands(native.draw(), rename(
-            c_demo_fight.letters(None)), 'demo fight, frame %d' % frame)
+            c_demo_fight.letters(SimpleNamespace(m_before=None))), 'demo fight, frame %d' % frame)
         frame += 1
     return frame - 1
 

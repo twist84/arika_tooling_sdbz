@@ -116,7 +116,6 @@ class c_fight_bar(W.QWidget):
         self.m_run = self.m_over = None         # of the original game
         self.m_menu = None                      # the pause menu
         self.m_demo = self.m_ranking = None     # at the title
-        self.m_made = None                      # the match after the ranking
         self.m_results, self.m_tally = None, c_tally()      # of two players
         self.m_pressed, self.m_settings = [], None
         self.m_others = []                      # by who did not open the menu
@@ -252,8 +251,8 @@ class c_fight_bar(W.QWidget):
 
     def active(self):
         """Is a match shown, or the screen before or after it?"""
-        return self.playing() or any(one is not None for one in (
-            self.m_loading, self.m_over, self.m_ranking))
+        return self.playing() or self.m_loading is not None or (
+            self.m_over is not None)
 
     def playing(self):
         return self.m_fight is not None
@@ -399,7 +398,7 @@ class c_fight_bar(W.QWidget):
         self.m_fight = self.m_view = self.m_picture = None
         self.m_loading = None               # its thread ends by itself
         self.m_run = self.m_over = self.m_menu = self.m_results = None
-        self.m_demo = self.m_ranking = self.m_made = None
+        self.m_demo = self.m_ranking = None
         self.m_held.clear()
         self.setVisible(False)
 
@@ -683,8 +682,7 @@ class c_fight_bar(W.QWidget):
             self._step_loading()
             return
         if self.m_ranking is not None:
-            self._step_ranking()
-            return
+            self._step_ranking()                # and then the stage below it
         if self.m_over is not None:
             self._step_over()
             return
@@ -844,20 +842,19 @@ class c_fight_bar(W.QWidget):
                 self._fail(loading.m_error)
                 self.closed.emit()
                 return
+            self._begin(*loading.m_result)
             if self.m_demo is not None:
-                self.m_made, self.m_ranking = (
-                    loading.m_result, c_title_ranking())
-            else:
-                self._begin(*loading.m_result)
+                self.m_ranking = c_title_ranking()
         self.changed.emit()
 
     def _step_ranking(self):
-        """It comes once the fight after it is there."""
-        self.m_ranking.step()
-        if self.m_ranking.m_next == FIGHT:
-            made, self.m_ranking, self.m_made = self.m_made, None, None
-            self._begin(*made)
-        self.changed.emit()
+        """It lies over the stage of the fight that follows."""
+        if not self.m_pause.isChecked():
+            self.m_ranking.step()
+            if self.m_ranking.m_next == FIGHT:
+                self.m_ranking = None
+                self.m_fight.skip()
+                self.m_view.restart()
 
     def _draw(self):
         width, height, _one = self.m_view.m_renderer.m_size
@@ -868,10 +865,6 @@ class c_fight_bar(W.QWidget):
     def paint(self, painter, smooth=True):
         if self.m_loading is not None:
             self.m_loading.paint(painter, smooth)
-        elif self.m_ranking is not None:
-            painter.fillRect(SCREEN, G.QColor(0, 0, 0))
-            self.m_letters.paint(painter, self.m_ranking.draw(),
-                                 self.m_ranking.m_fade.m_value, smooth)
         elif self.m_over is not None:
             painter.fillRect(SCREEN, G.QColor(0, 0, 0))
             if self.m_overlay is not None:
@@ -888,7 +881,10 @@ class c_fight_bar(W.QWidget):
             painter.setRenderHint(
                 G.QPainter.RenderHint.SmoothPixmapTransform, smooth)
             painter.drawImage(SCREEN, self.m_picture)
-            if self.m_results is not None:
+            if self.m_ranking is not None:
+                self.m_letters.paint(painter, self.m_ranking.draw(),
+                                     self.m_ranking.m_fade.m_value, smooth)
+            elif self.m_results is not None:
                 self._paint_results(painter, smooth)
             elif self.m_overlay is not None and self.playing():
                 self.m_overlay.paint(

@@ -1,6 +1,7 @@
 """What comes when nobody presses Start at the title."""
 import os
 import random
+from types import SimpleNamespace
 import unittest
 
 from arika.boot.native_boot import c_native_boot
@@ -76,7 +77,10 @@ class c_title_demo_tests(unittest.TestCase):
         self.assertIsNone(rounds.won())
 
     def test_the_picture_says_game_over(self):
-        [words] = c_demo_fight.letters(None)
+        fight = SimpleNamespace(m_before=None)
+        [words] = c_demo_fight.letters(fight)
+        fight.m_before = fight
+        self.assertEqual(c_demo_fight.letters(fight), [])   # not yet
         self.assertEqual(words[:4], ('sprite', 'demo words', 206.5, 217.5))
 
 
@@ -85,12 +89,23 @@ class c_title_demo_tests(unittest.TestCase):
 class c_demo_fight_tests(unittest.TestCase):
     def test_two_computers_fight_for_twenty_seconds(self):
         from arika.fight.fight import needed
+        from arika.fight.scenes import title_script
         from test_fight import read_files
         demo = c_demo(chooser=random.Random(5))
         files = read_files(needed(
-            demo.m_stage, demo.m_fighters, demo.m_skills))
+            demo.m_stage, demo.m_fighters, demo.m_skills) + [
+                title_script(demo.m_stage)])
         random.seed(1)
         fight = c_demo_fight(files, demo)
+        self.assertTrue(all(one.m_hidden for one in fight.m_fighters))
+        seen = []
+        for _frame in range(300):                   # behind the ranking
+            fight.step()
+            seen.append(fight.camera()[0])
+        self.assertNotEqual(seen[0], seen[-1])
+        self.assertEqual((fight.dark(), fight.sprites()), (0.0, []))
+        fight.skip()
+        self.assertFalse(any(one.m_hidden for one in fight.m_fighters))
         begins = [list(one.m_position) for one in fight.m_fighters]
         frames = run(fight, fight.over)
         self.assertEqual(frames, run(clock := c_demo_clock(), clock.over))
