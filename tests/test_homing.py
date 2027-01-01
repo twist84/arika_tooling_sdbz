@@ -11,7 +11,8 @@ from arika.fight.fighter import (
     AHEAD, AIR, ATTACK, BACK, DOWN, GUARD, HEAVY, HOVERING, JUMP, LIGHT, UP,
     SPECIAL, c_fighter, c_moves, flat_floor, step_match)
 from arika.fight.fighter_homing import (
-    BREAKS_OFF, HOMES, HOMES_HARD, HOMING, KI, THROWN_OFF)
+    BREAKS_OFF, HOMES, HOMES_HARD, HOMING, THROWN_OFF)
+from arika.rules import HOMING_KI as KI
 from arika.fight.sword import DRAWN, SHEATHED
 from arika.rules import HOMING as NUMBERS
 from test_hits import a_hit, c_blows, c_lengths, near

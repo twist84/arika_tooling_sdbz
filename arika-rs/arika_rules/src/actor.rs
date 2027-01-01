@@ -174,6 +174,9 @@ pub enum News {
     Film(i64),
     /// The film is over.
     Cut,
+    /// So many hits in a row are over; nobody holds or hits it any more.
+    Combo(i64),
+    Free,
     /// All is slow for so many frames.
     Slow(i64),
 }
@@ -182,6 +185,7 @@ pub enum News {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Face {
     Rests = 1,
+    Hurts = 2,
     Angry = 4,
     Teases = 16,
 }
@@ -621,4 +625,54 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn computer_escapes(&self) -> Option<i64>;
     fn effect_turned(&self, kind: i64, size: f64, turn: f64);
     fn hover_flash(&self);
+
+    /// No blow moves it now.
+    fn bears_blows(&self) -> bool;
+    /// The same for so many blows, or for all.
+    fn set_armour_for(&self, kinds: i64, blows: i64);
+    /// What its card gives it.
+    fn card_knows(&self, skill: &str) -> bool;
+    /// Moves that came out of others do not count any more.
+    fn forget_cancels(&self);
+    /// For so long it may escape out of its guard.
+    fn set_escapes(&self, frames: i64);
+    /// With little health some of its skills begin, once.
+    fn card_wakes(&self) -> bool;
+    /// What can be read then.
+    fn tell_waking(&self);
+    /// Who plays it did well.
+    fn rate(&self, points: i64);
+    /// Its computer guards more.
+    fn make_careful(&self, frames: i64);
+    fn set_combo(&self, hits: i64);
+    fn set_locked(&self, locked: bool);
+    /// Its motion does not move it; whether that ends with a blow.
+    fn is_still(&self) -> bool;
+    fn forgets(&self) -> bool;
+    /// No button is counted any more.
+    fn drop_presses(&self);
+    /// Up and down do not turn its ball any more.
+    fn unsteer_ball(&self);
+    fn forget_open(&self);
+    /// Its head turns to the opponent, or ahead again.
+    fn gaze(&self, at_opponent: bool, seconds: f64);
+    fn forget_later(&self);
+    fn set_state(&self, state: i64);
+    /// It was up again just now.
+    fn set_reversal(&self, reversal: bool);
+    /// The cloud of 10 comes.
+    fn mount(&self);
+    /// It does not stand still after a hit any more.
+    fn go_on_moving(&self);
+    fn forget_tail(&self);
+    /// She holds no fan, and does not wave it.
+    fn forget_fan(&self);
+    /// It may be thrown up, dazed and slammed once more.
+    fn recovers(&self);
+    /// A wall and the floor may throw it back.
+    fn set_slams(&self, may: bool);
+    /// The script of a state, up to its first frame.
+    fn begin_script(&self, state: i64, with: Option<Self::Held>, escapes: bool);
+    /// A blow, maybe out of a dash, or else of a jump.
+    fn begin_blow(&self, dashed: bool, flies: bool);
 }

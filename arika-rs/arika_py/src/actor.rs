@@ -41,6 +41,8 @@ impl Trouble {
 }
 
 const HIT: i64 = 36;
+/// What everybody has at first.
+const HEALTH: f64 = 250.0;
 /// The place of that among the colours of a fighter.
 const CHARGED: i64 = 4;
 
@@ -207,7 +209,7 @@ impl Fighter {
 pub struct Held(Option<Arc<Py<PyAny>>>);
 
 impl Held {
-    fn of(what: Bound<'_, PyAny>) -> Self {
+    pub fn of(what: Bound<'_, PyAny>) -> Self {
         Self(Some(Arc::new(what.unbind())))
     }
 }
@@ -1434,6 +1436,8 @@ impl Actor for Fighter {
             let all = who.getattr("m_news")?;
             match news {
                 News::Film(number) => all.call_method1("append", (("film", number),)),
+                News::Combo(hits) => all.call_method1("append", (("combo", hits),)),
+                News::Free => all.call_method1("append", (("free",),)),
                 News::Cut => all.call_method1("append", (("cut",),)),
                 News::Slow(frames) => all.call_method1("append", (("slow", frames),)),
             }
@@ -1733,6 +1737,163 @@ impl Actor for Fighter {
 
     fn hover_flash(&self) {
         self.calls("hover_flash", ());
+    }
+
+    fn bears_blows(&self) -> bool {
+        self.get::<i64>("m_bears") != 0
+    }
+
+    fn set_armour_for(&self, kinds: i64, blows: i64) {
+        self.with(|who| {
+            let skills = who.getattr("m_skills")?;
+            skills.call_method1("armour", (kinds, blows)).map(|_| ())
+        });
+    }
+
+    fn card_knows(&self, skill: &str) -> bool {
+        self.with(|who| {
+            who.getattr("m_skills")?
+                .call_method1("knows", (skill,))?
+                .is_truthy()
+        })
+    }
+
+    fn forget_cancels(&self) {
+        self.with(|who| {
+            let skills = who.getattr("m_skills")?;
+            skills.setattr("m_opens", false)?;
+            skills.setattr("m_cancelled", 0)
+        });
+    }
+
+    fn set_escapes(&self, frames: i64) {
+        self.with(|who| who.getattr("m_skills")?.setattr("m_escapes", frames));
+    }
+
+    fn card_wakes(&self) -> bool {
+        self.with(|who| {
+            let health: f64 = who.getattr("m_health")?.extract()?;
+            let skills = who.getattr("m_skills")?;
+            skills
+                .call_method1("wakes", (health / HEALTH,))?
+                .is_truthy()
+        })
+    }
+
+    fn tell_waking(&self) {
+        self.with(|who| {
+            let tells = who.getattr("m_skills")?.call_method0("tells")?;
+            if tells.is_none() {
+                return Ok(());
+            }
+            let news = who.getattr("m_news")?;
+            news.call_method1("append", (("wakes", tells),)).map(|_| ())
+        });
+    }
+
+    fn rate(&self, points: i64) {
+        self.calls("rate", (points,));
+    }
+
+    fn make_careful(&self, frames: i64) {
+        self.with(|who| who.getattr("m_computer")?.setattr("m_careful", frames));
+    }
+
+    fn set_combo(&self, hits: i64) {
+        self.set("m_combo", hits);
+    }
+
+    fn set_locked(&self, locked: bool) {
+        self.set("m_locked", locked);
+    }
+
+    fn is_still(&self) -> bool {
+        self.get("m_still")
+    }
+
+    fn forgets(&self) -> bool {
+        self.get("m_forgets")
+    }
+
+    fn drop_presses(&self) {
+        self.with(|who| who.setattr("m_presses", PyList::empty(who.py())));
+    }
+
+    fn unsteer_ball(&self) {
+        self.with(|who| {
+            let ball = who.getattr("m_ball")?;
+            if ball.is_none() {
+                return Ok(());
+            }
+            ball.setattr("m_steered", false)
+        });
+    }
+
+    fn forget_open(&self) {
+        self.set("m_open", false);
+    }
+
+    fn gaze(&self, at_opponent: bool, seconds: f64) {
+        self.with(|who| {
+            let what = if at_opponent { "looks" } else { "rests" };
+            let gazes = who.getattr("m_gazes")?;
+            gazes.call_method1("append", ((what, seconds),)).map(|_| ())
+        });
+    }
+
+    fn forget_later(&self) {
+        self.with(|who| who.setattr("m_later", who.py().None()));
+    }
+
+    fn set_state(&self, state: i64) {
+        self.set("m_state", state);
+    }
+
+    fn set_reversal(&self, reversal: bool) {
+        self.set("m_reversal", reversal);
+    }
+
+    fn mount(&self) {
+        self.calls("mount", ());
+    }
+
+    fn go_on_moving(&self) {
+        self.with(|who| {
+            who.setattr("m_stop", 0)?;
+            who.setattr("m_stops", PyList::empty(who.py()))
+        });
+    }
+
+    fn forget_tail(&self) {
+        self.with(|who| who.setattr("m_tail", who.py().None()));
+    }
+
+    fn forget_fan(&self) {
+        self.set("m_fan", false);
+        self.set("m_waves", false);
+    }
+
+    fn recovers(&self) {
+        for name in ["m_blown", "m_slammed", "m_dazed", "m_carried"] {
+            self.set(name, false);
+        }
+    }
+
+    fn set_slams(&self, may: bool) {
+        self.with(|who| who.setattr("m_slams", PyList::new(who.py(), [may, may])?));
+    }
+
+    fn begin_script(&self, state: i64, with: Option<Held>, escapes: bool) {
+        self.with(|who| {
+            let with = with.and_then(|with| with.0);
+            let with = with.as_ref().map(|with| with.bind(who.py()));
+            who.call_method1("begin_script", (state, with, escapes))
+                .map(|_| ())
+        });
+    }
+
+    fn begin_blow(&self, dashed: bool, flies: bool) {
+        self.calls("begin_blow", (dashed, flies));
     }
 }
 

@@ -14,6 +14,7 @@ from arika.fight.game import c_run
 from arika.screens.native_cards import c_card
 from arika.fight.native_hit_data import HEALTH
 from arika.fight.native_preset_data import CARDS, DRAWN, PLACES
+from arika.rules import card_turns
 from arika.fight.skills import (
     ALL_HITS, SHOTS_ONLY, STATS, SYSTEM, c_skills)
 from arika.fight.survivor import c_survivor
@@ -125,7 +126,7 @@ class c_skill_tests(unittest.TestCase):
         for before, state, armour in ((18, 53, ALL_HITS), (0, 53, 0),
                                       (0, 26, SHOTS_ONLY), (0, 0, 0)):
             one, _two = a_pair(skills)
-            one._skills(state, before)
+            card_turns(one, state, before)
             self.assertEqual(skills.m_armour, armour)
         self.assertIn(18, DASHES)
         for shot in (False, True):

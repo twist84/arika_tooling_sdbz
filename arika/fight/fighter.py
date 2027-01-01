@@ -9,22 +9,20 @@ import math
 import random
 
 
-from arika.fight.computer import CAREFUL_FOR
 from arika.fight.fighter_homing import (
     BREAKS_OFF, HOMES, HOMES_HARD, HOMING, LEAPS_ON,
     THROWN_OFF, script as home)
 from arika.fight.fighter_reactions import (
-    CATCHES, DAZES, EATS, ENDS, ESCAPES, FLINCHES, GUARDED, HIT, KEEPS,
-    LAUNCHED, LAUNCHED_HIGH, BLOWN, LIE, LIE_FACE, react)
+    CATCHES, DAZES, EATS, ENDS, FLINCHES, GUARDED, HIT, KEEPS,
+    LAUNCHED, LAUNCHED_HIGH, BLOWN, LIE, react)
 from arika.fight.fighter_throws import (
-    GRABBED, GRABS, HELD, HELPLESS, THROWS)
+    GRABBED, GRABS, HELPLESS, THROWS)
 from arika.fight.fighter_specials import (
     SPECIAL, actions, burning, c_presses_of, c_specials, close_cage,
     fire_beam, forget_gone_shots, free_hands, says, shouts, special,
     throw_globe, throw_shot, wear, wear_cage, wear_fist, wear_wheel)
 from arika.formats.hits import (
     FOR_THROWS, GRABBING, HOLDS_NOTHING, NO_BLOW, PARRIES)
-from arika.fight.gaze import AT_ONCE, CARELESS, FINDS, LETS_GO, WATCHES
 from arika.fight.native_computer_data import DAMAGES, DEFENCES
 from arika.fight.native_fight_data import (
     ACTIONS, AGAIN, ATTACK_ENDS, BARS, BRISK, BRISK_SPEED,
@@ -32,65 +30,33 @@ from arika.fight.native_fight_data import (
     HOVER_KI, OWN_ACTIONS, OWN_STAND,
     SAME_SWING, SHORT_JUMP, WIDE, JUMPS as JUMP_TABLE)
 from arika.fight.native_hit_data import (
-    DAMAGE, DEFENCE, FIRST_ATTACK, HEALTH, HIT_SHAKES, HIT_SHAKING, STOPS, WEIGHT)
+    DAMAGE, DEFENCE, FIRST_ATTACK, HIT_SHAKES, HIT_SHAKING, STOPS, WEIGHT)
 from arika.fight.native_shot_data import RECORDS
 from arika.fight.native_sound_data import (
     BEATEN, BLOW_VOICES, COMMON, CRY, CUES, EFFECT, HIT_SOUNDS, OWN,
     OWN_HIT_SOUNDS, SILENT, SPARK, STILL, VOICE, WHISTLE, WHISTLE_BEFORE)
 from arika.fight.nimbus import mount
-from arika.fight.speech import ANGRY, HURTS, RESTS
 from arika.fight.tint import BLACK, c_tint
 from arika.rules import (
-    begin_state, blow, c_fight_action, c_gauged, c_presses, c_ways, choose,
-    come_to_rest, flat_floor, grab, homes_late, push_apart, throw, update,
-    wrap)
-from arika.fight.skills import (
-    ALL_HITS, GUARD_CANCEL, SHOTS_ONLY, c_skills)
+    blow, c_fight_action, c_gauged, c_presses, c_ways, choose, come_to_rest,
+    enter, flat_floor, grab, homes_late, push_apart, throw, update, wrap)
+from arika.fight.skills import c_skills
 from arika.stage.stage_walls import SOFT, side_of
-from arika.fight.sword import (
-    GRIP, HAND, SHEATHED, SWORDS, c_sword)
+from arika.fight.sword import GRIP, HAND, SWORDS, c_sword
 
 UP, DOWN, BACK, AHEAD = 1, 2, 4, 8                  # while facing right
 HEAVY, GUARD, LIGHT, JUMP = 0x40, 0x80, 0x100, 0x200
 STAND, RECOVER, FALL, TURN = 0, 55, 35, 52
 DESCEND, BLOCK, HOVER, ATTACK = 34, 43, 32, 53
 GROUND, AIR, HOVERING, LYING = 0, 1, 2, 3
-# 0x4C12E0: what is walked to, the turn from the opponent, which speed.
-WALKS = {1: (AHEAD, 0.0, 0), 2: (BACK, math.pi, 1),
-         3: (UP, math.pi / 2, 2), 4: (DOWN, -math.pi / 2, 2),
-         5: (AHEAD | UP, math.pi / 4, 3), 6: (AHEAD | DOWN, -math.pi / 4, 3),
-         7: (BACK | UP, 3 * math.pi / 4, 4),
-         8: (BACK | DOWN, -3 * math.pi / 4, 4)}
-WALK_ACTIONS = {1: 102, 2: 103, 3: 104, 4: 105, 5: 102, 6: 102, 7: 103, 8: 103}
-# The state on the ground before a jump: then in the air, landing, its
-# action, which of `m_jumps` it is, and which way it goes.
-JUMPS = {9: (10, 11, 735, 1, 1), 12: (13, 14, 737, 2, -1),
-         15: (16, 17, 736, 0, 1), 67: (68, 69, 735, 4, 1),
-         70: (71, 72, 737, 5, -1), 73: (74, 75, 736, 3, 1)}
-FLIGHTS = {jump[0]: (jump[1], *jump[2:]) for jump in JUMPS.values()}
-LEAPS = {68, 71, 74}                    # the high ones raise dust
-LANDINGS = {jump[1]: jump[2] for jump in JUMPS.values()}
 # Dashes: which way, the action, how the speed ends.
 DASHES = {18: (1, 110, 5.0), 19: (-1, 111, 0.1), 20: (-1, 112, 10.0),
           21: (1, 113, 10.0)}
-DASH_FRAMES, CIRCLE_FRAMES = 18, 15
-HANG_FRAMES = 6                         # in the air before one may hover
 STILL_HOVERING = {*range(9), 43, 45, 52, 55}    # 0x4A0C70
-REACTIONS = {*range(HIT, 43), GUARDED, EATS, *ESCAPES, CATCHES, KEEPS, ENDS,
-             HELD,
-             LIE_FACE}
 HOMES_IN = {HOMES, HOMES_HARD, BREAKS_OFF, THROWN_OFF}
-# In so many frames a swing may still become a homing attack; those after the
-# first one, and one out of a dash at any time, only when they hit.
-HOMES_LATE = 10
-JUMP_SAFE = 12                          # frames in which nobody grabs one
 # From which one may bat blasts back (0x4A0C50); blows need a cancel.
 MAY_CATCH = {*range(18), 39, 43, 45, 52, 55, *range(67, 79)}
-STEERED = 74                    # straight up: may still be moved sideways
-CROUCH_FRAMES, LANDING_FRAMES = 3, 4
-WALK_FASTER = 1.15
-MORE_POWER, MORE_SPEED = 0.3, 0.5       # 0x4F9918: powered up
-QUICK = 3.0                             # 0x4F9614
+MORE_POWER = 0.3                        # 0x4F9918: powered up
 NEAR, TURN_STEP = 4.0, 0.1221731        # 7 degrees
 
 
@@ -454,14 +420,6 @@ class c_fighter(c_gauged):
         else:
             self.enter(state, argument)
 
-    def _combo_over(self):
-        if self.m_combo > 1:
-            self.m_news.append(('combo', self.m_combo))
-            self.m_other.rate(1)                    # 0x1C9A70
-        if self.m_combo and self.m_health > 0 and self.m_computer:
-            self.m_computer.m_careful = CAREFUL_FOR         # 0x1CBEEC
-        self.m_combo = 0
-
     def makes(self, face, rise=0.0, hold=-1.0, fall=0.0):
         """Another face, which comes, stays and goes in so many seconds;
         with less than nought it stays until the next one.
@@ -473,142 +431,36 @@ class c_fighter(c_gauged):
 
     def enter(self, state, argument=None):
         """0x1CBD10"""
-        self.m_later = None
-        if self.m_state in FLIGHTS or self.m_state in (FALL, DESCEND):
-            self._rise(False)                       # 0x1E20C0
-        elif self.m_state == STAND:
-            self.m_still = False
-        elif self.m_state == TURN:
-            self.m_angle = self.m_target            # 0x1E3740
-        elif self.m_state in HOMES_IN:              # 0x1E0A30
-            self.m_trails = False
-            self.m_careful = self.m_landed = self.m_locked = False
-        elif self.m_state == ATTACK:
-            self.m_careful = self.m_free = self.m_landed = False
-            self.m_locked = False
-            # The game forgets this one after some blows (0x31F720).
-            self.m_still = self.m_still and self.m_forgets
-            self.m_forgets = False
-            self.m_presses = []
-        elif self.m_state == SPECIAL:               # 0x1E2D70
-            self.m_careful = self.m_landed = False
-            self.m_presses, self.m_glow, self.m_next = [], None, None
-            self.m_worn, self.m_grown, self.m_flesh = None, 1.0, False
-            self.m_tint.end(4)
-            self.m_unseen = self.m_keeps_view = False
-            if self.m_ball is not None:             # 0x2133C0
-                self.m_ball.m_steered = False
-            self.m_open = False
-        elif self.m_state == THROWS:
-            self.m_news.append(('cut',))            # its camera
-            if self.m_other.m_state == HELD and state != RECOVER:
-                self.m_other.enter(FALL)            # as nobody holds it now
-        # 0x1DE190, 0x1DE560, 0x1DF6C0, 0x1F4720
-        self.m_reversal = self.m_reversal or self.m_state in (
-            40, *ESCAPES) or self.m_state in (HIT, 39, GUARDED) and (
-                state in (STAND, HOVER, FALL, RECOVER))
-        self.sword(SHEATHED)                        # 0x2EA380, 0x2EBAD0
-        if self.m_state in (STAND, TURN) or self.m_state in WALKS:
-            self.m_gazes.append(('rests', LETS_GO))  # 0x1DD9F0, 0x1E3740
-        before, self.m_state, self.m_timer = self.m_state, state, 0
-        if state == SPECIAL:                        # 0x1E29B0
-            self.m_gazes.append(('rests', AT_ONCE))
-        elif state == TURN:                         # 0x1E3370
-            self.m_gazes.append(('looks', FINDS))
-        elif state in CARELESS.get(self.m_moves.m_number, ()):
-            self.m_gazes.append(('rests', LETS_GO))  # 0x373920, 0x35BF18
-        elif state == STAND or state in WALKS:      # 0x1DD710, 0x1E3A50
-            self.m_gazes.append(('looks', WATCHES))
-        self.m_hands_off = set()                    # 0x20A6B8, 0x2F1DD8
-        self.makes(HURTS if state in (HIT, LIE, LIE_FACE, HELD) else (
-            ANGRY if state == SPECIAL else RESTS))
-        self.m_phase, self.m_bob = 0, 0.0
-        self._skills(state, before)
-        if state == RECOVER and before not in REACTIONS:
-            self._combo_over()                      # of one who bore it
-            return
-        if state == HOVER:                          # 0x1DAAD0
-            self.halt()
-            if self.m_stance != HOVERING:
-                self.hover_flash()
-            self.m_stance = HOVERING
-            self.enter(STAND)
-            mount(self)                             # 0x327630
-            return
-        if before in (LIE, LIE_FACE):
-            self.m_stance = GROUND
-        elif before == HIT:
-            self.m_careful = self.m_still = False
-            self.m_worn = None                      # 0x3156C0
-            self.m_tint.end(4)
-        elif before in REACTIONS:
-            self.m_careful = self.m_still = False
-            if before in (CATCHES, KEEPS):
-                self.m_caught = False
-        if state not in (HIT, HELD):                # 0x47B940
-            self._combo_over()
-        if state not in (HIT, GUARDED, HELD):       # 0x47B950
-            self.m_news.append(('free',))
-        self.m_stop, self.m_stops, self.m_tumble = 0, [], 0.0
-        self.m_clutch = self.m_touch = self.m_tail = self.m_staff = None
-        self.m_reaches = frozenset()
-        self.m_fan = self.m_waves = False
-        self.m_parried = False
-        if state in (RECOVER, LIE, *ESCAPES):
-            self.m_blown = self.m_slammed = self.m_dazed = False
-            self.m_carried = False
-        if before == HIT:                           # 0x1CD410
-            self.m_slams, self.m_glow = [False, False], None
+        enter(self, state, argument)
+
+    def mount(self):
+        mount(self)
+
+    def begin_script(self, state, argument, escapes):
+        """That of a state, up to its first frame."""
         if state == SPECIAL:
-            self.m_attack = special(self, argument, before == GUARDED)
+            self.m_attack = special(self, argument, escapes)
             return
         if state in (GRABS, THROWS):
             self.m_attack = grab(self) if state == GRABS else throw(self)
-            next(self.m_attack)
-            return
-        if state in REACTIONS:
-            self.m_next, self.m_after = None, 0
-            self.m_attack = react(self, state, argument)
-            next(self.m_attack)
-            return
-        if state == ATTACK:                         # 0x1DA710
-            # The other button a frame later still makes a grab of it.
-            self.m_fresh = before not in DASHES and self.m_stance != AIR
-            self.m_dashed = before in DASHES
-            self.m_jumped = self.m_stance == AIR and not self.m_dashed
-            self.m_attack = None                    # plays the first motion
-            self.m_whistling = False
-            begun = blow(self, self.m_dashed)
-            next(begun)
-            self.m_attack = begun
-            self.m_locked, self.m_since = self.m_dashed, 0
-            return
-        if state in HOMES_IN:
+        elif state in HOMES_IN:
             self.m_next = None
             self.m_attack = home(self, state, argument)
-            next(self.m_attack)
-            return
-        begin_state(self, state)
+        else:
+            self.m_next, self.m_after = None, 0
+            self.m_attack = react(self, state, argument)
+        next(self.m_attack)
 
-    def _skills(self, state, before):
-        """0x1E0550, 0x312780, 0x1F0580: those that depend on the state."""
-        skills = self.m_skills
-        card = SHOTS_ONLY if state in HOMES_IN and skills.knows(
-            'shield sprint') else ALL_HITS if (
-                state == ATTACK and before in DASHES and skills.knows(
-                    'armor strike')) else 0
-        skills.armour(*((ALL_HITS, 0) if self.m_bears else (card, 1)))
-        if state != SPECIAL:
-            skills.m_opens, skills.m_cancelled = False, 0
-        skills.m_escapes = GUARD_CANCEL if state == GUARDED else 0
-        if state in (STAND, FALL, DESCEND, RECOVER) and skills.wakes(
-                self.m_health / HEALTH):
-            self.effect(19, size=self.m_moves.m_size)
-            self.sound(0x4C)
-            if skills.tells() is not None:
-                self.m_news.append(('wakes', skills.tells()))
-
-    # -- dashes -------------------------------------------------------------
+    def begin_blow(self, dashed, flies):
+        """0x1DA710: the other button a frame later still makes a grab."""
+        self.m_fresh = not (dashed or flies)
+        self.m_dashed, self.m_jumped = dashed, flies and not dashed
+        self.m_attack = None                        # plays the first motion
+        self.m_whistling = False
+        begun = blow(self, dashed)
+        next(begun)
+        self.m_attack = begun
+        self.m_locked, self.m_since = dashed, 0
 
     # -- hits ---------------------------------------------------------------
 

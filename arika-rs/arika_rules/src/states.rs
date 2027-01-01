@@ -2,7 +2,7 @@
 //! one (0x1CEED0), which is begun, and then it goes on by a frame.
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 
-use crate::actor::{Actor, Channel};
+use crate::actor::{Actor, Channel, Face, News, Sword};
 use crate::buttons::{AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP};
 use crate::gauges::KI_WAIT;
 use crate::mover::{wrap, AIR, GROUND, HOVERING};
@@ -27,6 +27,7 @@ const TURN: i64 = 52;
 const ATTACK: i64 = 53;
 const SPECIAL: i64 = 54;
 pub const RECOVER: i64 = 55;
+const LIE: i64 = 37;
 const LIE_FACE: i64 = 60;
 const THROWN_OFF: i64 = 61;
 const EATS: i64 = 76;
@@ -40,7 +41,7 @@ const LANDS: i64 = 17;
 
 /// Ki that a dash and a homing attack take.
 pub const DASH_KI: f64 = 20.0;
-const HOMING_KI: f64 = 20.0;
+pub const HOMING_KI: f64 = 20.0;
 pub const DASH_SPEED: f64 = 1.93;
 pub const BACK_DASH_SPEED: f64 = 1.3;
 const DASH_FRAMES: i64 = 18;
@@ -384,6 +385,208 @@ fn from_guard(one: &impl Actor) -> Option<i64> {
         .or_else(|| descend(one))
         .or_else(|| walk(one));
     other.or(Some(if one.is_behind() { TURN } else { STAND }))
+}
+
+// How one state is left for another.
+
+/// What of a card only holds in a state.
+pub fn card_turns(one: &impl Actor, state: i64, before: i64) {
+    /// Against shots, and against all.
+    const SHOTS: i64 = 1;
+    const ALL: i64 = 3;
+    /// Frames in which one may escape out of a guard (0x1DEEA8).
+    const ESCAPES_FOR: i64 = 5;
+    // 0x1E0550, 0x312780, 0x1F0580
+    if one.bears_blows() {
+        one.set_armour_for(ALL, 0);
+    } else if homes_in(state) && one.card_knows("shield sprint") {
+        one.set_armour_for(SHOTS, 1);
+    } else if state == ATTACK && dashes(before) && one.card_knows("armor strike") {
+        one.set_armour_for(ALL, 1);
+    } else {
+        one.set_armour_for(0, 1);
+    }
+    if state != SPECIAL {
+        one.forget_cancels();
+    }
+    one.set_escapes(if state == GUARDED { ESCAPES_FOR } else { 0 });
+    if matches!(state, STAND | FALL | DESCEND | RECOVER) && one.card_wakes() {
+        one.effect_turned(19, one.size(), 0.0);
+        one.sound(0x4C, Channel::Common);
+        one.tell_waking();
+    }
+}
+
+/// The row of hits on it is over.
+fn combo_over(one: &impl Actor) {
+    /// For how long a computer is careful then (0x1CBEEC).
+    const CAREFUL_FOR: i64 = 30;
+    let combo = one.combo();
+    if combo > 1 {
+        one.tell(News::Combo(combo));
+        one.other().rate(1); // 0x1C9A70
+    }
+    if combo != 0 && one.health() > 0 && one.is_computer() {
+        one.make_careful(CAREFUL_FOR);
+    }
+    one.set_combo(0);
+}
+
+/// What ends with a state.
+fn leave(one: &impl Actor, now: i64, state: i64) {
+    match now {
+        STAND => one.set_still(false),
+        TURN => one.set_angle(one.turning().0), // 0x1E3740
+        ATTACK => {
+            one.set_careful(false);
+            one.set_free(false);
+            one.forget_landing();
+            one.set_locked(false);
+            // The game forgets this one after some blows (0x31F720).
+            one.set_still(one.is_still() && one.forgets());
+            one.set_forgets(false);
+            one.drop_presses();
+        }
+        SPECIAL => {
+            one.set_careful(false); // 0x1E2D70
+            one.forget_landing();
+            one.drop_presses();
+            one.set_glow(None);
+            one.forget_question();
+            one.wear(None);
+            one.set_grown(1.0);
+            one.set_flesh(false);
+            one.look_plain();
+            one.set_unseen(false);
+            one.set_keeps_view(false);
+            one.unsteer_ball(); // 0x2133C0
+            one.forget_open();
+        }
+        THROWS => {
+            one.tell(News::Cut); // its camera
+            let two = one.other();
+            if two.state() == HELD && state != RECOVER {
+                two.enter(FALL); // as nobody holds it now
+            }
+        }
+        _ if falls(now) => rise(one, false), // 0x1E20C0
+        _ if homes_in(now) => {
+            one.set_trails(false); // 0x1E0A30
+            one.set_careful(false);
+            one.forget_landing();
+            one.set_locked(false);
+        }
+        _ => {}
+    }
+}
+
+/// Where its head turns from now on.
+fn looks_at(one: &impl Actor, now: i64, state: i64) {
+    const WATCHES: f64 = 0.15;
+    const FINDS: f64 = 1.0;
+    const LETS_GO: f64 = 0.3;
+    const AT_ONCE: f64 = 1.0 / 30.0;
+    if matches!(now, STAND | TURN) || walks(now) {
+        one.gaze(false, LETS_GO); // 0x1DD9F0, 0x1E3740
+    }
+    if state == SPECIAL {
+        one.gaze(false, AT_ONCE); // 0x1E29B0
+    } else if state == TURN {
+        one.gaze(true, FINDS); // 0x1E3370
+    } else if one.number() == 26 && matches!(state, 3 | 4) {
+        one.gaze(false, LETS_GO); // 0x373920, 0x35BF18
+    } else if state == STAND || walks(state) {
+        one.gaze(true, WATCHES); // 0x1DD710, 0x1E3A50
+    }
+}
+
+/// 0x1CBD10
+pub fn enter<A: Actor>(one: &A, state: i64, with: Option<A::Held>) {
+    const ESCAPES: std::ops::RangeInclusive<i64> = 79..=82;
+    let before = one.state();
+    one.forget_later();
+    leave(one, before, state);
+    // 0x1DE190, 0x1DE560, 0x1DF6C0, 0x1F4720: up again, just now.
+    if before == 40
+        || ESCAPES.contains(&before)
+        || matches!(before, HIT | 39 | GUARDED) && matches!(state, STAND | HOVER | FALL | RECOVER)
+    {
+        one.set_reversal(true);
+    }
+    one.sword(Sword::Sheathed, 0); // 0x2EA380, 0x2EBAD0
+    looks_at(one, before, state);
+    one.set_state(state);
+    one.set_timer(0);
+    one.set_hands_off(""); // 0x20A6B8, 0x2F1DD8
+    let face = match state {
+        HIT | LIE | LIE_FACE | HELD => Face::Hurts,
+        SPECIAL => Face::Angry,
+        _ => Face::Rests,
+    };
+    one.looks(face, 0.0, -1.0, 0.0);
+    one.set_bob(0.0, 0);
+    card_turns(one, state, before);
+    if state == RECOVER && !reacts(before) {
+        combo_over(one); // of one who bore it
+        return;
+    }
+    if state == HOVER {
+        one.halt(); // 0x1DAAD0
+        if one.stance() != HOVERING {
+            one.hover_flash();
+        }
+        one.set_stance(HOVERING);
+        one.enter(STAND);
+        one.mount(); // 0x327630
+        return;
+    }
+    gets_up(one, before);
+    if !matches!(state, HIT | HELD) {
+        combo_over(one); // 0x47B940
+    }
+    if !matches!(state, HIT | GUARDED | HELD) {
+        one.tell(News::Free); // 0x47B950
+    }
+    one.go_on_moving();
+    one.set_tumble(0.0);
+    one.forget_hand();
+    one.forget_touch();
+    one.forget_tail();
+    one.set_staff(None);
+    one.forget_fan();
+    one.forget_parry();
+    if matches!(state, RECOVER | LIE) || ESCAPES.contains(&state) {
+        one.recovers();
+    }
+    if before == HIT {
+        one.set_slams(false); // 0x1CD410
+        one.set_glow(None);
+    }
+    if matches!(state, GRABS | THROWS | SPECIAL) || reacts(state) || homes_in(state) {
+        one.begin_script(state, with, before == GUARDED);
+    } else if state == ATTACK {
+        // 0x1DA710: the other button a frame later still makes a grab of it.
+        let (dashed, flies) = (dashes(before), one.stance() == AIR);
+        one.begin_blow(dashed, flies);
+    } else {
+        begin(one, state);
+    }
+}
+
+/// What ends with a reaction.
+fn gets_up(one: &impl Actor, before: i64) {
+    if matches!(before, LIE | LIE_FACE) {
+        one.set_stance(GROUND);
+    } else if reacts(before) {
+        one.set_careful(false);
+        one.set_still(false);
+        if before == HIT {
+            one.wear(None); // 0x3156C0
+            one.look_plain();
+        } else if matches!(before, CATCHES | 47) {
+            one.forget_catch();
+        }
+    }
 }
 
 // How states begin.
