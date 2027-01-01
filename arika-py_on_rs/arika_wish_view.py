@@ -398,7 +398,8 @@ class c_renderer:
                 multisampled=False))])
         self.m_sampler = device.create_sampler(
             address_mode_u='repeat', address_mode_v='repeat',
-            mag_filter='linear', min_filter='linear', mipmap_filter='linear')
+            mag_filter='linear', min_filter='linear', mipmap_filter='linear',
+            max_anisotropy=16)          # the far ground stays sharp
         shader = device.create_shader_module(code=SHADER)
         layout = device.create_pipeline_layout(
             bind_group_layouts=[self.m_layout])
