@@ -40,11 +40,19 @@ def _decode(data, index):
         G.QImage.Format.Format_RGBA8888).copy())
 
 
+# Names in a save are in code page 932, which calls a few signs otherwise.
+OF_SAVES = str.maketrans('\uff0d\uff5e\u2225\uffe0\uffe1\uffe2\ufffd',
+                         '\u2212\u301c\u2016\xa2\xa3\xac\uff1f')
+
+
 def _glyph(font, character):
     """Glyph number of a character; the map's pages are JIS rows."""
     if ord(character) < 0x80:
         return arika_ffon._char_to_glyph_id(font, character)
-    row, cell = (value - 0xA0 for value in character.encode('euc_jp'))
+    code = character.translate(OF_SAVES).encode('euc_jp', 'ignore')
+    if len(code) != 2 or code[0] < 0xA1:            # it is in no row
+        return 0
+    row, cell = (value - 0xA0 for value in code)
     slot = row * font.columns_per_page + cell
     return font.char_map[slot] if slot < len(font.char_map) else 0
 
@@ -297,6 +305,7 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
             return False
         self.m_screen = c_native_options_screen(self.m_settings)
         self.m_screen.m_menu.m_waits, self.m_left = True, False
+        self.m_screen.m_entries = self.m_store.m_ranking
         for some in (self.m_queue, self.m_queue_2, self.m_pad_holds):
             some.clear()
         self._apply_unlocked()
@@ -408,8 +417,11 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
             self.closed.emit()
         self.changed.emit()
 
-    def _dialog_over(self, _read):
+    def _dialog_over(self, read):
         self.m_screen.m_menu.answered()
+        if read:
+            self.m_screen.m_entries = self.m_store.m_ranking
+            self._apply_unlocked()
         self._say(HELP)
 
     def paint(self, painter, smooth=True):

@@ -117,6 +117,7 @@ class c_shot:
     m_kind, m_rises = 'shot', 'last'        # at which hit the next level
     FADE = 0.1                              # less to be seen in a frame
     STAYS = False                           # goes on after its last hit
+    m_carries = None                    # a part of its owner, and how it lies
 
     def __init__(self, owner, data, hits, bone, offset=(0.0, 0.0, 0.0),
                  level=1, look=None, turn=0.0, pitch=None, spin=0.0):

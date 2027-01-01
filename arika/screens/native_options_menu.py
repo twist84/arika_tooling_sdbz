@@ -936,6 +936,7 @@ class c_native_options_screen:
     def __init__(self, settings=None, **unlocked):
         self.m_menu = c_native_options_menu(settings, **unlocked)
         self.m_ranking = None
+        self.m_entries = None               # of the ranking in the save
         self.m_state, self.m_age = 'fade_in', 0
         self.m_events = []
 
@@ -960,7 +961,8 @@ class c_native_options_screen:
                     self.m_state = 'run'
                 elif self.m_menu.m_result == 'ranking':
                     self.m_state = 'ranking'
-                    self.m_ranking = c_native_ranking_screen()
+                    self.m_ranking = c_native_ranking_screen(
+                        self.m_entries)
                 else:
                     self.m_state = 'done'
             return ()

@@ -323,7 +323,9 @@ class c_fight:
                 self.m_before is not None) else self.m_says
             self.m_faces[index].talk(
                 when, self.m_lines[index][0][when][1])
-        for face in self.m_faces:
+        for face, fighter in zip(self.m_faces, self.m_fighters):
+            face.make(fighter.m_makes, fighter.m_super_form)
+            fighter.m_makes = []
             face.step()
 
     def speech(self):

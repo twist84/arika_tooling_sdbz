@@ -6,7 +6,10 @@ from pathlib import Path
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
 from arika.screens.controller import MENU as PAD_MENU, c_pad_hub
-from arika.screens.memory_card_preview import c_save_store
+from arika.screens.memory_card_preview import (
+    WAYS, c_save_store, choose_card)
+from arika.screens.save_data import ICON, VERSIONS
+from arika.screens.save_editor import c_save_editor
 from arika.screens.wish_stage import FIGHTER_BANK
 from arika.menu.menu_sound import (
     MENU_VOICES, OPTION_VOICES, WISH_BANKS, c_menu_sound)
@@ -310,6 +313,14 @@ class c_menu_editor(W.QWidget):
         self.m_stage_combo.activated.connect(
             lambda _index: self.m_canvas.setFocus())
         controls.addWidget(self.m_stage_combo)
+        self.m_card_button = W.QToolButton()
+        self.m_card_button.setText('Memory cards')
+        self.m_card_button.setToolTip(
+            'Put a memory card of PCSX2 into a slot. Load and save with '
+            'it in the game: Options, or Select where cards are chosen')
+        self.m_card_button.setPopupMode(
+            W.QToolButton.ToolButtonPopupMode.InstantPopup)
+        controls.addWidget(self.m_card_button)
 
         self.m_layers = W.QToolButton()
         self.m_layers.setText('Layers')
@@ -447,6 +458,10 @@ class c_menu_editor(W.QWidget):
         self.m_fight.leads.connect(self.follow_fight)
         layout.addWidget(self.m_fight)
         self.m_store = store
+        self.m_fight.m_saver = store.save_changed
+        self.m_fight.m_saved = store.finish
+        self.m_save_editor = None           # made when it is asked for
+        self._fill_card_menu()
         self.m_boot.m_play = lambda sounds: self.play_sounds(sounds, None)
         self.m_boot.m_movie_volume = lambda: (
             store.m_settings['bgm_volume'] / 10.0 *
@@ -780,8 +795,56 @@ class c_menu_editor(W.QWidget):
         self.update_navigation_status()
         self.m_canvas.update()
 
+    def _fill_card_menu(self):
+        """What can be put into each slot, whenever the menu opens."""
+        menu, cards = W.QMenu(self.m_card_button), self.m_store.m_cards
+
+        def fill():
+            menu.clear()
+            menu.addAction('Save editor\u2026').triggered.connect(
+                lambda _on=False: self.edit_saves())
+            for slot, path in enumerate(cards.m_paths):
+                menu.addSection('Slot %d: %s' % (
+                    slot + 1, path.name if path else 'made-up card'))
+                for way, text in WAYS:
+                    menu.addAction(text).triggered.connect(
+                        lambda _on=False, slot=slot, way=way: choose_card(
+                            self, cards, slot, way))
+                names, used = cards.saves(slot)
+                for name in names if len(names) > 1 else ():
+                    one = menu.addAction('Use the save of %s' % (
+                        VERSIONS.get(name, name)))
+                    one.setCheckable(True)
+                    one.setChecked(name == used)
+                    one.triggered.connect(
+                        lambda _on=False, slot=slot, name=name: (
+                            cards.choose(slot, name)))
+                if path is not None:
+                    menu.addAction('Take it out').triggered.connect(
+                        lambda _on=False, slot=slot: cards.put(slot, None))
+        menu.aboutToShow.connect(fill)
+        fill()
+        self.m_card_button.setMenu(menu)
+
+    def edit_saves(self):
+        """The window that changes the save on a memory card."""
+        if self.m_save_editor is None:
+            self.m_save_editor = c_save_editor(
+                self.m_card_screens.m_view, self.m_store.m_cards, self)
+        editor = self.m_save_editor
+        path = next((one for one in self.m_store.m_cards.m_paths
+                     if one is not None), None)
+        if editor.m_file is None and path is not None:
+            editor.open(path)
+        editor.show()
+        editor.raise_()
+        editor.activateWindow()
+
     def load_submenu_assets(self, virtual_files):
         """Decode the submenus' pictures and font from an opened archive."""
+        self.m_store.m_cards.m_icon = next((
+            data for name, data in virtual_files.items()
+            if name.replace('\\', '/').lower().lstrip('/') == ICON), None)
         self.m_sound.load(virtual_files)
         self.m_boot.load_archive_assets(virtual_files)
         self.m_fight.load_archive_assets(virtual_files)

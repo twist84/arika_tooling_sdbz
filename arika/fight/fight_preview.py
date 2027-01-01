@@ -113,6 +113,9 @@ class c_fight_bar(W.QWidget):
         self.m_starts = [False, False]          # Start that no menu took
         self.m_colors, self.m_busy, self.m_loading = 'ab', False, None
         self.m_run = self.m_over = None         # of the original game
+        # The dialog that saves these cards, if any, and what follows it.
+        self.m_saver, self.m_saved = lambda _cards: None, lambda _dialog: None
+        self.m_saving = None
         self.m_menu = None                      # the pause menu
         self.m_demo = self.m_ranking = None     # at the title
         self.m_results, self.m_tally = None, c_tally()      # of two players
@@ -397,6 +400,7 @@ class c_fight_bar(W.QWidget):
         self.m_fight = self.m_view = self.m_picture = None
         self.m_loading = None               # its thread ends by itself
         self.m_run = self.m_over = self.m_menu = self.m_results = None
+        self.m_saving = None
         self.m_demo = self.m_ranking = None
         self.m_held.clear()
         self.setVisible(False)
@@ -741,21 +745,42 @@ class c_fight_bar(W.QWidget):
         if self.m_results is None:
             self.m_pressed.clear()
             self.m_results = self.m_fight.m_gains
-        for sound in self.m_results.step(
-                taken(self.m_pressed)):
+        for sound in () if self.m_results.m_result is not None else (
+                self.m_results.step(taken(self.m_pressed))):
             if sound[0] == MUSIC:
                 self.m_sound.scene(sound[1])
             else:
                 self.m_sound.click([sound])
-        if self.m_results.m_result is not None:
+        if self.m_results.m_result is not None and not self._saves(
+                [getattr(self.m_run, 'm_card', None)]):
             self.m_results = None
             self.m_fight.gains_seen()
+
+    def _saves(self, cards):
+        """0x4031E0: with Auto-Save the cards go to the memory card now.
+
+        True as long as that takes.
+        """
+        if self.m_saving is None:
+            self.m_pressed.clear()
+            self.m_saving = self.m_saver([one for one in cards if one])
+            if self.m_saving is None:
+                return False
+        self.m_sound.click(self.m_saving.step(taken(self.m_pressed)))
+        if not self.m_saving.done():
+            return True
+        self.m_saved(self.m_saving)
+        self.m_saving = None
+        return False
 
     def _step_results(self):
         """0x3E7980: again, other fighters, or the main menu."""
         results = self.m_results
-        self.m_sound.click(results.step(*(
-            taken(keys) for keys in (self.m_pressed, self.m_others))))
+        if results.m_result is None:
+            self.m_sound.click(results.step(*(
+                taken(keys) for keys in (self.m_pressed, self.m_others))))
+        if results.m_result is not None and self._saves(self.m_cards):
+            return
         if results.m_result == AGAIN:
             self.m_results = None
             self.m_fight.go_on()
@@ -873,6 +898,10 @@ class c_fight_bar(W.QWidget):
             if over and self.m_letters.ready():
                 self.m_letters.paint(
                     painter, self.m_results.draw(), smooth=smooth)
+        if self.m_saving is not None and self.m_letters.ready():
+            out = []                            # above the black (0x4F8D98)
+            self.m_saving.draw(out)
+            self.m_letters.paint(painter, out, smooth=smooth)
 
     def hideEvent(self, event):
         self.m_timer.stop()
