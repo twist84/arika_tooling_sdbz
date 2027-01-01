@@ -330,9 +330,15 @@ class c_ray(c_shot):
 class c_first(c_shot):
     """0x3BFE60: its first hit is another one than the rest."""
     m_rises = 'first'
+    # The fist of 16, and how it lies in the light: a quarter about x, then
+    # about y (0x4AEC10).
+    FIST = 'MeshRWeapon', (0.0, 0.0, -1.0), (-0.5, -0.5, -0.5, 0.5)
 
     def rise(self):
         return super().rise() if self.m_firm else self.m_level
+
+    def carry_fist(self):
+        self.m_carries = self.FIST
 
 
 class c_lengthens(c_first):
@@ -547,6 +553,11 @@ class c_grows(c_shot):
     def rise(self):
         return 4 if self.m_firm and not (
             self.m_held or self.m_hit_before) else self.m_level
+
+    def let_fly(self):
+        """When the button is let go, unless it is gone by then."""
+        if self.m_held and self.m_state in (FLIES, HITS):
+            self.throw()
 
     def throw(self):
         """0x3C9020, 0x3C90F0: at the opponent, not too steeply."""

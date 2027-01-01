@@ -4,6 +4,7 @@ use std::f64::consts::{PI, TAU};
 use crate::actor::{Actor, Channel};
 use crate::buttons::{HEAVY, LIGHT};
 
+mod shooting;
 mod struck;
 
 /// A turn to the opponent in a frame: half a degree.
@@ -19,12 +20,16 @@ const FOR_SUPERS: i64 = 80;
 
 /// Whether the move of that number is here.
 pub fn has(kind: i64) -> bool {
-    struck::has(kind)
+    struck::has(kind) || shooting::has(kind)
 }
 
 /// Play a move; those without a script stand there.
 pub async fn special<A: Actor>(one: A, kind: i64, heavy: bool) {
-    struck::play(&one, kind, heavy).await;
+    if shooting::has(kind) {
+        shooting::play(&one, kind, heavy).await;
+    } else {
+        struck::play(&one, kind, heavy).await;
+    }
 }
 
 /// What a move adds to the slots on the ground, or in the air.
@@ -105,6 +110,25 @@ impl Whistle {
             self.firsts.pop_front();
             one.sound(self.number, Channel::Common);
         }
+    }
+}
+
+/// 0x2D3860: light and heavy as often as one likes, also when time stops.
+struct Mash {
+    taken: usize,
+}
+
+impl Mash {
+    fn new(one: &impl Actor) -> Self {
+        one.expect(&[&[BLOWS; 255]], &[]);
+        Self { taken: 0 }
+    }
+
+    /// One of them, if there is any left.
+    fn takes(&mut self, one: &impl Actor) -> bool {
+        let is_left = self.taken < one.count(0);
+        self.taken += usize::from(is_left);
+        is_left
     }
 }
 

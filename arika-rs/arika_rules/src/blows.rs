@@ -111,7 +111,7 @@ async fn throw(one: &impl Actor, heavy: bool) {
     let mut left = leaves(number, heavy).into_iter().peekable();
     let (mut silent, mut steams) = (true, number == 23);
     if steams {
-        one.set_left_hand_off(true); // 0x2F1B80
+        one.set_hands_off("L"); // 0x2F1B80
     }
     if matches!(number, 9..=12 | 22..=25) {
         one.shout(Shout::Shoots); // the others at frame 10
@@ -127,7 +127,7 @@ async fn throw(one: &impl Actor, heavy: bool) {
         }
         if steams && one.frame() >= 35 {
             steams = false;
-            one.set_left_hand_off(false);
+            one.set_hands_off("");
         }
         if number == 10 {
             one.set_fan((2..30).contains(&one.frame())); // 0x2DAB50

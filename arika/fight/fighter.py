@@ -19,7 +19,8 @@ from arika.fight.fighter_reactions import (
 from arika.fight.fighter_throws import (
     GRABBED, GRABS, HELD, HELPLESS, MAY_GRAB, THROWS)
 from arika.fight.fighter_specials import (
-    SPECIAL, actions, c_specials, says, shouts, special)
+    SPECIAL, actions, burning, c_specials, says, shouts, special,
+    throw_shot)
 from arika.formats.hits import (
     FOR_THROWS, GRABBING, HOLDS_NOTHING, NO_BLOW, PARRIES)
 from arika.fight.gaze import AT_ONCE, CARELESS, FINDS, LETS_GO, WATCHES
@@ -992,6 +993,13 @@ class c_fighter(c_gauged):
     def says(self, which):
         """One of the shouts that only some have."""
         says(self, which)
+
+    def throw_shot(self, *shot):
+        return throw_shot(self, *shot)
+
+    def waits_for_shots(self):
+        """Whether anything that it threw before is left."""
+        return burning(self)
 
     def leaves_image(self):
         """0x203720: what one may do out of an afterimage."""

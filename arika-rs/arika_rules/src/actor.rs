@@ -78,11 +78,85 @@ pub struct Blow {
     pub reward: i64,
 }
 
+/// The state of who was hit.
+pub const HURT_STATE: i64 = 36;
+
+/// What else a shot of some kinds is begun with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum With {
+    Whole(i64),
+    Part(f64),
+    Is(bool),
+    /// Three numbers: a turn about each axis, or a place.
+    Turns(Point),
+    /// What it is like later: another record of the game.
+    Record(i64),
+}
+
+/// A shot of a special move.
+#[derive(Clone, Debug)]
+pub struct Shot<H> {
+    pub kind: &'static str,
+    /// Where the game has its numbers.
+    pub record: i64,
+    /// From which bone it starts, and how far from that.
+    pub bone: i64,
+    pub offset: Point,
+    /// Which hit of the motion it has.
+    pub level: i64,
+    pub look: &'static str,
+    /// Those of another motion than the one that plays.
+    pub hits: Option<H>,
+    pub with: Vec<(&'static str, With)>,
+}
+
+impl<H: Clone> Shot<H> {
+    pub fn new(kind: &'static str, record: i64, bone: i64) -> Self {
+        Self {
+            kind,
+            record,
+            bone,
+            offset: [0.0; 3],
+            level: 1,
+            look: "",
+            hits: None,
+            with: Vec::new(),
+        }
+    }
+
+    pub fn at(self, offset: Point) -> Self {
+        Self { offset, ..self }
+    }
+
+    pub fn level(self, level: i64) -> Self {
+        Self { level, ..self }
+    }
+
+    pub fn look(self, look: &'static str) -> Self {
+        Self { look, ..self }
+    }
+
+    pub fn hits(self, hits: &Option<H>) -> Self {
+        Self {
+            hits: hits.clone(),
+            ..self
+        }
+    }
+
+    pub fn with(mut self, name: &'static str, what: With) -> Self {
+        self.with.push((name, what));
+        self
+    }
+}
+
 /// Asked when a fighter chooses what to do next, before its script goes on.
 pub type Question<A> = Box<dyn Fn(&A) -> Option<Next> + Send + Sync>;
 
 /// A fighter that plays a script, and its opponent, which it may also move.
 pub trait Actor: Clone + Send + Sync + Sized + 'static {
+    /// A shot, or the hits of a motion, which only the fighter looks into.
+    type Held: Clone + Send + Sync;
+
     /// The game of the EU beta, not one that was sold.
     fn is_beta(&self) -> bool;
     /// Somebody else than a player has its buttons.
@@ -99,12 +173,15 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn other(&self) -> Self;
     /// Where the opponent is, and its state.
     fn opponent(&self) -> (Mover, i64);
+    fn opponent_height(&self) -> f64;
     fn mover(&self) -> Mover;
 
     // Its motion: the frame, the place in the action, whether that is over.
     fn frame(&self) -> i64;
     fn part(&self) -> i64;
     fn is_finished(&self) -> bool;
+    /// All frames of it.
+    fn length(&self) -> i64;
     /// Since this frame another part plays.
     fn has_changed(&self) -> bool;
     fn play(&self, slot: i64, index: usize, blend: f64);
@@ -222,6 +299,20 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     /// All hits of the motion, and those that count since it went on once.
     fn motion_hits(&self) -> Vec<Blow>;
     fn hits(&self) -> Vec<Blow>;
+    fn held_hits(&self) -> Self::Held;
+
+    // Its shots.
+    fn throw(&self, shot: Shot<Self::Held>) -> Self::Held;
+    fn set_shot(&self, shot: &Self::Held, name: &str, value: i64);
+    /// What grew in the hand goes off, if it is still there.
+    fn let_fly(&self, shot: &Self::Held);
+    /// The fist of 23 is this shot.
+    fn carry_fist(&self, shot: &Self::Held);
+    /// Shots that it has to wait for before the next ones.
+    fn has_shots(&self) -> bool;
+    fn wait_for(&self, shot: &Self::Held);
+    fn forget_shots(&self);
+    fn tell_shots(&self);
     /// The frame that it saw last, for the cuts of Trunks.
     fn seen_frame(&self) -> i64;
     fn set_seen_frame(&self, frame: i64);
@@ -235,6 +326,8 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     /// Is guard held, wherever the opponent is?
     fn guards(&self) -> bool;
     fn pressed(&self, buttons: u32) -> u32;
+    /// All that is held, with up and down as seen from far.
+    fn held_from_far(&self) -> u32;
     /// For how many frames only ahead was held.
     fn forward(&self) -> i64;
     /// Count these buttons in their order from the next frame on. Of the lists
@@ -296,7 +389,10 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     fn says(&self, which: usize);
     /// 0x2D4C30: all stand still for a super.
     fn stop_time(&self, bone: &str);
+    fn is_golden(&self) -> bool;
     fn turn_golden(&self);
+    /// A face that comes, stays and goes in so many seconds.
+    fn looks_angry(&self, comes: f64, stays: f64, goes: f64);
     /// Who is beaten is silent.
     fn cry(&self, kind: i64);
     /// The sound and the shake of a hit, and its flash.
@@ -320,8 +416,8 @@ pub trait Actor: Clone + Send + Sync + Sized + 'static {
     /// Once the motion is that far.
     fn sword(&self, what: Sword, frame: i64);
     fn set_fan(&self, open: bool);
-    /// The left hand of 23 flies.
-    fn set_left_hand_off(&self, off: bool);
+    /// The hand of 23 that flies: L or R, or none.
+    fn set_hands_off(&self, which: &str);
     /// From 0 up to 1.
     fn random(&self) -> f64;
 }

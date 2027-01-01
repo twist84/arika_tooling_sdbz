@@ -4,7 +4,9 @@
 //! that it has there. That ends as soon as the whole fighter is in Rust.
 use std::sync::{Arc, Mutex, PoisonError};
 
-use arika_rules::actor::{Actor, Blow, Channel, Glow, Happens, Next, Out, Question, Shout, Sword};
+use arika_rules::actor::{
+    Actor, Blow, Channel, Glow, Happens, Next, Out, Question, Shot, Shout, Sword, With,
+};
 use arika_rules::buttons::GUARD;
 use arika_rules::mover::Mover;
 use arika_rules::space::Point;
@@ -195,7 +197,32 @@ impl Fighter {
     }
 }
 
+/// Something of Python that a script keeps, or nothing if that went wrong.
+#[derive(Clone, Default)]
+pub struct Held(Option<Arc<Py<PyAny>>>);
+
+impl Held {
+    fn of(what: Bound<'_, PyAny>) -> Self {
+        Self(Some(Arc::new(what.unbind())))
+    }
+}
+
+impl Fighter {
+    fn held<T: Default>(
+        &self,
+        what: &Held,
+        then: impl FnOnce(&Bound<'_, PyAny>) -> PyResult<T>,
+    ) -> T {
+        self.with(|who| match &what.0 {
+            Some(what) => then(what.bind(who.py())),
+            None => Ok(T::default()),
+        })
+    }
+}
+
 impl Actor for Fighter {
+    type Held = Held;
+
     fn number(&self) -> i64 {
         self.with(|who| who.getattr("m_moves")?.getattr("m_number")?.extract())
     }
@@ -430,8 +457,11 @@ impl Actor for Fighter {
         self.set("m_fan", open);
     }
 
-    fn set_left_hand_off(&self, off: bool) {
-        self.with(|who| who.setattr("m_hands_off", PySet::new(who.py(), off.then_some("L"))?));
+    fn set_hands_off(&self, which: &str) {
+        self.with(|who| {
+            let hands = (!which.is_empty()).then_some(which);
+            who.setattr("m_hands_off", PySet::new(who.py(), hands)?)
+        });
     }
 
     fn shoot(&self, heavy: bool) {
@@ -993,6 +1023,99 @@ impl Actor for Fighter {
 
     fn has_other_sword(&self) -> bool {
         self.with(|who| who.getattr("m_sword")?.getattr("m_other")?.is_truthy())
+    }
+
+    fn length(&self) -> i64 {
+        self.action("length")
+    }
+
+    fn opponent_height(&self) -> f64 {
+        self.with(|who| {
+            let moves = who.getattr("m_other")?.getattr("m_moves")?;
+            moves.getattr("m_height")?.extract()
+        })
+    }
+
+    fn held_hits(&self) -> Held {
+        self.with(|who| Ok(Held::of(who.call_method0("hits")?)))
+    }
+
+    /// `c_fighter.throw_shot` has the classes and the records.
+    fn throw(&self, shot: Shot<Held>) -> Held {
+        self.with(|who| {
+            let (more, records) = (PyDict::new(who.py()), PyDict::new(who.py()));
+            more.set_item("look", shot.look)?;
+            for (name, what) in shot.with {
+                match what {
+                    With::Whole(value) => more.set_item(name, value)?,
+                    With::Part(value) => more.set_item(name, value)?,
+                    With::Is(value) => more.set_item(name, value)?,
+                    With::Turns([x, y, z]) => more.set_item(name, (x, y, z))?,
+                    With::Record(at) => records.set_item(name, at)?,
+                }
+            }
+            let hits = match shot.hits.and_then(|hits| hits.0) {
+                Some(hits) => hits.clone_ref(who.py()),
+                None => who.py().None(),
+            };
+            let ([x, y, z], of) = (shot.offset, (shot.kind, shot.record));
+            let from = (shot.bone, (x, y, z), shot.level);
+            let thrown = who.call_method1("throw_shot", (of, from, hits, records, more))?;
+            Ok(Held::of(thrown))
+        })
+    }
+
+    fn set_shot(&self, shot: &Held, name: &str, value: i64) {
+        self.held(shot, |shot| shot.setattr(name, value));
+    }
+
+    fn let_fly(&self, shot: &Held) {
+        self.held(shot, |shot| shot.call_method0("let_fly").map(|_| ()));
+    }
+
+    fn carry_fist(&self, shot: &Held) {
+        self.held(shot, |shot| shot.call_method0("carry_fist").map(|_| ()));
+    }
+
+    fn has_shots(&self) -> bool {
+        self.call("waits_for_shots", ())
+    }
+
+    fn wait_for(&self, shot: &Held) {
+        self.with(|who| {
+            let Some(shot) = &shot.0 else {
+                return Ok(());
+            };
+            let out = who.getattr("m_out")?;
+            out.call_method1("append", (shot.bind(who.py()),))
+                .map(|_| ())
+        });
+    }
+
+    fn forget_shots(&self) {
+        self.with(|who| who.setattr("m_out", PyList::empty(who.py())));
+    }
+
+    fn tell_shots(&self) {
+        self.with(|who| {
+            for shot in who.getattr("m_out")?.try_iter()? {
+                shot?.setattr("m_told", true)?;
+            }
+            Ok(())
+        });
+    }
+
+    fn held_from_far(&self) -> u32 {
+        self.with(|who| who.getattr("m_seen")?.get_item(0)?.get_item(1)?.extract())
+    }
+
+    fn is_golden(&self) -> bool {
+        self.get("m_super_form")
+    }
+
+    fn looks_angry(&self, comes: f64, stays: f64, goes: f64) {
+        const ANGRY: i64 = 4;
+        self.tell("makes", (ANGRY, comes, stays, goes));
     }
 }
 
