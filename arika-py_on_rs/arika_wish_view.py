@@ -8,6 +8,7 @@ import base64
 import io
 import json
 import math
+import re
 from pathlib import Path
 import tempfile
 
@@ -45,6 +46,9 @@ WIDTH, HEIGHT, ASPECT = 512, 448, 4 / 3
 NEAR, FAR = 0.5, 4000.0
 GROUND = '_3flrall'
 SKY, RIVER, SEA = MOVING = '_2sky00', '_4UVsgmk0500', '_8UVsgmk0501'
+# Parts of a stage that are seen from behind, too: leaves, flags and grass.
+# Their meshes have the programs 6 and 8 (`research/NATIVE_VU_PROGRAMS.md`).
+BOTH_SIDES = re.compile('_[0-9]AF')
 GLOW = 'BLBF'                       # what lights up around each ball
 FRAMES = 60.0
 # The picture of the sea holds eight; it goes through them and back.
@@ -258,9 +262,10 @@ class c_actor:
                     world = self.m_worlds[index]
                     positions = positions @ world[:3, :3].T + world[:3, 3]
                     name = document['meshes'][node['mesh']]['name']
+                    both = BOTH_SIDES.match(name) is not None
                     name = name if name in MOVING else ''
                     merged.setdefault(
-                        (name, picture, self.m_part(index)),
+                        (name, picture, self.m_part(index), both),
                         (texture, []))[1].append(
                             (positions, uvs, colors, ids))
                     continue
@@ -285,13 +290,15 @@ class c_actor:
                             self.m_reader.accessor(
                                 skin['inverseBindMatrices'])])
                 self.m_batches.append(batch)
-        for (name, picture, part), (texture, parts) in merged.items():
+        for (name, picture, part, both), (
+                texture, parts) in merged.items():
             starts = np.cumsum([0] + [len(part[0]) for part in parts])
             self.m_batches.append(self.m_renderer.batch(
                 *(np.vstack([part[k] for part in parts]) for k in range(3)),
                 np.concatenate([part[3] + start for part, start in zip(
                     parts, starts)]), texture))
-            self.m_batches[-1].update(name=name, part=part, picture=picture)
+            self.m_batches[-1].update(
+                name=name, part=part, picture=picture, both=both)
 
     def mesh(self, index):
         """The batches of one mesh of the document, with its colors."""
@@ -511,6 +518,8 @@ class c_renderer:
 
         `light` is where that goes, as seen by the batch, when it is 'lit'.
         """
+        if batch.get('both'):
+            how = {'front': 'solid', 'clear front': 'clear'}.get(how, how)
         self.m_draws.append((batch, matrix, color, how, (
             limit, *shift, 0, *light, 0)))
 

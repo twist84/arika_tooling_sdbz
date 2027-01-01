@@ -465,7 +465,8 @@ class c_fight_view:
                 whose(index), last.get(index))).m_batches:
             piece, group = batch['part']
             apart.setdefault((
-                batch['name'], batch['picture'], piece), {})[group] = batch
+                batch['name'], batch['picture'], piece,
+                batch['both']), {})[group] = batch
         colors = STAGE_CLASS_RGB['CStage%02d' % fight.m_stage]
         sky = [value / 255 for value in colors[area]]
         return (stage, breaks, groups, apart, sky,
@@ -866,8 +867,8 @@ class c_fight_view:
                 continue
             place = parts.get(piece)
             place = matrix if place is None else matrix @ place
-            apart = self.m_apart[batch['name'], batch['picture'], piece] if (
-                fading) else {}
+            apart = self.m_apart[batch['name'], batch['picture'], piece,
+                                 batch['both']] if fading else {}
             if fading.isdisjoint(apart):
                 render.draw(batch, place, tint, 'front', 0.5, flow(
                     piece, fight.m_age) if ruins else (0, 0))
