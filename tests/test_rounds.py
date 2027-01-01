@@ -9,12 +9,17 @@ import unittest
 
 from arika.fight.fight_screen import (
     COMBO, DIGITS, DRAW, FACES, FINAL, FIRST, GLOW, KNOCKOUT, LENGTHS, PANEL,
-    PERFECT, ROUND, TIME_UP, WINNER, c_gauges, c_words, clock, name_letters)
+    PERFECT, REVERSAL, ROUND, TIME_UP, TOLD_FOR, WAKES, WINNER,
+    c_challenger_words, c_gauges, c_words, clock, in_a_row, name_letters)
 from arika.fight.rounds import (
     CHEER, FIGHT, NOBODY, OVER, SLOW, SLOWER, c_rounds, c_tally)
 from arika.fight.skills import c_skills
 from arika.screens.native_card_data import FIGHTERS
 
+TELLS = [skills.tells() for skills in (c_skills(system=names) for names in (
+    ('assault style',), ('omega charge',), ('enhanced force',),
+    ('assault style', 'omega charge'), ('assault style', 'enhanced force'),
+    ('omega charge', 'enhanced force')))]
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 
 
@@ -246,8 +251,9 @@ class c_original_tests(unittest.TestCase):
                         news.append(('hits', chance.randint(2, 120)))
                         gauges.count(news[-1][1])
                     if chance.random() < 0.02:
-                        what = chance.choice((COMBO, FIRST))
-                        news.append((what, chance.randint(2, 120)))
+                        what = chance.choice((COMBO, FIRST, REVERSAL, WAKES))
+                        news.append((what, chance.choice(TELLS) if (
+                            what == WAKES) else chance.randint(2, 120)))
                         gauges.say(*news[-1])
                     if chance.random() < 0.01 and gauges.m_wins < wins:
                         news.append(('won',))
@@ -269,6 +275,24 @@ class c_original_tests(unittest.TestCase):
                     [one for one in theirs if one.picture in (
                         DIGITS, PANEL, GLOW)],
                     [one for one in ours if one.wide], (seed, frame))
+
+    def test_a_new_challenger(self):
+        words = c_challenger_words()
+        frames = self.m_native.challenger()
+        for frame, theirs in enumerate(frames):
+            words.step()
+            self._equal(theirs, words.sprites(), frame)
+        self.assertEqual(words.m_age, TOLD_FOR)
+
+    def test_wins_in_a_row(self):
+        self.m_native.begin([3, 3], 2)
+        for count in (0, 1, 9, 10, 47, 111, 199):
+            for side in range(2):
+                self.m_native.in_a_row(count, side)
+                theirs = [one for one in self.m_native.gauges(
+                    [(1.0, 1.0, 0.0)] * 2, 60.0) if (
+                        one.picture == DIGITS and one.y > 60)]
+                self._equal(theirs, in_a_row(count, side), (count, side))
 
     def test_names(self):
         for name in (*FIGHTERS.values(), 'Twist.', 'ABCDEFGHIJKLMNOP',

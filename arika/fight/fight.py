@@ -22,9 +22,10 @@ from arika.fight.fight_camera import c_fight_camera, turn
 from arika.fight.fighter import (
     DOWN, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves, step_match)
 from arika.fight.gaze import LOOKS_AT, c_gaze
-from arika.fight.fight_screen import STRONG_NAME, WHITE, name_letters
+from arika.fight.fight_screen import (
+    STRONG_NAME, WHITE, c_challenger_words, in_a_row, name_letters)
 from arika.screens.native_card_data import FIGHTERS
-from arika.fight.game import OTHER, RETRY, c_continue
+from arika.fight.game import OTHER, RETRY, c_continue, c_run
 from arika.formats.hits import PARRIES, c_hits, touch
 from arika.fight.last_fight import CELL, RING, c_cell_arrives, c_finale
 from arika.formats.models import parse_motions
@@ -66,6 +67,7 @@ CHOOSES = {'up': UP, 'down': DOWN, 'confirm': HEAVY | JUMP | LIGHT,
 STANDING = 101                              # a motion
 # How a match of a game for one player ends.
 NEXT, SAME, CHANGE, GIVE_UP = 'next', 'same', 'change', 'give up'
+JOINED = 'joined'                       # by somebody else
 
 
 def stage_files(stage, area='a'):
@@ -172,7 +174,7 @@ class c_fight:
     def __init__(self, files, stage, numbers, start=0, seconds=SECONDS,
                  wins=WINS, scenes=False, versus=None, computers=(None, None),
                  run=None, training=None, skills=None,
-                 cards=(None, None)):
+                 cards=(None, None), duel=None):
         """With `scenes` those are shown that the archive has.
 
         `computers` tells for each whether the computer plays it: as which of
@@ -183,6 +185,7 @@ class c_fight:
         ends once, and `m_result` tells how. A `c_training` tells how both
         train, without rounds or scenes. `skills` has a `c_skills` for each,
         which its card gives it, and `cards` those of both players in Versus.
+        A `c_duel` is a fight against somebody who joined a game.
         """
         self.m_skills = skills or (run.skills() if run is not None else [
             c_skills() for _number in numbers])
@@ -191,7 +194,7 @@ class c_fight:
         if missing:
             raise ValueError('not in the archive: ' + ', '.join(missing))
         self.m_stage, self.m_numbers = stage, tuple(numbers)
-        self.m_run, self.m_training = run, training
+        self.m_run, self.m_training, self.m_duel = run, training, duel
         if training is not None:
             scenes, computers, versus = False, (None, None), True
         if run is not None:
@@ -284,6 +287,7 @@ class c_fight:
         self.m_ring = c_ball_ring(None if self.m_run is None else (
             0 if card is None else card.balls))
         self.m_result = self.m_asks = self.m_finale = None
+        self.m_joins = None             # the words when somebody does
         for self.m_walls, self.m_things in reversed(self.m_grounds):
             self._repair()
         if self.m_ruin is not None:
@@ -307,6 +311,23 @@ class c_fight:
                 self.m_scenes, self.m_stage, self.m_fighters,
                 self.m_camera.camera(), self._pose, self._head,
                 [self._line(index, ARRIVES) for index in range(2)])
+
+    def _joined(self, new):
+        """0x3E7A20: Start of whom no fighter belongs to, in the original game.
+
+        The fight is over then, whatever it was.
+        """
+        if self.m_joins is None:
+            if not (isinstance(self.m_run, c_run) and new & START) or (
+                    self.m_asks is not None or self.m_finale is not None or (
+                        self.m_rounds.m_phase in (CHEER, LEAVE))):
+                return False
+            self.m_joins, self.m_clicks = c_challenger_words(), [
+                c_challenger_words.SOUND]
+        self.m_joins.step()
+        if self.m_joins.done():
+            self.m_result = JOINED
+        return True
 
     def _make_rounds(self):
         return c_rounds(*self.m_rules) if (
@@ -655,6 +676,8 @@ class c_fight:
         buttons = tuple(held & ~START for held in buttons)
         if self.m_result is not None:
             return False
+        if self._joined(new[1]):
+            return False
         if self.m_finale is not None:
             if self.m_finale.step(bool(new[0] & START)):
                 self.m_result = NEXT
@@ -917,7 +940,10 @@ class c_fight:
                 for one in scouter.sprites()]
         if not bars or not self._gauges_shown():
             return over + self.m_rounds.m_words.sprites()
-        return over + sorted(self.m_rounds.sprites() + self.m_ring.sprites(),
+        game = self.m_run or self.m_duel and self.m_duel.m_run
+        return over + sorted([
+            *self.m_rounds.sprites(), *self.m_ring.sprites(), *in_a_row(
+                getattr(game, 'm_row', 0), 0)],
                              key=lambda one: one.z)
 
     def _gauges_shown(self):

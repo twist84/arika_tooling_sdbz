@@ -7,7 +7,8 @@ the scenes before and after a match are left out.
 """
 import struct
 
-from arika.fight.fight_screen import DIGITS, GLOW, PANEL, WORDS, sprite
+from arika.fight.fight_screen import (
+    DIGITS, GLOW, NO_GUARD, PANEL, WORDS, sprite)
 from stage_break_oracle import c_break_oracle
 
 NAMES = 0x5DFB00
@@ -84,6 +85,9 @@ class c_native_screen:
             (left, top, right - left, bottom - top),
             self._floats(place + 0x30, 4),
             self._floats(place + 0x84, 1)[0] if turned else None))
+        if self.m_draws[-1].rect == NO_GUARD:   # it forgets to go back to 1
+            self.m_ee.write_float(place + 0x20, 1.0)
+            self.m_ee.write_float(place + 0x24, 1.0)
         return 0
 
     def _text(self, place):
@@ -140,8 +144,23 @@ class c_native_screen:
                 call(0x309030, index, 2, 0, rest[0])
             elif what == 'first':
                 call(0x309030, index, 0, 0, rest[0])
+            elif what == 'reversal':
+                call(0x309030, index, 1, 0, rest[0])
+            elif what == 'wakes':                   # 0x1F0798
+                call(0x309030, index, self.woken(rest[0]), 0, 0)
             elif what == 'won':
                 call(0x308FA0, index)
+
+    @staticmethod
+    def woken(skills):
+        """Which message the skills have, by the two lists of the original."""
+        return {(25, -20, True): 3, (40, 30, False): 4, (10, 10, True): 5,
+                (65, 10, False): 6, (35, -10, True): 7, (50, 40, False): 8}[
+                    skills]
+
+    def in_a_row(self, count, side):
+        self.m_ee.m_stubs.pop(0x309080, None)
+        self.m_ee.call(0x309080, count, side)
 
     def gauges(self, values, seconds):
         """The sprites after another frame with these parts of the gauges."""
@@ -196,6 +215,23 @@ class c_native_screen:
             self.m_ee.call(0x2CFB80, OBJECT)
             out.append(self.m_draws)
             self.m_ee.call(0x2CFCB0, OBJECT, floats=(1.0,))
+        return out
+
+    def challenger(self):
+        """The sprites of each frame while a new one is told of."""
+        self.m_ee.m_stubs.update({
+            0x2FC320: lambda *_: 0, 0x2CD450: lambda *_: 0})
+        self._words()
+        self.m_ee.write_int(OBJECT + 4, 1, 4)
+        self.m_ee.call(0x2D0FB0, OBJECT, 5)
+        out = []
+        while self.m_ee.read_int(OBJECT, 1) & 7:
+            self.m_ee.call(0x2CFCB0, OBJECT, floats=(1.0,))
+            self.m_draws = []
+            self.m_ee.call(0x2CFB80, OBJECT)
+            out.append(self.m_draws)
+            if len(out) > 400:
+                raise AssertionError('it does not end')
         return out
 
     # -- a round ------------------------------------------------------------

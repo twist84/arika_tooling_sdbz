@@ -15,8 +15,8 @@ from arika.motion.action_clock import c_action_clock, startup_control
 from arika.fight.computer import CAREFUL_FOR
 from arika.fight.fighter_attacks import begin_attack
 from arika.fight.fighter_homing import (
-    BREAKS_OFF, HOMES, HOMES_HARD, HOMING, KI as HOMING_KI, NOT_FROM,
-    THROWN_OFF, script as home)
+    BREAKS_OFF, HOMES, HOMES_HARD, HOMING, KI as HOMING_KI, LEAPS_ON,
+    NOT_FROM, THROWN_OFF, script as home)
 from arika.fight.fighter_reactions import (
     CATCHES, DAZES, EATS, ENDS, ESCAPES, FLINCHES, GUARDED, HIT, KEEPS,
     LAUNCHED, LAUNCHED_HIGH, BLOWN, LIE, LIE_FACE, RISES, react)
@@ -1071,6 +1071,8 @@ class c_fighter:
                 self.m_health / HEALTH):
             self.effect(19, size=self.m_moves.m_size)
             self.sound(0x4C)
+            if skills.tells() is not None:
+                self.m_news.append(('wakes', skills.tells()))
 
     def _update(self):
         state = self.m_state
@@ -1445,6 +1447,9 @@ class c_fighter:
                    1.0 + 0.5 * random.random())
         if not flew:
             one.m_landed = not guarded
+            if one.m_state == HOMES and not guarded and (
+                    one.m_moves.m_number in LEAPS_ON):
+                one.expect((LIGHT,))                # 0x32AEA0
             one.m_locked = one.m_locked and guarded and (   # 0x312630
                 one.m_state != ATTACK)
         if not flew and one.m_state not in (HIT, LIE):  # 0x47B960
@@ -1715,6 +1720,16 @@ class c_fighter:
         self.m_presses = [c_presses(*buttons, far=index in far)
                           for index, buttons in enumerate(lists)]
         return self.m_presses
+
+    def goes_on_with(self, kind):
+        """0x1EBB70: into a special move; does it have that one?"""
+        specials = self.m_specials
+        for place, (own, commands) in enumerate(specials.m_moves):
+            if own == kind:
+                specials.m_used, specials.m_place = commands[0], place
+                self.enter(SPECIAL, place)
+                return True
+        return False
 
     def turn_round(self):
         self.m_angle = wrap(self.m_angle + math.pi)

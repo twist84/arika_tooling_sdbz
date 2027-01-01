@@ -5,8 +5,8 @@ is up, and goes on for a while after that. `c_rounds` tells the fighters when
 their buttons and hits count; who owns it moves them (`fight.py`).
 """
 from arika.fight.fight_screen import (
-    COMBO, DRAW, FINAL, FIRST, HEALTH, KNOCKOUT, PERFECT, ROUND, TIME_UP,
-    WINNER, WON, LOST, c_gauges, c_words, clock)
+    COMBO, DRAW, FINAL, FIRST, HEALTH, KNOCKOUT, PERFECT, REVERSAL, ROUND,
+    TIME_UP, WAKES, WINNER, WON, LOST, c_gauges, c_words, clock)
 
 SECONDS, WINS = 60.0, 2                 # what the options say at first
 BEGIN, FIGHT, OVER, WAIT, FADE, CHEER, LEAVE = (
@@ -219,6 +219,8 @@ class c_rounds:
                     other.say(COMBO, rest[0])
                 elif what == 'first':
                     gauges.say(FIRST, rest[0])
+                elif what in (REVERSAL, WAKES):
+                    gauges.say(what, rest[0])
             gauges.step(fighter.m_health, fighter.m_ki / fighter.m_most_ki,
                         fighter.m_super, news)
 

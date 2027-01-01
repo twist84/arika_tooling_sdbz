@@ -7,7 +7,7 @@ the scripts are its functions.
 import math
 
 from arika.fight.blasts import leaves
-from arika.fight.fighter_strings import ANY, JUMP, STRINGS
+from arika.fight.fighter_strings import ANY, JUMP, STRINGS, STRING_SPECIALS
 from arika.fight.native_sound_data import (
     DASHES as DASHING, IN_TIME, OWN as OWN_FILE, QUIET, SHOOTS, VOICE, VOICES)
 from arika.fight.sword import DRAWN, FADES, GLOWS, SHEATHED
@@ -219,6 +219,10 @@ def string(fighter, slot, lists, blows, low=False, still=False, late=False,
             counted = presses[-1].m_count
         follower = next((new for first, last, which, count, new in links if (
             first <= frame < last and presses[which].m_count >= count)), None)
+        if isinstance(follower, str):
+            if fighter.goes_on_with(STRING_SPECIALS[follower]):
+                yield                               # never comes back here
+            follower = None
         if follower is not None:
             (add, index, blend), end, links = blows[follower]
             begin = BEGINNINGS.get((fighter.m_moves.m_number, slot, follower))
@@ -535,8 +539,10 @@ def heavy_of_26(fighter):
     while True:
         if fighter.m_speed[1] <= 0:
             fighter.m_free = True
-        fighter.drift()                             # turning over
+        fighter.drift()
+        fighter.m_tumble += OVER_IN[26]             # 0x35CD44
         if fighter.m_free and fighter.m_grounded:
+            fighter.m_tumble = 0.0
             fighter.play(736, 3, 0.0)
             fighter.sound(12)
             fighter.advance()
@@ -636,6 +642,10 @@ def goku_light_light(fighter, base):
             fighter.come_to_rest()
 
 
+# Head over heels in a leap, for each frame: once in so many (0x4F9878).
+OVER_IN = {1: math.tau / 15, 26: math.tau / 21}
+
+
 def goku_leap(fighter, slot, way):
     """0x31A1D8: over the opponent, and with heavy down on them."""
     yield
@@ -656,16 +666,19 @@ def goku_leap(fighter, slot, way):
     fighter.advance()
     frames = 0
     while True:
-        fighter.drift()                             # turning over
+        fighter.drift()
+        fighter.m_tumble += OVER_IN[1]              # 0x31A43C
         frames += 1
         if frames > 22:
             if fighter.lands(hovered):
+                fighter.m_tumble = 0.0              # 0x1D1800
                 yield from finish(fighter)
             if way.m_count > 1:
                 break
         yield
         fighter.advance()
     fighter.turn_round()
+    fighter.m_tumble = 0.0
     fighter.play(slot, 7, 0.0)
     fighter.advance()
     while True:

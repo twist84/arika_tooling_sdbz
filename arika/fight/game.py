@@ -8,7 +8,7 @@ defeat (app 27), `c_credits` what rolls after the last victory (0x3E2AF0) and
 import copy
 import random
 
-from arika.fight.fight_screen import OVER_WORDS, sprite
+from arika.fight.fight_screen import MOST_IN_A_ROW, OVER_WORDS, sprite
 from arika.fight.rounds import WINS
 from arika.fight.skills import c_skills, preset
 from arika.screens.native_credits_data import HEADING, ROWS as CREDITS
@@ -108,6 +108,8 @@ class c_run:
                          for chance in STRONGER]
         self.m_rating = c_rating(level, chooser)
         self.m_place = self.m_times = 0
+        self.m_row = 0                  # challengers beaten in a row
+        self.m_pad = 0                  # whose controller plays it
         self.m_known = ()               # the fighters that are free
         self.m_card, self.m_record = None, c_record()
         self.m_forces = lambda: None    # a stage of one's own, if any
@@ -146,8 +148,13 @@ class c_run:
         self.m_rating.won()
         self.m_place += 1
 
+    def beats(self):
+        """0x3EB700: a challenger is beaten, and the game goes on."""
+        self.m_row = min(MOST_IN_A_ROW, self.m_row + 1)
+
     def goes_on(self):
         self.m_times += 1
+        self.m_row = 0                              # 0x3EC490
         self.m_rating.goes_on(self.m_times)
 
     def become(self, number, costume=0, skills=None, card=None):
@@ -167,6 +174,28 @@ class c_run:
         before.points, before.rank = got.points, got.rank
         return c_card_results(c_gains(before, got), place + won, won,
                               place + won >= OPPONENTS)
+
+
+class c_duel:
+    """A fight against somebody who joined the game of a `c_run`."""
+
+    def __init__(self, run, level=LEVELS[1]):
+        self.m_run, self.m_level = run, level
+        self.m_match = {}               # who fights, and with which cards
+
+    def goes_on(self, winner):
+        """Whose game goes on: that of the first, or a new one (0x3EB550)."""
+        match = self.m_match
+        if winner == 0:
+            self.m_run.beats()
+            return self.m_run
+        run = c_run(match['fighters'][1], match['costumes'][1], self.m_level,
+                    self.m_run.m_chooser)
+        run.become(match['fighters'][1], match['costumes'][1],
+                   match['skills'][1], match['cards'][1])
+        run.m_pad, run.m_row = 1 - self.m_run.m_pad, 1
+        run.m_known, run.m_forces = self.m_run.m_known, self.m_run.m_forces
+        return run
 
 
 class _c_continue_page(_c_page):

@@ -15,6 +15,8 @@ GROUND, AIR, HOVERING = 0, 1, 2
 STAND, HOVER, FALL, CRASH = 0, 32, 35, 30
 HOMES, HOMES_HARD, BREAKS_OFF, THROWN_OFF = 26, 27, 28, 61
 HOMING = {HOMES: LIGHT, HOMES_HARD: HEAVY}
+# With light as soon as the light one hit: a leap with a kick (0x32AC90).
+LEAPS_ON = {24: 49, 25: 44}
 # From where it does not begin (0x1E0B10).
 NOT_FROM = {9, 11, 12, 14, 15, 17, *range(36, 43), 44, 46, 49, 50, 51}
 DASHES = range(18, 26)                  # 0x47C120: these shake it off
@@ -121,6 +123,7 @@ def home(fighter, heavy):
     fighter.m_speed = [SPEED * part for part in nose(fighter)]
     fighter.pay(KI)
     fighter.m_locked, fighter.m_since = True, 0
+    fighter.m_landed = False                        # also after a throw
     fighter.m_careful = fighter.m_trails = True     # 0x1E1230
     if heavy:                                   # 0x2E80C0, 0x2E8130
         fighter.sword(DRAWN)
@@ -155,10 +158,16 @@ def home(fighter, heavy):
         fighter.m_drag = [-part / fast * BRAKES[heavy]
                           for part in fighter.m_speed]
         phase = 2
+    leaps = None if heavy else LEAPS_ON.get(fighter.m_moves.m_number)
     while True:
         yield
         fighter.advance()
         fighter.drift()
+        if leaps is not None and fighter.m_landed:
+            # While both stand still, and in the first frame after that.
+            if fighter.m_presses[0].m_count and fighter.goes_on_with(leaps):
+                continue
+            leaps = None
         chase.lose()
         while sounds:
             fighter.sound(sounds.pop())

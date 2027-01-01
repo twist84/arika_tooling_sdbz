@@ -303,6 +303,22 @@ class c_match_tests(unittest.TestCase):
         self.assertEqual(''.join(one[4] for one in match.names()),
                          'GOHANANDROID16')
 
+    def test_somebody_joins(self):
+        run = c_run(5, chooser=random.Random(1))
+        run.m_opponents, run.m_stages = (23,) * 7, (3,) * 7
+        match = fight.c_fight(self.m_files, 3, (5, 23), run=run)
+        for _frame in range(30):
+            match.step((fight.START, 0))            # only one's own
+        self.assertIsNone(match.m_joins)
+        frames = 0
+        while match.m_result is None:
+            match.step((0, fight.START * (not frames)))
+            frames += 1
+        self.assertEqual((match.m_result, frames), (fight.JOINED, 131))
+        match = fight.c_fight(self.m_files, 3, (5, 23))
+        match.step((0, fight.START))                # Versus
+        self.assertIsNone(match.m_joins)
+
     def test_a_strong_opponent_has_a_red_name(self):
         run = c_run(5, chooser=random.Random(1))
         run.m_opponents, run.m_stages = (23,) * 7, (3,) * 7

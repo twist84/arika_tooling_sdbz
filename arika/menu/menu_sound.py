@@ -46,6 +46,7 @@ MUSIC = {'menu': ('sqm/menu_in', 'sqm/menu_lp', 0.46),
          19: ('sqm/song_in', 'sqm/song_lp', 0.50),
          20: ('sqm/shou_in', 'sqm/shou_lp', 0.54),
          26: ('sqm/shouri', None, 0.50),
+         27: ('sqm/rannyuu', None, 0.67),      # somebody joins
          36: ('sqm/me01', None, 0.70)}         # a Dragon Ball
 # The banks of the wish scene (0x402820).
 WISH_BANKS = {7: 'snd/srnse', 8: 'snd/srnvoi', 15: 'snd/srngal'}

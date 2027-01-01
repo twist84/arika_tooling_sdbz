@@ -7,6 +7,7 @@ import unittest
 
 import select_oracle
 import select_stage_oracle
+from arika.fight.game import c_run
 from arika.screens.native_card_data import ALL_BALLS, FIGHTERS as NAMES
 from arika.screens.native_cards import c_card
 from arika.screens.native_select import (
@@ -75,6 +76,28 @@ class c_model_tests(unittest.TestCase):
         run(screen, 40, (), ('start',))
         self.assertEqual(screen.m_other, 1)
         self.assertEqual(finish(screen), 'stage')
+
+    def test_the_fight_against_who_joined(self):
+        run_ = c_run(4)
+        run_.m_place = 3
+        flow = c_native_select_flow([CARD], ORIGINAL, random.Random(1),
+                                    run=run_, joined=True)
+        self.assertEqual(flow.m_screen.m_other, 1)
+        for _again in range(60):
+            run(flow, 20, ('confirm',), ('confirm',))
+            if flow.m_state == 'done':
+                break
+        match = flow.match()
+        self.assertNotIn('run', match)
+        self.assertEqual(len(match['fighters']), 2)
+        duel = match['duel']
+        self.assertIs(duel.goes_on(0), run_)
+        self.assertEqual((run_.m_row, run_.m_place), (1, 3))
+        run_.goes_on()                              # beaten by the computer
+        self.assertEqual(run_.m_row, 0)
+        other = duel.goes_on(1)
+        self.assertEqual((other.m_number, other.m_row, other.m_place),
+                         (match['fighters'][1], 1, 0))
 
     def test_the_stage_strip(self):
         screen = c_native_stage_select_screen(0)
@@ -328,6 +351,23 @@ class c_editor_tests(unittest.TestCase):
         self.assertTrue(self.m_bar.key(event, True))
         self._frames(2)
         self.assertEqual(self.m_bar.m_screen.m_screen.m_other, 1)
+
+    def test_the_second_player_has_keys(self):
+        from PySide6 import QtCore as C, QtGui as G
+
+        def press(key):
+            event = G.QKeyEvent(C.QEvent.Type.KeyPress, key,
+                                C.Qt.KeyboardModifier.NoModifier)
+            self.assertTrue(self.m_bar.key(event, True))
+            self._frames(2)
+        self._open(0)
+        screen = self.m_bar.m_screen.m_screen
+        self.assertNotEqual(screen.m_other, 1)
+        press(C.Qt.Key.Key_M)
+        self.assertEqual(screen.m_other, 1)
+        self._frames(60)
+        press(C.Qt.Key.Key_L)
+        self.assertFalse(self.m_bar.m_queue_2)
 
     def test_it_ends_with_a_match(self):
         from PySide6 import QtCore as C, QtGui as G

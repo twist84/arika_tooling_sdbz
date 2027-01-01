@@ -52,6 +52,10 @@ the right one. `0x3082B0` draws, `0x308990` moves.
 - Below ten seconds the clock is red, with two more digits, cut off.
 - Large digits count the hits in a row; the sum slides in afterwards, like
   the first attack.
+- So does REVERSAL +10 after a special move at the last moment (`0x1E2B58`), and, when a
+  skill wakes with little health, what it does: a sword and a shield with percent, blue for
+  more and red for less, and GUARD with a cross for who cannot guard any more (`0x1F0600`,
+  `0x306940`). Infinite Rage and three such skills together tell nothing.
 - Seven Dragon Balls lie around the clock (`arika/fight/ball_ring.py`, `0x302E10`,
   `0x3E80C0`). Alone they are those of one's card, and all seven glow, in and out within
   a second. In other modes, and with two players, they are of stone. New ones come
@@ -63,11 +67,28 @@ the right one. `0x3082B0` draws, `0x308990` moves.
 - The words are tables of places and times (`0x2CFCB0`); some shake by the
   remainder of the frame and 3.
 
+## Somebody joins
+
+While one plays the original game, Start of the other controller ends whatever fight there is
+(`0x3EB470`, `0x3E7A20`): the words ENCOUNTED!! come in for 130 frames (`0x2D1178`) with music 27. Both
+choose, and who joined picks the stage (app 10). Two players then fight a match like in Versus.
+Who wins goes on: the first one where the game was (`0x3EB700`), or the other in a new game
+(`0x3EB550`).
+
+The medal below the face counts who was beaten like that in a row, up to 199 (`0x307070`). A new
+game begins with 1 after such a fight, and a defeat by the computer takes it back to none
+(`0x3EC490`). Two people are needed for it: `0x3EB700` counts only with a second one.
+
 ## Different here
+
+- Who joined and won stands on the left afterwards, with the own controller. In the original
+  the sides belong to the controllers.
 
 - Half speed is every second frame, where the game moves by half as much.
 - Without the scenes of `NATIVE_SCENES.md` WINNER shows over the last picture.
 - When both win the last round nobody wins the match; how the game goes on
   was not traced.
-- The names of skills, the wins in a row and the messages for reversals and
-  broken guards are not shown.
+- After GUARD with a cross the original forgets to make its letters smaller again, and the
+  clock and the next lines stay a tenth larger until the next large number. Not here.
+- MAKE A WISH IF YOU WIN! is in the picture, but the beta never shows it: all who set up the
+  ring of Dragon Balls leave it out (the last value of `0x309200`).

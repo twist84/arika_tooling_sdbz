@@ -42,7 +42,8 @@ _C4_LIGHT = {
     3: ((115, 2, 0.05), 43, ())}
 _C4_HEAVY = {
     0: (None, 35, ((15, ANY, 0, 1, 1),)),
-    1: ((116, 0, 1 / 15), 27, ((16, ANY, 0, 2, 2),)),
+    1: ((116, 0, 1 / 15), 27, ((16, ANY, 0, 2, 2),
+                               (16, ANY, 1, 2, 'afterimage'))),
     2: ((116, 1, 0.05), 46, ())}
 _C5_LIGHT = {
     0: (None, 18, ((6, ANY, 0, 1, 1),)),
@@ -98,12 +99,15 @@ _C28 = {**{index: _C24[index] for index in range(5)},
         5: ((116, 0, 0.0), None, ((13, 15, 2, 2, 6),)),
         6: ((116, 1, 0.02), None, ())}
 
+# The special moves that a string may end with (0x321574).
+STRING_SPECIALS = {'afterimage': 34}
+
 # By fighter and whether the blow is heavy.
 STRINGS = {
     (2, False): _string((LH, HH, HL), _C2, low=True),
     (3, False): _string((LH,), _C3_LIGHT, still=True),
     (3, True): _string((HH,), _C3_HEAVY, fixed=True),
-    (4, True): _string((HH,), _C4_HEAVY),
+    (4, True): _string((HH, HL), _C4_HEAVY),
     (5, False): _string((LH,), _C5_LIGHT),
     (5, True): _string((HH,), _C5_HEAVY),
     (9, False): _string((LHH, HH, HL), _C9_LIGHT),

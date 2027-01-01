@@ -10,7 +10,7 @@ player in Original has a `c_run` there, which comes back after each match.
 """
 import random
 
-from arika.fight.game import LEVELS, c_run
+from arika.fight.game import LEVELS, c_duel, c_run
 from arika.screens.native_cards import c_card_background
 from arika.screens.native_select import (
     NOBODY, ORIGINAL, TRAINING, Z_SURVIVOR, c_native_select_screen)
@@ -27,20 +27,22 @@ class c_native_select_flow:
 
     def __init__(self, cards=(), mode=ORIGINAL, chooser=random,
                  others=(), fighters=FIGHTERS - LOCKED, level=LEVELS[1],
-                 run=None, choose=True, forces=lambda: None):
+                 run=None, choose=True, forces=lambda: None, joined=False):
         """With a `run` that one goes on; `choose` asks for a fighter first.
 
-        `forces` tells a stage that every match is on, or None.
+        `forces` tells a stage that every match is on, or None. With `joined`
+        somebody else came into the game, and both choose.
         """
         self.m_forces = forces
         self.m_mode, self.m_chooser = mode, chooser
         self.m_level, self.m_run = level, run
         self.m_background = c_card_background()
         self.m_screen = c_native_select_screen(
-            mode, cards, others=others, fighters=fighters)
+            mode, cards, second=joined, others=others, fighters=fighters,
+            player=getattr(run, 'm_pad', 0))
         self.m_events = []
         self.m_state, self.m_result = 'run', None
-        self.m_match = None
+        self.m_match = self.m_duel = None
         if run is not None and not choose:
             self.m_match, self.m_screen = {}, self._ladder()
 
@@ -61,13 +63,18 @@ class c_native_select_flow:
                 before.m_other, roll=lambda: self.m_chooser.randrange(1000))
         if self.m_match is None:
             self.m_match = self._match_of(before)
-        if self.m_mode == ORIGINAL and result == 'ladder':
+        if self.m_mode == ORIGINAL and result in ('ladder', 'stage'):
             who = self.m_match['fighters'][0], self.m_match['costumes'][0]
             if self.m_run is None:
                 self.m_run = c_run(*who, self.m_level, self.m_chooser)
+                self.m_run.m_pad = before.m_active
             self.m_run.become(*who, self.m_match['skills'][0],
                               self.m_match['cards'][0])
-            following = self._ladder()
+            if result == 'ladder':
+                following = self._ladder()
+            else:
+                self.m_run.m_forces = self.m_forces
+                self.m_duel = c_duel(self.m_run, self.m_level)
         if self.m_mode == Z_SURVIVOR and result != 'menu':
             self.m_run = c_survivor(
                 self.m_match['fighters'][0], self.m_match['costumes'][0],
@@ -104,7 +111,7 @@ class c_native_select_flow:
 
     def match(self):
         """The chosen match; what nobody chose is drawn by lot."""
-        if self.m_run is not None:
+        if self.m_run is not None and self.m_duel is None:
             return self.m_run.match()
         match = dict(self.m_match)
         if len(match['fighters']) < 2:
@@ -119,6 +126,9 @@ class c_native_select_flow:
         elif not match['stage']:
             match['stage'] = self.m_chooser.choice(
                 [stage for stage in PLACE_OF if stage not in (0, LAST_STAGE)])
+        if self.m_duel is not None:
+            self.m_duel.m_match = dict(match)
+            match['duel'] = self.m_duel
         return match
 
     def _ladder(self):

@@ -53,8 +53,33 @@ LARGE = [(0, 143, 32, 44), (33, 143, 25, 44), (58, 143, 33, 44),
          (130, 187, 31, 44)]
 HIT, LITTLE_HIT = (160, 142, 57, 30), (176, 77, 39, 21)
 FIRST_ATTACK, PLUS = (162, 206, 89, 22), (0, 76, 16, 22)
+REVERSAL_WORD = 0, 231, 103, 22
 NUMBERS = _row(0, 52, 44, 30, 46, 46, 44, 44, 46, 44, 44, 44)
-COMBO, FIRST = 'combo', 'first'
+COMBO, FIRST, REVERSAL, WAKES = 'combo', 'first', 'reversal', 'wakes'
+# What a skill does that wakes: a sword and a shield with numbers (0x49ABB0).
+SWORD, SHIELD, NO_GUARD = (0, 98, 18, 22), (18, 98, 18, 22), (75, 98, 49, 22)
+MORE, LESS, PERCENT = (50, 98, 13, 22), (63, 98, 12, 22), (36, 98, 14, 22)
+THIN = [(0, 120, 13, 23), (13, 120, 10, 23), *(
+    (23 + 14 * index, 120, 14, 23) for index in range(5))]
+BETTER, WORSE = (0.2, 0.45, 1.0, 1.0), (1.0, 0.25, 0.2, 1.0)
+WAKES_WIDE = 291                                    # 0x4F9768
+
+
+def _wakes(x, attack, defence, guards):
+    """0x306940: where each part is, from the left end."""
+    out = []
+    for start, sign, value in (35, SWORD, attack), (118, SHIELD, defence):
+        color = BETTER if value > 0 else WORSE
+        tens, ones = divmod(abs(value), 10)
+        for rect, place, y, size in (
+                (sign, 0, 100, 1.1), (MORE if value > 0 else LESS, 20, 100, 1),
+                (THIN[tens], 33, 99, 1), (THIN[ones], 47, 99, 1),
+                (PERCENT, 61, 100, 1)):
+            out.append(sprite(DIGITS, x + start + place, y, 11, size, size,
+                              rect, color))
+    if not guards:
+        out.append(sprite(DIGITS, x + 209, 99, 11, 1.1, 1.1, NO_GUARD, WORSE))
+    return out
 
 
 def number(value, digits, picture_x, y, z, color=WHITE, scale=1.0,
@@ -253,9 +278,13 @@ class c_gauges:
                     + shake, 103, 11, ORANGE, right=bool(right))
                 out += figures + [sprite(DIGITS, end + 8, 103, 11, 1, 1,
                                          LITTLE_HIT, ORANGE)]
+            elif message['what'] == WAKES:
+                out += _wakes((512 - WAKES_WIDE - x if right else x) + shake,
+                              *message['value'])
             else:
                 x = (312 - x if right else 48 + x) + shake
-                out.append(sprite(DIGITS, x, 103, 11, 1, 1, FIRST_ATTACK))
+                out.append(sprite(DIGITS, x, 103, 11, 1, 1, FIRST_ATTACK if (
+                    message['what'] == FIRST) else REVERSAL_WORD))
                 x += 112 + shake * right
                 out.append(sprite(DIGITS, x, 103, 11, 1, 1, PLUS))
                 out += number(message['value'], LITTLE, x + 16, 103, 11)[0]
@@ -270,6 +299,22 @@ class c_gauges:
                 DIGITS, end + 10 * scale, 140 + 2 * shake + 14 * scale, 12,
                 scale, scale, HIT, color)]
         return out
+
+
+# How many a player has won in a row, in a game that others join (0x307070).
+IN_A_ROW = (10, (216, 60, 20, 32)), (482, (236, 60, 20, 32))
+ROW_DIGITS = _row(60, 11, 11, 5, 11, 10, 11, 10, 11, 10, 11, 10, x=116)
+ROW_Y, MOST_IN_A_ROW = 71, 199
+
+
+def in_a_row(count, side):
+    """Nothing before the first."""
+    if count <= 0:
+        return []
+    x, rect = IN_A_ROW[side]
+    wide = sum(ROW_DIGITS[int(figure)][2] for figure in str(count))
+    return [sprite(DIGITS, x, ROW_Y, 10, 1, 1, rect)] + number(
+        count, ROW_DIGITS, x + 10 - wide / 2, ROW_Y + 16, 11)[0]
 
 
 def clock(seconds):
@@ -307,6 +352,7 @@ ROUND, KNOCKOUT, DRAW, PERFECT, TIME_UP, WINNER = (
 LENGTHS = {ROUND: 131, KNOCKOUT: 120, DRAW: 120, PERFECT: 240, TIME_UP: 160,
            WINNER: 260}
 FINAL = -1
+CHALLENGER, TOLD_FOR = (0, 382, 416, 58), 130       # "ENCOUNTED!!"
 # By who looks: after a match of two, then won or lost against the machine.
 WON, LOST = 1, 2
 LETTERS = ((418, 184), (464, 184), (280, 230), (280, 230), (418, 322),
@@ -315,6 +361,30 @@ YOU_WIN = ((280, 184), (326, 184), (372, 184), None, (418, 184), (464, 184),
            (280, 230))
 YOU_LOSE = ((326, 230), (372, 230), (418, 230), None, (464, 230), (372, 230),
             (464, 276), (464, 322))
+
+
+class c_challenger_words:
+    """0x2D1178: somebody joins the game; it lies over everything."""
+
+    SOUND, MUSIC, MUSIC_AT = (3, 0x29), 27, 3
+
+    def __init__(self):
+        self.m_age = -1
+
+    def step(self):
+        self.m_age += 1
+
+    def done(self):
+        return self.m_age >= TOLD_FOR
+
+    def sprites(self):
+        if self.done():
+            return []
+        x = 1008 - 80 * (self.m_age + 7) if self.m_age < 3 else 48
+        if 7 <= self.m_age < 17:
+            x += 4 * (self.m_age % 3)
+        return [sprite(WORDS, x, 168, 101, 1, 1, CHALLENGER, (
+            1.0, 1.0, 1.0, min(1.0, (TOLD_FOR - self.m_age) / 5)))]
 
 
 class c_words:

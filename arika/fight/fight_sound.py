@@ -154,7 +154,9 @@ class c_fight_sound:
                     speech, 'm_line', 0) else (speech.m_begins,)))
 
     def _music(self, fight):
-        run = fight.m_run
+        run, joins = fight.m_run, getattr(fight, 'm_joins', None)
+        if joins is not None:                           # 0x2CFE30
+            return joins.MUSIC if joins.m_age >= joins.MUSIC_AT else None
         if getattr(fight, 'm_demo', None) is not None:  # 0x23A7C8
             return STAGES.get(fight.m_stage, 1)
         if fight.m_before is not None:

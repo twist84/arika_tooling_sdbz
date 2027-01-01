@@ -179,6 +179,7 @@ def special(fighter, place, escapes=False):
     if fighter.m_reversal:
         fighter.rate(1)
         fighter.gain(REVERSAL)
+        fighter.m_news.append(('reversal', REVERSAL))
     mount(fighter)                                  # 0x327660
     return script
 

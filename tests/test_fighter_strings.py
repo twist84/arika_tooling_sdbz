@@ -6,7 +6,7 @@ import unittest
 from arika.fight import fighter as fight
 from arika.fight.fighter import (
     AHEAD, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves)
-from arika.fight.fighter_strings import STRINGS
+from arika.fight.fighter_strings import STRINGS, STRING_SPECIALS
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 OWN = {
@@ -106,6 +106,8 @@ class c_string_tests(unittest.TestCase):
                 for first, last, which, count, follower in links:
                     self.assertLess(first, last, key)
                     self.assertLessEqual(count, len(string['lists'][which]))
+                    if follower in STRING_SPECIALS:
+                        continue
                     what, index, _blend = string['blows'][follower][0]
                     self.assertLess(index, len(c_moves(
                         key[0], c_lengths()).m_actions[100 + what]))
@@ -120,6 +122,29 @@ class c_string_tests(unittest.TestCase):
         _one, slots = play(4, [(False, (LIGHT, LIGHT, HEAVY))])
         self.assertEqual(slots, [
             (200, 0), (215, 0), (215, 1), (215, 2), (215, 3)])
+
+    def test_4_vanishes_out_of_its_heavy_string(self):
+        for buttons, vanishes in (((HEAVY, LIGHT), True), (
+                (HEAVY, HEAVY), False)):
+            fighters = pair(4)
+            player, seen = c_player([(True, buttons)]), []
+            for _frame in range(200):
+                fight.step_match(fighters, (player.buttons(fighters[0]), 0))
+                if fighters[0].m_state == fight.SPECIAL:
+                    seen.append(fighters[0].m_kind)
+            self.assertEqual(set(seen), {34} if vanishes else set())
+
+    def test_heads_over_heels(self):
+        for number, buttons in (1, (LIGHT, AHEAD, HEAVY, HEAVY)), (
+                26, (HEAVY, JUMP)):
+            fighters = pair(number)
+            fighters[0].m_moves.m_lengths.LEAP = 12
+            player, angles = c_player([(number == 26, buttons)]), []
+            for _frame in range(260):
+                fight.step_match(fighters, (player.buttons(fighters[0]), 0))
+                angles.append(fighters[0].m_tumble)
+            self.assertGreater(max(angles), 3, number)
+            self.assertEqual(angles[-1], 0, number)
 
     def test_9_appears_on_the_other_side(self):
         one, slots = play(9, [(False, (HEAVY, LIGHT))])

@@ -11,7 +11,7 @@ from arika.fight import fighter_homing as homing
 from arika.fight import native_fight_data as data
 from arika.fight.fighter import (
     AHEAD, AIR, ATTACK, BACK, DOWN, GUARD, HEAVY, HOVERING, JUMP, LIGHT, UP,
-    c_fighter, c_moves, flat_floor, step_match)
+    SPECIAL, c_fighter, c_moves, flat_floor, step_match)
 from arika.fight.fighter_homing import (
     BREAKS_OFF, HOMES, HOMES_HARD, HOMING, KI, THROWN_OFF)
 from arika.fight.sword import DRAWN, SHEATHED
@@ -119,6 +119,30 @@ class c_homing_tests(unittest.TestCase):
             self.assertEqual(one.m_later and one.m_later[0], state)
             seen = play(fighters, [0] * 12)
             self.assertEqual(HOMES_HARD in seen, state is not None)
+
+    def test_the_androids_leap_on_after_a_hit(self):
+        for number, kind in (24, 49), (25, 44), (23, None):
+            for again in (0, LIGHT):
+                one, _two = fighters = pair((number, 3), make=lambda: a_hit(
+                    stop=9, first=5, last=14))
+                play(fighters, [GUARD | LIGHT] * 2)
+                while not one.m_landed:
+                    play(fighters, [0])
+                seen = play(fighters, [0, 0, again] + [0] * 12)
+                leaps = SPECIAL in seen
+                self.assertEqual(leaps, bool(again and kind), number)
+                if leaps:
+                    self.assertEqual(one.m_kind, kind)
+
+    def test_what_landed_before_does_not_count(self):
+        for number in (24, 3):
+            one, _two = fighters = pair((number, 1))
+            one.m_landed = True                     # as a throw leaves it
+            play(fighters, [GUARD | LIGHT] * 2)
+            self.assertEqual(one.m_state, HOMES)
+            seen = play(fighters, [0] + [GUARD | HEAVY] * 2 + [0] * 60)
+            self.assertNotIn(HOMES_HARD, seen)
+            self.assertNotIn(SPECIAL, seen)
 
     def test_the_next_swing_of_a_string_has_to_hit(self):
         for apart, may in ((14.0, True), (90.0, False)):
