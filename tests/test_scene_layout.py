@@ -42,8 +42,8 @@ class SceneLayoutTests(unittest.TestCase):
                     assert w.dockWidgetArea(w.m_properties_dock)==C.Qt.DockWidgetArea.RightDockWidgetArea
                     assert w.m_outliner_dock.y()<w.m_properties_dock.y()
                     assert w.m_view.width()>w.m_outliner_dock.width(),(
-                        'view %d, outliner %d, window %d, start page %s'%(w.m_view.width(),
-                        w.m_outliner_dock.width(),w.width(),w.m_centre.currentIndex()==1))
+                        'view %d, outliner %d, window %d, font %s'%(w.m_view.width(),
+                        w.m_outliner_dock.width(),w.width(),G.QFontInfo(app.font()).family()))
                     assert w.m_assets_dock.y()>w.centralWidget().y()
                     assert len(w.m_fields)==9
                     assert len(w.m_axis_lock_checks)==9

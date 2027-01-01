@@ -11,6 +11,11 @@ if str(ROOT) not in sys.path:
 # A new process finds the tools and what the tests share.
 os.environ['PYTHONPATH'] = os.pathsep.join(
     (str(ROOT), str(TESTS), *filter(None, (os.environ.get('PYTHONPATH'),))))
+if sys.platform == 'win32':
+    # Without a window Qt does not look for the fonts of Windows, and draws
+    # every letter as a wide box.
+    os.environ.setdefault('QT_QPA_FONTDIR', str(
+        Path(os.environ.get('WINDIR', r'C:\Windows')) / 'Fonts'))
 
 
 def tool(name):
