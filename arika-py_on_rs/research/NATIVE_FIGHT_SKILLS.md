@@ -202,8 +202,7 @@ frames a colour comes, stays and goes. The first slot in use counts (`0x1F1DE0`)
 Slot 4 is for moves: charged discs, the drill and the lunge of 85 turn red, whoever is
 in the ball of 68 purple. Slot 6 gilds body and line of a Super Saiyan (`0x2DE7D0`).
 The line is black else, and 0.025 to 0.2 wide by the distance to the camera (`0x2F4070`).
-How the microcode makes it was not read; `arika_outline.py` draws the model once more, a
-little larger and from inside.
+`arika_outline.py` draws it, and `NATIVE_SHADING.md` tells how the microcode does.
 
 While 143 and 83 go on, the camera of the match keeps its direction (`0x3C8` flag 1,
 `0x2B3B00`). A hit with the flag `0x1000000` that comes before the hands is no blow.

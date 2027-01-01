@@ -1541,7 +1541,9 @@ class c_fighter:
         self.m_news.append(('still',))
         self.rate(3)                                # 0x1C9AF0
         self.m_specials.reset()
-        self.effect(3, bone)
+        # 0x4C98F8: redder for each super that it came out of.
+        self.effect(3, bone, group=max(0, min(
+            2, self.m_skills.m_cancelled - 1)))
         self.sound(6)
 
     def _damage(self, hit, guarded=False, stronger=False, more=0.0,

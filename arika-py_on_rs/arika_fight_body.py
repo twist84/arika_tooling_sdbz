@@ -9,7 +9,7 @@ import numpy as np
 
 from arika_hits import ALWAYS, BODY, on_bones
 from arika_limbs import CHICHI, STAFF, TAIL, limbs, staff, tail
-from arika_models import local_matrix, parse_model
+from arika_models import parse_model
 from arika_pose import c_native_pose
 
 MIDDLE = 'Center'                       # turns over with all else (0x3228C0)
@@ -18,7 +18,17 @@ FEET = 5.8                              # below the middle of a body (0x1CED30)
 
 
 def turned(place):
-    return np.array(local_matrix(place), float)
+    """`local_matrix` in one go: there are fifty of these in each frame."""
+    (tx, ty, tz), (x, y, z, w), (a, b, c) = (
+        place['translation'], place['rotation'], place['scale'])
+    return np.array((
+        ((1 - 2 * (y * y + z * z)) * a, 2 * (x * y - z * w) * b,
+         2 * (x * z + y * w) * c, tx),
+        (2 * (x * y + z * w) * a, (1 - 2 * (x * x + z * z)) * b,
+         2 * (y * z - x * w) * c, ty),
+        (2 * (x * z - y * w) * a, 2 * (y * z + x * w) * b,
+         (1 - 2 * (x * x + y * y)) * c, tz),
+        (0.0, 0.0, 0.0, 1.0)))
 
 
 class c_skeleton:

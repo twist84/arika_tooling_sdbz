@@ -13,7 +13,7 @@ import random
 from arika_game import LEVELS, c_run
 from arika_native_cards import c_card_background
 from arika_native_select import (
-    NOBODY, ORIGINAL, Z_SURVIVOR, c_native_select_screen)
+    NOBODY, ORIGINAL, TRAINING, Z_SURVIVOR, c_native_select_screen)
 from arika_native_select_data import FIGHTERS, LOCKED
 from arika_native_stage_select import (
     LAST_STAGE, PLACE_OF, c_native_ladder_screen,
@@ -27,8 +27,12 @@ class c_native_select_flow:
 
     def __init__(self, cards=(), mode=ORIGINAL, chooser=random,
                  others=(), fighters=FIGHTERS - LOCKED, level=LEVELS[1],
-                 run=None, choose=True):
-        """With a `run` that one goes on; `choose` asks for a fighter first."""
+                 run=None, choose=True, forces=lambda: None):
+        """With a `run` that one goes on; `choose` asks for a fighter first.
+
+        `forces` tells a stage that every match is on, or None.
+        """
+        self.m_forces = forces
         self.m_mode, self.m_chooser = mode, chooser
         self.m_level, self.m_run = level, run
         self.m_background = c_card_background()
@@ -68,6 +72,7 @@ class c_native_select_flow:
             self.m_run = c_survivor(
                 self.m_match['fighters'][0], self.m_match['costumes'][0],
                 self.m_chooser, self.m_match['skills'][0])
+            self.m_run.m_forces = self.m_forces
         if isinstance(before, (c_native_ladder_screen,
                                c_native_stage_select_screen)):
             self.m_match['stage'] = before.m_map.m_stage
@@ -108,16 +113,19 @@ class c_native_select_flow:
                 other == match['fighters'][0])]
             match['skills'] = [*match['skills'], c_skills()]
             match['cards'] = [*match['cards'], None]
-        if not match['stage']:
+        if self.m_mode != TRAINING and self.m_forces():
+            match['stage'] = self.m_forces()
+        elif not match['stage']:
             match['stage'] = self.m_chooser.choice(
                 [stage for stage in PLACE_OF if stage not in (0, LAST_STAGE)])
         return match
 
     def _ladder(self):
         run = self.m_run
+        run.m_forces = self.m_forces
         return c_native_ladder_screen(
-            run.m_opponents, run.m_place, run.m_stages[run.m_place],
-            unlocked=run.m_stages[run.m_place] == LAST_STAGE,
+            run.m_opponents, run.m_place, run.stage(),
+            unlocked=run.stage() == LAST_STAGE,
             player=getattr(self.m_screen, 'm_active', 0))
 
     def loaded(self, cards=None, others=()):

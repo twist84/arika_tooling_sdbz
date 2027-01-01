@@ -7,8 +7,9 @@ effect; the state tells which area is shown.
 ## Which blow does it
 
 - `0x1CC954` asks the stage about each unguarded blow (its method `+0x24`), before the
-  one who is hit takes it. That one has to be in the air (`+0x1854`), and neither slammed
-  nor carried off before in the same fall (`0x24` of `0x1F5440`).
+  one who is hit moves. It has to be the first hit of a combo (`+0x1854` counts them, this
+  one included), and that one was neither slammed nor carried off before in the same fall
+  (`0x24` of `0x1F5440`). **Correction:** this was read as "in the air" before.
 - Stage 4, first area (`0x252BC0`): kinds 6 and 7, 45 degrees or steeper down, with both
   above the open ground, whose object has the flag 8. The roofs do not have it.
 - Stage 4, second area: kinds 6, 7 and 12, 45 degrees or steeper up.
@@ -16,6 +17,10 @@ effect; the state tells which area is shown.
   middle, when 60 more along the blow are further than 345.
 - `0x2AD780` then wants a blow out of a dash (kinds 6, 7, 14, 15 of state 53) or the heavy
   homing attack (state 27), both with health, time on the clock, and nobody in armour.
+
+So for everybody it is the heavy blow out of a dash (206, 70 degrees down) that goes down
+in stage 4, the light one (205, up) that comes back, and these heavy blows and the heavy
+homing attack (223, 30 degrees up) that go over the edge of stage 3.
 
 ## Stage 4 (`0x256D80`, `0x256EE0`)
 

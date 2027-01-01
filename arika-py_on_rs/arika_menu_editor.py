@@ -38,6 +38,8 @@ from arika_fight_preview import SELECT, TITLE, c_fight_bar
 from arika_rounds import c_tally
 from arika_fight_sound import c_fight_sound
 from arika_native_loading import VERSUS
+from arika_native_select_data import STAGE_TITLES
+from arika_native_stage_select import PLACE_OF
 from arika_menu_frame_match import normalize_reference, rank_samples
 from PIL import Image
 
@@ -152,6 +154,9 @@ class c_menu_canvas(W.QWidget):
             super().keyPressEvent(event)
             return
         event.accept()
+
+
+FORCED = [stage for stage in PLACE_OF if stage]     # stages to choose from
 
 
 class c_menu_editor(W.QWidget):
@@ -293,6 +298,20 @@ class c_menu_editor(W.QWidget):
             box.toggled.connect(action)
             controls.addWidget(box)
 
+        self.m_stage_combo = W.QComboBox()
+        self.m_stage_combo.addItem('Any stage', None)
+        for stage in FORCED:
+            self.m_stage_combo.addItem(STAGE_TITLES[stage], stage)
+        self.m_stage_combo.setToolTip(
+            'Every match from the menus is on this stage, beginning with the '
+            'next one. Training keeps its room.')
+        for box in (self.m_stage_combo, self.m_presentation_combo):
+            box.setMinimumWidth(80)     # so that the window can be small
+        self.m_stage_combo.setFocusPolicy(C.Qt.FocusPolicy.ClickFocus)
+        self.m_stage_combo.activated.connect(
+            lambda _index: self.m_canvas.setFocus())
+        controls.addWidget(self.m_stage_combo)
+
         self.m_layers = W.QToolButton()
         self.m_layers.setText('Layers')
         self.m_layers.setToolTip('Hide or show parts of the main menu')
@@ -420,6 +439,7 @@ class c_menu_editor(W.QWidget):
         layout.addWidget(self.m_options)
         self.m_card_screens = c_card_screens_bar(store=store)
         self.m_card_screens.closed.connect(self.close_card_screen)
+        self.m_card_screens.m_forces = self.m_stage_combo.currentData
         layout.addWidget(self.m_card_screens)
         self.m_fight = c_fight_bar()
         self.m_fight.m_sound = c_fight_sound(self.m_sound)

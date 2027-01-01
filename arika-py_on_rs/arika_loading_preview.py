@@ -1,35 +1,10 @@
 """Loads something in another thread behind the game's loading screen."""
-import gc
 import threading
 
+from arika_background import c_unswept
 from arika_native_loading import DONE, c_native_loading, textures
 from arika_options_menu_preview import SCREEN, c_options_menu_view
 from PySide6 import QtCore as C
-
-
-class c_unswept:
-    """No garbage collection while something loads.
-
-    It would look through everything that was just read again and again, which
-    takes longer than reading, and stops the picture meanwhile.
-    """
-
-    s_lock, s_count, s_was_on = threading.Lock(), 0, False
-
-    def __enter__(self):
-        kind = type(self)
-        with kind.s_lock:
-            if not kind.s_count:
-                kind.s_was_on = gc.isenabled()
-                gc.disable()
-            kind.s_count += 1
-
-    def __exit__(self, *_error):
-        kind = type(self)
-        with kind.s_lock:
-            kind.s_count -= 1
-            if not kind.s_count and kind.s_was_on:
-                gc.enable()
 
 
 class c_loading:

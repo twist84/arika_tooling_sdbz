@@ -8,10 +8,12 @@ from concurrent.futures import ThreadPoolExecutor
 import math
 import traceback
 
+from arika_background import c_unswept
 from arika_fight import c_motions, fighter_file
 from arika_fight_body import c_skeleton
 from arika_fight_view import c_body
 from arika_fighter import c_fight_action, c_moves
+from arika_shade import AHEAD
 from arika_wish_view import c_renderer, camera_matrix
 
 CAMERA = (0.0, 8.0, 60.0), (0.0, 10.0, 0.0), 0.0, 30.0      # 0x2B0780
@@ -106,13 +108,7 @@ class _c_figure:
         body.place(poser)
         body.express(None)
         shown = body.parts()
-        body.m_actor.bend(shown)
-        for batch in body.m_actor.m_batches:
-            if batch['name'] in shown:
-                place = matrix @ body.m_world
-                if 'bones' not in batch:
-                    place = place @ body.m_actor.m_worlds[batch['node']]
-                renderer.draw(batch, place, body.m_tint, limit=0.5)
+        body.draw(shown, matrix, AHEAD)
         body.m_outline.draw(shown, matrix, body.m_world, CAMERA[0],
                             poser.m_position, poser.m_moves.m_size,
                             body.m_line)
@@ -123,8 +119,9 @@ class c_stands_view:
 
     def __init__(self, files, scale=1):
         self.m_files, self.m_scale = files, scale
-        self.m_renderer = None          # the first model brings it along
+        self.m_renderer, self.m_drawn = None, False     # by the worker
         self.m_worker = ThreadPoolExecutor(1)
+        self.m_worker.submit(self._prepare)     # it takes a while, too
         self.m_figures = {}             # by player, number and costume
         self.m_there = [None, None]
         self.m_stands, self.m_failed = None, set()
@@ -165,9 +162,21 @@ class c_stands_view:
     def _read(self, number, color):
         if any(name not in self.m_files for name in needed(number, color)):
             return None                 # an archive without this costume
+        with c_unswept():
+            self._prepare()
+            figure = _c_figure(self.m_renderer, self.m_files, number, color)
+            if not self.m_drawn:
+                # The first picture of all takes long. Nobody else draws yet.
+                self.m_drawn = True
+                figure.begin(0)
+                figure.draw(self.m_renderer, camera_matrix(*CAMERA))
+                self.m_renderer.finish((0.0, 0.0, 0.0, 0.0))
+            return figure
+
+    def _prepare(self):
         if self.m_renderer is None:
-            self.m_renderer = c_renderer(self.m_scale)
-        return _c_figure(self.m_renderer, self.m_files, number, color)
+            with c_unswept():
+                self.m_renderer = c_renderer(self.m_scale)
 
     def _figure(self, key):
         """The model, or None where it cannot be read; that is told once.

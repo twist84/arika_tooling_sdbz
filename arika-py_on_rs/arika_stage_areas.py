@@ -43,10 +43,11 @@ LINES = {
 def sends_away(stage, area, hit, one, two, floor):
     """0x252BC0: does the stage let `one` throw `two` out with this hit?
 
-    `floor(fighter)` has the flags of the ground below somebody.
+    `floor(fighter)` has the flags of the ground below somebody. The hit counts
+    for the combo already.
     """
     if stage not in SCENES or two.m_carried or two.m_slammed or (
-            two.m_stance != AIR):
+            two.m_combo != 1):                      # only a first hit
         return False
     if stage == 3:                              # 0x279850
         return area == 0 and hit.m_kind in KNOCKED and over_the_edge(

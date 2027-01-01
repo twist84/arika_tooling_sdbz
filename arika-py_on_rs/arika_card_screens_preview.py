@@ -85,6 +85,7 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
         self.m_app_id = self.m_mode = None
         self.m_ending, self.m_match = '', None
         self.m_queue, self.m_queue_2 = [], []       # of both controllers
+        self.m_forces = lambda: None    # the stage of every match, if any
         self.m_wish_files, self.m_wish_view = {}, None
         self.m_stand_files, self.m_stands_view = {}, None
         self.m_flat = False                 # no 3D fighters can be drawn
@@ -181,7 +182,8 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
             self.m_screen = screen(
                 self.cards(), mode, others=self.saves()[1],
                 fighters=self.m_store.fighters(), run=run, choose=choose,
-                level=LEVELS[self.m_store.m_settings['difficulty']])
+                level=LEVELS[self.m_store.m_settings['difficulty']],
+                forces=lambda: self.m_forces())
         elif app_id == CUSTOMIZE_APP_ID:
             self.m_screen = screen(
                 *self.saves(), fighters=self.m_store.fighters())
@@ -366,7 +368,8 @@ class c_card_screens_bar(c_dialog_host, W.QWidget):
             return
         try:
             if self.m_stands_view is None:
-                self.m_stands_view = c_stands_view(self.m_stand_files)
+                self.m_stands_view = c_stands_view(
+                    self.m_stand_files, 2)      # they are big there
             view = self.m_stands_view
             if view.m_stands is not stands:
                 view.follow(stands)

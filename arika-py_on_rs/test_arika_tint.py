@@ -7,7 +7,7 @@ import unittest
 
 import numpy as np
 
-from arika_outline import THIN, WIDEST, outward, thickness
+from arika_outline import THIN, WIDEST, thickness, turned_away
 from arika_tint import BLACK, PLAIN, c_tint
 from stage_break_oracle import c_break_oracle
 
@@ -40,14 +40,16 @@ class c_tint_tests(unittest.TestCase):
 
 
 class c_outline_tests(unittest.TestCase):
-    def test_a_cube_grows_to_all_sides(self):
+    def test_only_the_far_sides_are_drawn(self):
         places = np.array([(x, y, z) for x in (-1, 1) for y in (-1, 1)
                            for z in (-1, 1)], float)
         ids = np.array([(0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5),
                         (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6),
                         (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)])
-        ways = outward(places, ids.reshape(-1))
-        self.assertTrue(((ways * places).min(1) > 0).all())
+        away = turned_away(places, ids.reshape(-1), np.array((9.0, 0, 0)))
+        self.assertEqual(list(away), [True] * 2 + [False] * 2 + [True] * 8)
+        flat = turned_away(places, np.array([0, 1, 1]), np.zeros(3))
+        self.assertFalse(flat.any())
 
     def test_thicker_when_far(self):
         self.assertEqual(thickness(0), THIN)

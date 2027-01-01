@@ -11,6 +11,7 @@ import tempfile
 import numpy as np
 from PIL import Image
 
+import arika_aura
 from arika_actions import resolve_hands, sample_hands
 from arika_breaks import FILES as PUFFS, puff_look
 from arika_crates import CRATE
@@ -19,15 +20,17 @@ from arika_beams import JOINTS, LOOK, c_beam
 from arika_blasts import OWN_SPIN, SPIN, SWELL, SWELLS, THROWERS, look
 from arika_dat import container, tim2_rgba
 from arika_effects import ADDS, CLEAR, DARKENS, SOLID
-from arika_fight_body import MIDDLE
+from arika_fight_body import MIDDLE, turned
 from arika_fight import c_eyes, fighter_file, stage_files
 from arika_fight_flashes import MODEL, c_flashes
 from arika_last_fight import MODELS as LAST_MODELS, PIECES as COME_AND_GO, RING
 from arika_launch import c_launch
 from arika_limbs import CHICHI, STAFF, TAIL, staff
 from arika_fighter_specials import GLOWS
-from arika_models import build_gltf, local_matrix, parse_model
+from arika_models import build_gltf, parse_model
 from arika_outline import c_outline
+from arika_shade import AHEAD, follow
+import arika_shadow
 from arika_planet import part_of
 from arika_stage_background import STAGE_CLASS_RGB
 from arika_stage_break_preview import c_stage_break_preview
@@ -67,7 +70,7 @@ class c_body:
             path.write_bytes(files[name + '.pix'])
             document = build_gltf(model, texture_path=path,
                                   clamp_skin_weights=True)
-        self.m_actor = c_actor(renderer, document.to_document())
+        self.m_actor = c_actor(renderer, document.to_document(), lit=True)
         self.m_outline = c_outline(renderer, self.m_actor)
         self.m_skeleton = skeleton
         self.m_motions = skeleton.m_motions
@@ -98,9 +101,7 @@ class c_body:
         self.m_upright = np.linalg.inv(head[:3, :3])
         self.restart()
 
-    @staticmethod
-    def _matrix(place):
-        return np.array(local_matrix(place), float)
+    _matrix = staticmethod(turned)
 
     def express(self, shows):
         """Bend the face: one of six pairs, and how far to its second end."""
@@ -117,8 +118,11 @@ class c_body:
                 if 'morph' in batch:
                     batch['bent'] = batch['positions'] + (
                         blend * batch['morph'])
+                    batch['turned'] = batch['colors'][:, :3] + (
+                        blend * batch['turns'])
                     if 'bones' not in batch:
-                        self.m_renderer.write(batch, batch['bent'])
+                        self.m_renderer.write(
+                            batch, batch['bent'], batch['turned'])
 
     def restart(self):
         self.m_open, self.m_golden, self.m_swords = (0, 0), False, None
@@ -170,6 +174,11 @@ class c_body:
         head[:3, :3] = turn / np.linalg.norm(turn, axis=0)
         return head
 
+    def bone(self, name):
+        """Where a bone is in the world."""
+        return (self.m_world @ self.m_actor.m_worlds[self.m_names[name]])[
+            :3, 3]
+
     def _place_sword(self, sword, fighter, worlds):
         """In the hand, or in the air and then pointing up."""
         if sword.in_hand():
@@ -219,6 +228,20 @@ class c_body:
         if headless:
             return shown.difference(ON_HEAD)
         return shown | {self.m_face}
+
+    def draw(self, shown, matrix, light):
+        """All of `shown`; `light` is where that goes in the world."""
+        actor = self.m_actor
+        actor.bend(shown)
+        for batch in actor.m_batches:
+            if batch['name'] in shown:
+                world = self.m_world
+                if 'bones' not in batch:
+                    world = world @ actor.m_worlds[batch['node']]
+                falls = np.dot(light, world[:3, :3])
+                self.m_renderer.draw(
+                    batch, matrix @ world, self.m_tint, 'lit', 0.5,
+                    light=falls / (np.linalg.norm(falls) or 1.0))
 
 
 class c_breaks:
@@ -304,7 +327,7 @@ class c_fight_view:
     """The models of a match; `picture` draws it as it is now."""
 
     def __init__(self, files, fight, colors='ab', scale=1):
-        self.m_fight = fight
+        self.m_fight, self.m_falls = fight, AHEAD   # the match, and its light
         self.m_renderer = render = c_renderer(scale)
         self.m_grounds = [self._ground(files, area) for area in range(
             len(fight.m_grounds))]
@@ -318,6 +341,15 @@ class c_fight_view:
         self.m_balls = {(number, kind): self._ball(files, number, kind)
                         for number in set(fight.m_numbers)
                         for kind in {None, THROWERS.get(number)}}
+        self.m_dark = self._model(files, arika_shadow.MODEL).m_batches if (
+            arika_shadow.MODEL + '.mdl' in files) else ()
+        self.m_fires, self.m_auras = (), {}
+        if arika_aura.MODEL + '.mdl' in files:      # a picture, and where
+            fire = self._model(files, arika_aura.MODEL)
+            self.m_fires = [
+                (batch, fire.m_worlds[batch['node']])
+                for batch in fire.m_batches
+                if batch['name'] == arika_aura.MESH]
         self.m_beams = []
         if LOOK + '.mdl' in files:
             self.m_beams = [self._model(files, LOOK) for _each in range(4)]
@@ -596,7 +628,6 @@ class c_fight_view:
         if getattr(shot, 'UPRIGHT', False):         # ahead becomes up
             place = place @ place_matrix((0, 0, 0), (
                 -math.sqrt(0.5), 0, 0, math.sqrt(0.5)))
-        facing = self._facing()
         for batch in actor.m_batches:
             if not shot.shows(batch['name']):
                 continue
@@ -604,17 +635,17 @@ class c_fight_view:
                 up, ahead = ahead if isinstance(ahead, tuple) else (0, ahead)
                 part = place_matrix((0, 0, 0), (
                     0, 0, math.sin(turn / 2), math.cos(turn / 2)), size)
-                self._draw_part(matrix, facing, place @ place_matrix(
+                self._draw_part(matrix, place @ place_matrix(
                     (0, up, ahead)) @ actor.m_worlds[batch['node']] @ part,
-                    batch, max(0.0, shot.m_shown) * clear,
-                    getattr(shot, 'm_how', 'light'))
+                    batch, (*shot.tint(batch['name']), clear * max(
+                        0.0, shot.m_shown)), getattr(shot, 'm_how', 'light'))
 
-    def _draw_part(self, matrix, facing, world, batch, clear, how='light'):
+    def _draw_part(self, matrix, world, batch, color, how='light'):
         if batch['name'].startswith('Bl'):          # always seen from ahead
             middle = np.linalg.solve(matrix, world)
-            world = matrix @ place_matrix(middle[:3, 3]) @ facing @ (
+            world = matrix @ place_matrix(middle[:3, 3]) @ self._facing() @ (
                 np.diag((*np.linalg.norm(middle[:3, :3], axis=0), 1.0)))
-        self.m_renderer.draw(batch, world, (1, 1, 1, clear), how, 0.0)
+        self.m_renderer.draw(batch, world, color, how, 0.0)
 
     def _draw_blasts(self, matrix):
         """The blasts, and the flashes at the hands that threw them."""
@@ -680,14 +711,17 @@ class c_fight_view:
         self.m_sight.clear()
         for body in self.m_bodies:
             body.restart()
+        self.m_auras = {}
         self.step()
 
     def step(self):
         """After each frame of the match: the poses flow along."""
         if self.m_fight.m_area != self.m_area:
             self._show(self.m_fight.m_area)
+        self.m_falls = follow(self.m_falls, *self.m_fight.camera()[:2])
         for body, fighter in zip(self.m_bodies, self.m_fight.m_fighters):
             body.step(fighter)
+        self._burn()
         self.m_flashes.step(
             self.m_fight.m_fighters, self.m_fight.m_blasts.m_sparks)
         fight = self.m_fight
@@ -709,6 +743,45 @@ class c_fight_view:
             if struck:
                 self.m_flashes.smoke(self.m_fight.m_stage, self.m_breaks.start(
                     struck, worlds))
+
+    def _burn(self):
+        """The flames of who is a Super Saiyan, or has more power."""
+        for index, fighter in enumerate(self.m_fight.m_fighters):
+            bones = arika_aura.SUPER if fighter.m_super_form else (
+                arika_aura.STRONG if any(fighter.m_boosts) else None)
+            aura = self.m_auras.get(index)
+            if bones is None:
+                self.m_auras.pop(index, None)
+            elif aura is None or aura.m_bones is not bones:
+                self.m_auras[index] = arika_aura.c_aura(
+                    bones, fighter.m_moves.m_size)
+            else:
+                aura.step()
+
+    def _draw_shadows(self, matrix):
+        fight = self.m_fight
+        for body, fighter in zip(self.m_bodies, fight.m_fighters):
+            if self.m_dark and not fighter.m_hidden and not fighter.m_unseen:
+                place = arika_shadow.shadow(
+                    body.bone(arika_shadow.BONE), fighter.m_moves.m_number,
+                    fight.m_walls.floor)
+                if place is not None:
+                    for batch in self.m_dark:
+                        self.m_renderer.draw(
+                            batch, matrix @ place, arika_shadow.COLOR,
+                            'clear', 0.0)
+
+    def _draw_auras(self, matrix, eyes):
+        eye, _target, roll, _view = self.m_seen
+        for index, aura in self.m_auras.items():
+            fighter = self.m_fight.m_fighters[index]
+            if index == eyes or fighter.m_hidden or fighter.m_unseen:
+                continue
+            for place, color in aura.draw(
+                    self.m_bodies[index].bone, eye, roll):
+                for batch, lies in self.m_fires:
+                    self.m_renderer.draw(
+                        batch, matrix @ place @ lies, color, 'light', 0.0)
 
     def picture(self, camera=None, eyes=None):
         """RGBA bytes, from a camera, a fighter's eyes, or as in the game."""
@@ -758,6 +831,7 @@ class c_fight_view:
             self.m_breaks.draw(self.m_stage, matrix)
         if fight.m_leaves is not None:          # 0x23FC20: with the stage
             self._draw_last(matrix, fight.m_leaves)
+        self._draw_shadows(matrix)
         for index, body in enumerate(self.m_bodies):
             if fight.m_fighters[index].m_hidden or (
                     fight.m_fighters[index].m_unseen):
@@ -765,13 +839,7 @@ class c_fight_view:
             body.express(None if body.m_golden else (
                 fight.m_faces[index].m_shows))
             shown = body.parts(index == eyes)
-            body.m_actor.bend(shown)
-            for batch in body.m_actor.m_batches:
-                if batch['name'] in shown:
-                    place = matrix @ body.m_world
-                    if 'bones' not in batch:
-                        place = place @ body.m_actor.m_worlds[batch['node']]
-                    render.draw(batch, place, body.m_tint, limit=0.5)
+            body.draw(shown, matrix, self.m_falls)
             if index != eyes:
                 one = fight.m_fighters[index]
                 body.m_outline.draw(
@@ -784,6 +852,7 @@ class c_fight_view:
                 self._draw_shot(matrix, cloud)
             if fighter.m_worn is not None:
                 self._draw_shot(matrix, fighter.m_worn)
+        self._draw_auras(matrix, eyes)
         self._draw_blasts(matrix)
         self._draw_streaks(matrix)
         self._draw_flashes(matrix)

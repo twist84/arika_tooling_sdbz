@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Sample the native per-bone blend structure with an isolated segment clock."""
 import argparse
+import bisect
 import copy
 import json
 import math
@@ -42,7 +43,10 @@ def sample_native_track(track,time,path):
     require(keys and len(keys)==len(values),'invalid pose track')
     index=0;factor=0.0
     if time>0:
-        for j,key in enumerate(keys):
+        # Keys that are clearly over need no look.
+        first=min(bisect.bisect_left(keys,time-1e-4),len(keys)-1)
+        for j in range(first,len(keys)):
+            key=keys[j]
             if abs(f32(f32(key)-time))<f32(1e-5):index=j;break
             if key>time:
                 require(j>0,'track begins after requested positive time')
@@ -55,7 +59,7 @@ def sample_native_track(track,time,path):
 def apply_bone(current,target,rest,mask,weight,blend_active=True,scale_enabled=True):
     require(type(mask) is int and 0<=mask<=255,'invalid bone component flags')
     require(math.isfinite(weight) and 0<=weight<=1,'invalid pose blend coefficient')
-    output=copy.deepcopy(current);weight=f32(weight)
+    output=dict(current);weight=f32(weight)     # a path gets a new list below
     for bit,path in ((1,'translation'),(2,'rotation'),(4,'scale')):
         if not mask&bit or path=='scale' and not scale_enabled:continue
         fallback=[1,1,1] if path=='scale' else rest[path]
@@ -90,6 +94,10 @@ class c_native_pose:
         self.m_pose=copy.deepcopy(rest_pose)
         self.m_flags=dict(bone_flags)
 
+    def pose(self):
+        """The pose of now; its lists are never changed, only replaced."""
+        return {name:dict(bone) for name,bone in self.m_pose.items()}
+
     def apply(self,motion,time,weight,blend_active=True,second_time=None,fraction=None):
         nodes={n['name']:n for n in motion['nodes'] if 'name' in n}
         for name,current in self.m_pose.items():
@@ -105,7 +113,7 @@ class c_native_pose:
                 second={p:sample_native_track(source['tracks'][p],second_time,p) for p in target} if source else None
                 self.m_pose[name]=apply_bone_pair(current,target,second,self.m_rest[name],mask,fraction,weight,
                     blend_active,motion['channel_counts'][2]>0)
-        return copy.deepcopy(self.m_pose)
+        return self.pose()
 
     def apply_sources(self,first_motion,first_time,second_motion,second_time,fraction,weight,blend_active=True):
         first_nodes={n['name']:n for n in first_motion['nodes'] if 'name' in n}
@@ -121,7 +129,7 @@ class c_native_pose:
                     if mask&bit and (p!='scale' or scale)} if source else None
             self.m_pose[name]=apply_bone_pair(current,target(first_nodes,first_time),target(second_nodes,second_time),
                 self.m_rest[name],mask,fraction,weight,blend_active,scale)
-        return copy.deepcopy(self.m_pose)
+        return self.pose()
 
     def apply_animated(self,motion,time):
         # 0x1B0C30 walks the animated channel forward map; constants are untouched.
@@ -131,7 +139,7 @@ class c_native_pose:
             for path,track in node['tracks'].items():
                 if path in ('translation','rotation','scale') and track['animated']:
                     self.m_pose[name][path]=sample_native_track(track,time,path)
-        return copy.deepcopy(self.m_pose)
+        return self.pose()
 
 
 def sample_pose(model,package,motion,duration,rate,blend=.17,speed=1,reverse=False,loop=False):

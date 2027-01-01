@@ -16,6 +16,7 @@ GROWS, WHOLE = 1, 2
 BONES = {4: 'Ground', 5: 'Center', 7: 'Head', 11: 'LForearm', 12: 'LHand',
          14: 'RForearm', 15: 'RHand'}
 CONE = math.pi / 4
+SPIN = math.radians(6)                  # of the head, in a frame
 HIGH = 10.0                             # what it aims at, above the feet
 
 
@@ -77,6 +78,10 @@ class c_beam:
     def may_grow(self):
         return self.m_grows == GROWS and self.m_left + self.m_lit < (
             self.m_data.m_most)
+
+    def feeds(self):
+        """Does more of it still come out of the hands?"""
+        return self.m_grows != WHOLE and self.m_state not in (ENDS, GONE)
 
     def step(self):
         """0x3D0D70"""
@@ -212,8 +217,10 @@ class c_beam:
         ways = [way if np.linalg.norm(way) > 1e-6 else -turned[:, 2]
                 for way in ways]
         ways.append(ways[-1])
-        head = place(points[0], -ways[0], wide)
-        head[:3, :3] = head[:3, :3][:, (2, 1, 0)] * (-1, 1, 1)
+        head = place(points[0], -ways[0], wide)     # its tip lies along x
+        spin = SPIN * (self.m_data.m_life - self.m_life)
+        c, s = math.cos(spin), math.sin(spin)
+        head[:3, :3] = head[:3, :3] @ ((1, 0, 0), (0, c, -s), (0, s, c))
         last = len(points) - 1
         return head, [place(points[min(index, last)], ways[min(index, last)],
                             wide) for index in range(len(JOINTS))]

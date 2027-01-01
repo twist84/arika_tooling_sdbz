@@ -137,6 +137,20 @@ The editor stores user-level preferences in `~/.arika/editor_settings.json` (on 
 
 Use **File → Open Recent → Stages** or **File → Open Recent → Projects** to reopen either kind. Existing files are selectable; entries whose files have moved or been deleted are shown disabled. **Clear Recent Files** clears only the recent-file list. Opening a stage, opening or saving a project, and saving a native STG copy update the relevant recent list. A project can also be opened from the command line by passing its `.arika-scene.json` path; other command-line scene paths are treated as STG stages.
 
+## Choosing the stage of a match
+
+The list beside **Music** in the Game tab decides where the matches of the menus
+take place. **Any stage** leaves it to the game. With a stage chosen, Original,
+Z Survivor and Versus all use it, beginning with the next match, and the world
+map shows it. Training keeps its room.
+
+Three stages change during a match. From the edge of Kami's Lookout, the heavy
+homing attack (guard and heavy) or a heavy attack out of a dash throws the other
+one down to another place. In Enma's Palace a heavy attack out of a dash goes
+through the clouds, and a light one comes back up. Both have to be the first hit
+of a combo. On Planet Namek enough broken rocks, houses and trees ruin the place
+for the next round.
+
 ## Controllers
 
 The Main menu tab takes game controllers: Xbox, PlayStation, Switch and most

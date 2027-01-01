@@ -1,8 +1,8 @@
 """The line around a fighter: its own model, a little larger, seen from inside.
 
 The original draws it in black, or in the color of `arika_tint.py` (0x2F4030),
-and the thicker the further away the camera is (0x2F4070). How its microcode
-makes the line was not read; here each corner goes outward by that much.
+and the thicker the further away the camera is (0x2F4070). Each corner goes
+that far in the way that it looks (0x42E2A0).
 """
 import math
 
@@ -18,19 +18,16 @@ def thickness(distance, size=1.0):
     return max(THIN, min(WIDEST, WIDE / size * (part + NEAR * (1 - part))))
 
 
-def outward(positions, ids):
-    """Which way each corner looks; those at one place look the same way."""
-    _places, same = np.unique(
-        np.round(positions, 4), axis=0, return_inverse=True)
-    same = same.reshape(-1)
-    corners = ids.reshape(-1, 3)
-    a, b, c = (positions[corners[:, k]] for k in range(3))
-    faces = np.cross(b - a, c - a)
-    out = np.zeros((same.max() + 1, 3))
-    for corner in range(3):
-        np.add.at(out, same[corners[:, corner]], faces)
-    out /= np.maximum(np.linalg.norm(out, axis=1), 1e-9)[:, None]
-    return out[same]
+def turned_away(places, ids, eye):
+    """Which triangles show their back to `eye`; one without area does not.
+
+    Only they are drawn, by how they are before they grow (0x42E378).
+    """
+    a, b, c = places[ids.reshape(-1, 3)].transpose(1, 0, 2)
+    (ax, ay, az), (bx, by, bz), (cx, cy, cz) = (
+        (b - a).T, (c - a).T, (eye - a).T)
+    return (ay * bz - az * by) * cx + (az * bx - ax * bz) * cy + (
+        ax * by - ay * bx) * cz < 0
 
 
 class c_outline:
@@ -43,24 +40,25 @@ class c_outline:
                                  batch['colors'], batch['ids'],
                                  batch['texture'])
             one.update(uvs=batch['uvs'], colors=batch['colors'])
-            self.m_parts.append((batch, one, outward(
-                batch['positions'].astype(float), batch['ids']).astype('f4')))
+            self.m_parts.append((batch, one))
 
     def draw(self, shown, matrix, world, eye, middle, size, color):
         """`world` is where the model is, `middle` where the fighter is."""
         wide = thickness(math.dist(eye, middle), size) / max(
             float(np.linalg.norm(world[:3, 1])), 1e-6)
         worlds = self.m_actor.m_worlds
-        for batch, one, ways in self.m_parts:
+        for batch, one in self.m_parts:
             if batch['name'] not in shown:
                 continue
-            place = matrix @ world
             if 'bones' in batch:
-                places = batch['moved'] + wide * np.einsum(
-                    'nij,nj->ni', batch['moves'][:, :, :3], ways)
+                place, places, looks = world, batch['moved'], batch['looks']
             else:
-                places = batch.get('bent', batch['positions']) + wide * ways
-                place = place @ worlds[batch['node']]
+                place = world @ worlds[batch['node']]
+                places = batch.get('bent', batch['positions'])
+                looks = batch.get('turned', batch['colors'][:, :3])
+            self.m_renderer.pick(one, batch['ids'], turned_away(
+                places, batch['ids'], (np.linalg.inv(place) @ (*eye, 1))[:3]))
+            place, places = matrix @ place, places + wide * looks
             one['texture'] = batch['texture']
             self.m_renderer.write(one, places)
             self.m_renderer.draw(one, place, color, 'line', 0.5)

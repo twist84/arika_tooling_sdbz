@@ -110,6 +110,11 @@ class c_run:
         self.m_place = self.m_times = 0
         self.m_known = ()               # the fighters that are free
         self.m_card, self.m_record = None, c_record()
+        self.m_forces = lambda: None    # a stage of one's own, if any
+
+    def stage(self):
+        """Of the next match."""
+        return self.m_forces() or self.m_stages[self.m_place]
 
     def last(self):
         """Is this the last opponent (0x3EBAB0)?"""
@@ -122,7 +127,7 @@ class c_run:
     def match(self):
         other = self.m_opponents[self.m_place]
         return dict(
-            fighters=[self.m_number, other], stage=self.m_stages[self.m_place],
+            fighters=[self.m_number, other], stage=self.stage(),
             costumes=[self.m_costume, int(
                 other == self.m_number and not self.m_costume)], run=self)
 

@@ -155,7 +155,7 @@ def special(fighter, place, escapes=False):
         skills.m_opens, skills.m_cancelled = False, skills.m_cancelled + 1
     if escapes:                                     # 0x1F12E0
         fighter.spend(FOR_SUPERS)
-        fighter.effect(17, size=fighter.m_moves.m_size)
+        fighter.effect(17, 'HipBone')
         fighter.sound(0x4A)
         fighter.keep_safe(ESCAPES_FOR)
     fighter.m_kind = kind
@@ -1767,7 +1767,7 @@ def circle_of_discs(fighter, _heavy):
                 fighter.play(slot, 1, 0.02)
                 fighter.advance()
                 fighter.sound(16, VOICE)
-                fighter.stop_time('Head')
+                fighter.stop_time('RHand')
                 fighter.spend(80)
                 continue
         elif phase in (10, 11):
@@ -4312,7 +4312,7 @@ def blast_flurry(fighter, _heavy):
         if phase == 1:
             if frame >= 5:
                 phase = 2
-                fighter.stop_time('Center')
+                fighter.stop_time('Head')
                 fighter.spend(80)
                 fighter.sound(27, VOICE)
         elif phase in (2, 3):
@@ -4522,7 +4522,7 @@ def last_flash(fighter, _heavy):
             if frame >= 5:
                 phase = 2
                 fighter.spend(cost_of(145))
-                fighter.stop_time('Center')
+                fighter.stop_time('Head')
                 fighter.sound(25, VOICE)
             continue
         if phase == 2:
@@ -4590,7 +4590,7 @@ def endive(fighter, _heavy):
         if phase == 0:
             if fighter.m_action.frame >= 5:
                 phase = 1
-                fighter.stop_time('Center')
+                fighter.stop_time('Head')
                 fighter.spend(80)
                 if number == 22:
                     fighter.sound(13, VOICE)
@@ -4668,7 +4668,7 @@ def spirit_bomb(fighter, heavy):
             if frame >= 16:
                 phase = 1
                 fighter.spend(240)
-                fighter.stop_time('Center')
+                fighter.stop_time('Head')
                 fighter.sound(29, VOICE)
         elif phase == 1:
             if frame >= 17:
@@ -5019,7 +5019,7 @@ def giant(fighter, _heavy):
             if fighter.m_action.frame >= 3:
                 phase = 1
                 fighter.spend(240)
-                fighter.stop_time('Center')
+                fighter.stop_time('Head')
         elif phase == 1:
             phase = 2
             pitch, fighter.m_angle = aim(fighter)
@@ -5444,7 +5444,7 @@ def finishing_burst(fighter, heavy):
             if fighter.m_action.frame >= 7:
                 phase = 1
                 fighter.spend(240)
-                fighter.stop_time('Center')
+                fighter.stop_time('Head')
                 fighter.sound(29, VOICE)
         elif fighter.m_action.m_finished:
             fighter.come_to_rest()
@@ -5737,7 +5737,7 @@ def strews(fighter, _heavy):
         frame = fighter.m_action.frame
         if not begun and frame >= 2:
             begun = True
-            fighter.stop_time('Center')
+            fighter.stop_time('Head')
             fighter.spend(80)
             says(fighter, 22)
         if thrown < len(MINES_AT):
@@ -5768,7 +5768,7 @@ def storm(fighter, _heavy):
         if phase == 0:
             if frame >= 5:
                 phase = 1
-                fighter.stop_time('Center')
+                fighter.stop_time('Head')
                 fighter.spend(80)
                 says(fighter, 19)
                 fighter.m_careful = True
@@ -5792,7 +5792,7 @@ def lance(fighter, _heavy):
             if frame >= 7:
                 phase = 1
                 fighter.spend(80)
-                fighter.stop_time('Center')
+                fighter.stop_time('Head')
                 fighter.sound(24, VOICE)
         elif phase == 1:
             if frame >= 14:
@@ -5824,7 +5824,7 @@ def changes(fighter, _heavy):
         if phase == 0:
             if frame >= (8 if quick else 10):
                 phase = 1
-                fighter.stop_time('Center')
+                fighter.stop_time('Head')
                 fighter.spend(80)
                 fighter.sound(22 if quick else 23, VOICE)
         elif phase == 1:
@@ -5859,7 +5859,7 @@ def outburst(fighter, _heavy):
             if frame >= 8:
                 phase = 1
                 fighter.spend(240)
-                fighter.stop_time('Center')
+                fighter.stop_time('Head')
                 fighter.sound(20, VOICE)
         elif phase == 1:
             if frame >= 12:
@@ -6069,7 +6069,7 @@ def pile_driver(fighter, _heavy):
         if phase == 0:
             if fighter.m_action.frame >= 5:
                 phase = 1
-                fighter.stop_time('Center')
+                fighter.stop_time('Head')
                 fighter.spend(80)
         elif fighter.m_action.m_finished:
             fighter.come_to_rest()

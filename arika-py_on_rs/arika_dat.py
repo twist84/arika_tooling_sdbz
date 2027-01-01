@@ -223,6 +223,13 @@ def split_motion_archive(path, destination, overwrite=False):
     print("Split %d MOT2 motions and %d bone names to %s" % (metadata["count"], len(metadata["bones"]), root))
 
 
+# What a byte of a picture becomes: alpha, half a byte, a swizzled index.
+TWICE = bytes(min(255, 2 * value) for value in range(256))
+LOW_HALF = bytes(value & 15 for value in range(256))
+HIGH_HALF = bytes(value >> 4 for value in range(256))
+SWAPPED = bytes(value & ~0x18 | (value & 8) << 1 | (value & 16) >> 1 for value in range(256))
+
+
 def tim2_rgba(data, linear_clut=False):
     if len(data) < 16 or data[:4] != b"TIM2":
         raise ValueError("expected TIM2")
@@ -241,22 +248,28 @@ def tim2_rgba(data, linear_clut=False):
     if image_type == 3:
         if len(image) != width * height * 4:
             raise ValueError("unexpected RGBA32 image size")
-        for index in range(0, len(image), 4):
-            output += image[index:index + 3] + bytes([min(255, image[index + 3] * 2)])
+        output += image
+        output[3::4] = image[3::4].translate(TWICE)
     elif image_type in (4, 5):
         if (clut_type & 0x3F) != 3 or len(palette) < colors * 4:
             raise ValueError("preview requires RGBA32 palette entries")
         expected = (width * height + 1) // 2 if image_type == 4 else width * height
         if len(image) != expected:
             raise ValueError("unexpected indexed image size")
-        for pixel in range(width * height):
-            color = image[pixel // 2] >> ((pixel & 1) * 4) & 15 if image_type == 4 else image[pixel]
-            if image_type == 5 and not linear_clut and not clut_type & 0x80:
-                color = (color & ~0x18) | ((color & 8) << 1) | ((color & 16) >> 1)
-            if color >= colors:
-                raise ValueError("palette index out of range")
-            entry = palette[color * 4:color * 4 + 4]
-            output += entry[:3] + bytes([min(255, entry[3] * 2)])
+        indices = image
+        if image_type == 4:     # two pixels in a byte, the low half first
+            indices = bytearray(2 * len(image))
+            indices[::2] = image.translate(LOW_HALF)
+            indices[1::2] = image.translate(HIGH_HALF)
+            del indices[width * height:]
+        elif not linear_clut and not clut_type & 0x80:
+            indices = image.translate(SWAPPED)
+        if max(indices) >= colors:
+            raise ValueError("palette index out of range")
+        entries = bytearray(palette[:colors * 4])
+        entries[3::4] = entries[3::4].translate(TWICE)
+        entries = [bytes(entries[at:at + 4]) for at in range(0, colors * 4, 4)]
+        output += b"".join(map(entries.__getitem__, indices))
     else:
         raise ValueError("preview supports the sample's RGBA32, indexed4 and indexed8 image types")
     return width, height, bytes(output)

@@ -9,7 +9,7 @@ import math
 
 import numpy as np
 
-from arika_beams import BONES, FLIES as BEAMS, GONE as OVER
+from arika_beams import BONES, FLIES as BEAMS, GONE as OVER, c_beam
 from arika_launch import c_launch
 from arika_native_sound_data import LANDS, SPARK
 from arika_shots import c_shot, follow
@@ -112,6 +112,31 @@ class c_flash:
             wide, long = (1 + 0.1 * age, 0.5 + 0.1 * age) if age else (1.5, 1)
             return 0.6 if age else 0.3, turn, (wide, wide, long)
         return 0.0, turn, (1.5 + 0.1 * age if age else 1.0,) * 3
+
+
+class c_mouth(c_flash):
+    """0x2B9E00, 0x2B9F50: the ball at the hands that a beam comes out of.
+
+    It stays as it is for as long as more of the beam follows, and then fades.
+    """
+    FADES = 10
+
+    def __init__(self, beam):
+        super().__init__(beam)
+        self.m_beam, self.m_since = beam, 0
+
+    @property
+    def m_lasts(self):
+        if self.m_beam.feeds():
+            self.m_since = self.m_age
+        return self.m_since + self.FADES
+
+    @property
+    def m_shown(self):
+        return max(0.0, 1 - (self.m_age - self.m_since) / self.FADES)
+
+    def part(self, _name):
+        return 0.0, 0.0, (self.m_beam.m_data.m_looks,) * 3
 
 
 class c_blast:
@@ -244,7 +269,8 @@ class c_blasts:
                         heavy.m_offset))
                     self.m_beams.append(heavy)
                     self.m_flashes.append(c_launch(heavy) if isinstance(
-                        heavy, c_shot) else c_flash(heavy))
+                        heavy, c_shot) else c_mouth(heavy) if isinstance(
+                            heavy, c_beam) else c_flash(heavy))
                     continue
                 mine = sum(one.m_owner is fighter for one in self.m_blasts)
                 if mine < MOST and fighter.m_other is not None:
