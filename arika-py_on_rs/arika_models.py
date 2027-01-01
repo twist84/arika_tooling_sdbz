@@ -159,6 +159,10 @@ def mesh_geometry(data, palette, materials, bone_count):
     colored = bool(flags & 4)
     stride = 3 + 2 * bool(flags & 2) + colored
     vertices, primitives = [], []
+    # Which of the materials each block has; not in order for stg/sgmk20.
+    order = struct.unpack_from('<%dI' % len(materials), data, 0x40)
+    require(sorted(order) == list(range(len(materials))), 'invalid material order')
+    materials = [materials[index] for index in order]
     dma = 0x1A0
     material_index = 0
     while dma < len(data):

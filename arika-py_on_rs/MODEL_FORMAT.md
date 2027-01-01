@@ -75,7 +75,7 @@ Flags 11 contain alternate position/normal data rather than bone addresses/weigh
 
 DMAT is a directory containing XMAT and XMAL. XMAT has a 0x20-byte header and 0x30-byte records: two float4 color vectors followed by an i32 texture index and 12 further bytes. The complete shading meaning of the color vectors and remaining fields is not established; JSON calls them color_a and color_b. The glTF preview uses white base color and ordinary rough, nonmetallic shading.
 
-XMAL contains 32 i32 material indices per mesh, with -1 in unused slots. Each nonnegative index corresponds in order to one DMA block of that mesh. This correspondence holds across every model. The XMAT texture index selects an XPIX texture in the sibling FPIX file. Textures are decoded by the existing TIM2 exporter and embedded in glTF. Native outlines, cel shading, material animation, additive effects and precise transparency modes are not reproduced. Materials use double-sided alpha masking for inspection.
+XMAL contains 32 i32 material indices per mesh, with -1 in unused slots. Each nonnegative index belongs to one DMA block of that mesh; the u32 values from 0x40 of the XMOD say which one each block has. They are in order in every mesh but `MeshBody` of `stg/sgmk20`, whose four blocks have 2, 0, 1 and 3. The XMAT texture index selects an XPIX texture in the sibling FPIX file. Textures are decoded by the existing TIM2 exporter and embedded in glTF. Native outlines, cel shading, material animation, additive effects and precise transparency modes are not reproduced. Materials use double-sided alpha masking for inspection.
 
 ## MOT2
 
