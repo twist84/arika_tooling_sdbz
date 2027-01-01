@@ -5,7 +5,7 @@ that hangs with the walls or floors in between becomes less to be seen.
 """
 import math
 
-from arika.stage.stage_walls import EVENT, FADES, FLOOR, NOT_IN_THE_WAY, WALL
+from arika.stage.stage_walls import FADES, HIDES
 
 FAR, NEAR, THIN = 50.0, 20.0, 0.3
 CHEST, NARROW = 5.0, 1.0        # of the way to a fighter
@@ -23,12 +23,9 @@ class c_sight:
         self.m_seen = {}
 
     def _between(self, start, middle, radius):
-        for kind in (WALL, FLOOR, EVENT):
-            for one in self.m_walls._around(kind, middle, start, radius):
-                if one.m_group is not None and not (
-                        one.m_flags & NOT_IN_THE_WAY) and one.hides(
-                            start, middle, radius):
-                    yield one
+        for one in self.m_walls._around(HIDES, middle, start, radius):
+            if one.hides(start, middle, radius):
+                yield one
 
     def find(self, camera, places):
         """The groups that are in the way: does each go wholly?"""

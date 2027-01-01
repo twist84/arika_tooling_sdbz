@@ -14,6 +14,7 @@ from arika.formats.models import local_matrix, quaternion
 from arika.stage.planet import part_of
 
 WALL, FLOOR, EVENT = 1, 2, 4        # EVENT: what shots meet
+HIDES = 8                           # of these, what may hide a fighter
 TINY = 1e-5
 # Of a reference in the `.stg` file: nobody is slammed on it (0x30D8C0), and
 # one is moved up or down by it even when going level (0x1D0BB0).
@@ -35,11 +36,6 @@ def dot(a, b):
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 
-def cross(a, b):
-    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
-            a[0] * b[1] - a[1] * b[0])
-
-
 def unit(a):
     length = math.sqrt(dot(a, a))
     return (a[0] / length, a[1] / length, a[2] / length) if length else a
@@ -47,13 +43,17 @@ def unit(a):
 
 def nearest(point, start, end):
     """The point of a line that is closest to another one."""
-    along = sub(end, start)
-    square = dot(along, along)
+    # Written out, as it is asked for thousands of times in a second.
+    px, py, pz = point
+    x, y, z = start
+    ax, ay, az = end
+    ax, ay, az = ax - x, ay - y, az - z
+    square = ax * ax + ay * ay + az * az
     if square <= TINY * TINY:
         return start
-    part = dot(sub(point, start), along) / square
-    return add(start, along, part) if 0 <= part <= 1 else (
-        start if part < 0 else end)
+    part = ((px - x) * ax + (py - y) * ay + (pz - z) * az) / square
+    return (x + ax * part, y + ay * part, z + az * part) if (
+        0 <= part <= 1) else start if part < 0 else end
 
 
 def meets(start, end, origin, normal):
@@ -83,18 +83,32 @@ def side_of(stop):
 class c_polygon:
     def __init__(self, points, normal):
         self.m_points, self.m_normal = points, normal
+        across, deep = [x for x, _y, _z in points], [z for _x, _y, z in points]
+        self.m_box = min(across), max(across), min(deep), max(deep)
+
+    def beside(self, start, end, radius):
+        """Seen from above, is it out of reach of a ball on that way?"""
+        left, right, back, front = self.m_box
+        return (start[0] < left - radius and end[0] < left - radius) or (
+            start[0] > right + radius and end[0] > right + radius) or (
+            start[2] < back - radius and end[2] < back - radius) or (
+            start[2] > front + radius and end[2] > front + radius)
 
     def height(self, point):
-        return dot(sub(point, self.m_points[0]), self.m_normal)
+        (x, y, z), (a, b, c) = self.m_points[0], self.m_normal
+        return (point[0] - x) * a + (point[1] - y) * b + (point[2] - z) * c
 
     def covers(self, point):
         """Is a point of its plane inside of it (0x1A8FB0)?"""
-        before = self.m_points[-1]
-        for corner in self.m_points:
-            if dot(cross(sub(before, point), sub(corner, point)),
-                   self.m_normal) < 0:
+        (px, py, pz), (nx, ny, nz) = point, self.m_normal
+        x, y, z = self.m_points[-1]
+        ax, ay, az = x - px, y - py, z - pz
+        for x, y, z in self.m_points:
+            bx, by, bz = x - px, y - py, z - pz
+            if (ay * bz - az * by) * nx + (az * bx - ax * bz) * ny + (
+                    ax * by - ay * bx) * nz < 0:
                 return False
-            before = corner
+            ax, ay, az = bx, by, bz
         return True
 
     def edges(self):
@@ -197,7 +211,8 @@ class c_hit_object:
         found = touch = facing = None
         for polygon in self.m_polygons:
             normal, origin = polygon.m_normal, polygon.m_points[0]
-            if polygon.height(start) < 0:
+            if polygon.beside(start, end, radius + 0.01) or (
+                    polygon.height(start) < 0):
                 continue
             height = polygon.height(end)
             if height > radius:
@@ -268,8 +283,12 @@ class c_stage_walls:
         self.m_marked = all(one.m_flags & NOT_FIGHTERS for one in (
             self.m_objects) if one.m_kind & FLOOR)
         self.m_kinds, self.m_parts, self.m_moved = {}, {}, {}
-        for kind in (WALL, FLOOR, EVENT):
-            mine = [one for one in everything if one.m_kind & kind]
+        hide = [one for one in everything if one.m_group is not None and (
+            not one.m_flags & NOT_IN_THE_WAY)]
+        for kind in (WALL, FLOOR, EVENT, HIDES):
+            mine = [one for each in (WALL, FLOOR, EVENT) for one in hide
+                    if one.m_kind & each] if kind == HIDES else [
+                        one for one in everything if one.m_kind & kind]
             self.m_kinds[kind] = mine, np.array(
                 [one.m_center for one in mine], float).reshape(-1, 3), np.array(
                 [one.m_radius for one in mine], float)
@@ -294,11 +313,13 @@ class c_stage_walls:
                     matrix[:3, 3])
         start, along = np.array(start, float), np.subtract(end, start)
         square = float(along @ along)
-        parts = np.clip((centers - start) @ along / square, 0, 1) if (
-            square > 0) else np.zeros(len(objects))
-        gaps = centers - start - parts[:, None] * along
-        near = (gaps * gaps).sum(1) <= (2 * radius + radii) ** 2
-        return [self._now(objects[index]) for index in np.flatnonzero(near)
+        gaps = centers - start
+        if square > 0:
+            parts = np.minimum(np.maximum(gaps @ along / square, 0), 1)
+            gaps -= parts[:, None] * along
+        gaps *= gaps
+        near = gaps.sum(1) <= (2 * radius + radii) ** 2
+        return [self._now(objects[index]) for index in near.nonzero()[0]
                 if self._there(objects[index])]
 
     def _whole(self, one):

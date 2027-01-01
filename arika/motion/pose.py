@@ -17,17 +17,28 @@ from arika.motion.actions import sample_hands
 from arika.formats.importing import write_output
 
 
-def lerp_vector(current,target,weight):
+_THREE,_FOUR,_SIX,_EIGHT=(struct.Struct('<%df'%count) for count in (3,4,6,8))
+
+
+CLOSE=f32(1e-5)
+# These two run for each bone in each frame, so they round many at a time.
+def lerp_vector(current,target,weight,three=_THREE.pack,back=_THREE.unpack):
     weight=f32(weight)
+    if len(current)==len(target)==3:
+        a,b,c,x,y,z=_SIX.unpack(_SIX.pack(*current,*target))
+        x,y,z=back(three(x-a,y-b,z-c))
+        x,y,z=back(three(x*weight,y*weight,z*weight))
+        return list(back(three(a+x,b+y,c+z)))
     return [f32(f32(a)+f32(f32(f32(b)-f32(a))*weight)) for a,b in zip(current,target)]
 
 
 def blend_quaternion(current,target,weight):
-    a=list(map(f32,current));b=list(map(f32,target));weight=f32(weight)
-    dot=f32(a[1]*b[1])
-    for i in (0,2,3):dot=f32(dot+f32(a[i]*b[i]))
+    weight=f32(weight);pack,unpack=_FOUR.pack,_FOUR.unpack
+    a,b,c,d,x,y,z,w=_EIGHT.unpack(_EIGHT.pack(*current,*target))
+    one,two,three,four=unpack(pack(b*y,a*x,c*z,d*w))
+    dot=f32(f32(f32(one+two)+three)+four)
     if dot<0:
-        dot=f32(-dot);b=[f32(-v) for v in b]
+        dot=-dot;x,y,z,w=-x,-y,-z,-w
     old_weight=f32(1-weight);new_weight=weight
     if f32(1-dot)>f32(.001):
         angle=f32(math.acos(max(-1,min(1,dot))))
@@ -35,24 +46,36 @@ def blend_quaternion(current,target,weight):
         old_weight=f32(f32(math.sin(f32(angle*old_weight)))/denominator)
         new_weight=f32(f32(math.sin(f32(angle*weight)))/denominator)
     # The native near-parallel path does not normalize its linear result.
-    return [f32(f32(new_weight*y)+f32(old_weight*x)) for x,y in zip(a,b)]
+    a,b,c,d=unpack(pack(old_weight*a,old_weight*b,old_weight*c,old_weight*d))
+    x,y,z,w=unpack(pack(new_weight*x,new_weight*y,new_weight*z,new_weight*w))
+    return list(unpack(pack(x+a,y+b,z+c,w+d)))
+
+
+def rounded(track):
+    """The times of a track, those as floats, and its values as floats."""
+    keys,values=track['times'],track['values']
+    require(keys and len(keys)==len(values),'invalid pose track')
+    return keys,list(map(f32,keys)),[list(map(f32,value)) for value in values]
 
 
 def sample_native_track(track,time,path):
-    keys=track['times'];values=track['values'];time=f32(time)
-    require(keys and len(keys)==len(values),'invalid pose track')
+    return sample_rounded(*rounded(track),f32(time),path)
+
+
+def sample_rounded(keys,singles,values,time,path):
+    """The list it returns may be one of `values`: it is not to be changed."""
     index=0;factor=0.0
     if time>0:
         # Keys that are clearly over need no look.
         first=min(bisect.bisect_left(keys,time-1e-4),len(keys)-1)
         for j in range(first,len(keys)):
             key=keys[j]
-            if abs(f32(f32(key)-time))<f32(1e-5):index=j;break
+            if abs(f32(singles[j]-time))<CLOSE:index=j;break
             if key>time:
                 require(j>0,'track begins after requested positive time')
-                index=j-1;factor=f32(f32(time-f32(keys[index]))/f32(f32(key)-f32(keys[index])));break
+                index=j-1;factor=f32(f32(time-singles[index])/f32(singles[j]-singles[index]));break
             index=j
-    if factor==0 or index==len(values)-1:return list(map(f32,values[index]))
+    if factor==0 or index==len(values)-1:return values[index]
     return blend_quaternion(values[index],values[index+1],factor) if path=='rotation' else lerp_vector(values[index],values[index+1],factor)
 
 
@@ -64,7 +87,7 @@ def apply_bone(current,target,rest,mask,weight,blend_active=True,scale_enabled=T
         if not mask&bit or path=='scale' and not scale_enabled:continue
         fallback=[1,1,1] if path=='scale' else rest[path]
         value=target[path] if target is not None and path in target else fallback
-        require(len(value)==(4 if path=='rotation' else 3) and all(math.isfinite(v) for v in value),'invalid pose component')
+        require(len(value)==(4 if path=='rotation' else 3) and all(map(math.isfinite,value)),'invalid pose component')
         if blend_active:
             output[path]=blend_quaternion(current[path],value,weight) if path=='rotation' else lerp_vector(current[path],value,weight)
         else:output[path]=list(map(f32,value))
@@ -93,24 +116,45 @@ class c_native_pose:
         self.m_rest=copy.deepcopy(rest_pose)
         self.m_pose=copy.deepcopy(rest_pose)
         self.m_flags=dict(bone_flags)
+        self.m_known={}             # by its id: a motion, and its tracks
+
+    def _tracks(self,motion):
+        """Of each bone that has some, rounded once and not in each frame."""
+        known=self.m_known.get(id(motion))
+        if known is None:           # the motion is held, so its id stays taken
+            paths=[(1,'translation'),(2,'rotation')]
+            if motion['channel_counts'][2]>0:paths.append((4,'scale'))
+            known=self.m_known[id(motion)]=motion,{
+                node['name']:{path:rounded(node['tracks'][path]) for bit,path in paths
+                    if self.m_flags.get(node['name'],0)&bit}
+                for node in motion['nodes'] if 'name' in node and node['name'] in self.m_pose}
+            for tracks in known[1].values():
+                for path,(_keys,_singles,values) in tracks.items():
+                    require(all(len(value)==(4 if path=='rotation' else 3) and all(map(math.isfinite,value))
+                        for value in values),'invalid pose component')
+        return known[1]
 
     def pose(self):
         """The pose of now; its lists are never changed, only replaced."""
         return {name:dict(bone) for name,bone in self.m_pose.items()}
 
     def apply(self,motion,time,weight,blend_active=True,second_time=None,fraction=None):
-        nodes={n['name']:n for n in motion['nodes'] if 'name' in n}
+        nodes=self._tracks(motion);time=f32(time)
+        if second_time is not None:second_time=f32(second_time)
         for name,current in self.m_pose.items():
             mask=self.m_flags.get(name,0)
             if not mask&7:continue
             source=nodes.get(name)
-            target={p:sample_native_track(source['tracks'][p],time,p) for bit,p in ((1,'translation'),(2,'rotation'),(4,'scale'))
-                if mask&bit and (p!='scale' or motion['channel_counts'][2]>0)} if source else None
-            if second_time is None:
+            target=None if source is None else {
+                p:sample_rounded(*track,time,p) for p,track in source.items()}
+            if second_time is None and not blend_active and target is not None:
+                self.m_pose[name]={**current,**target}
+            elif second_time is None:
                 self.m_pose[name]=apply_bone(current,target,self.m_rest[name],mask,weight,blend_active,
                     motion['channel_counts'][2]>0)
             else:
-                second={p:sample_native_track(source['tracks'][p],second_time,p) for p in target} if source else None
+                second=None if source is None else {
+                    p:sample_rounded(*track,second_time,p) for p,track in source.items()}
                 self.m_pose[name]=apply_bone_pair(current,target,second,self.m_rest[name],mask,fraction,weight,
                     blend_active,motion['channel_counts'][2]>0)
         return self.pose()
