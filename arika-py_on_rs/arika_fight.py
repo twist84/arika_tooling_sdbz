@@ -595,10 +595,10 @@ class c_fight:
         moved = self._play(buttons)
         if moved:
             self._faces()
-            self._onlookers()
+            self._step_bystanders()
         return moved
 
-    def _onlookers(self):
+    def _step_bystanders(self):
         """Those beside the fight; some wait for a thing that breaks."""
         broke = [self.m_things.m_nodes[node]['state_control'][
             'primary_name'] for node, *_rest in self.m_things.m_struck] if (

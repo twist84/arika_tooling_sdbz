@@ -245,13 +245,13 @@ class c_body:
                     light=falls / (np.linalg.norm(falls) or 1.0))
 
 
-class c_onlooker:
+class c_bystander_body:
     """The model of somebody who watches, and its motions."""
     LARGE = 30.0                                # more than any of them
 
-    def __init__(self, renderer, files, name, looks=''):
+    def __init__(self, renderer, files, name, suffix=''):
         motions = parse_motions(files[name + '.pmt'])['motions']
-        name += looks
+        name += suffix
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'model.pix'       # it wants a file
             path.write_bytes(files[name + '.pix'])
@@ -267,8 +267,8 @@ class c_onlooker:
     def in_sight(matrix, place):
         """Whether somebody of this size could be in the picture."""
         x, y, _z, w = matrix @ (*place, 1.0)
-        edge = w + 2 * c_onlooker.LARGE
-        return w > -c_onlooker.LARGE and abs(x) < edge and abs(y) < edge
+        edge = w + 2 * c_bystander_body.LARGE
+        return w > -c_bystander_body.LARGE and abs(x) < edge and abs(y) < edge
 
     def draw(self, matrix, one, tint):
         if one.m_within is not None:
@@ -427,11 +427,11 @@ class c_fight_view:
             if name + '.mdl' in files
             for batch in self._model(files, name).m_batches}
         self.m_eyes, self.m_seen = c_eyes(), fight.camera()
-        self.m_onlookers = [
-            (one, c_onlooker(render, files, one.FILE, one.LOOKS))
+        self.m_bystanders = [
+            (one, c_bystander_body(render, files, one.FILE, one.SUFFIX))
             for one in fight.m_bystanders if all(
                 one.FILE + end in files for end in (
-                    one.LOOKS + '.mdl', one.LOOKS + '.pix', '.pmt'))]
+                    one.SUFFIX + '.mdl', one.SUFFIX + '.pix', '.pmt'))]
         self.restart()
 
     def _ground(self, files, area):
@@ -877,7 +877,7 @@ class c_fight_view:
                     faint.append((one, place, much[group]))
                 else:
                     render.draw(one, place, tint, 'front', 0.5)
-        for one, body in self.m_onlookers:
+        for one, body in self.m_bystanders:
             if one.AREA == self.m_area:
                 body.draw(matrix, one, tint)
         if self.m_breaks is not None:
