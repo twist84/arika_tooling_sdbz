@@ -1,23 +1,45 @@
 """Memory cards for the Main menu tab, and the row that shows them.
 
 `c_save_store` holds what the game would keep: the settings, the character
-cards of both saves and two memory cards. Everything stays in memory until the
-editor closes; no save file is read or written.
+cards of both saves and two memory cards. They are made up and stay in memory
+until somebody puts a card file of PCSX2 into a slot.
 """
 import copy
 
 from PySide6 import QtWidgets as W
 
+from arika.screens.card_files import c_card_files
 from arika.screens.native_memory_card import (
-    CONDITIONS, c_load_dialog, c_memory_cards, c_save_all_dialog,
-    c_save_dialog)
+    CONDITIONS, c_load_dialog, c_save_all_dialog, c_save_dialog)
 from arika.screens.native_options_menu import default_settings
 from arika.screens.native_wishes import c_wish_save
 
 LABELS = {'save': 'Has a save', 'empty': 'No save yet', 'full': 'Full',
           'unformatted': 'Not formatted', 'damaged': 'Damaged save',
           'none': 'No card'}
-ASKING = 'Made-up cards'
+ASKING = 'Memory cards'
+FILE, OPENS, MAKES = 'file', 'opens', 'makes'
+CARD_FILES = 'PS2 memory cards (*.ps2 *.bin *.mc2);;All files (*)'
+
+
+def choose_card(parent, cards, slot, new=False):
+    """Ask for a card file and put it into a slot; true when that worked."""
+    ask = W.QFileDialog.getSaveFileName if new else (
+        W.QFileDialog.getOpenFileName)
+    path, _kind = ask(parent, 'Memory card for slot %d' % (slot + 1), (
+        'Mcd%03d.ps2' % (slot + 1)) if new else '', CARD_FILES)
+    if not path:
+        return False
+    try:
+        (cards.make if new else cards.put)(slot, path)
+    except FileExistsError:
+        problem = 'That file is there already. Open it instead.'
+    except (OSError, ValueError) as error:
+        problem = 'This card cannot be used: %s' % error
+    else:
+        return True
+    W.QMessageBox.warning(parent, 'Memory card', problem)
+    return False
 
 
 class c_save_store:
@@ -28,8 +50,10 @@ class c_save_store:
         self.m_saves = {True: [list(examples), []], False: [[], []]}
         self.m_examples = True
         self.m_settings = default_settings()
-        self.m_cards = c_memory_cards()
+        self.m_cards = c_card_files()
         self.m_wishes = c_wish_save()   # what Shenron has freed so far
+        self.m_ranking = None           # the entries, if not the first ones
+        self.m_kept = None              # all settings as they were read
 
     def fighters(self):
         return frozenset(self.m_wishes.fighters)
@@ -43,7 +67,9 @@ class c_save_store:
     def _packed(self):
         """What saving writes to each slot."""
         return [copy.deepcopy({'cards': held, 'settings': self.m_settings,
-                               'wishes': self.m_wishes})
+                               'wishes': self.m_wishes,
+                               'ranking': self.m_ranking,
+                               'kept': self.m_kept})
                 for held in self.saves()]
 
     def _dialog(self, dialog):
@@ -57,9 +83,16 @@ class c_save_store:
         return self._dialog(c_save_dialog(
             self.m_cards, self._packed(), slot=slot))
 
-    def save_all_dialog(self, changed):
+    def save_all_dialog(self, changed, quiet=False):
         return self._dialog(c_save_all_dialog(
-            self.m_cards, self._packed(), changed=changed))
+            self.m_cards, self._packed(), changed=changed, quiet=quiet))
+
+    def save_changed(self, cards):
+        """After a match, with Auto-Save: the saves of these cards, or None."""
+        slots = [slot for slot, held in enumerate(self.saves()) if any(
+            card is one for one in held for card in cards)]
+        return self.save_all_dialog(slots, True) if slots and (
+            self.m_settings['auto_save'] == 0) else None
 
     def finish(self, dialog):
         """Take over what a dialog did; true when a save was read.
@@ -78,6 +111,8 @@ class c_save_store:
                 self.m_settings.clear()
                 self.m_settings.update(saved['settings'])
                 self.m_wishes = saved['wishes']
+                self.m_ranking = saved['ranking']
+                self.m_kept = saved['kept']
         return True
 
 
@@ -94,10 +129,15 @@ class c_card_slots(W.QWidget):
             layout.addWidget(W.QLabel('Slot %d' % (slot + 1)))
             choice = W.QComboBox()
             choice.setToolTip(
-                'The made-up memory card in slot %d. Change it to see what '
-                'the game says. No file is read or written.' % (slot + 1))
+                'What is in slot %d. A made-up card shows what the game '
+                'says; nothing is written. A card file is one of PCSX2, such '
+                'as Mcd001.ps2: saving writes to it, and the first time '
+                'keeps a copy beside it. Close PCSX2 before.' % (slot + 1))
             for condition in CONDITIONS:
                 choice.addItem(LABELS[condition], condition)
+            choice.insertSeparator(choice.count())
+            choice.addItem('Card file\u2026', OPENS)
+            choice.addItem('New card file\u2026', MAKES)
             choice.activated.connect(
                 lambda _index, slot=slot: self._swap(slot))
             layout.addWidget(choice)
@@ -105,11 +145,29 @@ class c_card_slots(W.QWidget):
         self.setVisible(False)
 
     def _swap(self, slot):
-        self.m_cards.m_conditions[slot] = self.m_slots[slot].currentData()
+        what = self.m_slots[slot].currentData()
+        if what in (OPENS, MAKES):
+            choose_card(self, self.m_cards, slot, what == MAKES)
+        elif what != FILE:
+            if self.m_cards.m_paths[slot] is not None:
+                self.m_cards.put(slot, None)
+            self.m_cards.m_conditions[slot] = what
+        self.refresh()
 
     def refresh(self):
-        for choice, condition in zip(self.m_slots, self.m_cards.m_conditions):
-            index = choice.findData(condition)
+        for choice, condition, path in zip(
+                self.m_slots, self.m_cards.m_conditions,
+                self.m_cards.m_paths):
+            shown = choice.findData(FILE)
+            if path is None and shown >= 0:
+                choice.removeItem(shown)
+            elif path is not None:
+                if shown < 0:
+                    choice.insertItem(0, '', FILE)
+                text = '%s: %s' % (path.name, LABELS[condition].lower())
+                if choice.itemText(0) != text:
+                    choice.setItemText(0, text)
+            index = choice.findData(FILE if path is not None else condition)
             if index != choice.currentIndex():
                 choice.setCurrentIndex(index)
 

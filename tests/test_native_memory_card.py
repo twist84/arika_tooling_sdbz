@@ -2,6 +2,7 @@
 import importlib.util
 import os
 from pathlib import Path
+import tempfile
 import unittest
 
 import memory_card_oracle as oracle
@@ -190,6 +191,48 @@ class c_editor_tests(unittest.TestCase):
                              if app_id == 45 else
                              bar.m_screen.m_row.m_count, count)
             bar.stop()
+
+    def test_a_card_file_in_a_slot(self):
+        store, folder = self.m_store, tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        cards, path = store.m_cards, Path(folder.name) / 'Mcd001.ps2'
+        cards.make(0, path)
+        menu = self.m_editor.m_card_button.menu()
+        menu.aboutToShow.emit()
+        self.assertIn('Slot 1: Mcd001.ps2',
+                      [one.text() for one in menu.actions()])
+        slots = self.m_editor.m_options.m_slots
+        slots.refresh()
+        self.assertEqual([one.currentText() for one in slots.m_slots],
+                         ['Mcd001.ps2: no save yet', 'No save yet'])
+        store.m_ranking = (('FIRST', 1, 999),) * 20
+        dialog = store.save_dialog(0)
+        play(dialog, (None, 'up', 'confirm', 'confirm'))
+        store.finish(dialog)
+        store.m_ranking, count = None, len(store.saves()[0])
+        store.saves()[0] = []
+        dialog = store.load_dialog()
+        play(dialog, (None, 'confirm', 'confirm', 'confirm'))
+        self.assertTrue(store.finish(dialog))
+        self.assertEqual(len(store.saves()[0]), count)
+        options = self.m_editor.m_options
+        options.open()
+        options.m_timer.stop()
+        self.assertEqual(options.m_screen.m_entries[0], ('FIRST', 1, 999))
+        slots.m_slots[0].setCurrentIndex(
+            slots.m_slots[0].findData('full'))
+        slots._swap(0)                              # the file is out again
+        self.assertEqual((cards.m_paths[0], cards.m_conditions[0]),
+                         (None, 'full'))
+
+    def test_what_a_match_changed(self):
+        store = self.m_store
+        card = store.saves()[0][0]
+        self.assertIsNone(store.save_changed([card]))   # no Auto-Save
+        store.m_settings['auto_save'] = 0
+        self.assertIsNone(store.save_changed([]))
+        dialog = store.save_changed([card])
+        self.assertEqual(dialog.m_slots, [0, None])
 
     def test_the_dialog_is_painted_above_the_fade(self):
         from PySide6 import QtGui as G

@@ -1,0 +1,126 @@
+"""The two slots with memory card files in them.
+
+`c_card_files` is `c_memory_cards` with cards of PCSX2 (`Mcd001.ps2`) in place
+of the made-up ones, in one slot or both. Such a file is read again before each
+step, since somebody else may have changed it, and written at once when the
+game writes. A save of another version is taken as well, and keeps its name.
+"""
+from pathlib import Path
+
+from arika.formats.memory_card import c_card_image
+from arika.screens.native_memory_card import (
+    DAMAGED, FAILED, OK, SAVE_KB, c_memory_cards)
+from arika.screens.save_data import (
+    CARDS, FOLDER, c_damaged, files_of, is_save, save_of)
+
+
+def folder_of(card):
+    """Where the save is: that of this version, or else of another one."""
+    folders = card.folders()
+    if FOLDER in folders:
+        return FOLDER
+    return next((name for name in folders if is_save(
+        name, card.names(name))), None)
+
+
+class c_card_files(c_memory_cards):
+    """`m_icon` is the picture of a new save, `icon/memo.ico`."""
+
+    def __init__(self, *arguments, **more):
+        super().__init__(*arguments, **more)
+        self.m_paths, self.m_icon = [None, None], None
+
+    def put(self, slot, path):
+        """Use a file from now on, or a made-up card again with None."""
+        if path is not None:
+            c_card_image.open(path)                 # it has to be one
+        self.m_paths[slot] = None if path is None else Path(path)
+        self.m_conditions[slot], self.m_saves[slot] = 'empty', None
+        self.m_known.discard(slot)
+        self.m_running = {key: frames for key, frames in (
+            self.m_running.items()) if key[1] != slot}
+        self._look(slot)
+
+    def make(self, slot, path):
+        """An empty card in a new file, and that in the slot."""
+        with open(path, 'xb') as file:              # never over another one
+            file.write(c_card_image.new().m_raw)
+        self.put(slot, path)
+
+    def _card(self, slot):
+        return c_card_image.open(self.m_paths[slot])
+
+    def _look(self, slot):
+        """What is in the slot now."""
+        if self.m_paths[slot] is None:
+            return
+        try:
+            card = self._card(slot)
+            if not card.m_formatted:
+                now = 'unformatted'
+            elif folder_of(card) is not None:
+                now = 'save'
+            else:
+                now = 'full' if card.free_kb() < SAVE_KB else 'empty'
+        except OSError:
+            now = 'none'
+        except ValueError:
+            now = 'damaged'
+        self.m_conditions[slot] = now
+
+    def present(self, slot):
+        answer = super().present(slot)
+        if answer is None or self.m_paths[slot] is None:
+            return answer
+        return self.m_paths[slot].exists()
+
+    def check(self, slot):
+        answer = super().check(slot)
+        if answer is None or self.m_paths[slot] is None:
+            return answer
+        self._look(slot)
+        self.m_running['check', slot] = self.m_waits['check']
+        return super().check(slot)                  # with what is there now
+
+    def _write(self, name, slot, data, condition):
+        before = self.m_conditions[slot], self.m_saves[slot]
+        answer = super()._write(name, slot, data, condition)
+        if answer != OK or self.m_paths[slot] is None:
+            return answer
+        try:
+            card = self._card(slot)
+            if name == 'format':
+                card.format()
+            else:
+                folder = folder_of(card) or FOLDER
+                card.write(folder, self._files(name, slot, data, folder))
+            card.save(self.m_paths[slot])
+        except (OSError, ValueError):
+            self.m_conditions[slot], self.m_saves[slot] = before
+            return FAILED
+        return OK
+
+    def _files(self, name, slot, data, folder):
+        """A new save is written whole; later the second slot only gets its
+        cards, as the settings belong to the first (0x32F980)."""
+        if name == 'create':
+            files = files_of(data, self.m_icon or b'', folder)
+            return files if self.m_icon else {
+                key: value for key, value in files.items()
+                if key != 'view.ico'}
+        files = files_of(data, folder=folder)
+        return {key: files[key] for key in CARDS} if slot else files
+
+    def load(self, slot):
+        answer = super().load(slot)
+        if answer != OK or self.m_paths[slot] is None:
+            return answer
+        try:
+            card = self._card(slot)
+            folder = folder_of(card) or FOLDER
+            self.m_saves[slot] = save_of(card.read(folder) or {}, folder)
+        except OSError:
+            return FAILED
+        except (c_damaged, ValueError):
+            return DAMAGED
+        return OK

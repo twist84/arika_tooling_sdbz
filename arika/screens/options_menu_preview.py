@@ -297,6 +297,7 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
             return False
         self.m_screen = c_native_options_screen(self.m_settings)
         self.m_screen.m_menu.m_waits, self.m_left = True, False
+        self.m_screen.m_entries = self.m_store.m_ranking
         for some in (self.m_queue, self.m_queue_2, self.m_pad_holds):
             some.clear()
         self._apply_unlocked()
@@ -408,8 +409,11 @@ class c_options_menu_bar(c_dialog_host, W.QWidget):
             self.closed.emit()
         self.changed.emit()
 
-    def _dialog_over(self, _read):
+    def _dialog_over(self, read):
         self.m_screen.m_menu.answered()
+        if read:
+            self.m_screen.m_entries = self.m_store.m_ranking
+            self._apply_unlocked()
         self._say(HELP)
 
     def paint(self, painter, smooth=True):
