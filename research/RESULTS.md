@@ -8,7 +8,7 @@ half in 30 frames and leads on by the mode (`0x40BC88`):
 | --- | --- | --- |
 | Original, one player | 29 (`0x40A160`) | `c_card_results` |
 | Original, two players | 30 (`0x40AAA0`) | not yet |
-| Z Survivor | 34 (`0x40E7A0`) | not yet |
+| Z Survivor | 34 (`0x40E7A0`) | `c_after_a_match_of_it`, see `NATIVE_Z_SURVIVOR.md` |
 | Versus | 38 (`0x40FF50`) | `c_versus_results` |
 
 `tests/results_oracle.py` runs the original beside `arika/screens/native_results.py` and
@@ -78,5 +78,5 @@ that follows a defeat, which calls it the final result.
 `tests/gains_oracle.py` plays a random match with a random card and compares each
 frame. The chosen card itself changes; it is written to a memory card only
 where the menus save. Not here: the balls that fly in 3D (`0x309200`), the
-turning roulette itself, and what Z Survivor and two
-players of the original game give a card.
+turning roulette itself, and what two players of the
+original game get.
