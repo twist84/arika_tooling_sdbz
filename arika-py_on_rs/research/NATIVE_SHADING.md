@@ -62,6 +62,14 @@ them, and then fades within 10 frames (`0x2B9F50`). It is as large as the record
 beam says (+0x18): 2 for the great Kamehameha. The head of a beam turns by 6 degrees a
 frame, with its tip ahead (`0x3B2CB0`).
 
+## Other lights
+
+- What shines around the Spirit Bomb (`BlBA`) is (0.745, 0.545, 0), and is drawn once more 1.15
+  times as large (`0x3CBD90`).
+- The flash of a super (`0x2D4C30`) is blue for the first, and redder for the second and the
+  third in a row (`0x4C98F8`). It is at the head unless the move names a bone.
+- The one of a move out of a guard is at the hips (`0x1F12E0`).
+
 ## Not done
 
 - Some effects are lights, too (`0x2F2F50`), which shine on who is near.

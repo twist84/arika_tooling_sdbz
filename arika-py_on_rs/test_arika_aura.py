@@ -12,6 +12,8 @@ import arika_aura
 import arika_shadow
 from arika_beams import GROWS, HITS, WHOLE, c_beam
 from arika_blasts import c_mouth
+from arika_fighter import c_fighter
+from arika_shots import c_spirit
 from arika_stage_walls import c_stop
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
@@ -81,6 +83,27 @@ class c_mouth_tests(unittest.TestCase):
         while mouth.m_age < mouth.m_lasts:
             mouth.m_age, left = mouth.m_age + 1, left + 1
         self.assertEqual((left, mouth.m_shown), (10, 0.0))
+
+
+class c_look_tests(unittest.TestCase):
+    def test_the_spirit_bomb_shines_golden(self):
+        ball = c_spirit.__new__(c_spirit)
+        self.assertEqual(ball.tint('BlAB'), (1.0, 1.0, 1.0))
+        self.assertEqual(ball.tint('BlBA'), (0.7451, 0.5451, 0.0))
+        self.assertEqual([size for _ahead, _turn, size, _clear in ball.seen(
+            'BlBA')], [(1.0,) * 3, (1.15,) * 3])
+        self.assertEqual(len(ball.seen('BlAB')), 1)
+
+    def test_supers_in_a_row_flash_in_other_colors(self):
+        for count, group in ((0, 0), (1, 0), (2, 1), (3, 2), (5, 2)):
+            told = []
+            c_fighter.stop_time(SimpleNamespace(
+                m_news=[], rate=told.append, sound=told.append,
+                m_specials=SimpleNamespace(reset=lambda: None),
+                m_skills=SimpleNamespace(m_cancelled=count),
+                effect=lambda *what, group: told.append((*what, group))),
+                'Head')
+            self.assertIn((3, 'Head', group), told)
 
 
 @unittest.skipUnless(ELF, 'needs the ELF of the EU beta')
