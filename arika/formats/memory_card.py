@@ -1,8 +1,11 @@
-"""PlayStation 2 memory cards as files, such as `Mcd001.ps2` of PCSX2.
+"""PlayStation 2 memory cards, such as `Mcd001.ps2` of PCSX2.
 
 `c_card_image` reads and writes the folders on one. The card has pages of 512
 bytes, each with 16 more for error correction that some files leave out; two
 pages are a cluster, and a table says which cluster follows which.
+
+`c_card_folder` is the other kind that PCSX2 has: a folder called `Mcd001.ps2`
+with the files as they are. `open_card` opens either.
 
     python -m arika.formats.memory_card list Mcd001.ps2
     python -m arika.formats.memory_card extract Mcd001.ps2 FOLDER target
@@ -12,8 +15,10 @@ import argparse
 import datetime
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
+import time
 
 MAGIC, VERSION = b'Sony PS2 Memory Card Format ', b'1.2.0.0'
 PAGE, SPARE, CLUSTER, PER_BLOCK = 512, 16, 1024, 8
@@ -24,6 +29,8 @@ FILE, FOLDER, EXISTS = 0x10, 0x20, 0x8000
 NEW_FILE, NEW_FOLDER, NEW_PARENT = 0x8497, 0x8427, 0xA426
 CONSOLE_TIME = datetime.timezone(datetime.timedelta(hours=9))
 BACKUP = '.bak'
+HEAD, INDEX, OWN = '_pcsx2_superblock', '_pcsx2_index', '_pcsx2_'
+HEAD_BYTES = 8192
 
 
 def _odd(value):
@@ -150,6 +157,10 @@ class c_card_image:
         return b''.join(
             bytes(self.m_raw[page * self.m_step:page * self.m_step + PAGE])
             for page in range(first, first + count))
+
+    def head(self):
+        """The first block, which says that this is a memory card."""
+        return self._pages(0, 16)
 
     def _get(self, cluster):
         return self._pages(2 * cluster, 2)
@@ -331,21 +342,8 @@ class c_card_image:
         entry.changed()
         self._put_entry(self.m_root, place, entry)
 
-    def copy(self, folder, name):
-        """The same files in a folder of another name.
-
-        A file that is called like the folder gets the new name, too. That is
-        how a save of Super Dragon Ball Z moves to another version.
-        """
-        files = self.read(folder)
-        if files is None or name in self.folders():
-            raise ValueError('there is no %s, or there is a %s already' % (
-                folder, name))
-        self.write(name, {name if one == folder else one: data
-                          for one, data in files.items()})
-
     def save(self, path):
-        """Write the file whole. What was there before is kept once."""
+        """Write the file whole. What was there first is kept beside it."""
         path = Path(path)
         kept = path.with_name(path.name + BACKUP)
         if path.exists() and not kept.exists():
@@ -353,6 +351,133 @@ class c_card_image:
         fresh = path.with_name(path.name + '.new')
         fresh.write_bytes(self.m_raw)
         os.replace(fresh, path)
+
+
+class c_card_folder:
+    """A memory card that is a folder, in which each save is one.
+
+    PCSX2 keeps the order and the times of the files of a save in an index
+    there. `write` changes the card in memory, and `save` the files.
+    """
+
+    def __init__(self, path):
+        self.m_path, self.m_written = Path(path), {}
+        self.m_formatted = (self.m_path / HEAD).is_file()
+        self.m_begins = not self.m_formatted
+
+    def _files(self, folder):
+        return sorted(one.name for one in (self.m_path / folder).iterdir()
+                      if one.is_file() and not one.name.startswith(OWN))
+
+    def folders(self):
+        if not self.m_formatted:
+            return {}
+        return dict.fromkeys(sorted({
+            *(one.name for one in self.m_path.iterdir() if one.is_dir()),
+            *self.m_written}))
+
+    def names(self, folder):
+        return list(self.read(folder))
+
+    def read(self, folder):
+        if folder not in self.folders():
+            return None
+        there = self._files(folder) if (self.m_path / folder).is_dir() else ()
+        return {**{name: (self.m_path / folder / name).read_bytes()
+                   for name in there}, **self.m_written.get(folder, {})}
+
+    needs_kb = c_card_image.needs_kb
+
+    def free_kb(self):
+        """As much as a card of 8 MB would still have."""
+        return max(0, DATA_ENDS - 1 - sum(
+            self.needs_kb(self.read(folder)) for folder in self.folders()))
+
+    def format(self):
+        """Nothing is deleted: only a folder that is no card becomes one."""
+        self.m_formatted = True
+
+    def write(self, folder, files):
+        if Path(folder).name != folder or any(
+                Path(name).name != name for name in files):
+            raise ValueError('this is no name on a memory card')
+        if folder not in self.folders() and (
+                self.free_kb() < self.needs_kb(files)):
+            raise OSError('the memory card is full')
+        self.m_written.setdefault(folder, {}).update(files)
+
+    def _index(self, folder, files, now):
+        """What PCSX2 notes of the files: their order, and when they came."""
+        path, known = self.m_path / folder / INDEX, {}
+        if path.is_file():
+            known = {name.strip('"\' '): dict(
+                (key.strip(), int(value)) for key, value in (
+                    part.split(':') for part in inside.split(',')))
+                     for name, inside in re.findall(
+                         r'([^{},\n]+):\s*\{([^{}]*)\}',
+                         path.read_text(encoding='utf-8'))}
+        root = known.pop('$ROOT', dict(timeCreated=now))
+        for name in files:
+            entry = known.setdefault(name, dict(
+                order=1 + max((one.get('order', 0) for one in known.values()),
+                              default=0), timeCreated=now))
+            entry['timeModified'] = now
+        root['timeModified'] = now
+        return '{%s}' % ','.join('%s: {%s}' % (name, ','.join(
+            '%s: %d' % pair for pair in entry.items()))
+                                 for name, entry in (
+                                     ('$ROOT', root), *known.items()))
+
+    def save(self, _path=None):
+        """Write what changed. The card as it was is kept beside it once."""
+        kept = self.m_path.with_name(self.m_path.name + BACKUP)
+        if not kept.exists():
+            shutil.copytree(self.m_path, kept)
+        now = int(time.time())
+        if self.m_begins:
+            self._put(self.m_path / HEAD,
+                      c_card_image.new().head()[:HEAD_BYTES])
+            self.m_begins = False
+        for folder, files in self.m_written.items():
+            place = self.m_path / folder
+            index = self._index(folder, files, now)
+            place.mkdir(exist_ok=True)
+            for name, data in files.items():
+                self._put(place / name, data)
+            self._put(place / INDEX, index.encode('utf-8'))
+        self.m_written = {}
+
+    @staticmethod
+    def _put(path, data):
+        fresh = path.with_name(path.name + '.new')
+        fresh.write_bytes(data)
+        os.replace(fresh, path)
+
+
+def open_card(path):
+    """A `c_card_image` or a `c_card_folder`."""
+    path = Path(path)
+    if path.name == HEAD:                           # somebody chose that one
+        path = path.parent
+    if not path.is_dir():
+        return c_card_image.open(path)
+    if not (path / HEAD).is_file() and any(path.iterdir()):
+        raise ValueError('this folder is not a memory card')
+    return c_card_folder(path)
+
+
+def copy_folder(card, folder, name):
+    """The same files in a folder of another name.
+
+    A file that is called like the folder gets the new name, too. That is how a
+    save of Super Dragon Ball Z moves to another version.
+    """
+    files = card.read(folder)
+    if files is None or name in card.folders():
+        raise ValueError('there is no %s, or there is a %s already' % (
+            folder, name))
+    card.write(name, {name if one == folder else one: data
+                      for one, data in files.items()})
 
 
 def main():
@@ -369,7 +494,7 @@ def main():
     taking.add_argument('folder')
     taking.add_argument('target', type=Path)
     options = parser.parse_args()
-    card = c_card_image.open(options.card)
+    card = open_card(options.card)
     if options.command == 'list':
         for folder in card.folders():
             print(folder)
@@ -380,7 +505,7 @@ def main():
         return
     if options.command == 'copy':
         try:
-            card.copy(options.folder, options.name)
+            copy_folder(card, options.folder, options.name)
         except (OSError, ValueError) as error:
             parser.error(str(error))
         card.save(options.card)
