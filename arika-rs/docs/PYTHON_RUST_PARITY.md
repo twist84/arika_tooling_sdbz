@@ -106,7 +106,7 @@ cargo test -p arika_core --test validate_assets
 
 The Python suite imports the package `arika`, which is found from the top folder. Set `PYTHONPATH` to that folder when invoking tests from another directory.
 
-Most Python tests do not require a GPU. The pure WebGPU camera/color math tests should remain runnable without `wgpu` installed; constructing the actual renderer still requires the dependencies in `requirements_scene_editor.txt`.
+Most Python tests do not require a GPU. The pure WebGPU camera/color math tests should remain runnable without `wgpu` installed; constructing the actual renderer still requires the dependencies in `requirements.txt`.
 
 ### Parity expectations
 

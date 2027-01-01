@@ -6,7 +6,7 @@ import unittest
 from PIL import Image
 from arika.editor.scene_project import c_scene_project,material_preview_document
 from arika.formats.models import c_gltf
-from arika.editor.stage_editor import c_stage_document
+from arika.editor.stage_document import c_stage_document
 from test_stages import stg_fixture
 
 
@@ -16,8 +16,7 @@ class SceneProjectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'source.stg';path.write_bytes(stg_fixture())
             gltf=c_gltf()
-            with patch('arika.editor.scene_project.build_stage_gltf',return_value=(gltf,{})) as builder, \
-                 patch.object(c_stage_document,'export_preview',side_effect=AssertionError('must not round-trip through a temporary glTF')):
+            with patch('arika.editor.scene_project.build_stage_gltf',return_value=(gltf,{})) as builder:
                 project=c_scene_project(path)
             builder.assert_called_once()
             self.assertEqual(project.m_document['buffers'][0]['byteLength'],0)

@@ -3,7 +3,7 @@ import base64
 import copy
 import json
 from pathlib import Path, PurePosixPath
-from arika.editor.stage_editor import c_stage_document
+from arika.editor.stage_document import c_stage_document
 from arika.formats.stages import parse_stg,build_stage_gltf
 from arika.formats.models import euler_radians,quaternion,require,local_matrix,multiply,identity
 from arika.formats.importing import write_output

@@ -10,7 +10,7 @@ research tools and for the tests that compare with the original.
 ## Start
 
 ```bat
-python -m pip install -r requirements_scene_editor.txt
+python -m pip install -r requirements.txt
 launch_editor.bat
 ```
 

@@ -7,7 +7,7 @@ Implements the observed FFON font format (see research/FFON/5-24-2_FFON_format.m
   * fixed-size 4bpp glyph bitmap records (24x24 default, 12-byte row stride)
 
 Provides parsing plus Pillow image rendering for preview/atlas export.
-Pillow is already a project dependency (requirements_scene_editor.txt).
+Pillow is already a project dependency (requirements.txt).
 """
 
 from __future__ import annotations

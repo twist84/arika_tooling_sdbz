@@ -147,7 +147,7 @@ def skin_vertices(positions, joints, weights, joint_matrices):
 class c_webgpu_renderer:
     def __init__(self,canvas=None,format='rgba8unorm'):
         if wgpu is None:
-            raise RuntimeError('WebGPU rendering requires the optional wgpu package; install requirements_scene_editor.txt')
+            raise RuntimeError('WebGPU rendering requires the optional wgpu package; install requirements.txt')
         self.m_adapter=wgpu.gpu.request_adapter_sync(power_preference='high-performance',canvas=canvas)
         self.m_device=self.m_adapter.request_device_sync();self.m_context=canvas.get_wgpu_context() if canvas else None
         self.m_format=self.m_context.get_preferred_format(self.m_adapter) if canvas else format

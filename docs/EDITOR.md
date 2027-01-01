@@ -1,16 +1,15 @@
 # The editor
 
 `arika/editor/editor.py` opens the files of the game in one window. It needs Python 3.10 or newer, the packages of
-`requirements_scene_editor.txt`, and the library that `native/build.py` makes.
+`requirements.txt`, and the library that `native/build.py` makes.
 
 ```sh
-python -m pip install -r requirements_scene_editor.txt
+python -m pip install -r requirements.txt
 python native/build.py
 python -m arika
 ```
 
-On Windows `launch_editor.bat` does the last two. `launch_legacy_stage_editor.bat` opens the small old stage editor, see
-[STAGES.md](STAGES.md#stage-gui-editor).
+On Windows `launch_editor.bat` does the last two.
 
 - [Opening](#opening) · [Workspaces](#workspaces) · [Looking around](#looking-around)
 - [Choosing, hiding and locking](#choosing-hiding-and-locking) · [Moving, turning and scaling](#moving-turning-and-scaling)
@@ -166,7 +165,7 @@ for the next round.
 The Main menu tab takes game controllers: Xbox, PlayStation, Switch and most
 others that SDL knows. The first one is player 1 and the next is player 2;
 they may be plugged in or out at any time, and the keyboard goes on working.
-They need PySDL2 and pysdl2-dll from `requirements_scene_editor.txt`; without
+They need PySDL2 and pysdl2-dll from `requirements.txt`; without
 those the editor starts as before.
 
 The buttons mean what they mean in the game. In menus Cross (A) confirms and

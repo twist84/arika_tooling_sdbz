@@ -20,8 +20,7 @@ Euler conversion and handle geometry remain in Python.
 Additional f64 native operations now include Euler XYZ ↔ quaternion (with a stable
 pitch singularity convention), quaternion inverse, row-major local TRS matrices,
 and 4x4 parent/world matrix composition. The hybrid gizmo uses native Euler
-conversion/inversion, and `arika_stage_view3d.prepare` uses native matrix
-composition while retaining its existing row-major Python matrix interface.
+conversion/inversion.
 
 The remaining general model import/export helpers in `arika/formats/models.py` still
 implement their own matrix math; those paths are not silently switched until
@@ -29,7 +28,6 @@ broader parity tests are in place.
 
 ```bat
 python -m unittest discover -s tests -p test_gizmo.py -v
-python -m unittest discover -s tests -p test_stage_view3d.py -v
 ```
 
 ## Native model hierarchy and inverse-bind transforms

@@ -16,7 +16,7 @@ Run one from the top folder, like `python -m arika.formats.dat --help`.
 | `arika.formats.models`, `arika.formats.importing` | models and motions to glTF or OBJ, and edits back ([models](MODEL_FORMAT.md), [importing](FACES.md#importing-edits-and-working-with-expressions)) |
 | `arika.formats.faces` | expressions and how they move ([faces](FACES.md)) |
 | `arika.formats.cht`, `arika.motion.actions`, `arika.motion.sequence`, `arika.motion.action_clock`, `arika.motion.action_player`, `arika.motion.transitions`, `arika.motion.clock`, `arika.motion.pose` | which motion an action plays, when, and how poses blend ([actions](ACTIONS.md)) |
-| `arika.formats.stages`, `arika.editor.stage_editor --legacy` | stages and their collision ([stages](STAGES.md)) |
+| `arika.formats.stages` | stages and their collision ([stages](STAGES.md)) |
 | `arika.formats.audio`, `arika.formats.audio_import` | sounds and music to WAV, and back ([audio](AUDIO.md)) |
 | `arika.formats.scripts` | the scripts of scenes and faces ([scripts](SCRIPT_CONTROL.md)) |
 | `arika.formats.pix`, `arika.formats.ffon`, `arika.formats.ani`, `arika.formats.pas`, `arika.formats.ebz` | textures, fonts, facial timelines, poses and effects |
