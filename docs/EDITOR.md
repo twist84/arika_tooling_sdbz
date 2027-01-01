@@ -166,6 +166,23 @@ that learned in a match is saved after it. The first time a card is written, a c
 beside it. Close PCSX2 before. A save of another version is taken, too; to play with one
 elsewhere, give its folder the name of that version (`research/NATIVE_MEMORY_CARD.md`).
 
+### The save editor
+
+**Memory cards > Save editor** opens a window for the saves on a memory card, also of one
+that is in no slot. On the left are the character cards, on the right the chosen one as the
+game draws it. It follows every change.
+
+- **Card**: name, fighter, level, battle points, wins, Dragon Balls, costumes and so on.
+- **Skills**: tick them, or let the card learn the next one of its tree as in the game.
+- **Save**, **Options**, **Ranking**: who is free, what the wishes opened, and the rest.
+- **Copy** and **Paste** also work between saves and memory cards. The list above holds the
+  save of each version on the card, and begins a new one for the others.
+
+Remarks below the picture say what the game would not make itself. Such a card can be
+written all the same; the game took those that were tried. Nothing is written before
+**Save**, and the first time a copy of the memory card is kept beside it. Load the save in
+the game afterwards, since it does not look at the memory card by itself.
+
 ## Controllers
 
 The Main menu tab takes game controllers: Xbox, PlayStation, Switch and most
