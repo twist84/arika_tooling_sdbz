@@ -4,6 +4,7 @@ The stage stands as it is before anything breaks, but for what Cell breaks
 when he arrives for the last match (`c_breaks`). The fighters hold the pose
 of their motions, one flowing into the next, with the hands these ask for.
 """
+from itertools import zip_longest
 import math
 from pathlib import Path
 import tempfile
@@ -416,8 +417,9 @@ class c_fight_view:
             c_body(render, files, number, skeleton,
                    color if fighter_file(number) + color + '.mdl' in files
                    else 'a')
-            for number, skeleton, color in zip(
-                fight.m_numbers, fight.m_skeletons, colors)]
+            for number, skeleton, color in zip_longest(
+                fight.m_numbers, fight.m_skeletons, colors[:len(
+                    fight.m_numbers)], fillvalue='a')]
         self.m_balls = {(number, kind): self._ball(files, number, kind)
                         for number in set(fight.m_numbers)
                         for kind in {None, THROWERS.get(number)}}
@@ -632,8 +634,7 @@ class c_fight_view:
         """Its light adds to what is behind it: mode 2 at `+0x1CC`."""
         for batch, fighter in zip(self.m_streaks, self.m_fight.m_fighters):
             streak = batch and fighter.m_sword.m_streak
-            if streak and streak.seen() and not (
-                    fighter.m_hidden or fighter.m_unseen):
+            if streak and streak.seen() and fighter.visible():
                 self.m_renderer.write(batch, np.array(
                     streak.edges()).reshape(-1, 3))
                 self.m_renderer.draw(batch, matrix, (
@@ -857,7 +858,8 @@ class c_fight_view:
             self._show(self.m_fight.m_area)
         self.m_falls = follow(self.m_falls, *self.m_fight.camera()[:2])
         for body, fighter in zip(self.m_bodies, self.m_fight.m_fighters):
-            body.step(fighter)
+            if not fighter.m_absent:
+                body.step(fighter)
         self._burn()
         self.m_flashes.step(
             self.m_fight.m_fighters, self.m_fight.m_blasts.m_sparks)
@@ -865,7 +867,7 @@ class c_fight_view:
         if fight.m_planet is None and fight.scene() is None and (
                 fight.m_leaves is None):
             self.m_sight.step(fight.camera(), [
-                one.m_position for one in fight.m_fighters])
+                one.m_position for one in fight.pair()])
         else:
             self.m_sight.clear()
         if self.m_breaks is not None:
@@ -898,7 +900,7 @@ class c_fight_view:
     def _draw_shadows(self, matrix):
         fight = self.m_fight
         for body, fighter in zip(self.m_bodies, fight.m_fighters):
-            if self.m_dark and not fighter.m_hidden and not fighter.m_unseen:
+            if self.m_dark and fighter.visible():
                 place = arika_shadow.shadow(
                     body.bone(arika_shadow.BONE), fighter.m_moves.m_number,
                     fight.m_walls.floor)
@@ -912,7 +914,7 @@ class c_fight_view:
         eye, _target, roll, _view = self.m_seen
         for index, aura in self.m_auras.items():
             fighter = self.m_fight.m_fighters[index]
-            if index == eyes or fighter.m_hidden or fighter.m_unseen:
+            if index == eyes or not fighter.visible():
                 continue
             for place, color in aura.draw(
                     self.m_bodies[index].bone, eye, roll):
@@ -923,8 +925,8 @@ class c_fight_view:
     def picture(self, camera=None, eyes=None):
         """RGBA bytes, from a camera, a fighter's eyes, or as in the game."""
         render, fight = self.m_renderer, self.m_fight
-        heads = [body.place(fighter) for body, fighter in zip(
-            self.m_bodies, fight.m_fighters)]
+        heads = [None if fighter.m_absent else body.place(fighter)
+                 for body, fighter in zip(self.m_bodies, fight.m_fighters)]
         if eyes is not None:
             camera = self.m_eyes.camera(fight.m_fighters[eyes], heads[eyes])
         self.m_seen = camera or fight.camera()
@@ -979,8 +981,7 @@ class c_fight_view:
             self._draw_last(matrix, fight.m_leaves)
         self._draw_shadows(matrix)
         for index, body in enumerate(self.m_bodies):
-            if fight.m_fighters[index].m_hidden or (
-                    fight.m_fighters[index].m_unseen):
+            if not fight.m_fighters[index].visible():
                 continue
             body.express(fight.m_faces[index].m_shows)
             shown = body.parts(index == eyes)

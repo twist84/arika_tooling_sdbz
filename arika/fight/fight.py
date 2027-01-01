@@ -423,7 +423,7 @@ class c_fight:
         if falls:
             self.m_places = self._places(self._start())
         self.m_camera, self.m_trembles = (
-            c_fight_camera(self.m_fighters), c_trembles())
+            self._make_camera(), c_trembles())
         if self.m_ruin is not None and self.m_area:
             self.m_trembles.start(*ALWAYS)
         if self.m_planet is not None:
@@ -454,8 +454,7 @@ class c_fight:
         for tint in self._colour():
             tint.m_now = tint.m_plain
         self.m_walls.m_houses = []
-        one, two = self.m_fighters
-        one.m_other, two.m_other = two, one
+        self._face_off()
         self.m_faces = [c_face(programs) for programs in self.m_talks]
         for fighter in self.m_fighters:
             fighter.m_reach = self._hand
@@ -467,6 +466,21 @@ class c_fight:
             skeleton.restart()
         self._pose()
         self._begin_blasts()
+
+    def eyes(self, who):
+        """Which fighter it is through whose eyes one looks."""
+        return who
+
+    def pair(self):
+        """Who is looked at."""
+        return self.m_fighters
+
+    def _face_off(self):
+        one, two = self.m_fighters
+        one.m_other, two.m_other = two, one
+
+    def _make_camera(self):
+        return c_fight_camera(self.m_fighters)
 
     def _colour(self):
         """0x1F1EB8: nobody is plain white at night."""
@@ -681,7 +695,7 @@ class c_fight:
             if other.AREA == self.m_area:
                 for name in broke:
                     other.broke(name or '')
-            other.step([one.m_position for one in self.m_fighters])
+            other.step([one.m_position for one in self.pair()])
 
     def _play(self, buttons):
         new = [now & ~old for now, old in zip(buttons, self.m_pressed)]
@@ -753,8 +767,7 @@ class c_fight:
             self.m_rounds.m_history.step(buttons[0])
         self.m_things.rest()
         if moved:
-            step_match(self.m_fighters, buttons, self.m_camera, self._meets,
-                       self._pose, self.m_blasts, self._smash)
+            self._match(buttons)
             self._leave_area()
             self.m_things.turn()
             if self.m_ruin is not None:
@@ -767,7 +780,7 @@ class c_fight:
             self._roll_film()
             for index, fighter in enumerate(self.m_fighters):
                 for what, *rest in fighter.m_news:
-                    if what == 'still':
+                    if what == 'still' and self._stands_still(index):
                         self.m_still = STILL                    # 0x2D51A8
                         self.film(index, int(fighter.m_mirrored))
                     elif what == 'film':
@@ -805,6 +818,14 @@ class c_fight:
         if self.m_rounds.m_phase == CHEER and self.m_rounds.elsewhere():
             self._end()
         return moved
+
+    def _match(self, buttons):
+        step_match(self.m_fighters, buttons, self.m_camera, self._meets,
+                   self._pose, self.m_blasts, self._smash)
+
+    def _stands_still(self, _index):
+        """Does all wait while this one begins a super?"""
+        return True
 
     def _leaves(self):
         """0x3E75D0: what follows a match of a game, if anything."""
@@ -1023,14 +1044,15 @@ class c_fight:
 
     def _look(self):
         """Each at the other: where its middle is, as high as its head."""
-        where = []
-        for fighter in self.m_fighters:
-            (x, _y, z), (_x, y, _z) = (self._hand(
-                fighter, bone, (0.0, 0.0, 0.0)) for bone in LOOKS_AT)
-            where.append((x, y, z))
+        where = [self._face_at(fighter) for fighter in self.m_fighters]
         for skeleton, fighter, target in zip(
                 self.m_skeletons, self.m_fighters, where[::-1]):
             skeleton.look(fighter, target)
+
+    def _face_at(self, fighter):
+        (x, _y, z), (_x, y, _z) = (self._hand(
+            fighter, bone, (0.0, 0.0, 0.0)) for bone in LOOKS_AT)
+        return x, y, z
 
     def _meets(self, one, two, hit):
         """0x2ADCE0, 0x2AE460: spheres of a blow on spheres of a body."""

@@ -66,6 +66,9 @@ class c_nothing:
     def letters(self):
         return []
 
+    def eyes(self, who):
+        return who
+
     def sprites(self, _bars=True):
         return [sprite(DIGITS, 10, 20, 0, 3, 1, (1, 0, -1, 1), (
             1.0, 0.0, 0.0, 1.0))]
