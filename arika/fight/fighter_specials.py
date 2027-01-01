@@ -43,7 +43,7 @@ UP, DOWN, BACK, AHEAD = 1, 2, 4, 8
 STAND, HIT, SPECIAL = 0, 36, 54
 LIGHT, HEAVY, GUARD, JUMP = 0x100, 0x40, 0x80, 0x200
 GROUND, AIR, HOVERING = 0, 1, 2
-ATTACK, HOMING, BLOCK = 53, (26, 27), 43
+ATTACK, HOMING, BLOCK, GUARDED = 53, (26, 27), 43, 44
 # From where one may begin (0x4A0C40).
 FROM = {*range(18), *HOMING, 32, 33, 39, 45, 47, 48, 52, 53, 55,
         *range(67, 79)}
@@ -126,7 +126,7 @@ class c_specials:
         if state == SPECIAL:                        # out of the afterimage
             return fighter.m_open or skills.m_opens and (   # 0x1CCDF0
                 kind in SUPERS | ALL_OF_IT and kind != fighter.m_kind)
-        if skills.cancels(state, fighter.m_super, cost):
+        if skills.cancels(state == GUARDED, fighter.m_super, cost):
             return True
         if state == BLOCK:
             return not fighter.m_buttons & GUARD

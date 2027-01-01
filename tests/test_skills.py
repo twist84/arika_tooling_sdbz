@@ -6,7 +6,6 @@ import struct
 from types import SimpleNamespace
 import unittest
 
-import numpy as np
 
 from arika.fight.fighter import DASHES, c_fighter, c_moves
 from arika.fight.fighter_reactions import EATS, HIT, LIE, SWALLOWED
@@ -16,12 +15,19 @@ from arika.screens.native_cards import c_card
 from arika.fight.native_hit_data import HEALTH
 from arika.fight.native_preset_data import CARDS, DRAWN, PLACES
 from arika.fight.skills import (
-    ALL_HITS, ARMOURED, CANCELLED, DRAINS, GUARDED, LITTLE_HEALTH, PARTS,
-    RAISED, SHOTS_ONLY, STATS, SYSTEM, WAKES, c_skills)
+    ALL_HITS, SHOTS_ONLY, STATS, SYSTEM, c_skills)
 from arika.fight.survivor import c_survivor
 from test_fighter import c_lengths
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
+GUARDED, LITTLE_HEALTH = 44, 0.35
+PARTS = 'attack', 'defence', 'recovery', 'super by attacks', (
+    'super by being hit')
+# What these add to those with little health.
+WAKES = {'assault style': (0.25, -0.2, 0.0, 0.0, 0.0),
+         'omega charge': (0.4, 0.3, 0.5, 0.0, 0.0),
+         'infinite rage': (0.0, 0.0, 0.0, 0.5, 0.5),
+         'enhanced force': (0.1, 0.1, 0.1, 0.0, 0.0)}
 
 
 def a_pair(*skills, numbers=(1, 2)):
@@ -169,7 +175,7 @@ class c_skill_tests(unittest.TestCase):
         one.m_kind = 6
         specials.m_used = specials.m_moves[place][1][0]
         one.enter(SPECIAL, place)
-        self.assertEqual(skills.hurts(), CANCELLED[1])
+        self.assertEqual(skills.hurts(), 0.95)
         self.assertFalse(skills.m_opens)
         one.m_state, skills.m_escapes = GUARDED, 5
         self.assertTrue(specials._ready(one, 104))
@@ -222,7 +228,9 @@ class c_original_tests(unittest.TestCase):
         self.assertEqual(self._at(0x4FC7C4, '<4b'), DRAWN)
 
     def test_the_tables(self):
-        self.assertEqual(self._at(0x4C13B0, '<20i'), DRAINS)
+        drinks = c_skills(system=('energy drain',))
+        self.assertEqual(self._at(0x4C13B0, '<20i'), tuple(
+            map(drinks.drains, range(20))))
         rows = {number: self._at(0x4C1810 + 20 * place, '<5f')
                 for place, number in enumerate(self._at(0x4C1800, '<4i'))}
         masks, kinds = self._at(0x4C17A0, '<10I'), self._at(0x4C17D0, '<10i')
@@ -236,11 +244,16 @@ class c_original_tests(unittest.TestCase):
             for one, two in zip(rows[SYSTEM[name]], parts):
                 self.assertAlmostEqual(one, two, 6)
         self.assertAlmostEqual(self._at(0x4F8144, '<f')[0], LITTLE_HEALTH, 6)
-        for one, two in zip(self._at(0x4C1860, '<4f'), CANCELLED):
-            self.assertAlmostEqual(one, two, 6)
+        for count, hurts in enumerate(self._at(0x4C1860, '<4f')):
+            skills = c_skills()
+            skills.m_cancelled = count
+            self.assertAlmostEqual(hurts, skills.hurts(), 6)
+        armoured = c_skills()
+        armoured.armour(ALL_HITS)
         mask = self._at(0x47C4D0, '<4I')
         self.assertEqual({kind for kind in range(128) if (
-            mask[kind // 32] >> kind % 32 & 1)}, ARMOURED)
+            mask[kind // 32] >> kind % 32 & 1)}, {
+                kind for kind in range(128) if armoured.stands(kind, True)})
 
     def test_the_stats(self):
         """0x1CE38C: how much each of them raises."""
@@ -250,7 +263,7 @@ class c_original_tests(unittest.TestCase):
             low = low & 0xFFFF if low >> 26 == 0xD else 0
             value = struct.unpack('<f', struct.pack(
                 '<I', (high & 0xFFFF) << 16 | low))[0]
-            self.assertEqual(np.float32(RAISED[name]), np.float32(value))
+            self.assertEqual(c_skills(stats=(name,)).part(name), value)
 
     def test_a_cancelled_super(self):
         """0x1F1160"""

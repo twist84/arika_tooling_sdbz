@@ -8,7 +8,14 @@ use crate::mover::PyMover;
 
 /// Something that moves and that somebody has buttons for.
 #[pyclass(name = "c_steered", extends = PyMover, subclass, module = "arika.rules")]
-struct PySteered(Buttons);
+pub struct PySteered(Buttons);
+
+impl PySteered {
+    /// Without any button held.
+    pub fn idle(moves: PyMover) -> PyClassInitializer<Self> {
+        PyClassInitializer::from(moves).add_subclass(Self(Buttons::default()))
+    }
+}
 
 #[pymethods]
 impl PySteered {
@@ -19,8 +26,7 @@ impl PySteered {
         _args: &Bound<'_, PyTuple>,
         _names: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<PyClassInitializer<Self>> {
-        let moves = PyClassInitializer::from(PyMover::still(py)?);
-        Ok(moves.add_subclass(Self(Buttons::default())))
+        Ok(Self::idle(PyMover::still(py)?))
     }
 
     /// Keep what the camera makes of the buttons, for near and far.

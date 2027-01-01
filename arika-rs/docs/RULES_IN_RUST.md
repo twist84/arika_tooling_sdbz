@@ -1,6 +1,6 @@
 # The rules of a fight in Rust
 
-The logic of the editor moves from Python to `arika_rules`, one layer after the other and
+The logic of the fights moves from Python to `arika_rules`, one layer after the other and
 from the bottom up. Windows stay in Python. What has moved is deleted in Python, so that
 each rule is in one place.
 
@@ -12,9 +12,10 @@ each rule is in one place.
 | Clocks of actions, commands, limbs that grow | `arika/motion`, `arika/fight/commands.py`, `limbs.py` | `clock.rs`, `action.rs`, `commands.rs`, `limbs.rs` |
 | How a fighter moves, turns and is stopped | `arika/fight/fighter.py` | `mover.rs` |
 | What the buttons ask for: dashes, jumps, walks, lists of presses | `arika/fight/fighter.py` | `buttons.rs` |
+| Health, ki, the super gauge, damage, what the skills of a card do | `arika/fight/fighter.py`, `skills.py` | `gauges.rs`, `skills.rs` |
 | The rest of fighters, blows, throws, moves, shots | `arika/fight` | next |
 | The match, rounds, the computer, the camera | `arika/fight` | |
-| Menus, screens, boot | `arika/menu`, `arika/screens`, `arika/boot` | |
+| Menus, screens, boot, files, the scene editor | `arika/menu`, `arika/screens`, `arika/boot`, `arika/formats`, `arika/editor` | stay in Python |
 
 How a layer moves:
 
