@@ -284,6 +284,10 @@ class c_shot:
         """How far ahead of its place a part of its model is seen."""
         return (0.0,)
 
+    def tint(self, _name):
+        """The color of a part of its model."""
+        return 1.0, 1.0, 1.0
+
     def seen(self, name):
         """How far ahead, turned, how large and how clear, for each copy."""
         part = self.part(name)
@@ -2692,6 +2696,8 @@ class c_spirit(c_shot):
     LEAST, MOST, MORE, HIGH = 15.0, 100.0, 0.225, 5.0
     HOVERS, A_HIT, FADES_BY, GONE_AT = 1.05, 3.0, 0.15, 3.0
     HELD, THROWN, LEFT, SEEN = 0, 1, 2, 'eff/e01/e01370'
+    # What shines around it, and how much larger that is seen once more.
+    SHINES, GOLD, AGAIN = 'BlBA', (0.7451, 0.5451, 0.0), 1.15
 
     def __init__(self, owner, data, hits, bone, offset, level=2, golden=False,
                  hovers=False, records=(), index=1, **more):
@@ -2716,6 +2722,15 @@ class c_spirit(c_shot):
         data.m_radius, data.m_wide = data.m_radius * size, data.m_wide * size
         data.m_stage = max(5.0, data.m_stage * size)
         self.m_size = (size,) * 3
+
+    def tint(self, name):
+        return self.GOLD if name == self.SHINES else super().tint(name)
+
+    def seen(self, name):
+        seen = super().seen(name)
+        return seen + [
+            (ahead, turn, tuple(self.AGAIN * one for one in size), clear)
+            for ahead, turn, size, clear in seen if name == self.SHINES]
 
     def start(self, place):
         super().start(place)

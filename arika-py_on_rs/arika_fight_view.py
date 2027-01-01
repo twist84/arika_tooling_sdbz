@@ -628,7 +628,6 @@ class c_fight_view:
         if getattr(shot, 'UPRIGHT', False):         # ahead becomes up
             place = place @ place_matrix((0, 0, 0), (
                 -math.sqrt(0.5), 0, 0, math.sqrt(0.5)))
-        facing = self._facing()
         for batch in actor.m_batches:
             if not shot.shows(batch['name']):
                 continue
@@ -636,17 +635,17 @@ class c_fight_view:
                 up, ahead = ahead if isinstance(ahead, tuple) else (0, ahead)
                 part = place_matrix((0, 0, 0), (
                     0, 0, math.sin(turn / 2), math.cos(turn / 2)), size)
-                self._draw_part(matrix, facing, place @ place_matrix(
+                self._draw_part(matrix, place @ place_matrix(
                     (0, up, ahead)) @ actor.m_worlds[batch['node']] @ part,
-                    batch, max(0.0, shot.m_shown) * clear,
-                    getattr(shot, 'm_how', 'light'))
+                    batch, (*shot.tint(batch['name']), clear * max(
+                        0.0, shot.m_shown)), getattr(shot, 'm_how', 'light'))
 
-    def _draw_part(self, matrix, facing, world, batch, clear, how='light'):
+    def _draw_part(self, matrix, world, batch, color, how='light'):
         if batch['name'].startswith('Bl'):          # always seen from ahead
             middle = np.linalg.solve(matrix, world)
-            world = matrix @ place_matrix(middle[:3, 3]) @ facing @ (
+            world = matrix @ place_matrix(middle[:3, 3]) @ self._facing() @ (
                 np.diag((*np.linalg.norm(middle[:3, :3], axis=0), 1.0)))
-        self.m_renderer.draw(batch, world, (1, 1, 1, clear), how, 0.0)
+        self.m_renderer.draw(batch, world, color, how, 0.0)
 
     def _draw_blasts(self, matrix):
         """The blasts, and the flashes at the hands that threw them."""
@@ -854,9 +853,9 @@ class c_fight_view:
             if fighter.m_worn is not None:
                 self._draw_shot(matrix, fighter.m_worn)
         self._draw_auras(matrix, eyes)
-        self._draw_flashes(matrix)          # a beam shines over where it hits
         self._draw_blasts(matrix)
         self._draw_streaks(matrix)
+        self._draw_flashes(matrix)
         for batch, place, part in faint:
             if part > 0:
                 render.draw(batch, place, (*tint[:3], part), 'clear front',
