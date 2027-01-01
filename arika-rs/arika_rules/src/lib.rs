@@ -18,6 +18,7 @@ pub mod mover;
 pub mod pose;
 pub mod reactions;
 pub mod script;
+pub mod shots;
 pub mod skills;
 pub mod space;
 pub mod specials;

@@ -13,8 +13,8 @@ from arika.fight.beams import BONES, FLIES as BEAMS, GONE as OVER, c_beam
 from arika.fight.launch import c_drilled, c_launch
 from arika.fight.native_sound_data import LANDS, SPARK
 from arika.fight.shot_blend import ADDS, TAKES, way_of
-from arika.fight.shots import c_drill, c_shot, follow
-from arika.rules import apart
+from arika.fight.shots import c_drill, c_shot
+from arika.rules import apart, follow
 
 FLIES, WAITS, FADES, GONE = 'flies', 'waits', 'fades', 'gone'
 # Of light and heavy ones: units in a frame, and how many frames (0x4AD910).
@@ -291,13 +291,12 @@ class c_blasts:
                 shot.m_owner, BONES[shot.m_bone], shot.m_offset))
             for flash in self.m_flashes:
                 if getattr(flash, 'm_drill', None) is shot:
-                    flash.m_place = shot.m_place.copy()
+                    flash.m_place = np.array(shot.m_place)
         self.m_fresh = []
 
     def _follow(self, beam):
         """What comes where it ended."""
-        while getattr(beam, 'm_after', None):
-            one = beam.m_after.pop(0)
+        for one in beam.take_after() if hasattr(beam, 'take_after') else ():
             one.start(beam.m_place)
             self.m_beams.append(one)
 

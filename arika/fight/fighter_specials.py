@@ -214,7 +214,7 @@ def throw_shot(fighter, what, start, hits, records, more):
 def throw_globe(fighter, ball, record, pitch, power):
     """What was held up, if it still is."""
     if ball.m_held and ball.m_state in ('flies', 'hits'):
-        ball.throw(RECORDS[record], pitch, fighter.m_angle, power)
+        ball.send(RECORDS[record], (pitch, fighter.m_angle), power)
 
 
 def wear(fighter, look):

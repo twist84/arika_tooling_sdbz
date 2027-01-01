@@ -10,6 +10,7 @@ from arika.fight.launch import c_drilled
 from arika.fight.shot_blend import (
     ADDS, COVERS, LONGEST, PLAIN, RED, SOLID, TAKES, color, further, way)
 from arika.fight.shots import FADES, FLIES, c_drill
+from test_shot_blend import like
 
 
 def a(name, **more):
@@ -41,12 +42,11 @@ class c_order_tests(unittest.TestCase):
 
 class c_disc_tests(unittest.TestCase):
     def drill(self, level, far=0.0):
-        one = c_drill.__new__(c_drill)
+        one = like(c_drill)()
         one.m_level, one.m_look, one.m_state = level, 'look', FLIES
         one.m_pitch = one.m_yaw = 0.0
         one.m_data = SimpleNamespace(m_looks=1.0)
-        one.m_place = SimpleNamespace(copy=lambda: 'place')
-        one._far = lambda: far
+        one.m_place, one.m_far = [0.0] * 3, far
         return one
 
     def test_it_stays_while_the_beam_comes(self):
@@ -59,7 +59,7 @@ class c_disc_tests(unittest.TestCase):
     def test_it_goes_with_the_beam(self):
         drill = self.drill(1)
         disc = c_drilled(drill)
-        disc.m_age, drill._far = 7, lambda: 103.0
+        disc.m_age, drill.m_far = 7, 103.0
         self.assertEqual(disc.m_lasts, 17)
         disc.m_age = 12
         self.assertAlmostEqual(disc.seen('FiAA')[3], 0.5)

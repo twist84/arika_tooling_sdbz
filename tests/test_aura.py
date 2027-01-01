@@ -12,6 +12,7 @@ from arika.fight import aura as arika_aura
 from arika.fight import shadow as arika_shadow
 from arika.fight.beams import GROWS, HITS, WHOLE, c_beam
 from arika.fight.blasts import c_mouth
+from arika.fight.native_shot_data import RECORDS
 from arika.fight.fight_view import c_fight_view
 from arika.fight.fighter import c_fighter
 from arika.fight.nimbus import c_nimbus
@@ -90,8 +91,10 @@ class c_mouth_tests(unittest.TestCase):
 
 class c_look_tests(unittest.TestCase):
     def test_the_spirit_bomb_shines_golden(self):
-        ball = c_spirit.__new__(c_spirit)
-        ball.m_phase = ball.HELD
+        owner = SimpleNamespace(
+            m_moves=SimpleNamespace(m_number=1), m_angle=0.0, m_attack=None)
+        owner.m_other = owner
+        ball = c_spirit(owner, RECORDS[0x4B0560], (), 4)
         self.assertEqual(ball.tint('BlAB'), (1.0, 1.0, 1.0))
         self.assertEqual(ball.tint('BlBA'), (0.7451, 0.5451, 0.0))
         self.assertEqual([size for _ahead, _turn, size, _clear in ball.seen(

@@ -593,7 +593,7 @@ class c_special_tests(unittest.TestCase):
         from arika.fight.shots import c_grows
         owner, other = pair((9, 1), 60.0)
         ball = c_grows(owner, RECORDS[0x4B0220], [None] * 6, 14, (0, 0, 0), 2,
-                       RECORDS[0x4B0268], False)
+                       thrown=RECORDS[0x4B0268])
         ball.start((0.0, 30.0, 0.0))
         for _frame in range(40):
             ball.step()
@@ -1093,7 +1093,7 @@ class c_original_special_tests(unittest.TestCase):
             self.assertLessEqual({SPECIAL, 36}, seen)
 
     def test_key_frames(self):
-        from arika.fight.native_shot_curves import CURVES, HUES
+        from arika.rules import CURVES, HUES
         ee = self.m_match.m_ee
         for place, keys in HUES.items():
             for index, (value, speed, since) in enumerate(keys):

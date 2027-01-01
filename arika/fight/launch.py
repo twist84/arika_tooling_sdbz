@@ -6,6 +6,8 @@ See `research/NATIVE_FIGHT_BLASTS.md`.
 """
 import math
 
+import numpy as np
+
 from arika.fight.shot_blend import ADDS, TAKES
 
 X, Y, Z = range(3)
@@ -122,7 +124,7 @@ class c_launch:
     """It stays where the shot began."""
 
     def __init__(self, shot):
-        self.m_look, self.m_place = shot.m_look, shot.m_place.copy()
+        self.m_look, self.m_place = shot.m_look, np.array(shot.m_place)
         self.m_number = self.m_kind = None
         self.m_pitch, self.m_yaw, self.m_age = shot.m_pitch, shot.m_yaw, 0
         self.m_lights = RECORDS.get(shot.m_data.m_at)
@@ -145,7 +147,7 @@ class c_drilled:
 
     def __init__(self, drill):
         self.m_drill, self.m_look = drill, drill.m_look
-        self.m_place, self.m_age = drill.m_place.copy(), 0
+        self.m_place, self.m_age = np.array(drill.m_place), 0
         self.m_pitch, self.m_yaw = drill.m_pitch, drill.m_yaw
         longest, self.m_wide = drill.m_level == 3, drill.m_data.m_looks
         self.m_name = 'FiBA' if longest else 'FiAA'

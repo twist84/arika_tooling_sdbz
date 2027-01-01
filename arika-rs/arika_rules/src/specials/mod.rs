@@ -110,7 +110,7 @@ fn set_rise(one: &impl Actor, up: f64) {
 }
 
 /// An angle within half a turn to both sides, as `math.remainder` has it.
-fn remainder(angle: f64) -> f64 {
+pub(crate) fn remainder(angle: f64) -> f64 {
     let rest = angle.abs() % TAU;
     let other = TAU - rest;
     let out = if rest < other {

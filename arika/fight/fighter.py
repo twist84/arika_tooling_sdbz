@@ -1003,7 +1003,7 @@ class c_fighter(c_gauged):
         return shot.aims(RECORDS[record].m_cone)
 
     def send_shot(self, shot, record, aimed):
-        shot.throw(RECORDS[record], aimed)
+        shot.send(RECORDS[record], aimed)
 
     def steers_by(self, record):
         return RECORDS[record].m_steers

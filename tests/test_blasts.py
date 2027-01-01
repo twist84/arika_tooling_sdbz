@@ -180,7 +180,8 @@ class c_follow_tests(unittest.TestCase):
         places = []
         burst = SimpleNamespace(m_state=blasts.FLIES, start=places.append)
         bomb = SimpleNamespace(
-            m_state=blasts.OVER, m_after=[burst], m_place=(1, 2, 3))
+            m_state=blasts.OVER, m_place=(1, 2, 3),
+            take_after=lambda: [burst])
         flying = blasts.c_blasts((), None, None, None)
         flying.m_beams = [bomb]
         flying._sweep()

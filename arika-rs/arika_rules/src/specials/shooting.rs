@@ -851,7 +851,7 @@ async fn through(one: &impl Actor, heavy: bool) {
                 one.play(slot, 2, 0.02);
                 one.set_careful(false);
                 if let Some(seen) = &seen {
-                    one.set_shot(seen, "m_done", With::Is(true));
+                    one.set_shot(seen, "m_done", With::Whole(1));
                 }
             } else if hit {
                 phase = 3;

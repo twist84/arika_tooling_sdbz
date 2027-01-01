@@ -25,11 +25,11 @@ use crate::mover::PyMover;
 pub struct Trouble(Arc<Mutex<Option<PyErr>>>);
 
 impl Trouble {
-    fn is_there(&self) -> bool {
+    pub fn is_there(&self) -> bool {
         self.0.lock().is_ok_and(|error| error.is_some())
     }
 
-    fn set(&self, error: PyErr) {
+    pub fn set(&self, error: PyErr) {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
     }
 
@@ -1296,7 +1296,7 @@ impl Actor for Fighter {
             if place.is_none() {
                 return Ok(None);
             }
-            let goal = shot.call_method0("_goal")?;
+            let goal = shot.call_method0("goal")?;
             Ok(Some((numbers(&place)?, numbers(&goal)?)))
         })
     }

@@ -161,7 +161,7 @@ turns after the opponent, how often it hits and how long it lasts.
 - With `0x1000` it stays when it hits: it takes other shots along, and hurts
   the same fighter again only as often as its record tells.
 - Parts of standing fields grow, turn and fade by key frames
-  (`arika/fight/native_shot_curves.py`). How clear a part is goes around at 2.
+  (`arika_rules::shots::curves`). How clear a part is goes around at 2.
 - Its model is `eff/eNN/eNNmmm.mdl`, named like the effects. Parts called
   `Fi..` stay at the hand, and parts called `Bl..` face the camera.
 
