@@ -122,7 +122,9 @@
       "registration_call": 3121520,
       "method_table_candidate": 5165664,
       "handler_candidate": 3098832,
-      "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified."
+      "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified.",
+      "provisional_label": "constant_one_candidate",
+      "provisional_evidence": "All five ELF builds: slot 0x0C stores zero byte at a1+0x64 and IEEE float 1.0 bits at a1+0x68; slot 0x10 immediately returns."
     },
     {
       "command_id": 19,
@@ -130,7 +132,9 @@
       "registration_call": 3121572,
       "method_table_candidate": 5165632,
       "handler_candidate": 3099040,
-      "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified."
+      "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified.",
+      "provisional_label": "constant_zero_candidate",
+      "provisional_evidence": "All five ELF builds: slot 0x0C stores zero byte at a1+0x64 and zero word at a1+0x68; slot 0x10 immediately returns."
     },
     {
       "command_id": 20,
@@ -174,7 +178,8 @@
       "registration_call": 3121936,
       "method_table_candidate": 5166368,
       "handler_candidate": 3099616,
-      "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified."
+      "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified.",
+      "provisional_evidence": "All five ELF builds: slot 0x10 loads vtable from a0, loads pointer at table+0x0C and tail-jumps through t9. Slot 0x0C begins specialised routine. Runtime meaning unresolved."
     },
     {
       "command_id": 27,
