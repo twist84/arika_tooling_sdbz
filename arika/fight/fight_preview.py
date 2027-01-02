@@ -336,7 +336,7 @@ class c_fight_bar(W.QWidget):
             self.m_files, self.m_stage.currentData(),
             shown_fighter(mode, self.numbers()) if demo is None else (
                 demo.m_shown), self._maker(),
-            mode in NEXT_STAGE) if self.ready() else None
+            mode in NEXT_STAGE, fallback=True) if self.ready() else None
         if self.m_loading is None:
             return self._load()
         self.m_failed = ''
