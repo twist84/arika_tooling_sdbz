@@ -2814,6 +2814,7 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         self.m_script_bytecode_map=[]
         self.m_script_text.setExtraSelections([])
         self.m_script_disassembly.setExtraSelections([])
+        self.m_script_text.research_tooltips={}
         self.m_script_text.clear()
         self.m_script_disassembly.clear()
         self.m_current_script=None
@@ -2841,7 +2842,7 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
                     for command in arika_spt.inspect_commands(doc)['commands']:
                         cid=command['command_id']
                         label=command.get('label') or command.get('provisional_label')
-                        if label and cid not in range(16):
+                        if label and cid not in (0, 2, 4, 6, 7, 8, 9, 12, 13, 14, 15):
                             clean=label.removesuffix('_candidate')
                             if not re.fullmatch(r'[a-z_][a-z0-9_]*',clean):
                                 continue
@@ -2849,6 +2850,9 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
                             evidence=command.get('provisional_evidence') or 'Reference-build behavior; selected script build not verified.'
                             import textwrap
                             research[clean]='%s — command_%d\nReference research (provisional for this build)\n%s'%(clean,cid,textwrap.fill(evidence,width=72))
+                            hypothesis=command.get('semantic_hypothesis')
+                            if hypothesis:
+                                research[clean]+='\n\nSemantic hypothesis: %s (%s confidence)\n%s'%(hypothesis,command.get('semantic_confidence') or 'unknown',textwrap.fill(command.get('semantic_script_evidence') or '',width=72))
                 self.m_script_text.research_tooltips=research
                 pseudo=arika_spt.decompile(data, command_names=names)
                 for n,p in enumerate(pseudo['programs']):
