@@ -275,6 +275,35 @@ def compile_source(source, *, allow_forward_references=False):
     return result
 
 
+def compile_source_edit(original, source, *, allow_forward_references=False):
+    """Compile against an original bundle, conservatively guarding opaque offsets."""
+    result = compile_source(source, allow_forward_references=allow_forward_references)
+    before, after = parse(original), parse(result)
+    require(before['trailing_hex'] == after['trailing_hex'], 'trailer changed')
+    require(len(before['programs']) == len(after['programs']), 'program count changed')
+    for old, new in zip(before['programs'], after['programs']):
+        require(old['reserved'] == new['reserved'] and
+                old['variable_count'] == new['variable_count'], 'program metadata changed')
+        def layout(p):
+            return [(t['offset'], t['byte_length'], t['type'],
+                     t['payload'] if t['type'] == 2 else None) for t in p['tokens']]
+        if layout(old) != layout(new):
+            # Until all embedded offsets are understood, structural editing
+            # is restricted to programs without opaque token payloads.
+            for p in (old, new):
+                require(not any(t['type'] == 5 or
+                            (t['type'] == 2 and t['extra_hex'])
+                            for t in p['tokens']),
+                        'structural edit blocked by opaque token or command payload')
+        else:
+            for x, y in zip(old['tokens'], new['tokens']):
+                if x['type'] == 5:
+                    require(x['payload'] == y['payload'], 'opaque token changed')
+                if x['type'] == 2:
+                    require(x['extra_hex'] == y['extra_hex'], 'command payload changed')
+    return result
+
+
 def rebuild(document):
     require(document.get('format')=='ARIKA_SPT','expected ARIKA_SPT document')
     bodies=[]
