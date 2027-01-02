@@ -283,6 +283,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
         # in the same displayed scope, before any earlier use.
         declarations = {}
         removed = set()
+        merged_declaration_offsets = {}
         for line_index, line in enumerate(lines):
             if not line.startswith('    ') or line.startswith('        '):
                 continue
@@ -301,6 +302,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
                 if line.startswith('    ' + name + ' = ') and not re.search(
                         r'\b' + re.escape(name) + r'\b', line.split(' = ', 1)[1]):
                     lines[line_index] = '    ' + typename + ' ' + line.strip()
+                    merged_declaration_offsets[line_index] = (line_offsets.get(decl_index, []), line_offsets.get(line_index, []))
                     line_offsets[line_index] = line_offsets.get(decl_index, []) + line_offsets.get(line_index, [])
                     removed.add(decl_index)
                     if decl_index and lines[decl_index - 1].strip() in ('// command_0', '// command_2', '// command_4'):
@@ -317,6 +319,8 @@ def decompile(data, command_names=None, *, diagnostics=False):
                 lines.append('')
                 kept.insert(n, len(lines)-1)
         offsets = [line_offsets.get(n, []) for n in kept] + [[]]
+        split_offsets = {i: merged_declaration_offsets[n] for i, n in enumerate(kept)
+                         if n in merged_declaration_offsets}
         lines = [lines[n] for n in kept]
         lines.append('}')
         # Render lifecycle sections only for the canonical four distinct
@@ -353,7 +357,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
             declared_names = set()
             section = None
             safe = True
-            for line, mapping in zip(lines[2:-1], offsets[2:-1]):
+            for line_index, (line, mapping) in enumerate(zip(lines[2:-1], offsets[2:-1]), 2):
                 match = re.fullmatch(r'    // Entry points: ([0-3])', line)
                 if match:
                     section = int(match.group(1))
@@ -362,13 +366,19 @@ def decompile(data, command_names=None, *, diagnostics=False):
                 declaration = re.fullmatch(r'    (real|string|type2) (var_\d+_\d+)(?: = (.*))?;', line)
                 if declaration:
                     typename, name, initializer = declaration.groups()
+                    # Do not imply persistent storage for later or repeated declarations.
+                    if section != 0 or name in declared_names:
+                        safe = False
+                        break
                     declared_names.add(name)
-                    fields.append(('    %s %s;' % (typename, name), mapping if initializer is None else []))
+                    declaration_mapping, assignment_mapping = split_offsets.get(
+                        line_index, (mapping if initializer is None else [], mapping))
+                    fields.append(('    %s %s;' % (typename, name), declaration_mapping))
                     if initializer is not None:
                         if section is None:
                             safe = False
                             break
-                        sections[section].append(('    %s = %s;' % (name, initializer), mapping))
+                        sections[section].append(('    %s = %s;' % (name, initializer), assignment_mapping))
                 elif section is not None:
                     if re.match(r'\s+(real|string|type2) var_', line):
                         safe = False
