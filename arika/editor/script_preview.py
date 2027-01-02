@@ -122,7 +122,7 @@ class DecompiledHighlighter(G.QSyntaxHighlighter):
         patterns = (
             ('comment', r'//.*|/\*.*?\*/', palette.placeholderText().color(), False),
             ('string', r'"(?:\\.|[^"\\])*"', palette.link().color(), False),
-            ('keyword', r'\b(?:struct|void|float|string|type2|if|else|return)\b', palette.highlight().color(), True),
+            ('keyword', r'\b(?:struct|void|real|string|type2|if|else|return)\b', palette.highlight().color(), True),
             ('program', r'\bprogram_\d+\b', palette.highlight().color(), True),
             ('lifecycle', r'\b(?:initialize|begin|update|end)_proc\b(?=\s*\()', palette.highlight().color(), True),
             ('variable', scripts.PSEUDO_VARIABLE_PATTERN, palette.text().color(), True),
