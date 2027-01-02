@@ -238,7 +238,9 @@
         "wrapper": 3016912,
         "target": 2826768,
         "evidence": "EU beta reference SHA256 verified; wrapper loads pointer at gp-0x0E70, loads a0 from pointer+0x8C, skips direct JAL when a0 is null. Static instructions only; target semantics unresolved."
-      }
+      },
+      "provisional_label": "set_mode16_parameters_candidate",
+      "provisional_evidence": "EU beta reference ELF SHA256 verified by local byte inspection. 0x2B2210 stores a1 at object+0x420, f12 at +0x41C, byte 16 at +0x418; conditional floating-point processing follows. Native destination evidence only; script operand order, object purpose and other builds unverified."
     },
     {
       "command_id": 29,
@@ -253,7 +255,9 @@
         "wrapper": 3016960,
         "target": 2826976,
         "evidence": "EU beta reference SHA256 verified; wrapper loads pointer at gp-0x0E70, loads a0 from pointer+0x8C, skips direct JAL when a0 is null. Static instructions only; target semantics unresolved."
-      }
+      },
+      "provisional_label": "set_mode9_parameters_candidate",
+      "provisional_evidence": "EU beta reference ELF SHA256 verified by local byte inspection. 0x2B22E0 stores a1 at +0x438, f12 at +0x434, byte 9 at +0x430; conditional floating-point processing follows. Native destination evidence only; script operand order, object purpose and other builds unverified."
     },
     {
       "command_id": 30,
@@ -304,7 +308,9 @@
         "wrapper": 3017232,
         "target": 2827696,
         "evidence": "EU beta reference SHA256 verified; wrapper loads pointer at gp-0x0E70, loads a0 from pointer+0x8C, skips direct JAL when a0 is null. Static instructions only; target semantics unresolved."
-      }
+      },
+      "provisional_label": "activate_sequence_mode3_candidate",
+      "provisional_evidence": "EU beta reference ELF SHA256 verified by local byte inspection. 0x2B25B0 calls 0x30B390 and 0x30B3D0 with object+0x2D4 and stored fields, then writes byte 3 at +0x2A4. Native destination evidence only; script operand order, object purpose and other builds unverified."
     },
     {
       "command_id": 34,
@@ -329,7 +335,9 @@
         "wrapper": 3017360,
         "target": 2828176,
         "evidence": "EU beta reference SHA256 verified; wrapper loads pointer at gp-0x0E70, loads a0 from pointer+0x8C, skips direct JAL when a0 is null. Static instructions only; target semantics unresolved."
-      }
+      },
+      "provisional_label": "append_four_float_values_candidate",
+      "provisional_evidence": "EU beta reference ELF SHA256 verified by local byte inspection. 0x2B2790 writes f12-f15 into four arrays at +0x380..0x38C using index +0x394; increments index only if next index is less than count +0x390. Native destination evidence only; script operand order, object purpose and other builds unverified."
     },
     {
       "command_id": 36,
@@ -344,7 +352,9 @@
         "wrapper": 3017408,
         "target": 2828304,
         "evidence": "EU beta reference SHA256 verified; wrapper loads pointer at gp-0x0E70, loads a0 from pointer+0x8C, skips direct JAL when a0 is null. Static instructions only; target semantics unresolved."
-      }
+      },
+      "provisional_label": "activate_sequence_mode7_candidate",
+      "provisional_evidence": "EU beta reference ELF SHA256 verified by local byte inspection. 0x2B2810 calls same two helpers as command 33 with object+0x374 and stored fields, then writes byte 7 at +0x344. Native destination evidence only; script operand order, object purpose and other builds unverified."
     },
     {
       "command_id": 37,
