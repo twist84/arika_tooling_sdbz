@@ -188,6 +188,14 @@ def detect_format(data, name):
         return 'archive'
     if len(magic) >= 7 and magic[1:7] == b'www.ar':
         return 'archive'
+    if lower.endswith('.ico') and magic[:4]==b'\x00\x00\x01\x00':
+        return 'memory card icon'
+    if lower.endswith('.txt'):
+        try:
+            data.decode('shift_jis')
+            return 'text'
+        except UnicodeDecodeError:
+            pass
     try:
         data.decode('utf-8')
         return 'text'
@@ -2480,7 +2488,10 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
                     self.m_preview.setPlainText('\n'.join(lines))
             elif kind in ('text','project'):
                 try:
-                    text=data[:8192].decode('utf-8',errors='replace')
+                    try:
+                        text=data.decode('utf-8')
+                    except UnicodeDecodeError:
+                        text=data.decode('shift_jis')
                     self.m_preview.setPlainText('\n'.join(lines)+'\n\n'+text)
                 except Exception:
                     self.m_preview.setPlainText('\n'.join(lines)+'\n\n'+data[:256].hex())
