@@ -27,3 +27,7 @@ Executed the uploaded branch's Python scripting implementation against the same 
 | Arcade | 1308 | 2 | 2 | 1304 | 0 |
 
 All 3260 rejections reported `relocation blocked by unresolved command extra data`. No successful edit exercised a command-extra-bearing program. These are expected conservative rejections, not successful relocation tests. Next investigate unresolved command payloads (especially command 15) before relaxing restrictions. No runtime behavior was tested; all assets and modified binaries remained local.
+
+## Command 15 payload audit
+
+Direct local binary scan of 77 PS2 and 59 arcade SPT files, decoding program directories and token extents with little-endian struct. All 617 PS2 and 421 arcade command 15 occurrences have eight extra bytes. Exactly two payload pairs occur: `(0x08000f02, 0x0012fb00)` in 615 PS2 and 419 arcade occurrences, and `(0xcccccccc, 0xcccccccc)` in two occurrences per corpus. Both words exceed their program bytecode length in every occurrence; neither equals the following token offset. Repeated values span differing instruction positions and program lengths. This supports a fixed/opaque payload hypothesis, not ordinary program-relative offsets. The 0xCC pattern may be filler but native handler consumption has not been established. Preserve bytes and retain relocation restriction until native evidence is available. No game assets committed.
