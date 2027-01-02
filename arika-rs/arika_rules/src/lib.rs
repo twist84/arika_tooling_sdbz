@@ -35,6 +35,8 @@ pub mod reactions;
 pub mod rewards;
 pub mod rounds;
 pub mod ruin;
+pub mod scene_camera;
+pub mod scene_script;
 pub mod script;
 pub mod shots;
 pub mod skills;

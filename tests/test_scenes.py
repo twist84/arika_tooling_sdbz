@@ -185,9 +185,10 @@ class c_camera_tests(unittest.TestCase):
         for roll in (0.0, 90.0):
             camera = c_scene_camera(((0, 0, 40), (0, 0, 0), roll, 30.0))
             scene = c_scene(scripts(compiled(lasting(3)))[0], camera, c_veil())
-            place = scene._place('C')
-            np.testing.assert_allclose(place((0, 0, 10)), (0, 0, 50))
-            np.testing.assert_allclose(place((5, 0, 0)), (
+            beside = scene._place('C')
+            np.testing.assert_allclose(
+                camera.place(beside, (0, 0, 10)), (0, 0, 50))
+            np.testing.assert_allclose(camera.place(beside, (5, 0, 0)), (
                 (0, 5, 40) if roll else (5, 0, 40)), atol=1e-9)
 
     def test_the_veil(self):
