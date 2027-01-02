@@ -3,7 +3,7 @@
 //! large they are.
 use std::cell::Cell;
 
-use arika_rules::bystanders::{Announcer, Body, Chance, Namekian, Popo, Upa, Upas, Walk};
+use arika_rules::bystanders::{Announcer, Body, Chance, Chiaotzu, Namekian, Popo, Upa, Upas, Walk};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyRange, PyTuple};
@@ -51,6 +51,7 @@ enum Kind {
     Announcer(Announcer),
     Upa(Upa),
     Namekian(Namekian),
+    Chiaotzu(Chiaotzu),
 }
 
 #[pyclass(module = "arika.rules", name = "c_bystander_rules", subclass)]
@@ -82,6 +83,10 @@ impl PyBystander {
             "upa" => {
                 let (it, body) = Upa::new(&mut chance);
                 (Kind::Upa(it), body)
+            }
+            "chiaotzu" => {
+                let (it, body) = Chiaotzu::new(&mut chance);
+                (Kind::Chiaotzu(it), body)
             }
             "namekian" => {
                 let (it, body) = Namekian::new();
@@ -121,6 +126,7 @@ impl PyBystander {
             Some(Kind::Announcer(it)) => it.step(&mut self.body, &places, &mut chance),
             Some(Kind::Upa(it)) => it.step(&mut self.body, &places, &mut chance),
             Some(Kind::Namekian(it)) => it.step(&mut self.body, &places, &mut chance),
+            Some(Kind::Chiaotzu(it)) => it.step(&mut self.body, &places, &mut chance),
             None => {}
         }
         chance.error.take().map_or(Ok(()), Err)
@@ -190,6 +196,7 @@ impl PyBystander {
     fn m_at(&self) -> Option<usize> {
         match &self.kind {
             Some(Kind::Namekian(it)) => Some(it.at),
+            Some(Kind::Chiaotzu(it)) => Some(it.at),
             _ => None,
         }
     }
@@ -257,6 +264,20 @@ fn table<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
                 any(Namekian::STARTLED.into_pyobject(py)?.into_any()),
             ),
             ("CHOICES", any(PyTuple::new(py, choices)?.into_any())),
+        ])?,
+    )?;
+    let way: Vec<Bound<'py, PyTuple>> = Chiaotzu::WAY
+        .iter()
+        .map(|one| PyTuple::new(py, one))
+        .collect::<PyResult<_>>()?;
+    out.set_item(
+        "chiaotzu",
+        one(&[
+            ("WAY", any(PyTuple::new(py, way)?.into_any())),
+            (
+                "CHEERS",
+                any(PyTuple::new(py, Chiaotzu::CHEERS)?.into_any()),
+            ),
         ])?,
     )?;
     Ok(out)

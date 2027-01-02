@@ -485,6 +485,126 @@ impl Namekian {
     }
 }
 
+/// 0x2A30F0, 0x2A3390: Chiaotzu flies around the palace of stage 4, and
+/// watches.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chiaotzu {
+    pub at: usize,
+    pub way: i64,
+    pub flies: bool,
+    pub left: f64,
+    pub cheer: f64,
+    wanted: [f64; 4],
+    step: [f64; 3],
+}
+
+impl Chiaotzu {
+    const FLIES: &str = "msgmk3300";
+    /// 0x48E820
+    pub const CHEERS: [&str; 4] = [Self::FLIES, "msgmk3301", "msgmk3302", "msgmk3303"];
+    const CHEERS_FOR: f64 = 4.0;
+    const LASTS: (f64, f64) = (5.0, 5.0);
+    const PACE: f64 = 0.5;
+    /// 0x48E6D0
+    pub const WAY: [[f64; 3]; 20] = [
+        [-381.9, 59.5, 37.0],
+        [-405.9, 59.5, -29.5],
+        [-405.9, 53.0, -94.5],
+        [-382.9, 51.0, -154.5],
+        [-338.9, 51.0, -197.5],
+        [-277.9, 54.5, -223.5],
+        [-231.4, 57.0, -269.0],
+        [-198.4, 57.0, -326.0],
+        [-152.4, 43.5, -375.0],
+        [-90.9, 34.0, -412.5],
+        [-20.9, 34.0, -428.5],
+        [48.6, 34.0, -427.5],
+        [112.1, 34.0, -411.0],
+        [158.1, 34.0, -381.0],
+        [194.6, 37.5, -331.5],
+        [216.1, 43.5, -270.0],
+        [239.6, 50.0, -207.5],
+        [269.1, 56.0, -153.0],
+        [311.1, 63.5, -106.5],
+        [357.6, 63.5, -61.0],
+    ];
+
+    pub fn new<C: Chance>(chance: &mut C) -> (Self, Body) {
+        let at = chance.below(Self::WAY.len() as i64) as usize;
+        let mut it = Chiaotzu {
+            at,
+            way: 1,
+            flies: false,
+            left: 0.0,
+            cheer: 0.0,
+            wanted: STILL,
+            step: [0.0; 3],
+        };
+        let mut body = Body::new(Self::WAY[at], Self::FLIES);
+        it.stands(&mut body, chance);
+        (it, body)
+    }
+
+    fn stands<C: Chance>(&mut self, body: &mut Body, chance: &mut C) {
+        (self.flies, self.left) = (false, how_long(Self::LASTS, chance));
+        self.cheer = Self::CHEERS_FOR;
+        body.position = Self::WAY[self.at];
+    }
+
+    fn next(&self) -> usize {
+        (self.at as i64 + self.way) as usize
+    }
+
+    /// On to the next place; sometimes he turns back before an end.
+    fn goes<C: Chance>(&mut self, body: &mut Body, chance: &mut C) {
+        if self.at == 0 {
+            self.way = 1;
+        } else if self.at >= Self::WAY.len() - 1 {
+            self.way = -1;
+        } else if chance.below(4) == 0 {
+            self.way = [-1, 1][chance.choose(2)];
+        }
+        let (here, there) = (Self::WAY[self.at], Self::WAY[self.next()]);
+        body.position = here;
+        let way: [f64; 3] = std::array::from_fn(|at| there[at] - here[at]);
+        self.wanted = facing(way[0], way[2]);
+        let long = length(&way);
+        self.step = way.map(|part| Self::PACE * part / long);
+    }
+
+    pub fn step<C: Chance>(&mut self, body: &mut Body, places: &[[f64; 3]], chance: &mut C) {
+        body.tick();
+        self.left -= 1.0 / SECOND;
+        if self.flies {
+            body.position = std::array::from_fn(|at| body.position[at] + self.step[at]);
+            let goal = Self::WAY[self.next()];
+            if length(&std::array::from_fn::<f64, 3, _>(|at| {
+                body.position[at] - goal[at]
+            })) < 1.0
+            {
+                self.at = self.next();
+                if self.left < 0.0 {
+                    self.stands(body, chance);
+                } else {
+                    self.goes(body, chance);
+                }
+            }
+        } else {
+            self.wanted = body.sight(places);
+            self.cheer -= 1.0 / SECOND;
+            if self.left < 0.0 {
+                (self.flies, self.left) = (true, how_long(Self::LASTS, chance));
+                body.play(Self::FLIES);
+                self.goes(body, chance);
+            } else if self.cheer < 0.0 {
+                self.cheer = Self::CHEERS_FOR;
+                body.play(Self::CHEERS[chance.choose(Self::CHEERS.len())]);
+            }
+        }
+        body.turn(self.wanted);
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -527,6 +647,16 @@ pub(crate) mod tests {
             one.step(&mut body, &[[300.0, 0.0, 0.0]; 2], &mut Same(0.5));
         }
         assert_eq!(one.at, 1);
+    }
+
+    #[test]
+    fn chiaotzu_flies_on_after_watching() {
+        let (mut one, mut body) = Chiaotzu::new(&mut Same(0.5));
+        assert_eq!(one.at, 10);
+        for _ in 0..451 {
+            one.step(&mut body, &[[0.0; 3]; 2], &mut Same(0.5));
+        }
+        assert!(one.flies);
     }
 
     #[test]

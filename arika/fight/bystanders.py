@@ -151,70 +151,14 @@ class c_satan(c_bystander):
             self.m_rotation = self._sight(places)
 
 
-class c_chiaotzu(c_bystander):
+class c_chiaotzu(c_bystander_rules, c_looks):
     """0x2A30F0, 0x2A3390: flies around the palace of stage 4, and watches."""
-    FILE, FLIES = 'stg/sgmk33/sgmk33', 'msgmk3300'
-    CHEERS = FLIES, 'msgmk3301', 'msgmk3302', 'msgmk3303'   # 0x48E820
-    CHEERS_FOR, LASTS, PACE = 4.0, (5.0, 5.0), 0.5
-    WAY = (                                                 # 0x48E6D0
-        (-381.9, 59.5, 37.0), (-405.9, 59.5, -29.5), (-405.9, 53.0, -94.5),
-        (-382.9, 51.0, -154.5), (-338.9, 51.0, -197.5),
-        (-277.9, 54.5, -223.5), (-231.4, 57.0, -269.0),
-        (-198.4, 57.0, -326.0), (-152.4, 43.5, -375.0),
-        (-90.9, 34.0, -412.5), (-20.9, 34.0, -428.5), (48.6, 34.0, -427.5),
-        (112.1, 34.0, -411.0), (158.1, 34.0, -381.0), (194.6, 37.5, -331.5),
-        (216.1, 43.5, -270.0), (239.6, 50.0, -207.5), (269.1, 56.0, -153.0),
-        (311.1, 63.5, -106.5), (357.6, 63.5, -61.0))
+    FILE = 'stg/sgmk33/sgmk33'
+    WAY, CHEERS = BYSTANDERS['chiaotzu']['WAY'], BYSTANDERS['chiaotzu'][
+        'CHEERS']
 
     def __init__(self, chooser=random):
-        self.m_at, self.m_way = chooser.randrange(len(self.WAY)), 1
-        super().__init__(self.WAY[self.m_at], self.FLIES, chooser)
-        self.m_wanted = self.m_rotation
-        self._stands()
-
-    def _stands(self):
-        self.m_flies, self.m_left = False, self._how_long()
-        self.m_cheer = self.CHEERS_FOR
-        self.m_position = self.WAY[self.m_at]
-
-    def _goes(self):
-        """On to the next place; sometimes he turns back before an end."""
-        if self.m_at <= 0:
-            self.m_way = 1
-        elif self.m_at >= len(self.WAY) - 1:
-            self.m_way = -1
-        elif not self.m_chooser.randrange(4):
-            self.m_way = self.m_chooser.choice((-1, 1))
-        self.m_position = here = self.WAY[self.m_at]
-        way = [b - a for a, b in zip(here, self.WAY[self.m_at + self.m_way])]
-        self.m_wanted = facing(way[0], way[2])
-        length = math.hypot(*way)
-        self.m_step = [self.PACE * part / length for part in way]
-
-    def step(self, places):
-        super().step(places)
-        self.m_left -= 1 / SECOND
-        if self.m_flies:
-            self.m_position = tuple(map(sum, zip(
-                self.m_position, self.m_step)))
-            if math.dist(self.m_position, self.WAY[
-                    self.m_at + self.m_way]) < 1.0:
-                self.m_at += self.m_way
-                if self.m_left < 0:
-                    self._stands()
-                else:
-                    self._goes()
-        else:
-            self.m_wanted = self._sight(places)
-            self.m_cheer -= 1 / SECOND
-            if self.m_left < 0:
-                self.m_flies, self.m_left = True, self._how_long()
-                self._play(self.FLIES)
-                self._goes()
-            elif self.m_cheer < 0:
-                self.m_cheer = self.CHEERS_FOR
-                self._play(self.m_chooser.choice(self.CHEERS))
-        self._turn(self.m_wanted)
+        self.rules('chiaotzu', chooser)
 
 
 class c_announcer(c_bystander_rules, c_looks):
