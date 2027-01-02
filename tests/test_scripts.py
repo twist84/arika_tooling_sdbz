@@ -116,6 +116,23 @@ class ScriptTests(unittest.TestCase):
         self.assertIsNone(command['label'])
         self.assertEqual(command['label_status'], 'unknown')
 
+    def test_cross_build_reference_hint_is_not_verified_behavior(self):
+        doc = arika_scripts.parse(fixture())
+        digest = next(d for d in arika_scripts.REGISTRY_BUILDS
+                      if d != arika_scripts.REFERENCE_SHA256)
+        registry = {'elf_sha256': digest, 'commands': [
+            {'command_id': 68, 'constructor': 0x1234}]}
+        command = arika_scripts.inspect_commands(doc, registry)['commands'][0]
+        self.assertIsNone(command['label'])
+        self.assertEqual(command['label_status'], 'unknown')
+        self.assertEqual(command['provisional_label'], 'set_face_and_hair_form')
+        self.assertEqual(command['constructor_candidates'], ['0x00001234'])
+        self.assertIn('not verified', command['provisional_scope'])
+        registry['commands'].clear()
+        command = arika_scripts.inspect_commands(doc, registry)['commands'][0]
+        self.assertIsNone(command['provisional_label'])
+        self.assertEqual(command['constructor_candidates'], [])
+
     def test_reference_lookup_has_no_out_of_range_candidate(self):
         doc = arika_scripts.parse(fixture())
         doc['programs'][0]['tokens'][1]['command_id'] = 110
