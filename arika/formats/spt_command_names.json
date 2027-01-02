@@ -233,6 +233,11 @@
         "target": "0x2E28B0",
         "site": "0x2F4E68",
         "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "native_dispatch_candidate": {
+        "wrapper": 3016912,
+        "target": 2826768,
+        "evidence": "EU beta reference SHA256 verified; wrapper loads pointer at gp-0x0E70, loads a0 from pointer+0x8C, skips direct JAL when a0 is null. Static instructions only; target semantics unresolved."
       }
     },
     {
@@ -243,6 +248,11 @@
         "target": "0x2E28B0",
         "site": "0x2F4F98",
         "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "native_dispatch_candidate": {
+        "wrapper": 3016960,
+        "target": 2826976,
+        "evidence": "EU beta reference SHA256 verified; wrapper loads pointer at gp-0x0E70, loads a0 from pointer+0x8C, skips direct JAL when a0 is null. Static instructions only; target semantics unresolved."
       }
     },
     {
@@ -289,6 +299,11 @@
         "target": "0x2E28B0",
         "site": "0x2F5494",
         "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "native_dispatch_candidate": {
+        "wrapper": 3017232,
+        "target": 2827696,
+        "evidence": "EU beta reference SHA256 verified; wrapper loads pointer at gp-0x0E70, loads a0 from pointer+0x8C, skips direct JAL when a0 is null. Static instructions only; target semantics unresolved."
       }
     },
     {
@@ -309,6 +324,11 @@
         "target": "0x2E28B0",
         "site": "0x2F5700",
         "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "native_dispatch_candidate": {
+        "wrapper": 3017360,
+        "target": 2828176,
+        "evidence": "EU beta reference SHA256 verified; wrapper loads pointer at gp-0x0E70, loads a0 from pointer+0x8C, skips direct JAL when a0 is null. Static instructions only; target semantics unresolved."
       }
     },
     {
@@ -319,6 +339,11 @@
         "target": "0x2E28B0",
         "site": "0x2F5804",
         "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "native_dispatch_candidate": {
+        "wrapper": 3017408,
+        "target": 2828304,
+        "evidence": "EU beta reference SHA256 verified; wrapper loads pointer at gp-0x0E70, loads a0 from pointer+0x8C, skips direct JAL when a0 is null. Static instructions only; target semantics unresolved."
       }
     },
     {
