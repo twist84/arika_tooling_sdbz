@@ -350,6 +350,45 @@ def show_script(parent, path, data):
             status.setText('Validated | %d bytes | change %+d | %s' %
                            (len(candidate), len(candidate)-len(data),
                             'byte-identical' if candidate == data else 'modified'))
+        def insert_command():
+            choices = sorted(registry)
+            if not choices:
+                W.QMessageBox.information(editor, 'Insert command', 'No observed commands in this script.')
+                return
+            picker = W.QDialog(editor)
+            picker.setWindowTitle('Insert observed command')
+            layout = W.QVBoxLayout(picker)
+            search = W.QLineEdit()
+            search.setPlaceholderText('Search command ID or name')
+            layout.addWidget(search)
+            results = W.QListWidget()
+            layout.addWidget(results)
+            def refresh():
+                results.clear()
+                query = search.text().casefold()
+                for cid in choices:
+                    label = '%d | %s' % (cid, command_name(cid))
+                    if query in label.casefold():
+                        item = W.QListWidgetItem(label)
+                        results.addItem(item)
+                if results.count():
+                    results.setCurrentRow(0)
+            search.textChanged.connect(refresh)
+            refresh()
+            controls = W.QDialogButtonBox(
+                W.QDialogButtonBox.StandardButton.Ok | W.QDialogButtonBox.StandardButton.Cancel)
+            controls.accepted.connect(picker.accept)
+            controls.rejected.connect(picker.reject)
+            results.itemDoubleClicked.connect(lambda item: picker.accept())
+            layout.addWidget(controls)
+            if picker.exec() and results.currentItem():
+                cid = int(results.currentItem().text().split('|', 1)[0])
+                cursor = source.textCursor()
+                cursor.clearSelection()
+                cursor.movePosition(G.QTextCursor.MoveOperation.EndOfBlock)
+                cursor.insertText('\ncommand %d' % cid)
+                source.setTextCursor(cursor)
+                source.setFocus()
         def load():
             name, _ = W.QFileDialog.getOpenFileName(editor, 'Import SPT source', '', 'Text (*.txt *.spt1);;All files (*)')
             if name:
@@ -368,6 +407,7 @@ def show_script(parent, path, data):
         controls = W.QHBoxLayout()
         form.addLayout(controls)
         for title, fn in (
+                ('Insert command...', insert_command),
                 ('Import source', load),
                 ('Reset / regenerate', reset),
                 ('Export source', lambda: save(source.toPlainText().encode('utf-8'), '.spt1')),
