@@ -2830,7 +2830,7 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
             try:
                 analysis=arika_spt.disassemble(doc)
                 self.m_script_disassembly.setPlainText('\n\n'.join(
-                    'Program %d:\n'%p['index']+'\n'.join(
+                    'Program %d:\n'%p['program']+'\n'.join(
                         '%08X  +%04X  %s  %s'%(t['file_offset'],t['offset'],t['bytes_hex'],t['label'])
                         for t in p['instructions']) for p in analysis['programs']))
             except Exception as error:
