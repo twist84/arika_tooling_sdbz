@@ -78,29 +78,29 @@
       "command_id": 12,
       "constructor": 3112208,
       "registration_call": 3121208,
-      "provisional_label": "forward_reference_pair_12",
-      "provisional_evidence": "617 occurrences; first target command 13 (24), 14 (210), or 15 (383); second target always 15. Both offsets strictly forward in supplied corpus; conditional semantics provisional."
+      "provisional_label": "if_candidate",
+      "provisional_evidence": "617/617 immediately followed by opening parenthesis; terminal target command 15."
     },
     {
       "command_id": 13,
       "constructor": 3112528,
       "registration_call": 3121260,
-      "provisional_label": "forward_reference_pair_13",
-      "provisional_evidence": "27 occurrences; both targets command 15. Both offsets strictly forward in supplied corpus; conditional semantics provisional."
+      "provisional_label": "else_candidate",
+      "provisional_evidence": "27/27 preceded by closing brace and followed by opening brace; both forward targets command 15."
     },
     {
       "command_id": 14,
       "constructor": 3112704,
       "registration_call": 3121312,
-      "provisional_label": "forward_reference_pair_14",
-      "provisional_evidence": "351 occurrences; first target command 13 (3), 14 (141), or 15 (207); second target always 15. Both offsets strictly forward in supplied corpus; conditional semantics provisional."
+      "provisional_label": "else_if_candidate",
+      "provisional_evidence": "351/351 preceded by closing brace and followed by opening parenthesis; terminal target command 15."
     },
     {
       "command_id": 15,
       "constructor": 3113024,
       "registration_call": 3121364,
-      "provisional_label": "opaque_control_payload_15",
-      "provisional_evidence": "617 occurrences, matching command 12 count; second target of every command 12-14. Its own eight-byte payload does not resolve to token boundaries."
+      "provisional_label": "end_if_candidate",
+      "provisional_evidence": "617/617 preceded by closing brace. Payload 020f000800fb1200 occurs 615 times; cccccccccccccccc occurs twice in stage_test.spt program 0 at offsets 642 and 816. 540 of 617 command 12 terminal targets are the next command 15; 77 skip at least one. Runtime semantics and payload purpose unverified."
     },
     {
       "command_id": 16,
