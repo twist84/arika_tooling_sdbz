@@ -26,6 +26,7 @@ pub mod limbs;
 pub mod matches;
 pub mod meeting;
 pub mod mover;
+pub mod planet;
 pub mod pose;
 pub mod rating;
 pub mod reactions;

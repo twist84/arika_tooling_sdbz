@@ -14,6 +14,7 @@ mod gauges;
 mod matches;
 mod meeting;
 mod mover;
+mod planet;
 mod pose;
 mod rating;
 mod rewards;
@@ -44,6 +45,7 @@ fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     turn::add(module)?;
     rating::add(module)?;
     rewards::add(module)?;
+    planet::add(module)?;
     areas::add(module)?;
     ruin::add(module)?;
     survivor::add(module)?;
