@@ -4,7 +4,7 @@ import threading
 from arika.editor.background import c_unswept
 from arika.boot.native_loading import DONE, c_native_loading, textures
 from arika.screens.options_menu_preview import SCREEN, c_options_menu_view
-from PySide6 import QtCore as C
+from PySide6 import QtCore as C, QtGui as G
 
 
 class c_loading:
@@ -23,14 +23,15 @@ class c_loading:
         self.m_thread.start()
 
     @classmethod
-    def of(cls, files, stage, who, work, next_stage=True):
+    def of(cls, files, stage, who, work, next_stage=True, fallback=False):
         """None when the archive or the game has no such screen."""
         wanted = textures(stage, who)
         if wanted is None:
-            return None
+            return cls(None, work, next_stage) if fallback else None
         view = c_options_menu_view(wanted)
         view.load_archive_assets(files)
-        return cls(view, work, next_stage) if view.ready() else None
+        return cls(view if view.ready() else None, work, next_stage) if (
+            view.ready() or fallback) else None
 
     def _run(self):
         try:
@@ -49,5 +50,11 @@ class c_loading:
 
     def paint(self, painter, smooth=True):
         painter.fillRect(SCREEN, C.Qt.GlobalColor.black)
+        if self.m_view is None:
+            painter.save()
+            painter.setPen(G.QColor('white'))
+            painter.drawText(SCREEN, C.Qt.AlignmentFlag.AlignCenter, 'Loading...')
+            painter.restore()
+            return
         self.m_view.paint(painter, self.m_screen.draw(),
                           self.m_screen.fade(), smooth)
