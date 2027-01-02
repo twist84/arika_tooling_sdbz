@@ -470,7 +470,7 @@ class SourceCompilerTests(unittest.TestCase):
     def test_guarded_source_rejects_invalid_raw_literals_and_opaque_entries(self):
         original = fixture()
         source = arika_scripts.export_source(original)
-        for replacement in ('token 1 00000003 81000000',
+        for replacement in ('token 1 00000003 61628100',
                             'token 1 00000003 61006200'):
             edited = source.replace('token 1 00000003 61626300', replacement)
             self.assertNotEqual(edited, source)
