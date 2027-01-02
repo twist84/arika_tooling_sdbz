@@ -8,6 +8,7 @@ use super::{
 use crate::actor::{Actor, Channel, Face, News, Shot, With};
 use crate::buttons::{DOWN, UP};
 use crate::grip::{Grip, BOUNCES, HELD, THROWN};
+use crate::hits::lands_first;
 use crate::script::frame;
 use crate::space::length;
 
@@ -427,7 +428,7 @@ impl<A: Actor> Giant<A> {
     fn take(me: &A, slot: i64, says: GiantSays) -> Self {
         me.forget_touch();
         me.set_tumble(0.0);
-        me.takes_first();
+        lands_first(me);
         me.reset_commands();
         let mut grip = Grip::new(me.clone());
         (grip.slot, grip.spins) = (slot, true);

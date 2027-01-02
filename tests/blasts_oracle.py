@@ -121,6 +121,7 @@ def compare_flight(elf, lengths, seed, frames=300):
     pair[0].m_other, pair[1].m_other = pair[1], pair[0]
     native.launch()
     blast, seen = c_blast(pair[0], heavy, hand, [None] * 16), set()
+    ours = None
     for frame in range(frames):
         for index, fighter in enumerate(pair):
             fighter.m_position = [part + chance.uniform(-0.6, 0.6)
@@ -130,6 +131,7 @@ def compare_flight(elf, lengths, seed, frames=300):
             blast.send_back()
             native.send_back()
         blast.step()
+        ours = blast.launched() or ours
         native.step()
         state, place, (pitch, yaw), life, level = native.state()
         seen.add(blast.m_state)
@@ -145,7 +147,6 @@ def compare_flight(elf, lengths, seed, frames=300):
                     blast.m_state, blast.m_place, blast.m_pitch, blast.m_yaw,
                     blast.m_life, blast.m_level)))
     (place, (x, y, z, w)), = native.m_flashes       # never a second one
-    ours = blast.m_flash
     lean, half = ours.m_pitch / 2, ours.m_yaw / 2
     turned = (math.sin(lean) * math.cos(half), math.cos(lean) * math.sin(half),
               -math.sin(lean) * math.sin(half),
@@ -485,15 +486,14 @@ def compare_beam(elf, lengths, data, kind, seed, level=1, frames=260):
     pair = [SimpleNamespace(
         m_position=[chance.uniform(-60, 60), chance.uniform(6, 36),
                     chance.uniform(-60, 60)], m_angle=angle, m_state=54,
-        sound_far=lambda *_: None,
+        m_attack=None, sound_far=lambda *_: None,
         m_seen=[(0, 0)], m_moves=SimpleNamespace(m_number=number, m_height=6))
         for number in (1, 3)]
     pair[0].m_other, pair[1].m_other = pair[1], pair[0]
     for index, fighter in enumerate(pair):
         native.put(index, fighter.m_position)
     native.launch()
-    beam = c_beam(pair[0], kind, pieces, [None] * 16, 15, offset, level,
-                  lambda: True)
+    beam = c_beam(pair[0], kind, pieces, [None] * 16, 15, offset, level, guided=True)
     ee, one = native.m_ee, native.m_match.m_fighters[0]
     beam.start([a + b for a, b in zip(hand, offset)])
     seen = set()

@@ -6,7 +6,7 @@ import unittest
 from arika.fight import fighter as fight
 from arika.fight.fighter import (
     AHEAD, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves)
-from arika.rules import string
+from arika.rules import step_match, string
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 OWN = {
@@ -97,7 +97,7 @@ def pair(number, apart=40):
 def play(number, strings, apart=40):
     fighters, player = pair(number, apart), c_player(strings)
     for _frame in range(2500):
-        fight.step_match(fighters, (player.buttons(fighters[0]), 0))
+        step_match(fighters, (player.buttons(fighters[0]), 0))
         if not player.m_strings and fighters[0].m_state == fight.STAND:
             break
     return fighters[0], player.m_slots
@@ -127,7 +127,7 @@ class c_string_tests(unittest.TestCase):
             fighters = pair(4)
             player, seen = c_player([(True, buttons)]), []
             for _frame in range(200):
-                fight.step_match(fighters, (player.buttons(fighters[0]), 0))
+                step_match(fighters, (player.buttons(fighters[0]), 0))
                 if fighters[0].m_state == fight.SPECIAL:
                     seen.append(fighters[0].m_kind)
             self.assertEqual(set(seen), {34} if vanishes else set())
@@ -139,7 +139,7 @@ class c_string_tests(unittest.TestCase):
             fighters[0].m_moves.m_lengths.LEAP = 12
             player, angles = c_player([(number == 26, buttons)]), []
             for _frame in range(260):
-                fight.step_match(fighters, (player.buttons(fighters[0]), 0))
+                step_match(fighters, (player.buttons(fighters[0]), 0))
                 angles.append(fighters[0].m_tumble)
             self.assertGreater(max(angles), 3, number)
             self.assertEqual(angles[-1], 0, number)
@@ -156,7 +156,7 @@ class c_string_tests(unittest.TestCase):
             fighters = pair(12)
             player = c_player([(True, (HEAVY, way))])
             for _frame in range(75):
-                fight.step_match(fighters, (player.buttons(fighters[0]), 0))
+                step_match(fighters, (player.buttons(fighters[0]), 0))
             self.assertEqual(player.m_slots[-1], (215, 9))
             self.assertGreater(abs(fighters[0].m_position[2]), 5)
             self.assertGreater(-side * fighters[0].m_position[2], 0)
@@ -169,7 +169,7 @@ class c_string_tests(unittest.TestCase):
                 if not player.m_wanted and player.m_button:
                     player.m_left, player.m_button = hold, HEAVY
                     player.m_wanted = [0]
-                fight.step_match(fighters, (player.buttons(fighters[0]), 0))
+                step_match(fighters, (player.buttons(fighters[0]), 0))
                 if fighters[0].m_slot == 216 and (
                         fighters[0].m_action.m_index == 2):
                     return frame
@@ -180,11 +180,11 @@ class c_string_tests(unittest.TestCase):
         fighters[0].m_moves.m_lengths.LEAP = 12
         player = c_player([(True, (HEAVY, JUMP))])
         for _frame in range(200):
-            fight.step_match(fighters, (player.buttons(fighters[0]), 0))
+            step_match(fighters, (player.buttons(fighters[0]), 0))
             if fighters[0].m_free:
                 break
-        fight.step_match(fighters, (0, 0))
-        fight.step_match(fighters, (LIGHT, 0))
+        step_match(fighters, (0, 0))
+        step_match(fighters, (LIGHT, 0))
         self.assertEqual(fighters[0].m_slot, 800)
 
     @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')

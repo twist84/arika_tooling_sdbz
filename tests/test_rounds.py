@@ -12,7 +12,7 @@ from arika.fight.fight_screen import (
     PERFECT, REVERSAL, ROUND, TIME_UP, TOLD_FOR, WAKES, WINNER,
     c_challenger_words, c_gauges, c_words, clock, in_a_row, name_letters)
 from arika.fight.rounds import (
-    CHEER, FIGHT, NOBODY, OVER, SLOW, SLOWER, c_rounds, c_tally)
+    CHEER, FIGHT, NOBODY, OVER, c_rounds, c_tally)
 from arika.fight.skills import c_skills
 from arika.screens.native_card_data import FIGHTERS
 
@@ -20,6 +20,7 @@ TELLS = [skills.tells() for skills in (c_skills(system=names) for names in (
     ('assault style',), ('omega charge',), ('enhanced force',),
     ('assault style', 'omega charge'), ('assault style', 'enhanced force'),
     ('omega charge', 'enhanced force')))]
+SLOW, SLOWER = 150, 240                 # frames after a knockout
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 
 
@@ -87,7 +88,7 @@ class c_round_tests(unittest.TestCase):
         for _pair in play(rounds, lambda _frame: (250, 250), 200, pair):
             pass
         pair[1].m_health, pair[1].m_news = 0, [('hurt', 9, 0x10)]
-        rounds._fight()
+        rounds.step()
         self.assertEqual((rounds.m_slow, rounds.m_words.m_what),
                          (SLOWER, PERFECT))
 

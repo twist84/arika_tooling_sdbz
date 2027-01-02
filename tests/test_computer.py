@@ -4,16 +4,15 @@ from pathlib import Path
 import random
 import unittest
 
-from arika.fight.computer import (
-    AHEAD, BACK, CALLS, CAREFUL_FOR, GOES_ON, LENGTHS, SEES,
-    c_computer)
-from arika.fight.fighter import c_fighter, c_moves, step_match
+from arika.fight.computer import CALLS, CAREFUL_FOR, SEES, c_computer
+from arika.fight.fighter import AHEAD, c_fighter, c_moves
 from arika.fight.fighter_specials import SPECIAL
 from arika.fight.native_computer_data import (
     CALLED, CHOICES, DAMAGES, DEFENCES, FOLLOWS, FOLLOW_CHOICES, RISING,
     SCRIPTS, SEEN, SKILLS, STATES)
 from arika.fight.native_hit_data import DAMAGE, DEFENCE, HEALTH
 from arika.fight.native_special_data import SPECIALS
+from arika.rules import step_length, step_match
 from test_specials import c_long
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
@@ -42,7 +41,7 @@ class c_script_tests(unittest.TestCase):
                         step = script[at]
                         self.assertIn(step, range(25), (number, script))
                         deep += (step == 24) - (step == 23)
-                        at += LENGTHS.get(step, 1)
+                        at += step_length(step)
                     self.assertEqual((at, deep), (len(script), 0))
                     self.assertIn(step, (2, 5, 12))
 
@@ -99,17 +98,6 @@ class c_computer_tests(unittest.TestCase):
             step_match(fighters, (0, AHEAD))
         self.assertEqual(fighters[1].m_state, 0)
 
-    def test_more_danger_with_less_health_and_time(self):
-        computer = pair()[0].m_computer
-        for health, seconds, danger in (
-                (250, 60.0, 0), (150, 60.0, 1), (100, 60.0, 2),
-                (50, 60.0, 3), (250, 45.0, 1), (250, 29.0, 2),
-                (250, 15.0, 3), (250, float('inf'), 0)):
-            computer.m_fighter.m_health = health
-            computer.m_seconds = seconds
-            computer._look()
-            self.assertEqual(computer.m_danger, danger, (health, seconds))
-
     def test_a_skilled_one_guards_more_often(self):
         often = []
         for rank in (0, 9):
@@ -127,34 +115,6 @@ class c_computer_tests(unittest.TestCase):
         for _frame in range(CAREFUL_FOR):
             one.m_computer.rest()
         self.assertFalse(all(one.m_computer.guards() for _time in range(99)))
-
-    def test_walking_ends_where_something_is_in_the_way(self):
-        for way, blocked, goes in (
-                (AHEAD, {}, True), (AHEAD, {'m_touched': True}, False),
-                (BACK, {'m_touched': True}, True),
-                (BACK, {'m_farthest': True}, False),
-                (AHEAD, {'m_side': (0,)}, False)):
-            one = pair(ranks=(0, None))[0]
-            computer = one.m_computer
-            computer.m_waits, computer.m_way = True, way
-            computer.m_far = 30.0
-            for name, value in blocked.items():
-                setattr(one, name, value)
-            self.assertEqual(computer._walks(), goes, blocked)
-            self.assertEqual(computer.m_buttons, way)
-
-    def test_what_should_follow_a_miss_is_left_out(self):
-        """It goes on in a string only when the blow met something."""
-        one = pair(ranks=(0, None))[0]
-        computer = one.m_computer
-        for connected, buttons in ((False, 0), (True, 0x100)):
-            plan = computer.m_plans[GOES_ON]
-            plan.m_script, plan.m_at = (20, 6, 256, 21, 5), 0
-            computer.m_kind, computer.m_phase = GOES_ON, 1
-            computer.m_flags, computer.m_buttons = 2, 0
-            one.m_state, one.m_connected = 53, connected
-            computer.m_seen = None
-            self.assertEqual(computer.step(60.0), buttons)
 
     def test_it_may_notice_a_blow(self):
         random.seed(3)

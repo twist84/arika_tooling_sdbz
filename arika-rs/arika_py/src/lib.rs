@@ -2,15 +2,23 @@
 //! that the Python code uses. Nothing is decided here.
 mod action;
 mod actor;
+mod blasts;
 mod bones;
 mod buttons;
+mod camera;
 mod commands;
+mod computer;
 mod convert;
 mod gauges;
+mod matches;
+mod meeting;
 mod mover;
 mod pose;
+mod rounds;
 mod scripts;
 mod shots;
+mod states;
+mod training;
 mod walls;
 
 use pyo3::prelude::*;
@@ -19,13 +27,21 @@ use pyo3::prelude::*;
 fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     action::add(module)?;
     actor::add(module)?;
+    blasts::add(module)?;
     bones::add(module)?;
     buttons::add(module)?;
+    camera::add(module)?;
     commands::add(module)?;
+    computer::add(module)?;
     gauges::add(module)?;
+    matches::add(module)?;
+    meeting::add(module)?;
     mover::add(module)?;
     pose::add(module)?;
+    rounds::add(module)?;
     scripts::add(module)?;
     shots::add(module)?;
+    states::add(module)?;
+    training::add(module)?;
     walls::add(module)
 }

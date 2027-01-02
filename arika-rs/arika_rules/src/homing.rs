@@ -13,6 +13,7 @@ use crate::gauges::KI_WAIT;
 use crate::mover::{Mover, AIR, GROUND, HOVERING};
 use crate::script::frame;
 use crate::space::{distance, length, total, Point};
+use crate::states;
 
 pub const HOMES: i64 = 26;
 pub const HOMES_HARD: i64 = 27;
@@ -158,7 +159,7 @@ fn asks(one: &impl Actor, course: &mut Course, heavy: bool) -> Option<Next> {
     if course.phase >= 2 && one.has_landed() {
         one.set_careful(false);
         let other = if heavy { HOMES } else { HOMES_HARD };
-        if one.homes(other) {
+        if states::homes(one, other) {
             return Some(Next::State(other));
         }
     }

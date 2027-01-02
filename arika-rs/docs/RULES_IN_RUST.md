@@ -18,8 +18,17 @@ each rule is in one place.
 | Grabs and throws | `arika/fight/fighter_throws.py` | `throws.rs`, `grip.rs` |
 | All 114 kinds of special moves | `arika/fight/fighter_specials.py` | `specials/` |
 | How the shots of special moves fly, hit and end | `arika/fight/shots.py`, which keeps what they look like | `shots/` |
-| Beams, ki blasts, what shots meet, the states of a fighter | `arika/fight` | next |
-| The match, rounds, the computer, the camera | `arika/fight` | |
+| How beams and ki blasts fly | `arika/fight/beams.py`, `blasts.py`, which keep what they look like | `beams.rs`, `blasts.rs` |
+| What shots meet, and whom in a rumble | `arika/fight/blasts.py`, `rumble.py` | `meeting.rs` |
+| What each state asks for, how it begins, and a frame of it | `arika/fight/fighter.py` | `states.rs` |
+| How a state is left for another | `arika/fight/fighter.py` | `states.rs` |
+| What a hit does, and the frame of a fighter | `arika/fight/fighter.py` | `hits.rs`, `frame.rs` |
+| The camera of a match and of a rumble | `arika/fight/fight_camera.py`, `rumble.py` | `camera.rs` |
+| The computer player; its scripts stay data in Python | `arika/fight/computer.py` | `computer.rs` |
+| A frame of a match, whose blows meet whom | `arika/fight/fighter.py` | `matches.rs` |
+| The rounds; words and gauges stay in Python | `arika/fight/rounds.py` | `rounds.rs` |
+| The rumble: who fights whom, who enters and who is out | `arika/fight/rumble.py` | `crowd.rs` |
+| Training: how health comes back, what the partner answers | `arika/fight/training.py` | `training.rs` |
 | Menus, screens, boot, files, the scene editor | `arika/menu`, `arika/screens`, `arika/boot`, `arika/formats`, `arika/editor` | stay in Python |
 
 How a layer moves:

@@ -10,6 +10,7 @@ use crate::gauges::KI_WAIT;
 use crate::mover::{GROUND, HOVERING};
 use crate::script::frame;
 use crate::space::{length, Point};
+use crate::states;
 
 /// A turn to the opponent in a frame, while one strikes.
 const STRIKE_TURN: f64 = 0.008726646;
@@ -1011,7 +1012,7 @@ async fn spirit_bomb(one: &impl Actor, heavy: bool) {
                 phase = 10;
                 // 0x221B70: runs away.
                 one.on_choose(Box::new(|one| {
-                    let dash = one.asks_to_dash();
+                    let dash = states::dash(one);
                     dash.filter(|&dash| dash == DASH_AHEAD).map(Next::State)
                 }));
                 let shot = Shot::new("c_spirit", 0x4B0560, AT_FEET).look("e01370");

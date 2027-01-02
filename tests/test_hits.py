@@ -10,12 +10,13 @@ from unittest.mock import patch
 import numpy as np
 
 from arika.fight import fighter as fight
+from arika.fight import fighter_reactions as reactions
 from arika.fight import native_hit_data as data
 from arika.fight.fighter import (
     AHEAD, BACK, DOWN, GUARD, JUMP, LIGHT, UP, c_fighter, c_moves)
 from arika.formats.hits import c_hit, c_hits
 from arika import rules
-from arika.rules import c_mover, touch
+from arika.rules import c_mover, step_match, touch
 from arika.stage.stage_walls import c_stop
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
@@ -91,7 +92,7 @@ def pair(hit, apart=20, numbers=(25, 29), wall=None):
 
 def play(fighters, buttons=(0, 0), frames=1):
     for _frame in range(frames):
-        fight.step_match(fighters, buttons, None, near)
+        step_match(fighters, buttons, None, near)
 
 
 def strike(fighters, other=0):
@@ -154,7 +155,7 @@ class c_reaction_tests(unittest.TestCase):
     def test_a_flinch(self):
         one, two = fighters = pair(a_hit(1, damage=9))
         strike(fighters)
-        self.assertEqual((two.m_state, two.m_slot), (fight.HIT, 151))
+        self.assertEqual((two.m_state, two.m_slot), (reactions.HIT, 151))
         self.assertEqual(two.m_health, 250 - int(18 * 0.9))
         self.assertEqual(one.m_stop, 10)            # and stands still
         frame, x = one.m_action.frame, two.m_position[0]
@@ -173,7 +174,7 @@ class c_reaction_tests(unittest.TestCase):
         self.assertEqual(two.m_health, health)
 
     def test_a_guard_keeps_damage_off(self):
-        for breaks, state in ((0, fight.GUARDED), (3, fight.HIT)):
+        for breaks, state in ((0, reactions.GUARDED), (3, reactions.HIT)):
             _one, two = fighters = pair(a_hit(breaks=breaks))
             play(fighters, (0, GUARD), 3)
             strike(fighters, GUARD)
@@ -187,7 +188,7 @@ class c_reaction_tests(unittest.TestCase):
         two.enter(fight.BLOCK)
         two.m_angle = math.pi / 2
         strike(fighters, GUARD)
-        self.assertEqual(two.m_state, fight.HIT)
+        self.assertEqual(two.m_state, reactions.HIT)
 
     def test_flying_off_and_every_way_up(self):
         for held, state in ((0, 38), (AHEAD, 39), (BACK, 40), (UP, 41),
@@ -196,11 +197,11 @@ class c_reaction_tests(unittest.TestCase):
             strike(fighters)
             seen = []
             for _frame in range(260):
-                lies = two.m_state == fight.LIE
+                lies = two.m_state == reactions.LIE
                 play(fighters, (0, held if lies else 0))
                 if two.m_state not in seen[-1:]:
                     seen.append(two.m_state)
-            self.assertEqual(seen[:3], [fight.HIT, fight.LIE, state])
+            self.assertEqual(seen[:3], [reactions.HIT, reactions.LIE, state])
             self.assertEqual(seen[-1], fight.STAND)
             self.assertAlmostEqual(two.m_position[1], 6)
 
@@ -209,7 +210,7 @@ class c_reaction_tests(unittest.TestCase):
         seen = []
         for _frame in range(frames):
             kind = KINDS.get(fighters[1].m_reaction)
-            if fighters[1].m_state == fight.HIT and (
+            if fighters[1].m_state == reactions.HIT and (
                     not seen or seen[-1] != kind):
                 seen.append(kind)
             play(fighters)
@@ -234,7 +235,7 @@ class c_reaction_tests(unittest.TestCase):
                         wall=room(60))
         two = fighters[1]
         two.m_side, before = None, two.m_angle
-        two.enter(fight.HIT, (18, None, 0.0))
+        two.enter(reactions.HIT, (18, None, 0.0))
         self.assertEqual(two.m_angle, before)
         self.assertEqual(self._kinds(fighters, 200)[0], 'on_wall')
 
@@ -277,7 +278,7 @@ class c_reaction_tests(unittest.TestCase):
                             (JUMP, 80)):
             _one, two = fighters = pair(a_hit(7, launch=1))
             strike(fighters, held)
-            while two.m_state == fight.HIT:
+            while two.m_state == reactions.HIT:
                 play(fighters, (0, held))
             self.assertEqual(two.m_state, state)
             self.assertLess(two.m_ki, two.m_most_ki - 15)
@@ -290,7 +291,7 @@ class c_reaction_tests(unittest.TestCase):
         strike(fighters)
         self.assertEqual((two.m_health, two.m_slot), (0, 458))
         play(fighters, (0, UP), 400)
-        self.assertEqual(two.m_state, fight.LIE)
+        self.assertEqual(two.m_state, reactions.LIE)
 
     def test_less_damage_in_a_row(self):
         _one, two = pair(a_hit())
@@ -317,7 +318,7 @@ class c_reaction_tests(unittest.TestCase):
             seen |= compare(
                 elf, numbers, seed, 320, ((-9, 0, 0), (9, 0, 0)), c_lengths(),
                 hits=c_blows(make), meets=near)
-        self.assertLessEqual({fight.HIT, fight.LIE}, seen)
+        self.assertLessEqual({reactions.HIT, reactions.LIE}, seen)
 
         def guarding(fighters):
             tick[0] += 1
@@ -328,7 +329,7 @@ class c_reaction_tests(unittest.TestCase):
             elf, (2, 5), 0, 400, ((-9, 0, 0), (9, 0, 0)), c_lengths(),
             hits=c_blows(lambda: a_hit(0, tick[0] % 3, push=tick[0] % 4)),
             meets=near, steer=guarding)
-        self.assertIn(fight.GUARDED, seen)
+        self.assertIn(reactions.GUARDED, seen)
 
     @unittest.skipUnless(ELF, 'needs SDBZ_EU_BETA_ELF')
     def test_walls_beside_the_original_code(self):
@@ -336,7 +337,7 @@ class c_reaction_tests(unittest.TestCase):
         elf, seen = Path(ELF).read_bytes(), []
 
         def enter(fighter, state, argument=None):
-            if state == fight.HIT:
+            if state == reactions.HIT:
                 seen.append(KINDS.get(argument[0]))
             return enters(fighter, state, argument)
 

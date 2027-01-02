@@ -2,10 +2,10 @@
 use std::f64::consts::PI;
 
 use super::{
-    aimed, made, meets, scaled, steps, sum, Core, Fired, Flare, Flight, Made, More, Piece, Record,
+    aimed, made, meets, scaled, steps, Core, Fired, Flare, Flight, Made, More, Piece, Record,
     Rises, Shown, Start, State, Tell, Who, THROWN,
 };
-use crate::space::{add, Point};
+use crate::space::{add, sum, Point};
 
 const ON_THE_GROUND: &str = "Ground";
 

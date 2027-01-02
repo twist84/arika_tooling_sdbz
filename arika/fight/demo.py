@@ -76,6 +76,8 @@ class c_demo_clock:
 class c_demo_rounds(c_rounds):
     """One round without an end, and without words or gauges."""
 
+    KIND = 'endless'
+
     def __init__(self):
         super().__init__(None, 1)
 
@@ -86,13 +88,7 @@ class c_demo_rounds(c_rounds):
             fighter.m_held, fighter.m_counts = False, True
             fighter.m_unbeaten = fighter.m_endless_super = True
             fighter.m_health, fighter.m_super = HEALTH, SUPER
-        self._go(FIGHT)
-
-    def won(self):
-        """Nobody ever does."""
-
-    def _fight(self):
-        """It goes on."""
+        self.go(FIGHT)
 
     def sprites(self):
         return []

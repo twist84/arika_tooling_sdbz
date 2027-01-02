@@ -2,10 +2,10 @@
 use std::f64::consts::{FRAC_PI_2, PI};
 
 use super::{
-    made, meets, sum, Core, Flight, Made, More, Piece, Record, Rises, Shown, State, Tell, Who, HIT,
+    made, meets, Core, Flight, Made, More, Piece, Record, Rises, Shown, State, Tell, Who, HIT,
     SPECIAL, STEERED,
 };
-use crate::space::{sub, Point};
+use crate::space::{sub, sum, Point};
 
 pub(super) fn of<W: Who>(kind: &str, core: &mut Core<W>, more: &More) -> Made<W> {
     match kind {

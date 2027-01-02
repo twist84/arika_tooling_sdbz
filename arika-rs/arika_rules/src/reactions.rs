@@ -8,6 +8,7 @@ use crate::buttons::GUARD;
 use crate::mover::{AIR, GROUND, HOVERING, LYING};
 use crate::script::frame;
 use crate::space::length;
+use crate::states;
 
 /// States.
 const STAND: i64 = 0;
@@ -522,7 +523,7 @@ async fn fly(one: &impl Actor, kind: i64, hit: Hit, angle: f64) {
                 if !blown && bounces > 0 && one.slams_on_floor() {
                     one.set_next(Next::Hit(OFF_FLOOR, None, 0.0));
                 } else {
-                    let escape = one.how_to_escape().map(Next::State);
+                    let escape = states::how_to_escape(one).map(Next::State);
                     one.set_next(escape.unwrap_or(Next::Hit(LANDED, None, 0.0)));
                 }
             }
@@ -974,7 +975,9 @@ struct Keeping {
 fn goes_on_keeping(one: &impl Actor, keeps: &Keeping) -> Option<Next> {
     let cost = keeping(keeps.count.load(Relaxed));
     if !one.holds(GUARD) {
-        return Some(Next::State(one.leaves_catching(true).unwrap_or(ENDS)));
+        return Some(Next::State(
+            states::leaves_catching(one, true).unwrap_or(ENDS),
+        ));
     }
     if one.has_caught() {
         if one.ki() < cost {
@@ -1020,7 +1023,7 @@ async fn end(one: &impl Actor) {
     one.halt();
     // Here the game does not mind whether there is enough ki.
     one.on_choose(Box::new(|one| {
-        let leaves = one.leaves_catching(false);
+        let leaves = states::leaves_catching(one, false);
         let keeps = || one.has_caught().then_some(KEEPS);
         leaves.or_else(keeps).map(Next::State)
     }));
@@ -1058,7 +1061,7 @@ async fn lie(one: &impl Actor, slot: i64) {
             one.on_choose(Box::new(move |_| Some(Next::With(EATS, slot))));
         } else if frames >= 30 && one.health() > 0 {
             one.on_choose(Box::new(move |one| {
-                Some(Next::With(one.how_to_rise(), slot))
+                Some(Next::With(states::how_to_rise(one), slot))
             }));
         }
     }
@@ -1101,7 +1104,7 @@ async fn eat(one: &impl Actor, slot: i64) {
         if age == SWALLOWED {
             one.set_careful(false);
             one.sound(0x4B, Channel::Common);
-            one.on_choose(Box::new(|one| one.goes_on().map(Next::State)));
+            one.on_choose(Box::new(|one| states::goes_on(one).map(Next::State)));
         }
         age += 1;
         done += i64::from(done > 0);

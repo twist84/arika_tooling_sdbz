@@ -303,10 +303,9 @@ class c_match_tests(unittest.TestCase):
         for versus, winner, shown, words in (
                 (True, 1, 1, 0), (False, 0, 0, WON), (False, 1, 0, LOST)):
             rounds = c_rounds(wins=1, scene=True, versus=versus)
-            rounds.m_wins[winner] = 1
-            rounds.m_phase, rounds.m_age = FADE, 0
+            rounds.m_wins = [int(side == winner) for side in range(2)]
+            rounds.go(FADE)
             rounds.m_fighters, rounds.m_words = (), c_words(WINNER)
-            rounds.m_slow = 0
             for _frame in range(15):
                 self.assertEqual(rounds.m_phase, FADE)
                 rounds.step(False)

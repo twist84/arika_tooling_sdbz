@@ -192,9 +192,8 @@ def fire_beam(fighter, what, start):
     kind = GREAT[heavy] if move == 104 else (
         STRONGER if golden else BEAMS)[move][heavy]
     pieces, bone, offset, level = start
-    move = fighter.m_attack
     beam = c_beam(fighter, kind, pieces, fighter.hits(), bone, offset, level,
-                  lambda: fighter.m_attack is move)
+                  guided=True)
     fighter.m_thrown.append((beam, None))
     return beam
 
