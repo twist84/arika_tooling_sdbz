@@ -28,13 +28,15 @@ def show_script(parent, path, data):
     disassembly = W.QPlainTextEdit()
     evidence = W.QPlainTextEdit()
     expressions = W.QPlainTextEdit()
-    for widget in (raw, code, disassembly, evidence, expressions):
+    operands = W.QPlainTextEdit()
+    for widget in (raw, code, disassembly, evidence, expressions, operands):
         widget.setReadOnly(True)
         widget.setLineWrapMode(W.QPlainTextEdit.LineWrapMode.NoWrap)
     tabs.addTab(raw, 'Complete tokens / metadata')
     tabs.addTab(code, 'Heuristic pseudocode')
     tabs.addTab(disassembly, 'Disassembly')
     tabs.addTab(expressions, 'Structured expressions')
+    tabs.addTab(operands, 'Command operands')
     tabs.addTab(evidence, 'Command / resource evidence')
     layout.addWidget(tabs)
     def command_name(cid):
@@ -61,6 +63,21 @@ def show_script(parent, path, data):
             '%08X  +%04X  %s  %s%s' % (t['file_offset'], t['offset'], t['bytes_hex'],
             instruction_label(t), ' ENTRY '+str(t['entry_indices']) if t['entry_indices'] else '')
             for t in p['instructions']))
+        operand_lines = ['Observed argument syntax only; not native parameter types.', '']
+        for command in commands['commands']:
+            cid = command['command_id']
+            for occurrence in command['occurrences']:
+                if occurrence['program'] != index:
+                    continue
+                syntax = occurrence['syntax']
+                operand_lines.append('+%04X | COMMAND %d | %s | %s' %
+                                     (occurrence['offset'], cid, command_name(cid), syntax['status']))
+                for position, arg in enumerate(syntax['arguments'], 1):
+                    span = ('+%04X..+%04X' % (arg['start_offset'], arg['end_offset'])
+                            if arg['start_offset'] is not None else 'empty')
+                    operand_lines.append('    %d: %s | %s | %s' %
+                                         (position, arg['shape'], span, ', '.join(arg['token_kinds'])))
+        operands.setPlainText('\n'.join(operand_lines))
         evidence.setPlainText(json.dumps({
             'structure': {k:v for k,v in p.items() if k != 'instructions'},
             'registry': {k:v for k,v in commands.items() if k != 'commands'},
