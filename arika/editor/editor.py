@@ -1735,93 +1735,28 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
 
 
     def sync_stage_overrides(self):
-        """Push the latest edited stage bytes into the Game tab loader (overrides).
-
-        Matches the flow: Stage editor -> Stage overrides (latest revision) ->
-        Game stage loader, with original archive data as unmodified fallback.
-        Only the STG that belongs to the open project is overridden; other
-        stages keep the bytes from INFO.DAT / GAME.DAT.
-
-        Restart alone keeps the already-parsed stage mesh. When a match is
-        open and the STG bytes change, the match is fully re-opened so the
-        Game tab shows the edited revision without a manual new fight.
-        """
+        """Publish edited STG bytes without reopening the active match."""
         project = getattr(self, 'm_project', None)
         stage = getattr(project, 'm_stage', None) if project else None
         files = getattr(self, 'm_virtual_files', None) or {}
         if stage is None or not files or not getattr(stage, 'm_data', None):
             return
-        path = getattr(stage, 'm_path', None)
-        data = stage.m_data
-        key = self._stage_archive_key(path, files)
+        key = self._stage_archive_key(getattr(stage, 'm_path', None), files)
         if key is None:
             return
-        if files.get(key) == data:
-            return  # already current
-        files[key] = data
-        self.m_modified_files.add(key)
+        data = stage.m_data
+        if files.get(key) != data:
+            files[key] = data
+            self.m_modified_files.add(key)
         menu = getattr(self, 'm_menu_view', None)
-        fight = getattr(menu, 'm_fight', None) if menu is not None else None
+        fight = getattr(menu, 'm_fight', None)
         if fight is not None and getattr(fight, 'm_files', None) is not None:
-            fight.m_files[key] = data
-        # Prefer the edited stage in the Game / fight stage pickers when possible.
-        try:
-            from arika.stage.native_stage_break_effects import stage_number
-            number = stage_number(path)
-            if number is not None:
-                num = int(number)
-                for combo in (
-                        getattr(menu, 'm_stage_combo', None),
-                        getattr(fight, 'm_stage', None)):
-                    if combo is None:
-                        continue
-                    idx = combo.findData(num)
-                    if idx >= 0 and combo.currentIndex() != idx:
-                        combo.setCurrentIndex(idx)
-        except Exception:
-            pass
-        reloaded = self._reload_open_match_for_stage_override()
-        try:
-            if reloaded:
-                self.statusBar().showMessage(
-                    'Stage override applied and match reloaded: %s' % key, 5000)
-            else:
-                self.statusBar().showMessage(
-                    'Stage override active: %s — start a match in Game to play it '
-                    '(Restart alone keeps the old stage mesh)' % key, 6000)
-        except Exception:
-            pass
+            fight.m_files[key.replace(chr(92), '/').lower().lstrip('/')] = data
+        if getattr(self, 'm_workspaces', None) is not None and (
+                self.m_workspaces.currentIndex() == 4 and
+                fight is not None and hasattr(fight, 'refresh_stage')):
+            fight.refresh_stage()
 
-    def _reload_open_match_for_stage_override(self):
-        """Fully re-open the current fight so parse_stg sees the new bytes.
-
-        fight.restart() only resets rounds/fighters; stage geometry is fixed
-        at open time. A full open() is required for overrides to appear.
-        """
-        menu = getattr(self, 'm_menu_view', None)
-        fight = getattr(menu, 'm_fight', None) if menu is not None else None
-        if fight is None or not hasattr(fight, 'playing') or not fight.playing():
-            return False
-        try:
-            # Preserve the current match setup.
-            stage = fight.m_stage.currentData() if hasattr(fight, 'm_stage') else None
-            fighters = fight.numbers() if hasattr(fight, 'numbers') else None
-            colors = getattr(fight, 'm_colors', 'ab')
-            mode = getattr(fight, 'm_mode', None)
-            skills = getattr(fight, 'm_skills', None)
-            cards = getattr(fight, 'm_cards', (None, None))
-            duel = getattr(fight, 'm_duel', None)
-            # open() stops the old match and loads stage files again.
-            return bool(fight.open(
-                stage=stage, fighters=fighters, colors=colors, mode=mode,
-                skills=skills, counts_on=True, cards=cards, duel=duel))
-        except Exception as error:
-            try:
-                self.statusBar().showMessage(
-                    'Stage override saved, but match reload failed: %s' % error, 8000)
-            except Exception:
-                pass
-            return False
 
     def _stage_archive_key(self, path, files):
         """Map an open stage path to the corresponding key inside the archive."""
