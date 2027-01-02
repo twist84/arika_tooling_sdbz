@@ -23,6 +23,7 @@ from arika.formats import ebz as arika_ebz
 from arika.formats import cht as arika_cht
 from arika.formats import stages as arika_stages
 from arika.formats import scripts as arika_spt
+from arika.editor.script_preview import SourceEdit, DecompiledHighlighter
 from arika.editor.webgpu import c_webgpu_renderer,DEFAULT_BACKGROUND,camera_matrix
 from arika.editor.gizmo import (gizmo_geometry,quaternion_from_axis_angle,quaternion_from_matrix,quaternion_inverse,
     quaternion_multiply,quaternion_to_euler)
@@ -188,6 +189,15 @@ def detect_format(data, name):
         return 'archive'
     if len(magic) >= 7 and magic[1:7] == b'www.ar':
         return 'archive'
+    if lower.endswith('.ico') and magic[:4]==b'\x00\x00\x01\x00':
+        return 'memory card icon'
+    if lower.endswith('.txt'):
+        try:
+            from arika.editor.text_preview import decode_text
+            decode_text(data)
+            return 'text'
+        except (UnicodeError, ValueError):
+            pass
     try:
         data.decode('utf-8')
         return 'text'
@@ -1445,11 +1455,36 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         # --- Script Viewer dock ---
         self.m_script_list=W.QListWidget();self.m_script_list.setSelectionMode(W.QAbstractItemView.SelectionMode.SingleSelection)
         self.m_script_list.currentItemChanged.connect(self._script_selected)
-        self.m_script_text=W.QTextEdit();self.m_script_text.setReadOnly(True);self.m_script_text.setLineWrapMode(W.QTextEdit.LineWrapMode.NoWrap);self.m_script_text.setFont(G.QFont('Consolas',10))
-        self.m_script_decompile_cb=W.QCheckBox('Pseudocode');self.m_script_decompile_cb.setChecked(False);self.m_script_decompile_cb.stateChanged.connect(self._script_selected)
+        self.m_script_text=SourceEdit()
+        self.m_script_disassembly=SourceEdit()
+        for pane in (self.m_script_text,self.m_script_disassembly):
+            pane.setReadOnly(True)
+            pane.setLineWrapMode(W.QPlainTextEdit.LineWrapMode.NoWrap)
+            pane.setFont(G.QFont('Consolas',10))
+        self.m_script_highlighter=DecompiledHighlighter(self.m_script_text.document(),self.m_script_text.palette())
+        self.m_script_mode=W.QComboBox()
+        self.m_script_mode.addItems(['Pseudocode','Disassembly','Side by side'])
+        self.m_script_mode.currentIndexChanged.connect(self._script_selected)
+        self.m_script_names=W.QCheckBox('Research names')
+        self.m_script_names.setToolTip('Show provisional reference-build names without suffixes. Hover over source for evidence; numeric IDs remain in disassembly.')
+        self.m_script_names.toggled.connect(self._script_selected)
         script_panel=W.QWidget();sp=W.QVBoxLayout(script_panel);sp.setContentsMargins(8,8,8,8);sp.setSpacing(6)
-        btnrow=W.QHBoxLayout();btnrow.addWidget(self.m_script_decompile_cb);btnrow.addStretch();sp.addLayout(btnrow)
-        script_split=W.QSplitter();script_split.addWidget(self.m_script_list);script_split.addWidget(self.m_script_text);script_split.setStretchFactor(1,3);script_split.setSizes([220,700]);sp.addWidget(script_split,1)
+        btnrow=W.QHBoxLayout();btnrow.addWidget(self.m_script_mode);btnrow.addWidget(self.m_script_names);btnrow.addStretch();sp.addLayout(btnrow)
+        self.m_script_warnings=W.QToolButton();self.m_script_warnings.setText('Control-flow warnings');self.m_script_warnings.hide()
+        self.m_script_warnings.setPopupMode(W.QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.m_script_warning_menu=W.QMenu(self.m_script_warnings);self.m_script_warnings.setMenu(self.m_script_warning_menu)
+        btnrow.insertWidget(2,self.m_script_warnings)
+        panes=W.QSplitter()
+        panes.addWidget(self.m_script_text)
+        panes.addWidget(self.m_script_disassembly)
+        panes.setSizes([600,600])
+        self.m_script_source_map=[]
+        self.m_script_bytecode_map=[]
+        self.m_script_syncing=False
+        self.m_script_text.cursorPositionChanged.connect(lambda: self._script_sync(True))
+        self.m_script_disassembly.cursorPositionChanged.connect(lambda: self._script_sync(False))
+        self.m_script_disassembly.hide()
+        script_split=W.QSplitter();script_split.addWidget(self.m_script_list);script_split.addWidget(panes);script_split.setStretchFactor(1,3);script_split.setSizes([220,700]);sp.addWidget(script_split,1)
         self.m_views.addWidget(script_panel)
         # script state
         self.m_scripts={}   # name -> parsed SPT document
@@ -2462,6 +2497,20 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
             pass
 
     def preview_virtual(self,path,data,kind):
+        if kind=='text' and str(path).lower().endswith('.txt'):
+            try:
+                from arika.editor.text_preview import show_text
+                show_text(self,path,data)
+            except Exception as error:
+                self.fail(error)
+            return
+        if kind=='memory card icon':
+            try:
+                from arika.editor.icon_preview import show_icon
+                show_icon(self,path,data)
+            except Exception as error:
+                self.fail(error)
+            return
         self.work()
         try:
             self.m_preview_stack.setCurrentIndex(0)
@@ -2480,7 +2529,10 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
                     self.m_preview.setPlainText('\n'.join(lines))
             elif kind in ('text','project'):
                 try:
-                    text=data[:8192].decode('utf-8',errors='replace')
+                    try:
+                        text=data.decode('utf-8')
+                    except UnicodeDecodeError:
+                        text=data.decode('shift_jis')
                     self.m_preview.setPlainText('\n'.join(lines)+'\n\n'+text)
                 except Exception:
                     self.m_preview.setPlainText('\n'.join(lines)+'\n\n'+data[:256].hex())
@@ -2608,30 +2660,10 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
 
     def _preview_script(self,path,data):
         try:
-            doc=arika_spt.parse(data)
+            from arika.editor.script_preview import show_script
+            show_script(self,path,data)
         except Exception as error:
-            self.fail(error);return
-        self.m_preview_stack.setCurrentIndex(0)
-        self.m_preview.clear()
-        lines=['Entry: %s'%path,'Kind: script','Size: %d bytes'%len(data)]
-        lines.append('Programs: %d'%len(doc['programs']))
-        lines.append('')
-        for p in doc['programs'][:16]:
-            lines.append('Program %d: size=%d vars=%d entry_points=%s tokens=%d'%(
-                p['index'],p['size'],p['variable_count'],p['entry_points'],len(p['tokens'])))
-            for tok in p['tokens'][:6]:
-                if tok['type']==0:desc='float 0x%08X'%tok['payload']
-                elif tok['type']==1:desc='string '+repr(tok.get('text',''))
-                elif tok['type']==2:desc='cmd 0x%04X'%(tok.get('command_id',0))
-                elif tok['type']==3:desc='var idx=%d type=%d'%(tok.get('variable_index',0),tok.get('variable_type',0))
-                elif tok['type']==4:desc='sym %r'%tok.get('symbol',None)
-                else:desc='type %d'%tok['type']
-                lines.append('  [0x%04X] type=%d %s'%(tok['offset'],tok['type'],desc))
-            if len(p['tokens'])>6:lines.append('    ... and %d more tokens'%(len(p['tokens'])-6))
-        if len(doc['programs'])>16:lines.append('... and %d more programs'%(len(doc['programs'])-16))
-        self.m_preview.setPlainText('\n'.join(lines))
-        if hasattr(self,'m_preview_dock') and self.m_preview_dock.isHidden():self.m_preview_dock.show()
-        self.statusBar().showMessage('SPT script: %d programs'%len(doc['programs']),0)
+            self.fail(error)
 
     def _preview_facial(self,path,data):
         try:
@@ -2782,7 +2814,13 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
 
     def _script_selected(self,current=None,previous=None):
         """Show token details for the selected script."""
+        self.m_script_source_map=[]
+        self.m_script_bytecode_map=[]
+        self.m_script_text.setExtraSelections([])
+        self.m_script_disassembly.setExtraSelections([])
+        self.m_script_text.research_tooltips={}
         self.m_script_text.clear()
+        self.m_script_disassembly.clear()
         self.m_current_script=None
         self.m_current_token_path=None
         if not isinstance(current, W.QListWidgetItem):
@@ -2794,41 +2832,101 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         if not doc:
             return
         self.m_current_script=name
-        if self.m_script_decompile_cb.isChecked():
-            # Show decompiled pseudocode
+        self.m_script_warning_menu.clear();self.m_script_warnings.hide()
+        mode=self.m_script_mode.currentIndex()
+        self.m_script_text.setVisible(mode != 1)
+        self.m_script_disassembly.setVisible(mode != 0)
+        if mode != 1:
             try:
-                pseudo=arika_spt.decompile(Path(name).read_bytes() if Path(name).is_file() else self.m_virtual_files.get(name,b''))
-            except Exception:
-                # Try reading from virtual files
-                data=self.m_virtual_files.get(name,b'') if self.m_virtual_files else b''
-                try:
-                    pseudo=arika_spt.decompile(data)
-                except Exception as e2:
-                    self.m_script_text.setPlainText('Decompile error: %s'%e2)
-                    return
-            lines=['Script: %s'%name,'Pseudocode decompilation']
-            lines.append('')
-            for p in pseudo.get('programs',[]):
-                lines.append('// Program %d (vars=%d, entries=%s)'%(
-                    p['index'],p['variable_count'],p['entry_points']))
-                for line in p['lines']:
-                    lines.append(line)
-                lines.append('')
-            self.m_script_text.setPlainText('\n'.join(lines))
-        else:
-            # Show raw tokens
-            lines=['Script: %s'%name,'Format: %s'%doc.get('format','ARIKA_SPT'),'Programs: %d'%len(doc.get('programs',[]))]
-            lines.append('')
-            for p in doc.get('programs',[]):
-                lines.append('Program %d:'%p['index'])
-                lines.append('  size=%d  reserved=%d  vars=%d  bytecode_size=%d  entry_points=%s'%(
-                    p['size'],p['reserved'],p['variable_count'],p['bytecode_size'],p['entry_points']))
-                lines.append('  Tokens (%d):'%len(p.get('tokens',[])))
-                for ti,tok in enumerate(p.get('tokens',[])):
-                    desc=self._token_desc(tok)
-                    lines.append('    [%d] off=0x%04X type=%d %s'%(ti,tok['offset'],tok['type'],desc))
-                lines.append('')
-            self.m_script_text.setPlainText('\n'.join(lines))
+                data=Path(name).read_bytes() if Path(name).is_file() else (self.m_virtual_files or {}).get(name,b'')
+                names={}
+                research={}
+                self.m_script_text.research_tooltips={}
+                self.m_script_text.setToolTip('')
+                if self.m_script_names.isChecked():
+                    for command in arika_spt.inspect_commands(doc)['commands']:
+                        cid=command['command_id']
+                        label=command.get('label') or command.get('provisional_label')
+                        if label and cid not in (0, 2, 4, 6, 7, 8, 9, 12, 13, 14, 15):
+                            clean=label.removesuffix('_candidate')
+                            if not re.fullmatch(r'[a-z_][a-z0-9_]*',clean):
+                                continue
+                            names[cid]=clean
+                            evidence=command.get('provisional_evidence') or 'Reference-build behavior; selected script build not verified.'
+                            import textwrap
+                            research[clean]='%s — command_%d\nReference research (provisional for this build)\n%s'%(clean,cid,textwrap.fill(evidence,width=72))
+                            hypothesis=command.get('semantic_hypothesis')
+                            if hypothesis:
+                                research[clean]+='\n\nSemantic hypothesis: %s (%s confidence)\n%s'%(hypothesis,command.get('semantic_confidence') or 'unknown',textwrap.fill(command.get('semantic_script_evidence') or '',width=72))
+                self.m_script_text.research_tooltips=research
+                pseudo=arika_spt.decompile(data, command_names=names)
+                for n,p in enumerate(pseudo['programs']):
+                    if n:
+                        self.m_script_source_map.append(set())
+                    self.m_script_source_map.extend({(p['index'],o) for o in offsets} for offsets in p['line_offsets'])
+                self.m_script_text.setPlainText('\n\n'.join(
+                    '\n'.join(p['lines']) for p in pseudo['programs']))
+                warnings=[(p['index'],w) for p in pseudo['programs'] for w in p.get('control_flow_warnings',[])]
+                for program,w in warnings:
+                    action=self.m_script_warning_menu.addAction('Program %d +%04X: %s'%(program,w['offset'],w['message']))
+                    action.triggered.connect(lambda checked=False,key=(program,w['offset']): self._script_jump_to_offset(key))
+                self.m_script_warnings.setText('Control-flow warnings (%d)'%len(warnings))
+                self.m_script_warnings.setVisible(bool(warnings))
+            except Exception as error:
+                self.m_script_text.setPlainText('Decompile error: %s'%error)
+        if mode != 0:
+            try:
+                analysis=arika_spt.disassemble(doc)
+                for n,p in enumerate(analysis['programs']):
+                    if n:
+                        self.m_script_bytecode_map.append(set())
+                    self.m_script_bytecode_map.append(set())
+                    self.m_script_bytecode_map.extend({(p['program'],t['offset'])} for t in p['instructions'])
+                self.m_script_disassembly.setPlainText('\n\n'.join(
+                    'Program %d:\n'%p['program']+'\n'.join(
+                        '%08X  +%04X  %s  %s'%(t['file_offset'],t['offset'],t['bytes_hex'],t['label'])
+                        for t in p['instructions']) for p in analysis['programs']))
+            except Exception as error:
+                self.m_script_disassembly.setPlainText('Disassembly error: %s'%error)
+
+    def _script_jump_to_offset(self,key):
+        for row,keys in enumerate(self.m_script_source_map):
+            if key in keys:
+                block=self.m_script_text.document().findBlockByNumber(row)
+                if block.isValid():
+                    self.m_script_text.setTextCursor(G.QTextCursor(block))
+                    self.m_script_text.centerCursor()
+                    self.m_script_text.setFocus()
+                break
+
+    def _script_sync(self, from_source):
+        if self.m_script_syncing or self.m_script_mode.currentIndex()!=2:
+            return
+        origin,target=(self.m_script_text,self.m_script_disassembly) if from_source else (self.m_script_disassembly,self.m_script_text)
+        source_map,target_map=(self.m_script_source_map,self.m_script_bytecode_map) if from_source else (self.m_script_bytecode_map,self.m_script_source_map)
+        row=origin.textCursor().blockNumber()
+        keys=source_map[row] if row<len(source_map) else set()
+        selections=[]
+        for n,offsets in enumerate(target_map):
+            if not keys.intersection(offsets):
+                continue
+            block=target.document().findBlockByNumber(n)
+            if not block.isValid():
+                continue
+            selection=W.QTextEdit.ExtraSelection()
+            selection.cursor=G.QTextCursor(block)
+            selection.format.setBackground(target.palette().highlight())
+            selection.format.setForeground(target.palette().highlightedText())
+            selection.format.setProperty(G.QTextFormat.Property.FullWidthSelection,True)
+            selections.append(selection)
+        self.m_script_syncing=True
+        try:
+            target.setExtraSelections(selections)
+            if selections:
+                target.setTextCursor(selections[0].cursor)
+                target.centerCursor()
+        finally:
+            self.m_script_syncing=False
 
     def _token_desc(self,tok):
         t=tok['type']

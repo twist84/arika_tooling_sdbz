@@ -1,157 +1,908 @@
 {
+  "format": "ARIKA_SPT_COMMANDS",
   "elf_sha256": "80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0",
-  "total_commands": 111,
-  "command_names": {
-    "68": "set_face_and_hair_form",
-    "69": "start_character_facial_program",
-    "30": "set_facial_effect",
-    "70": "stop_facial_effect",
-    "71": "update_facial_state",
-    "72": "clear_facial_effect",
-    "29": "set_character_pose",
-    "39": "set_character_pose_variant",
-    "28": "set_stage_effect",
-    "38": "set_stage_effect_variant",
-    "0": "base_effect_command",
-    "3": "base_effect_command",
-    "25": "base_effect_command",
-    "37": "base_effect_command",
-    "41": "base_effect_command",
-    "90": "base_effect_command",
-    "91": "base_effect_command",
-    "110": "base_effect_command",
-    "1": "simple_command",
-    "4": "simple_command",
-    "34": "simple_command",
-    "2": "animation_command",
-    "36": "animation_command",
-    "40": "animation_command",
-    "89": "animation_command",
-    "14": "set_parameter_command",
-    "22": "set_parameter_command",
-    "26": "set_parameter_command",
-    "42": "set_parameter_command",
-    "44": "set_parameter_command",
-    "46": "set_parameter_command",
-    "48": "set_parameter_command",
-    "51": "set_parameter_command",
-    "57": "set_parameter_command",
-    "65": "set_parameter_command",
-    "67": "set_parameter_command",
-    "78": "set_parameter_command",
-    "81": "set_parameter_command",
-    "59": "table_lookup_command",
-    "60": "table_lookup_command",
-    "73": "table_lookup_command",
-    "74": "table_lookup_command",
-    "79": "table_lookup_command",
-    "82": "table_lookup_command",
-    "32": "table_lookup_command_v2",
-    "63": "table_lookup_command_v2",
-    "108": "table_lookup_command_v2",
-    "16": "state_transition_command",
-    "20": "state_transition_command",
-    "93": "state_transition_command",
-    "5": "effect_spawn_command",
-    "6": "effect_init_command",
-    "7": "simple_effect_command",
-    "8": "effect_spawn_command",
-    "9": "effect_spawn_command",
-    "18": "table_lookup_command",
-    "19": "sound_trigger_command",
-    "31": "state_change_command",
-    "33": "table_lookup_command",
-    "35": "state_change_command",
-    "10": "effect_manager_command",
-    "11": "character_action_command",
-    "12": "camera_command",
-    "13": "sound_command",
-    "15": "null_command",
-    "17": "null_command",
-    "21": "null_command",
-    "23": "null_command",
-    "24": "effect_sequence_command",
-    "27": "effect_trigger_command",
-    "43": "effect_trigger_command",
-    "45": "effect_timing_command",
-    "47": "effect_complex_command",
-    "49": "null_command",
-    "50": "effect_spawn_command",
-    "52": "null_command",
-    "53": "character_state_command",
-    "54": "simple_command",
-    "55": "character_state_command",
-    "56": "null_command",
-    "58": "effect_trigger_command",
-    "61": "table_lookup_command_v2",
-    "62": "table_lookup_command_v2",
-    "64": "table_lookup_command_v2",
-    "66": "complex_effect_command",
-    "75": "menu_command",
-    "76": "effect_spawn_command",
-    "77": "complex_effect_command",
-    "80": "effect_timing_command",
-    "83": "effect_timing_command",
-    "84": "effect_spawn_command",
-    "85": "effect_spawn_command",
-    "86": "null_command",
-    "87": "null_command",
-    "88": "character_action_command",
-    "92": "sound_command",
-    "94": "null_command",
-    "95": "effect_spawn_command",
-    "96": "null_command",
-    "97": "effect_spawn_command",
-    "98": "camera_command",
-    "99": "sound_command",
-    "100": "character_action_command",
-    "101": "effect_spawn_command",
-    "102": "null_command",
-    "103": "sound_command",
-    "104": "character_action_command",
-    "105": "null_command",
-    "106": "character_action_command",
-    "107": "character_action_command"
-  },
-  "constructor_groups": {
-    "0x002C1830": [0, 3, 25, 37, 41, 90, 91, 110],
-    "0x002C1BB0": [1, 4, 34],
-    "0x002C1C20": [2, 36, 40, 89],
-    "0x003F0B60": [14, 22, 26, 42, 44, 46, 48, 57, 78, 81],
-    "0x003ECBB0": [59, 60, 73, 74, 79, 82],
-    "0x003EC4F0": [32, 63, 108],
-    "0x003EE000": [48, 51, 65, 67, 69],
-    "0x0032B570": [16, 20, 93],
-    "0x003F0C00": [45],
-    "0x003F0F40": [27],
-    "0x0041E790": [28, 38],
-    "0x0041E840": [29, 39],
-    "0x003FA7B0": [30],
-    "0x003FA600": [31, 35],
-    "0x003ED3D0": [23, 52, 56],
-    "0x003F0C70": [47],
-    "0x003EEF60": [66],
-    "0x003EFB20": [72],
-    "0x00308F40": [75],
-    "0x002CCCD0": [76],
-    "0x002CD470": [77],
-    "0x003F0E50": [80, 83],
-    "0x003E0AF0": [8, 84],
-    "0x001BF340": [9, 85],
-    "0x0030A2F0": [86],
-    "0x003F6C40": [87],
-    "0x002FCA60": [88],
-    "0x002FDB60": [92],
-    "0x002E5AF0": [95],
-    "0x002FCE70": [97],
-    "0x003F1810": [99],
-    "0x00239F40": [100],
-    "0x001F5710": [101],
-    "0x001F59F0": [102],
-    "0x001F5890": [103],
-    "0x001F5970": [104],
-    "0x001F5940": [105],
-    "0x001F59B0": [106],
-    "0x001F5950": [107]
-  }
+  "commands": [
+    {
+      "command_id": 0,
+      "constructor": 3114592,
+      "registration_call": 3120584,
+      "provisional_label": "declare_float_candidate",
+      "provisional_evidence": "453 occurrences in supplied SPT archive; declaration sequences followed by type-0 variable tokens."
+    },
+    {
+      "command_id": 1,
+      "constructor": 3115200,
+      "registration_call": 3120636
+    },
+    {
+      "command_id": 2,
+      "constructor": 3118960,
+      "registration_call": 3120688,
+      "provisional_label": "declare_string_candidate",
+      "provisional_evidence": "153 occurrences in supplied SPT archive; declaration sequences followed by type-1 variable tokens."
+    },
+    {
+      "command_id": 3,
+      "constructor": 3119568,
+      "registration_call": 3120740
+    },
+    {
+      "command_id": 4,
+      "constructor": 3097184,
+      "registration_call": 3120792,
+      "provisional_label": "declare_type2_candidate",
+      "provisional_evidence": "One occurrence in supplied SPT archive, followed by type-2 variable before command 6."
+    },
+    {
+      "command_id": 5,
+      "constructor": 3097824,
+      "registration_call": 3120844
+    },
+    {
+      "command_id": 6,
+      "constructor": 3108448,
+      "registration_call": 3120896,
+      "provisional_label": "entry_point_0",
+      "provisional_evidence": "All 200 programs in supplied SPT corpus: header entry offset 0 points directly to command 6. Runtime section purpose unresolved."
+    },
+    {
+      "command_id": 7,
+      "constructor": 3108624,
+      "registration_call": 3120948,
+      "provisional_label": "entry_point_1",
+      "provisional_evidence": "All 200 programs in supplied SPT corpus: header entry offset 1 points directly to command 7. Runtime section purpose unresolved."
+    },
+    {
+      "command_id": 8,
+      "constructor": 3108800,
+      "registration_call": 3121000,
+      "provisional_label": "entry_point_2",
+      "provisional_evidence": "All 200 programs in supplied SPT corpus: header entry offset 2 points directly to command 8. Runtime section purpose unresolved."
+    },
+    {
+      "command_id": 9,
+      "constructor": 3108976,
+      "registration_call": 3121052,
+      "provisional_label": "entry_point_3",
+      "provisional_evidence": "All 200 programs in supplied SPT corpus: header entry offset 3 points directly to command 9. Runtime section purpose unresolved."
+    },
+    {
+      "command_id": 10,
+      "constructor": 3109152,
+      "registration_call": 3121104,
+      "provisional_label": "early_exit_candidate",
+      "provisional_evidence": "188 occurrences; 162 immediately before closing brace. Exact runtime termination behavior unresolved.",
+      "semantic_hypothesis": "continue_program",
+      "semantic_confidence": "medium",
+      "semantic_script_evidence": "Conditional call while counter remains within a limit; exact return or yield behavior unresolved.",
+      "semantic_scope": "Qualitative hypothesis from supplied script examples; not independently validated across builds."
+    },
+    {
+      "command_id": 11,
+      "constructor": 3109328,
+      "registration_call": 3121156
+    },
+    {
+      "command_id": 12,
+      "constructor": 3112208,
+      "registration_call": 3121208,
+      "provisional_label": "if_candidate",
+      "provisional_evidence": "617/617 immediately followed by opening parenthesis; terminal target command 15."
+    },
+    {
+      "command_id": 13,
+      "constructor": 3112528,
+      "registration_call": 3121260,
+      "provisional_label": "else_candidate",
+      "provisional_evidence": "27/27 preceded by closing brace and followed by opening brace; both forward targets command 15."
+    },
+    {
+      "command_id": 14,
+      "constructor": 3112704,
+      "registration_call": 3121312,
+      "provisional_label": "else_if_candidate",
+      "provisional_evidence": "351/351 preceded by closing brace and followed by opening parenthesis; terminal target command 15."
+    },
+    {
+      "command_id": 15,
+      "constructor": 3113024,
+      "registration_call": 3121364,
+      "provisional_label": "end_if_candidate",
+      "provisional_evidence": "617/617 preceded by closing brace. Payload 020f000800fb1200 occurs 615 times; cccccccccccccccc occurs twice in stage_test.spt program 0 at offsets 642 and 816. 540 of 617 command 12 terminal targets are the next command 15; 77 skip at least one. Runtime semantics and payload purpose unverified."
+    },
+    {
+      "command_id": 16,
+      "constructor": 3111648,
+      "registration_call": 3121416
+    },
+    {
+      "command_id": 17,
+      "constructor": 3112032,
+      "registration_call": 3121468
+    },
+    {
+      "command_id": 18,
+      "constructor": 3098640,
+      "registration_call": 3121520,
+      "method_table_candidate": 5165664,
+      "handler_candidate": 3098832,
+      "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified.",
+      "provisional_label": "constant_one_candidate",
+      "provisional_evidence": "All five ELF builds: slot 0x0C stores zero byte at a1+0x64 and IEEE float 1.0 bits at a1+0x68; slot 0x10 immediately returns."
+    },
+    {
+      "command_id": 19,
+      "constructor": 3098848,
+      "registration_call": 3121572,
+      "method_table_candidate": 5165632,
+      "handler_candidate": 3099040,
+      "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified.",
+      "provisional_label": "constant_zero_candidate",
+      "provisional_evidence": "All five ELF builds: slot 0x0C stores zero byte at a1+0x64 and zero word at a1+0x68; slot 0x10 immediately returns."
+    },
+    {
+      "command_id": 20,
+      "constructor": 3110800,
+      "registration_call": 3121624,
+      "script_usage_evidence": "Retail SPT corpus: 19 occurrences; at least 18 follow variable assignment and take a single float literal. Return semantics unresolved.",
+      "method_table_candidate": 5167168,
+      "handler_candidate": 3111120,
+      "native_candidate_evidence": "Rechecked EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0: constructor table pointer and slot 4; semantics unresolved."
+    },
+    {
+      "command_id": 21,
+      "constructor": 3111136,
+      "registration_call": 3121676,
+      "script_usage_evidence": "Retail SPT corpus: both occurrences follow command 6 and colon, with a single string literal in parentheses. Runtime effect unresolved.",
+      "method_table_candidate": 5167136,
+      "handler_candidate": 3111296,
+      "native_candidate_evidence": "Rechecked EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0: constructor table pointer and slot 4; semantics unresolved."
+    },
+    {
+      "command_id": 22,
+      "constructor": 3111392,
+      "registration_call": 3121728
+    },
+    {
+      "command_id": 23,
+      "constructor": 3115984,
+      "registration_call": 3121780,
+      "method_table_candidate": 5167680,
+      "handler_candidate": 3116144,
+      "native_candidate_evidence": "Rechecked EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0: constructor table pointer and slot 4; semantics unresolved.",
+      "native_reader_candidate_evidence": "Initial linear JAL sites share targets 0x2E3CA0, 0x2E3800, 0x2E3CA0, 0x2E28B0, then diverge to 0x2E0EB0. Static sequence only; function extent and runtime semantics not established.",
+      "provisional_label": "boolean_noop_candidate",
+      "provisional_evidence": "EU beta hash-gated byte inspection: handler 0x2F8C70 parses parentheses and byte comparison output, resolves object via 0x2E28B0, then calls 0x2E0EB0, which is jr ra with nop delay slot. Only final callee is a no-op; argument evaluation and object resolution may have effects. Other builds unverified.",
+      "native_object_evidence": "EU beta SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0: helper 0x2E28B0 checks gp-0x2100 initialization byte, initializes static storage at 0x5D1880 and returns that fixed address at 0x2E2938-0x2E2944. Not a per-script object lookup. Command 25 handler passes returned v0 as a0 and parsed stack byte as a1. Toggle callee uses separate global pointer gp-0x0E70 for downstream calls; object class unresolved.",
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F8CA4",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 24,
+      "constructor": 3116240,
+      "registration_call": 3121832,
+      "script_usage_evidence": "Retail SPT corpus: all 21 occurrences begin conditions after command 12 or 14; first argument is a string variable (20) or string literal (1), followed by comma. Predicate semantics unresolved.",
+      "method_table_candidate": 5167648,
+      "handler_candidate": 3116576,
+      "native_candidate_evidence": "Rechecked EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0: constructor table pointer and slot 4; semantics unresolved."
+    },
+    {
+      "command_id": 25,
+      "constructor": 3099056,
+      "registration_call": 3121884,
+      "method_table_candidate": 5166400,
+      "handler_candidate": 3099216,
+      "native_candidate_evidence": "Rechecked EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0: constructor table pointer and slot 4; semantics unresolved.",
+      "native_reader_candidate_evidence": "Initial linear JAL sites share targets 0x2E3CA0, 0x2E3800, 0x2E3CA0, 0x2E28B0, then diverge to 0x2E02B0. Static sequence only; function extent and runtime semantics not established.",
+      "provisional_label": "set_global_flag_bit0_candidate",
+      "provisional_evidence": "EU beta hash-verified static bytes: 0x2E02B0 sets or clears bit 0 of static object at 0x5D1880; calls 0x2D4B50 on set, 0x2D4BA0 and 0x2B3130 on clear, using fields of separate gp-relative global pointer. Functional purpose unresolved.",
+      "native_object_evidence": "EU beta SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0: helper 0x2E28B0 checks gp-0x2100 initialization byte, initializes static storage at 0x5D1880 and returns that fixed address at 0x2E2938-0x2E2944. Not a per-script object lookup. Command 25 handler passes returned v0 as a0 and parsed stack byte as a1. Toggle callee uses separate global pointer gp-0x0E70 for downstream calls; object class unresolved.",
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F4A84",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "semantic_hypothesis": "set_camera_control",
+      "semantic_confidence": "medium",
+      "semantic_script_evidence": "Paired one/zero calls at entry 1/3 in camera-like sequences.",
+      "semantic_scope": "Qualitative hypothesis from supplied script examples; not independently validated across builds."
+    },
+    {
+      "command_id": 26,
+      "constructor": 3099312,
+      "registration_call": 3121936,
+      "method_table_candidate": 5166368,
+      "handler_candidate": 3099616,
+      "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified.",
+      "provisional_evidence": "All five ELF builds: slot 0x10 loads vtable from a0, loads pointer at table+0x0C and tail-jumps through t9. Slot 0x0C begins specialised routine. Runtime meaning unresolved. Prior cross-build research associates T/L selectors with motion state fields; other selectors and object ownership remain unresolved.",
+      "provisional_label": "is_motion_active_candidate"
+    },
+    {
+      "command_id": 27,
+      "constructor": 3099632,
+      "registration_call": 3121988,
+      "provisional_label": "start_t_motion_candidate",
+      "provisional_evidence": "Local cross-build operand scan records a string and four numeric expressions and a reachable T setup wrapper; operand ordering and ownership remain provisional.",
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F4D28",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "semantic_hypothesis": "set_camera_position",
+      "semantic_confidence": "medium",
+      "semantic_script_evidence": "Selector and three coordinates plus duration; paired with command 30.",
+      "semantic_scope": "Qualitative hypothesis from supplied script examples; not independently validated across builds."
+    },
+    {
+      "command_id": 28,
+      "constructor": 3100016,
+      "registration_call": 3122040,
+      "script_usage_evidence": "Retail SPT corpus: all 146 occurrences follow a closing parenthesis preceded by a float token; own argument list starts with a float literal and comma. Runtime effect unresolved.",
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F4E68",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "native_dispatch_candidate": {
+        "wrapper": 3016912,
+        "target": 2826768,
+        "evidence": "EU beta reference SHA256 verified; wrapper loads pointer at gp-0x0E70, loads a0 from pointer+0x8C, skips direct JAL when a0 is null. Static instructions only; target semantics unresolved."
+      },
+      "provisional_label": "set_mode16_parameters_candidate",
+      "provisional_evidence": "EU beta reference ELF SHA256 verified by local byte inspection. 0x2B2210 stores a1 at object+0x420, f12 at +0x41C, byte 16 at +0x418; conditional floating-point processing follows. Native destination evidence only; script operand order, object purpose and other builds unverified.",
+      "semantic_hypothesis": "set_camera_fov",
+      "semantic_confidence": "medium",
+      "semantic_script_evidence": "Repeated value 30 and matching transition duration in camera-like sequences.",
+      "semantic_scope": "Qualitative hypothesis from supplied script examples; not independently validated across builds."
+    },
+    {
+      "command_id": 29,
+      "constructor": 3100320,
+      "registration_call": 3122092,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F4F98",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "native_dispatch_candidate": {
+        "wrapper": 3016960,
+        "target": 2826976,
+        "evidence": "EU beta reference SHA256 verified; wrapper loads pointer at gp-0x0E70, loads a0 from pointer+0x8C, skips direct JAL when a0 is null. Static instructions only; target semantics unresolved."
+      },
+      "provisional_label": "set_mode9_parameters_candidate",
+      "provisional_evidence": "EU beta reference ELF SHA256 verified by local byte inspection. 0x2B22E0 stores a1 at +0x438, f12 at +0x434, byte 9 at +0x430; conditional floating-point processing follows. Native destination evidence only; script operand order, object purpose and other builds unverified."
+    },
+    {
+      "command_id": 30,
+      "constructor": 3100624,
+      "registration_call": 3122144,
+      "provisional_label": "start_l_motion_candidate",
+      "provisional_evidence": "Local cross-build operand scan records a string and four numeric expressions and a reachable L setup wrapper; operand ordering and ownership remain provisional.",
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F5108",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "semantic_hypothesis": "set_camera_target",
+      "semantic_confidence": "medium",
+      "semantic_script_evidence": "Selector and three coordinates plus duration; target often remains fixed while command 27 changes.",
+      "semantic_scope": "Qualitative hypothesis from supplied script examples; not independently validated across builds."
+    },
+    {
+      "command_id": 31,
+      "constructor": 3101008,
+      "registration_call": 3122196,
+      "provisional_label": "init_motion_sequence_candidate",
+      "provisional_evidence": "Prior wrapper-trace hypothesis associates this command with sequence initialization. Downstream evaluator claims require independent reproduction; script semantics and ownership remain unresolved.",
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F5240",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 32,
+      "constructor": 3101296,
+      "registration_call": 3122248,
+      "provisional_label": "append_motion_keyframe_candidate",
+      "provisional_evidence": "Prior wrapper-trace hypothesis associates this command with appending sequence values. Native field interpretation requires independent reproduction; script operand order and ownership remain unresolved.",
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F5390",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 33,
+      "constructor": 3101632,
+      "registration_call": 3122300,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F5494",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "native_dispatch_candidate": {
+        "wrapper": 3017232,
+        "target": 2827696,
+        "evidence": "EU beta reference SHA256 verified; wrapper loads pointer at gp-0x0E70, loads a0 from pointer+0x8C, skips direct JAL when a0 is null. Static instructions only; target semantics unresolved."
+      },
+      "provisional_label": "activate_sequence_mode3_candidate",
+      "provisional_evidence": "EU beta reference ELF SHA256 verified by local byte inspection. 0x2B25B0 calls 0x30B390 and 0x30B3D0 with object+0x2D4 and stored fields, then writes byte 3 at +0x2A4. Native destination evidence only; script operand order, object purpose and other builds unverified."
+    },
+    {
+      "command_id": 34,
+      "constructor": 3101888,
+      "registration_call": 3122352,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F55B0",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "method_table_candidate": 5166112,
+      "handler_candidate": 3102048,
+      "native_reader_sequence_candidate": [
+        3030720,
+        3027072
+      ],
+      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; constructor pointer pattern checked; raw JAL matches to anchored operand helpers within first 32 handler words, not a runtime signature. Empty sequence means no matching helper in window, not zero operands."
+    },
+    {
+      "command_id": 35,
+      "constructor": 3102176,
+      "registration_call": 3122404,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F5700",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "native_dispatch_candidate": {
+        "wrapper": 3017360,
+        "target": 2828176,
+        "evidence": "EU beta reference SHA256 verified; wrapper loads pointer at gp-0x0E70, loads a0 from pointer+0x8C, skips direct JAL when a0 is null. Static instructions only; target semantics unresolved."
+      },
+      "provisional_label": "append_four_float_values_candidate",
+      "provisional_evidence": "EU beta reference ELF SHA256 verified by local byte inspection. 0x2B2790 writes f12-f15 into four arrays at +0x380..0x38C using index +0x394; increments index only if next index is less than count +0x390. Native destination evidence only; script operand order, object purpose and other builds unverified."
+    },
+    {
+      "command_id": 36,
+      "constructor": 3102512,
+      "registration_call": 3122456,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F5804",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "native_dispatch_candidate": {
+        "wrapper": 3017408,
+        "target": 2828304,
+        "evidence": "EU beta reference SHA256 verified; wrapper loads pointer at gp-0x0E70, loads a0 from pointer+0x8C, skips direct JAL when a0 is null. Static instructions only; target semantics unresolved."
+      },
+      "provisional_label": "activate_sequence_mode7_candidate",
+      "provisional_evidence": "EU beta reference ELF SHA256 verified by local byte inspection. 0x2B2810 calls same two helpers as command 33 with object+0x374 and stored fields, then writes byte 7 at +0x344. Native destination evidence only; script operand order, object purpose and other builds unverified."
+    },
+    {
+      "command_id": 37,
+      "constructor": 3104768,
+      "registration_call": 3122508,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F610C",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "method_table_candidate": 5166752,
+      "handler_candidate": 3104928,
+      "native_reader_sequence_candidate": [
+        3030720,
+        3027072,
+        3027072
+      ],
+      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; constructor pointer pattern checked; raw JAL matches to anchored operand helpers within first 32 handler words, not a runtime signature. Empty sequence means no matching helper in window, not zero operands.",
+      "semantic_hypothesis": "start_object_motion",
+      "semantic_confidence": "low",
+      "semantic_script_evidence": "String and numeric operands; possible pairing with command 38.",
+      "semantic_scope": "Qualitative hypothesis from supplied script examples; not independently validated across builds.",
+      "provisional_label": "start_object_motion_candidate",
+      "provisional_evidence": "String and numeric operands; possible pairing with command 38. Script usage hypothesis only."
+    },
+    {
+      "command_id": 38,
+      "constructor": 3105104,
+      "registration_call": 3122560,
+      "method_table_candidate": 5166720,
+      "handler_candidate": 3105408,
+      "native_reader_sequence_candidate": [],
+      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; constructor pointer pattern checked; raw JAL matches to anchored operand helpers within first 32 handler words, not a runtime signature. Empty sequence means no matching helper in window, not zero operands.",
+      "semantic_hypothesis": "is_object_motion_complete",
+      "semantic_confidence": "low",
+      "semantic_script_evidence": "String argument and comparison with command 18; relationship to command 37 unconfirmed.",
+      "semantic_scope": "Qualitative hypothesis from supplied script examples; not independently validated across builds.",
+      "provisional_label": "is_object_motion_complete_candidate",
+      "provisional_evidence": "String argument and comparison with command 18; relationship to command 37 unconfirmed. Script usage hypothesis only."
+    },
+    {
+      "command_id": 39,
+      "constructor": 3105424,
+      "registration_call": 3122612,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F63E0",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "method_table_candidate": 5166688,
+      "handler_candidate": 3105584,
+      "native_reader_sequence_candidate": [
+        3030720,
+        3030720,
+        3027072,
+        3027072,
+        3027072,
+        3027072
+      ],
+      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; complete straight-line handler through return inspected. Opening parenthesis, five commas, closing parenthesis; two string/reference readers and four float readers. Previous 32-word scan was incomplete.",
+      "native_dispatch_candidate": {
+        "target": 3019328,
+        "evidence": "Both destinations scan eight pointer entries at 0x494E50 using 0x191398; command 39 passes second reference to 0x2E1F50 and calls 0x2E0BD0 once in initial region; command 40 passes both references to 0x2E1F50 and calls 0x2E0BD0 twice in initial region. Functional semantics unresolved."
+      },
+      "reference_selector_evidence": {
+        "selectors": [
+          "M",
+          "E",
+          "MF",
+          "EF",
+          "1P",
+          "2P",
+          "1PF",
+          "2PF"
+        ],
+        "pointer_tables": {
+          "eu_beta": "0x494E50",
+          "eu_retail": "0x498260",
+          "jp": "0x495BE0",
+          "us": "0x497360"
+        },
+        "scope": "All four PS2 ELF files inspected directly: eight consecutive pointers to identical NUL-terminated strings in identical order. Command association from beta destination evidence only; selector semantics and other-build handler associations unresolved."
+      },
+      "script_usage_evidence": "Local spt.zip token scan: 3 calls in fgt/win03.spt and test_st.spt; all have two type-1 variable references followed by four numeric expressions, including a unary negative literal."
+    },
+    {
+      "command_id": 40,
+      "constructor": 3105824,
+      "registration_call": 3122664,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F6570",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "method_table_candidate": 5166656,
+      "handler_candidate": 3105984,
+      "native_reader_sequence_candidate": [
+        3030720,
+        3030720,
+        3027072,
+        3027072,
+        3027072,
+        3027072
+      ],
+      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; complete straight-line handler through return inspected. Opening parenthesis, five commas, closing parenthesis; two string/reference readers and four float readers. Previous 32-word scan was incomplete.",
+      "native_dispatch_candidate": {
+        "target": 3019984,
+        "evidence": "Both destinations scan eight pointer entries at 0x494E50 using 0x191398; command 39 passes second reference to 0x2E1F50 and calls 0x2E0BD0 once in initial region; command 40 passes both references to 0x2E1F50 and calls 0x2E0BD0 twice in initial region. Functional semantics unresolved."
+      },
+      "reference_selector_evidence": {
+        "selectors": [
+          "M",
+          "E",
+          "MF",
+          "EF",
+          "1P",
+          "2P",
+          "1PF",
+          "2PF"
+        ],
+        "pointer_tables": {
+          "eu_beta": "0x494E50",
+          "eu_retail": "0x498260",
+          "jp": "0x495BE0",
+          "us": "0x497360"
+        },
+        "scope": "All four PS2 ELF files inspected directly: eight consecutive pointers to identical NUL-terminated strings in identical order. Command association from beta destination evidence only; selector semantics and other-build handler associations unresolved."
+      },
+      "script_usage_evidence": "Local spt.zip token scan: 4 calls in stage_test.spt and test_st.spt; all have two string literals or type-1 variable references followed by four numeric expressions. Observed literal reference pairs (1P,C) and (2P,1P); C is outside the eight-entry native table, so that table is not an exhaustive argument whitelist. Runtime acceptance unverified.",
+      "semantic_hypothesis": "set_relative_position",
+      "semantic_confidence": "medium",
+      "semantic_script_evidence": "Two selectors and four numeric expressions; stage_test uses player selectors.",
+      "semantic_scope": "Qualitative hypothesis from supplied script examples; not independently validated across builds.",
+      "provisional_label": "set_relative_position_candidate",
+      "provisional_evidence": "Two selectors and four numeric expressions; stage_test uses player selectors. Script usage hypothesis only."
+    },
+    {
+      "command_id": 41,
+      "constructor": 3106224,
+      "registration_call": 3122716,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F6714",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "method_table_candidate": 5166624,
+      "handler_candidate": 3106384,
+      "native_reader_sequence_candidate": [
+        3030720,
+        3027072,
+        3030720,
+        3027072
+      ],
+      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; constructor pointer pattern checked; raw JAL matches to anchored operand helpers within first 32 handler words, not a runtime signature. Empty sequence means no matching helper in window, not zero operands."
+    },
+    {
+      "command_id": 42,
+      "constructor": 3106672,
+      "registration_call": 3122768,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F68A4",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "method_table_candidate": 5166592,
+      "handler_candidate": 3106832,
+      "native_reader_sequence_candidate": [
+        3030720,
+        3027072,
+        3027072,
+        3027072
+      ],
+      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; constructor pointer pattern checked; raw JAL matches to anchored operand helpers within first 32 handler words, not a runtime signature. Empty sequence means no matching helper in window, not zero operands."
+    },
+    {
+      "command_id": 43,
+      "constructor": 3116592,
+      "registration_call": 3122820,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F8F38",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 44,
+      "constructor": 3116912,
+      "registration_call": 3122872,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F9078",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 45,
+      "constructor": 3117232,
+      "registration_call": 3122924,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F91A0",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 46,
+      "constructor": 3117520,
+      "registration_call": 3122976
+    },
+    {
+      "command_id": 47,
+      "constructor": 3117840,
+      "registration_call": 3123028,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F93E4",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 48,
+      "constructor": 3118096,
+      "registration_call": 3123080,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F94E4",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 49,
+      "constructor": 3118352,
+      "registration_call": 3123132,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F95FC",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 50,
+      "constructor": 3113440,
+      "registration_call": 3123184,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F8338",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 51,
+      "constructor": 3113856,
+      "registration_call": 3123236,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F84C0",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 52,
+      "constructor": 3109568,
+      "registration_call": 3123288,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F73B0",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 53,
+      "constructor": 3109856,
+      "registration_call": 3123340
+    },
+    {
+      "command_id": 54,
+      "constructor": 3124944,
+      "registration_call": 3123392,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2FAFC0",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 55,
+      "constructor": 3125232,
+      "registration_call": 3123444
+    },
+    {
+      "command_id": 56,
+      "constructor": 3125520,
+      "registration_call": 3123496,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2FB1E8",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 57,
+      "constructor": 3125776,
+      "registration_call": 3123548,
+      "semantic_hypothesis": "get_frame_delta",
+      "semantic_confidence": "medium",
+      "semantic_script_evidence": "Zero-argument result added to a counter in player scripts.",
+      "semantic_scope": "Qualitative hypothesis from supplied script examples; not independently validated across builds.",
+      "provisional_label": "get_frame_delta_candidate",
+      "provisional_evidence": "Zero-argument result added to a counter in player scripts. Script usage hypothesis only."
+    },
+    {
+      "command_id": 58,
+      "constructor": 3107616,
+      "registration_call": 3123600,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F6BF4",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 59,
+      "constructor": 3110176,
+      "registration_call": 3123652,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F7628",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "semantic_hypothesis": "set_screen_fade",
+      "semantic_confidence": "low",
+      "semantic_script_evidence": "Observed B and O/I selectors with numeric operand; interpretation unverified.",
+      "semantic_scope": "Qualitative hypothesis from supplied script examples; not independently validated across builds.",
+      "provisional_label": "set_screen_fade_candidate",
+      "provisional_evidence": "Observed B and O/I selectors with numeric operand; interpretation unverified. Script usage hypothesis only."
+    },
+    {
+      "command_id": 60,
+      "constructor": 3110496,
+      "registration_call": 3123704
+    },
+    {
+      "command_id": 61,
+      "constructor": 3102768,
+      "registration_call": 3123756,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F5928",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "semantic_hypothesis": "set_camera_parameter_a",
+      "semantic_confidence": "medium",
+      "semantic_script_evidence": "Two numeric operands; paired with 27,30,28,62 using matching duration.",
+      "semantic_scope": "Qualitative hypothesis from supplied script examples; not independently validated across builds.",
+      "provisional_label": "set_camera_parameter_a_candidate",
+      "provisional_evidence": "Two numeric operands; paired with 27,30,28,62 using matching duration. Script usage hypothesis only."
+    },
+    {
+      "command_id": 62,
+      "constructor": 3103072,
+      "registration_call": 3123808,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F5A58",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "semantic_hypothesis": "set_camera_parameter_b",
+      "semantic_confidence": "medium",
+      "semantic_script_evidence": "Two numeric operands; paired with 27,30,61,28 using matching duration.",
+      "semantic_scope": "Qualitative hypothesis from supplied script examples; not independently validated across builds.",
+      "provisional_label": "set_camera_parameter_b_candidate",
+      "provisional_evidence": "Two numeric operands; paired with 27,30,61,28 using matching duration. Script usage hypothesis only."
+    },
+    {
+      "command_id": 63,
+      "constructor": 3103376,
+      "registration_call": 3123860,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F5B68",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 64,
+      "constructor": 3103648,
+      "registration_call": 3123912,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F5CC0",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 65,
+      "constructor": 3103984,
+      "registration_call": 3123964,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F5DB8",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 66,
+      "constructor": 3113200,
+      "registration_call": 3124016,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F81B8",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 67,
+      "constructor": 3114240,
+      "registration_call": 3124068,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F8624",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 68,
+      "constructor": 3107040,
+      "registration_call": 3124120,
+      "behavior": "set_face_and_hair_form",
+      "handler": 3107200,
+      "native": 3021296,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F69CC",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 69,
+      "constructor": 3107328,
+      "registration_call": 3124172,
+      "behavior": "start_character_facial_program",
+      "handler": 3107488,
+      "native": 3021808,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F6AEC",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 70,
+      "constructor": 3126032,
+      "registration_call": 3124224,
+      "semantic_hypothesis": "get_object_reference_a",
+      "semantic_confidence": "low",
+      "semantic_script_evidence": "Used in string-related expressions with command 18/19.",
+      "semantic_scope": "Qualitative hypothesis from supplied script examples; not independently validated across builds.",
+      "provisional_label": "get_object_reference_a_candidate",
+      "provisional_evidence": "Used in string-related expressions with command 18/19. Script usage hypothesis only."
+    },
+    {
+      "command_id": 71,
+      "constructor": 3107872,
+      "registration_call": 3124276,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F6D0C",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      },
+      "semantic_hypothesis": "set_object_flag",
+      "semantic_confidence": "low",
+      "semantic_script_evidence": "String variable and command 18/19 operands; effect unresolved.",
+      "semantic_scope": "Qualitative hypothesis from supplied script examples; not independently validated across builds.",
+      "provisional_label": "set_object_flag_candidate",
+      "provisional_evidence": "String variable and command 18/19 operands; effect unresolved. Script usage hypothesis only."
+    },
+    {
+      "command_id": 72,
+      "constructor": 3126320,
+      "registration_call": 3124328,
+      "semantic_hypothesis": "get_object_reference_b",
+      "semantic_confidence": "low",
+      "semantic_script_evidence": "Result assigned to string variable; command 18/19 argument observed.",
+      "semantic_scope": "Qualitative hypothesis from supplied script examples; not independently validated across builds.",
+      "provisional_label": "get_object_reference_b_candidate",
+      "provisional_evidence": "Result assigned to string variable; command 18/19 argument observed. Script usage hypothesis only."
+    },
+    {
+      "command_id": 73,
+      "constructor": 3108160,
+      "registration_call": 3124380,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F6E2C",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 74,
+      "constructor": 3118640,
+      "registration_call": 3124432
+    },
+    {
+      "command_id": 75,
+      "constructor": 3104224,
+      "registration_call": 3124484,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F5ED4",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    },
+    {
+      "command_id": 76,
+      "constructor": 3104528,
+      "registration_call": 3124540,
+      "shared_state_call_candidate": {
+        "target": "0x2E28B0",
+        "site": "0x2F5FD8",
+        "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
+      }
+    }
+  ]
 }

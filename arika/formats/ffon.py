@@ -202,13 +202,29 @@ def render_atlas(font: c_ffon_font, data: bytes, columns: int = 32,
 
 
 def _char_to_glyph_id(font: c_ffon_font, ch: str) -> int:
-    """Look up the 1-based glyph id for a single character (page 0 ASCII)."""
+    """Map ASCII and JIS X 0208 characters in the observed PS2 layout."""
     code = ord(ch)
     if 0x20 <= code <= 0x7E:
-        column = code - 0x20
-        slot = column  # page 0, ASCII row
-        if 0 <= slot < len(font.char_map):
-            return font.char_map[slot]
+        page, column = 0, code - 0x20
+    else:
+        try:
+            encoded = ch.encode("euc_jp")
+        except UnicodeError:
+            return 0
+        if len(encoded) != 2 or not all(0xA1 <= v <= 0xFE for v in encoded):
+            return 0
+        row, column = (v - 0xA0 for v in encoded)
+        if 1 <= row <= 6:
+            page = row
+        elif 16 <= row <= 48:
+            page = row - 9
+        else:
+            return 0
+        if font.flags & ARCADE_LETTERS:
+            return 0  # arcade Japanese layout not validated here
+    slot = page * font.columns_per_page + column
+    if 0 <= slot < len(font.char_map):
+        return font.char_map[slot]
     return 0
 
 
@@ -217,8 +233,7 @@ def render_text(font: c_ffon_font, data: bytes, text: str,
     """Render user text as glyphs in rows (RGB image).
 
     Newlines (``\\n`` and ``\\r\\n``) start a new row. When ``max_width`` is
-    given, each explicit line is word-wrapped so no row exceeds it. Only
-    page-0 ASCII characters (0x20-0x7E) have defined glyphs; unmapped
+    given, each explicit line is word-wrapped so no row exceeds it. ASCII and mapped PS2 Japanese characters are supported; unmapped
     characters are skipped. The em/en dash is replaced by a hyphen.
 
     Glyphs are trimmed to their content bounding box before placement so
