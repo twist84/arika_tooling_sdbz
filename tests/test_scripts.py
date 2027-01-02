@@ -132,5 +132,57 @@ class ScriptTests(unittest.TestCase):
             arika_scripts._registration_commands(Reader(), base, base+76*8, allocator)
 
 
+    def test_method_table_signed_low_and_slot_validation(self):
+        # Synthetic table: LUI + signed ADDIU yields a lower address.
+        address, table = 0x100000, 0x208000
+        constructor = [0] * 9
+        constructor[5] = 0x3c030021
+        constructor[7] = 0x24638000
+        constructor[8] = 0xae030000
+        targets = [0x101000 + i*4 for i in range(4)]
+        chunks = {address: struct.pack('<9I', *constructor),
+                  table: struct.pack('<8I', 0, 0, *targets, 0, 0)}
+        chunks.update({target: bytes(4) for target in targets})
+        class Reader:
+            def read(self, address, size):
+                return chunks[address][:size]
+        evidence = arika_scripts._constructor_method_table(Reader(), address)
+        self.assertEqual(evidence['table_address'], table)
+        self.assertEqual(evidence['handler_candidate'], targets[2])
+        self.assertEqual([m['slot_offset'] for m in evidence['methods']], [8, 12, 16, 20])
+        chunks[table] = struct.pack('<8I', 1, 0, *targets, 0, 0)
+        with self.assertRaises(ValueError):
+            arika_scripts._constructor_method_table(Reader(), address)
+
+    def test_symbol_check_scan_stops_at_branch(self):
+        base, helper = 0x100000, 0x200000
+        jal = (3 << 26) | (helper >> 2)
+        words = [jal, 0x24050028, 0x10000001, 0, jal, 0x24050029]
+        class Reader:
+            def read(self, address, size):
+                return struct.pack('<I', words[(address-base)//4])
+        checks = arika_scripts._entry_symbol_checks(Reader(), base, helper)
+        self.assertEqual(len(checks), 1)
+        self.assertEqual(checks[0]['symbol'], '(')
+        self.assertEqual(checks[0]['transfer'], 'call')
+
+    def test_symbol_check_scan_tail_jump_and_nonliteral_delay(self):
+        base, helper = 0x100000, 0x200000
+        jal = (3 << 26) | (helper >> 2)
+        jump = (2 << 26) | (helper >> 2)
+        words = [jal, 0, jump, 0x2405003a]
+        class Reader:
+            def read(self, address, size):
+                return struct.pack('<I', words[(address-base)//4])
+        checks = arika_scripts._entry_symbol_checks(Reader(), base, helper)
+        self.assertEqual(len(checks), 1)
+        self.assertEqual(checks[0]['symbol'], ':')
+        self.assertEqual(checks[0]['transfer'], 'tail_jump')
+
+    def test_handler_registry_rejects_unknown_executable(self):
+        with self.assertRaises(ValueError):
+            arika_scripts.handler_registry(b'unknown ELF')
+
+
 if __name__ == '__main__':
     unittest.main()

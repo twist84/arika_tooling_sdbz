@@ -67,7 +67,7 @@ def show_script(parent, path, data):
         if not name:
             return
         try:
-            candidate = scripts.registry(Path(name).read_bytes())
+            candidate = scripts.handler_registry(Path(name).read_bytes())
             commands = scripts.inspect_commands(doc, candidate)
         except (OSError, ValueError) as error:
             W.QMessageBox.warning(dialog, 'Registry unavailable', str(error))

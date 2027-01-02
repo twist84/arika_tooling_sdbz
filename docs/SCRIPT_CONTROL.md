@@ -71,6 +71,36 @@ were classified without unclosed or mismatched argument lists. One observed
 ID has two distinct syntactic arities. These are token-level observations,
 not proof of native parameter types, runtime behavior or control flow.
 
+
+### Native method table evidence
+
+```sh
+python -m arika.formats.scripts handlers path/to/executable handlers.json
+```
+
+For the four hash-verified PS2 executables, the registered constructors
+all initialize a method-table pointer with the same instruction pattern.
+Each build has 77 distinct tables. Four populated pointer slots show the
+same sharing pattern across builds: 3, 15, 77 and 77 distinct targets.
+The third populated slot (+0x10) agrees with both previously confirmed
+beta handlers. Other entries are exposed as candidate handlers, not
+confirmed behavior names.
+
+The existing cross-build address map identifies a parser helper whose
+reference code checks symbol-token type and requested value. Static
+inspection reports direct transfers to that helper with a literal symbol
+in the delay slot, only in the initial linear region of the candidate
+handler. Each PS2 build has the same sequence of 170 such checks across
+56 registered IDs (34 of the 52 IDs observed in PS2 scripts).
+This is partial syntax evidence: the scan stops at conditional branches,
+indirect transfers and returns, and does not infer native argument types,
+complete grammar, runtime behavior or execution order.
+
+Loading a matching PS2 ELF in the editor now includes this method and
+symbol-check evidence. No ELF bytes or executable instruction listings are
+exported by this analysis. The packaged beta fallback has no method-table
+data until an ELF is supplied. Arcade ELF support is still pending.
+
 ## Native facial slots
 
 The player asset loader at `0x1E8B98` resolves three indexed program pointers from the character ANI resource and stores them at loader offsets `0x5C`, `0x60`, and `0x64`. The player binding function at `0x1EB150` copies these to `player+0x7E4`, `player+0x7F0`, and `player+0x7FC`. Native voice event handlers pair them with voice handles as follows:

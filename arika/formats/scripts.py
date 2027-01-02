@@ -326,17 +326,97 @@ def registry(data):
     return dict(format='ARIKA_SPT_COMMANDS', elf_sha256=digest, commands=commands)
 
 
+# Existing cross-build address-map anchors for the symbol-token check helper.
+_SYMBOL_CHECK_BUILD = {
+    REFERENCE_SHA256: 0x2E3CA0,
+    '9fd07e1678978ae283471cb4d0ad6a9bf31e14f3bc69be6786498ae6a4c96d50': 0x2E5020,
+    '5673b96b70c848fe697621bf6801dfa8ff42c887ac09903f9ab722d6aab76423': 0x2E58A0,
+    '1b213a85a2c305dc0f893c007a502c93e0851d1bb7db6164f9e0b72adb074a16': 0x2E4C60,
+}
+
+
+def _constructor_method_table(reader, address):
+    """Recover only the validated LUI/ADDIU/store pointer pattern."""
+    words = struct.unpack('<9I', reader.read(address, 36))
+    require(words[5] >> 16 == 0x3C03 and words[7] >> 16 == 0x2463
+            and words[8] == 0xAE030000, 'unexpected constructor pointer pattern')
+    low, = struct.unpack('<h', struct.pack('<H', words[7] & 0xffff))
+    table = ((words[5] & 0xffff) << 16) + low
+    require(table > 0 and table % 4 == 0, 'unaligned method table')
+    slots = struct.unpack('<8I', reader.read(table, 32))
+    require(slots[:2] == (0, 0) and slots[6:] == (0, 0), 'unexpected method table layout')
+    for target in slots[2:6]:
+        require(target > 0 and target % 4 == 0, 'invalid method pointer')
+        reader.read(target, 4)
+    return {'table_address': table,
+            'methods': [{'slot_offset': 4*i, 'address': slots[i]} for i in range(2, 6)],
+            'handler_candidate': slots[4],
+            'handler_status': 'method slot evidence; execution semantics unverified'}
+
+
+def _entry_symbol_checks(reader, address, helper, max_words=64):
+    """Direct symbol-check calls in the initial linear region only.
+
+    Stop at branches, indirect transfers or returns. Only recognize literal
+    a1 in the delay slot of a direct call/jump to the anchored helper.
+    This is not a list of every required delimiter or a native signature.
+    """
+    checks = []
+    for i in range(max_words):
+        pc = address + i*4
+        word, = struct.unpack('<I', reader.read(pc, 4))
+        op = word >> 26
+        if op in (2, 3):
+            target = ((pc + 4) & 0xf0000000) | ((word & 0x3ffffff) * 4)
+            if target == helper:
+                delay, = struct.unpack('<I', reader.read(pc+4, 4))
+                if delay >> 16 == 0x2405:
+                    value, = struct.unpack('<h', struct.pack('<H', delay & 0xffff))
+                    checks.append({'call_address': pc, 'symbol_value': value,
+                                   'symbol': symbol_spelling(value),
+                                   'transfer': 'call' if op == 3 else 'tail_jump'})
+            if op == 2:
+                break
+        elif (op in (1, 4, 5, 6, 7, 0x14, 0x15, 0x16, 0x17)
+              or (op == 0 and word & 63 in (8, 9))
+              or (op in (0x10, 0x11, 0x12) and (word >> 21) & 31 == 8)):
+            break
+    return checks
+
+
+def handler_registry(data):
+    """Hash-gated native method evidence; does not execute the game."""
+    result = registry(data)
+    reader = c_elf_reader(data)
+    helper = _SYMBOL_CHECK_BUILD[result['elf_sha256']]
+    for command in result['commands']:
+        evidence = _constructor_method_table(reader, command['constructor'])
+        if 'handler' in command:
+            require(evidence['handler_candidate'] == command['handler'],
+                    'method slot disagrees with confirmed reference handler')
+            evidence['handler_status'] = 'verified reference handler'
+        evidence['entry_symbol_checks'] = _entry_symbol_checks(
+            reader, evidence['handler_candidate'], helper)
+        evidence['symbol_check_helper'] = helper
+        command['native_evidence'] = evidence
+    require(len({c['native_evidence']['table_address'] for c in result['commands']}) == 77,
+            'unexpected duplicate method tables')
+    return result
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__);s=p.add_subparsers(dest='command',required=True)
     q=s.add_parser('json');q.add_argument('input');q.add_argument('output')
     q=s.add_parser('import-json');q.add_argument('original');q.add_argument('edited');q.add_argument('output')
     q=s.add_parser('registry');q.add_argument('elf');q.add_argument('output')
+    q=s.add_parser('handlers');q.add_argument('elf');q.add_argument('output')
     args=p.parse_args()
     try:
         if args.command=='json':
             data=parse(Path(args.input).read_bytes());body=json.dumps(data,indent=2,ensure_ascii=False).encode();inputs=[args.input]
-        elif args.command=='registry':
-            body=json.dumps(registry(Path(args.elf).read_bytes()),indent=2).encode();inputs=[args.elf]
+        elif args.command in ('registry', 'handlers'):
+            scan = handler_registry if args.command == 'handlers' else registry
+            body=json.dumps(scan(Path(args.elf).read_bytes()),indent=2).encode();inputs=[args.elf]
         else:
             original=Path(args.original).read_bytes();edited=json.loads(Path(args.edited).read_text(encoding='utf-8'))
             require(edited['source_sha256']==hashlib.sha256(original).hexdigest(),'edited script belongs to another source')
@@ -374,6 +454,7 @@ def inspect_commands(document, registry_doc=None):
                                 else 'unknown',
                 'constructor_candidates': ['0x%08X' % ref['constructor']] if ref else [],
                 'reference_registration_call': ref.get('registration_call'),
+                'native_evidence': ref.get('native_evidence'),
                 'occurrences': [], 'extra_lengths': []})
             length = len(bytes.fromhex(token['extra_hex']))
             if length not in entry['extra_lengths']:
