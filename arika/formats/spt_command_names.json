@@ -139,12 +139,14 @@
     {
       "command_id": 20,
       "constructor": 3110800,
-      "registration_call": 3121624
+      "registration_call": 3121624,
+      "script_usage_evidence": "Retail SPT corpus: 19 occurrences; at least 18 follow variable assignment and take a single float literal. Return semantics unresolved."
     },
     {
       "command_id": 21,
       "constructor": 3111136,
-      "registration_call": 3121676
+      "registration_call": 3121676,
+      "script_usage_evidence": "Retail SPT corpus: both occurrences follow command 6 and colon, with a single string literal in parentheses. Runtime effect unresolved."
     },
     {
       "command_id": 22,
@@ -162,7 +164,8 @@
     {
       "command_id": 24,
       "constructor": 3116240,
-      "registration_call": 3121832
+      "registration_call": 3121832,
+      "script_usage_evidence": "Retail SPT corpus: all 21 occurrences begin conditions after command 12 or 14; first argument is a string variable (20) or string literal (1), followed by comma. Predicate semantics unresolved."
     },
     {
       "command_id": 25,
@@ -192,7 +195,8 @@
     {
       "command_id": 28,
       "constructor": 3100016,
-      "registration_call": 3122040
+      "registration_call": 3122040,
+      "script_usage_evidence": "Retail SPT corpus: all 146 occurrences follow a closing parenthesis preceded by a float token; own argument list starts with a float literal and comma. Runtime effect unresolved."
     },
     {
       "command_id": 29,
