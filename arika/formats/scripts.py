@@ -305,6 +305,26 @@ def decompile(data, command_names=None, *, diagnostics=False):
                      list(prog['entry_points']) == sorted(prog['entry_points']) and
                      all(markers.get(o, {}).get('command_id') == 6+i
                          for i, o in enumerate(prog['entry_points'])))
+        # A lifecycle boundary must not split a parenthesized expression
+        # or a nested block. Require the actual marker/colon token pair.
+        if canonical:
+            nesting = []
+            for n, token in enumerate(tokens):
+                if token['offset'] in entry_labels:
+                    if (nesting or n + 1 >= len(tokens) or
+                            tokens[n + 1]['type'] != 4 or
+                            tokens[n + 1]['payload'] != 58):
+                        canonical = False
+                        break
+                if token['type'] == 4:
+                    symbol = token['payload']
+                    if symbol in (40, 123):
+                        nesting.append(symbol)
+                    elif symbol in (41, 125):
+                        if not nesting or nesting.pop() != {41: 40, 125: 123}[symbol]:
+                            canonical = False
+                            break
+            canonical = canonical and not nesting
         if canonical and not diagnostics:
             import re
             sections = [[], [], [], []]
@@ -338,8 +358,12 @@ def decompile(data, command_names=None, *, diagnostics=False):
                 structured = [('struct program_%d' % prog['index'], []), ('{', [])]
                 structured.extend(fields)
                 for name, section_lines in zip(('initialize_proc', 'begin_proc', 'update_proc', 'end_proc'), sections):
-                    structured.extend([('', []), ('    void %s()' % name, section_lines[0][1]), ('    {', [])])
+                    if structured[-1][0] != '{':
+                        structured.append(('', []))
+                    structured.extend([('    void %s()' % name, section_lines[0][1]), ('    {', [])])
                     body = section_lines[1:]
+                    while body and not body[0][0].strip():
+                        body.pop(0)
                     while body and not body[-1][0].strip():
                         body.pop()
                     structured.extend(('    '+line if line.strip() else '', mapping) for line, mapping in body)
@@ -354,6 +378,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
             'entry_points': prog['entry_points'],
             'lines': lines,
             'line_offsets': offsets,
+            'source_layout': 'lifecycle_struct' if lines[0].startswith('struct ') else 'flat',
         })
 
     return result
