@@ -396,7 +396,8 @@ def apply_relocated_string_edits(original, edits, *, allow_forward_references=Fa
 
     Keys use original (program index, token offset). Until native reference
     encodings are independently verified, reject resizing any program with
-    command extra data or unknown type-5 tokens by default. The explicit\n    forward-reference option supports only validated command 12-14 layouts.
+    command extra data or unknown type-5 tokens by default. The explicit
+    forward-reference option supports only validated command 12-14 layouts.
     """
     doc = parse(original)
     index = {(p['index'], t['offset']): t for p in doc['programs']
@@ -405,7 +406,7 @@ def apply_relocated_string_edits(original, edits, *, allow_forward_references=Fa
     for key, value in edits.items():
         require(key in index and index[key]['type'] == 1,
                 'expected original string token location')
-        require(isinstance(value, str) and '\\0' not in value,
+        require(isinstance(value, str) and '\0' not in value,
                 'expected string without NUL')
         replacements[key] = value.encode('cp932', errors='strict')
     bodies = []
@@ -441,7 +442,7 @@ def apply_relocated_string_edits(original, edits, *, allow_forward_references=Fa
             if offset in changes:
                 raw = changes[offset]
                 code.extend(struct.pack('<BI', 1, len(raw)))
-                code.extend(raw + b'\\0')
+                code.extend(raw + b'\0')
             else:
                 start = p['file_offset'] + 28 + offset
                 code.extend(original[start:start + t['byte_length']])
