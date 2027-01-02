@@ -38,6 +38,7 @@ each rule is in one place.
 | Stages 3 and 4: the blow that sends both to the other area, and who may follow | `arika/stage/stage_areas.py`, which keeps the scenes | `areas.rs` |
 | Stage 12: how the planet rolls below the fighters | `arika/stage/planet.py`, which moves its parts | `planet.rs` |
 | What breaks on a stage: hit points, breaking spreads inside, the halves switch, reset | `arika/stage/native_stage_state_runtime.py`, which reads the stage and reports | `stage_state.rs` |
+| Which things stand in the training room | `arika/stage/crates.py` | `crates.rs` |
 | Menus, screens, boot, files, the scene editor | `arika/menu`, `arika/screens`, `arika/boot`, `arika/formats`, `arika/editor` | stay in Python |
 
 How a layer moves:

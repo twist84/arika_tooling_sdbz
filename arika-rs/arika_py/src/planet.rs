@@ -1,5 +1,6 @@
 //! `c_planet_rules`: how the planet of stage 12 rolls is in
-//! `arika_rules::planet`; the `c_planet` of Python moves its parts.
+//! `arika_rules::planet`; the `c_planet` of Python moves its parts. And which
+//! things stand in the training room, `arika_rules::crates`.
 use arika_rules::planet::{self, Planet};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
@@ -48,6 +49,16 @@ impl PyPlanet {
     }
 }
 
+/// 0x297030: the nodes of the training room that stand there, as the pause
+/// menu asks.
+#[pyfunction]
+fn crates(spread: i64, shape: usize, strength: usize) -> std::collections::BTreeSet<String> {
+    arika_rules::crates::crates(spread, shape, strength)
+        .into_iter()
+        .collect()
+}
+
 pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(crates, module)?)?;
     module.add_class::<PyPlanet>()
 }
