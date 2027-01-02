@@ -31,6 +31,7 @@ each rule is in one place.
 | Training: how health comes back, what the partner answers | `arika/fight/training.py` | `training.rs` |
 | Where the two begin, whose Start leaves a scene, pausing, what follows a match of a game, what a blow breaks or meets | `arika/fight/fight.py` | `bout.rs` |
 | The order of a frame of a match: scenes first, all stands still during a super, then the fighters, the stage and the rounds | `arika/fight/fight.py` | `turn.rs` |
+| How well somebody plays the game for one player, by which the computer fights | `arika/fight/game.py` | `rating.rs` |
 | Menus, screens, boot, files, the scene editor | `arika/menu`, `arika/screens`, `arika/boot`, `arika/formats`, `arika/editor` | stay in Python |
 
 How a layer moves:

@@ -14,6 +14,7 @@ mod matches;
 mod meeting;
 mod mover;
 mod pose;
+mod rating;
 mod rounds;
 mod scripts;
 mod shots;
@@ -37,6 +38,7 @@ fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     gauges::add(module)?;
     matches::add(module)?;
     turn::add(module)?;
+    rating::add(module)?;
     meeting::add(module)?;
     mover::add(module)?;
     pose::add(module)?;

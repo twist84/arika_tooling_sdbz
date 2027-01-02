@@ -26,6 +26,7 @@ pub mod matches;
 pub mod meeting;
 pub mod mover;
 pub mod pose;
+pub mod rating;
 pub mod reactions;
 pub mod rounds;
 pub mod script;
