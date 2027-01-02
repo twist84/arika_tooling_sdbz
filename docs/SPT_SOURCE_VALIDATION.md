@@ -16,3 +16,14 @@ Local uploaded branch snapshot, isolated Python harness with import placeholders
 - Total: 324 successful edits, zero errors.
 
 This is sampled same-size literal validation, not exhaustive operand coverage, structural relocation or runtime execution. All assets and edited binaries remained local/in memory.
+
+## Variable-length string relocation corpus audit
+
+Executed the uploaded branch's Python scripting implementation against the same 77 PS2 and 59 arcade files, with unrelated native imports stubbed as above. For each string token, independently attempted expansion to ASCII X bytes (original length + 3) and contraction to empty (skipping unchanged length), with experimental forward references enabled. Successful binary relocations were exported as readable symbolic source and guarded-compiled against the original; checked exact equality to binary relocation output, expected bytecode and bundle size deltas, and all four entry offsets.
+
+| Corpus | Attempts | Expansion | Contraction | Safety rejection | Unexpected failure |
+|---|---:|---:|---:|---:|---:|
+| PS2 | 1960 | 2 | 2 | 1956 | 0 |
+| Arcade | 1308 | 2 | 2 | 1304 | 0 |
+
+All 3260 rejections reported `relocation blocked by unresolved command extra data`. No successful edit exercised a command-extra-bearing program. These are expected conservative rejections, not successful relocation tests. Next investigate unresolved command payloads (especially command 15) before relaxing restrictions. No runtime behavior was tested; all assets and modified binaries remained local.
