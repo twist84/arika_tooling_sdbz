@@ -339,6 +339,7 @@ def show_script(parent, path, data):
         status = W.QLabel('Not validated.')
         form.addWidget(status)
         def invalidate():
+            source.setExtraSelections([])
             status.setText('Not validated. Export revalidates current source.')
         source.textChanged.connect(invalidate)
         forward.toggled.connect(invalidate)
@@ -402,8 +403,23 @@ def show_script(parent, path, data):
             try:
                 fn()
             except Exception as error:
-                status.setText('Operation failed.')
+                status.setText('Operation failed: ' + str(error))
+                source.setExtraSelections([])
+                match = re.match(r'line (\d+):', str(error))
+                if match:
+                    block = source.document().findBlockByNumber(int(match.group(1)) - 1)
+                    if block.isValid():
+                        cursor = G.QTextCursor(block)
+                        source.setTextCursor(cursor)
+                        source.centerCursor()
+                        selection = W.QTextEdit.ExtraSelection()
+                        selection.cursor = cursor
+                        selection.format.setBackground(source.palette().highlight())
+                        selection.format.setForeground(source.palette().highlightedText())
+                        selection.format.setProperty(G.QTextFormat.Property.FullWidthSelection, True)
+                        source.setExtraSelections([selection])
                 W.QMessageBox.warning(editor, 'Source operation failed', str(error))
+                source.setFocus()
         controls = W.QHBoxLayout()
         form.addLayout(controls)
         for title, fn in (
