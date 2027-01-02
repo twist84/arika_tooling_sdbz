@@ -95,158 +95,51 @@ def decompile(data, command_names=None):
     def cmd_name(cid):
         return CMD_NAMES.get(cid, 'cmd%d' % cid)
 
-    def extra_params(hexstr):
-        """Decode extra data bytes into readable parameters."""
-        if not hexstr:
-            return ''
-        bytes_val = bytes.fromhex(hexstr)
-        if len(bytes_val) >= 8:
-            # Show as four u16 values (animation/frame parameters)
-            u1 = struct.unpack('<H', bytes_val[0:2])[0]
-            u2 = struct.unpack('<H', bytes_val[2:4])[0]
-            u3 = struct.unpack('<H', bytes_val[4:6])[0]
-            u4 = struct.unpack('<H', bytes_val[6:8])[0]
-            return '%d,%d,%d,%d' % (u1, u2, u3, u4)
-        elif len(bytes_val) >= 4:
-            v = struct.unpack('<I', bytes_val[0:4])[0]
-            return str(v)
-        return hexstr
+    def render_token(token):
+        kind, value = token['type'], token['payload']
+        if kind == 0:
+            return float_str(value)
+        if kind == 1:
+            return json.dumps(token['text'], ensure_ascii=False)
+        if kind == 2:
+            name = cmd_name(token['command_id'])
+            extra = token['extra_hex']
+            return name + (' /* extra: ' + extra + ' */' if extra else '')
+        if kind == 3:
+            return var_str(token['variable_index'], token['variable_type'])
+        if kind == 4:
+            return sym_char(value)
+        return 'unknown5(0x%08X)' % value
 
     for prog in doc['programs']:
-        tokens = prog['tokens']
-        lines = []
+        lines, pending = [], []
         indent = 0
-        i = 0
 
-        while i < len(tokens):
-            tok = tokens[i]
-            t = tok['type']
+        def flush():
+            if pending:
+                lines.append(' ' * indent + ' '.join(pending))
+                pending.clear()
 
-            # ---------- SYMBOL ----------
-            if t == 4:
-                sv = tok['payload']
-                if sv == 123:  # {
-                    lines.append(' ' * indent + '{')
-                    indent += 2
-                elif sv == 125:  # }
+        depth = 0
+        for token in prog['tokens']:
+            kind, value = token['type'], token['payload']
+            if kind == 4 and value in (123, 125) and depth == 0:
+                flush()
+                if value == 125:
                     indent = max(0, indent - 2)
-                    lines.append(' ' * indent + '}')
-                elif sv in (58, 61, 40, 41, 44, 43, 45, 62, 60, 38):
-                    pass  # handled in context
-                else:
-                    lines.append(' ' * indent + '/* sym %s */' % sym_char(sv))
-                i += 1
+                lines.append(' ' * indent + chr(value))
+                if value == 123:
+                    indent += 2
                 continue
-
-            # ---------- COMMAND ----------
-            if t == 2:
-                cid = tok['command_id']
-                extra = tok.get('extra_hex', '')
-
-                # CMD id=0: variable declaration (followed by VAR)
-                if cid == 0 and i + 1 < len(tokens) and tokens[i+1]['type'] == 3:
-                    vt = tokens[i+1]['variable_type']
-                    vname = var_str(tokens[i+1]['variable_index'], vt)
-                    tname = 'float' if vt == 0 else 'string' if vt == 1 else 'type%d' % vt
-                    lines.append(' ' * indent + '%s %s' % (tname, vname))
-                    i += 2
-                    continue
-
-                # CMD id=2: string variable declaration
-                if cid == 2 and i + 1 < len(tokens) and tokens[i+1]['type'] == 3:
-                    vt = tokens[i+1]['variable_type']
-                    vname = var_str(tokens[i+1]['variable_index'], vt)
-                    lines.append(' ' * indent + 'string %s' % vname)
-                    i += 2
-                    continue
-
-                # CMD id=6/7/8: assignment target marker (followed by : + VAR)
-                if cid in (6, 7, 8) and i + 2 < len(tokens):
-                    if tokens[i+1]['type'] == 4 and tokens[i+1]['payload'] == 58 and tokens[i+2]['type'] == 3:
-                        vname = var_str(tokens[i+2]['variable_index'], tokens[i+2]['variable_type'])
-                        lines.append(' ' * indent + '%s :=' % vname)
-                        i += 3
-                        continue
-
-                # Regular command call: CMD id=X ( args )
-                # Only scan for arguments if next token is (
-                j = i + 1
-                args = []
-                if j < len(tokens) and tokens[j]['type'] == 4 and tokens[j]['payload'] == 40:
-                    j += 1
-                    while j < len(tokens):
-                        tj = tokens[j]['type']
-                        if tj == 4:
-                            sv = tokens[j]['payload']
-                            if sv == 40:  # (
-                                j += 1
-                                continue
-                            if sv in (41, 125):  # ) or }
-                                j += 1
-                                break
-                            if sv == 44:  # ,
-                                j += 1
-                                continue
-                            args.append(sym_char(sv))
-                            j += 1
-                            continue
-                        if tj == 0:  # FLOAT
-                            args.append(float_str(tokens[j]['payload']))
-                            j += 1
-                            continue
-                        if tj == 1:  # STRING
-                            args.append('"%s"' % tokens[j].get('text', ''))
-                            j += 1
-                            continue
-                        if tj == 3:  # VARIABLE
-                            args.append(var_str(tokens[j]['variable_index'], tokens[j]['variable_type']))
-                            j += 1
-                            continue
-                        break
-
-                extra_part = '(%s)' % extra_params(extra) if extra else ''
-                call_str = '%s%s(%s)' % (cmd_name(cid), extra_part, ', '.join(args))
-                lines.append(' ' * indent + call_str)
-                i = j
-                continue
-
-            # ---------- VARIABLE ----------
-            if t == 3:
-                vname = var_str(tok['variable_index'], tok['variable_type'])
-                # Check if followed by = (assignment)
-                if i + 1 < len(tokens) and tokens[i+1]['type'] == 4 and tokens[i+1]['payload'] == 61:
-                    j = i + 2
-                    rhs = []
-                    while j < len(tokens):
-                        tj = tokens[j]['type']
-                        if tj == 0:
-                            rhs.append(float_str(tokens[j]['payload']))
-                        elif tj == 3:
-                            # Another VAR starts a new assignment - stop RHS here
-                            break
-                        elif tj == 4:
-                            sv = tokens[j]['payload']
-                            if sv in (123, 125, 41):  # { } )
-                                break
-                            rhs.append(sym_char(sv))
-                        elif tj == 2:
-                            break
-                        else:
-                            break
-                        j += 1
-                    if rhs:
-                        lines.append(' ' * indent + '%s = %s' % (vname, ' '.join(rhs)))
-                    i = j
-                    continue
-                else:
-                    lines.append(' ' * indent + vname)
-                    i += 1
-                    continue
-
-            else:
-                i += 1
-                continue
-
+            if kind == 2 and depth == 0:
+                flush()
+            pending.append(render_token(token))
+            if kind == 4:
+                if value == 40:
+                    depth += 1
+                elif value == 41:
+                    depth = max(0, depth - 1)
+        flush()
         result['programs'].append({
             'index': prog['index'],
             'size': prog['size'],
