@@ -92,11 +92,10 @@ def decompile(data, command_names=None):
         return mantissa + (sep + exponent if sep else '') + 'f'
 
     def var_str(idx, vtype):
-        tname = 'f' if vtype == 0 else 's' if vtype == 1 else 't%d' % vtype
-        return 'v%d:%s' % (idx, tname)
+        return 'var_%d_%d' % (vtype, idx)
 
     def cmd_name(cid):
-        return CMD_NAMES.get(cid, 'cmd%d' % cid)
+        return CMD_NAMES.get(cid, 'command_%d' % cid)
 
     def render_token(token):
         kind, value = token['type'], token['payload']
@@ -120,7 +119,16 @@ def decompile(data, command_names=None):
 
         def flush():
             if pending:
-                lines.append(' ' * indent + ' '.join(pending))
+                # Join punctuation without altering quoted literal contents.
+                rendered = ''
+                previous = None
+                for part in pending:
+                    if rendered and part not in (')', ']', ',', ';') and previous not in ('(', '[') and not (
+                            part == '(' and previous and previous.isidentifier()):
+                        rendered += ' '
+                    rendered += part
+                    previous = part
+                lines.append(' ' * indent + rendered)
                 pending.clear()
 
         depth = 0
