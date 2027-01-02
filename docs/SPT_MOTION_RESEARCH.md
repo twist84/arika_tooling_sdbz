@@ -28,3 +28,16 @@ Local spt_motion_selector_context contains 354 records for command 27, 353 for 3
 ## Remaining verification
 
 Re-read secondary routines from hash-gated ELF inputs; resolve object identity and field writes, indirect transfers, argument ordering and duration units. Confirm semantics before promoting candidate labels to verified names. Relevant local tables include spt_motion_operand_scan, spt_motion_argument_words, spt_motion_selector_helper, spt_neighbor_target_words and spt_motion_selector_context.
+
+## Independent executable recheck
+
+All 20 stored wrapper instruction arrays matched the original hash-matched ELF bytes. PS2 wrappers load the object pointer at 0x8C; Arcade uses 0x88. The local database records 25 direct call destinations before the first return (including two for command 31 per build), with 32 instruction words per destination. SQLite quick_check returned ok.
+
+EU retail secondary routine observations (not yet semantic names):
+
+- 28 (0x2B34D0): stores a1 at object+0x420, f12 at +0x41C, byte 16 at +0x418; subsequent floating-point operations include constants 1.0 and 180.0.
+- 29 (0x2B35A0): stores a1 at +0x438, f12 at +0x434, byte 9 at +0x430; subsequent floating-point operations include 1.0 and 180.0.
+- 31 (0x2B36D0): loop of four iterations, stores returned pointers starting at +0x2E0, and stores a value at +0x2F0.
+- 32 (0x2B37F0): writes f12–f15 into four indexed arrays whose pointers are at +0x2E0, +0x2E4, +0x2E8, +0x2EC; increments index +0x2F4 subject to a comparison with +0x2F0.
+
+These are direct instruction observations, not proof of angle units, camera ownership, or full cross-build semantic equivalence. Local evidence tables: spt_neighbor_wrapper_recheck and spt_neighbor_secondary_words.
