@@ -157,7 +157,11 @@ class c_panel_tests(unittest.TestCase):
         self.assertEqual(called(('ply',)), 'Fighters')
         self.assertEqual(called(('ply', 'p01')), 'Goku')
         self.assertEqual(called(('stg', 's00')), 'Test ground')
-        self.assertEqual(called(('stg', 's03')), 'Stage 3')
+        self.assertEqual(called(('stg', 's03')), "Kami's Lookout")
+        self.assertEqual(called(('stg', 's01')), 'Wasteland')
+        self.assertEqual(called(('stg', 's08')), 'Wasteland at night')
+        self.assertEqual(called(('stg', 's12')), "King Kai's Planet")
+        self.assertEqual(called(('stg', 's99')), 'Stage 99')
         self.assertEqual(called(('dis', 'd01')), '')
         tops = [self.m_panel.m_tree.topLevelItem(index).text(0) for index in (
             range(self.m_panel.m_tree.topLevelItemCount()))]
