@@ -337,7 +337,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
             if safe and all(s and s[0][0] is None for s in sections):
                 structured = [('struct program_%d' % prog['index'], []), ('{', [])]
                 structured.extend(fields)
-                for name, section_lines in zip(('initialize_proc', 'start_proc', 'update_proc', 'end_proc'), sections):
+                for name, section_lines in zip(('initialize_proc', 'begin_proc', 'update_proc', 'end_proc'), sections):
                     structured.extend([('', []), ('    void %s()' % name, section_lines[0][1]), ('    {', [])])
                     body = section_lines[1:]
                     while body and not body[-1][0].strip():
