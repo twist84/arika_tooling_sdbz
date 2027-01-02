@@ -51,3 +51,9 @@ A particularly strong consumer candidate occurs at command 32's secondary target
 ## Sequence consumer downstream trace
 
 Re-read 128 bytes at each consumer address from the five SHA-256-matched ELF inputs. Direct JAL before return: EU beta 0x30B3D0, EU retail 0x30C830, Japan 0x30CF20, US 0x30C3C0, arcade 0x2CDF80. EU retail loads a1/a2/a3/t0/t1 from s0+0x2EC/0x2E0/0x2E4/0x2E8/0x2F0 respectively; the JAL delay slot sets a0=s0+0x2D4. After the call it stores byte 3 at s0+0x2A4, connecting this sequence consumer to the T-channel state field. This is not yet proof of camera ownership or XYZ/time ordering. Local table spt_sequence_consumer_trace retains raw words, ELF hashes and call addresses; SQLite quick_check returned ok.
+
+## Sequence builder native layout
+
+Read 64 words at each of the five downstream targets using SHA-256 matched ELF PT_LOAD mappings. All 58 non-address words match exactly across the five builds; the remaining six word positions contain relocated calls or global address materialization (indices 17,18,19,21,23,28, zero-based).
+
+EU retail 0x30C830: SLTI checks t1 < 3; the normal path computes (count-1)*80 bytes for an allocation call and stores count-1 at destination+4. Input arrays a2, a3, t0 supply three float components at offsets 0/4/8 of the first vector and 0x30/34/38 of the next vector; fourth components are 1.0. Array a1 supplies floats converted with CVT.W.S and MFC1 to integer words at record offsets 0x40 and 0x44. This supports a timed vector sequence candidate, but time units and interpolation algorithm are not established. Raw 256-byte windows and hashes retained locally in spt_sequence_native_words; SQLite quick_check returned ok.
