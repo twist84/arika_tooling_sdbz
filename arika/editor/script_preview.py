@@ -37,6 +37,21 @@ def show_script(parent, path, data):
     tabs.addTab(expressions, 'Structured expressions')
     tabs.addTab(evidence, 'Command / resource evidence')
     layout.addWidget(tabs)
+    def command_name(cid):
+        entry = next((c for c in commands['commands'] if c['command_id'] == cid), {})
+        if entry.get('label'):
+            return entry['label']
+        if entry.get('provisional_label'):
+            return entry['provisional_label'] + ' [provisional]'
+        return 'unknown'
+
+    def instruction_label(instruction):
+        label = instruction['label']
+        if label.startswith('COMMAND '):
+            cid = int(label.split()[1])
+            return label + ' | ' + command_name(cid)
+        return label
+
     def select(index):
         if index < 0:
             return
@@ -44,7 +59,7 @@ def show_script(parent, path, data):
         p = analysis['programs'][index]
         disassembly.setPlainText('\n'.join(
             '%08X  +%04X  %s  %s%s' % (t['file_offset'], t['offset'], t['bytes_hex'],
-            t['label'], ' ENTRY '+str(t['entry_indices']) if t['entry_indices'] else '')
+            instruction_label(t), ' ENTRY '+str(t['entry_indices']) if t['entry_indices'] else '')
             for t in p['instructions']))
         evidence.setPlainText(json.dumps({
             'structure': {k:v for k,v in p.items() if k != 'instructions'},
@@ -145,7 +160,7 @@ def show_script(parent, path, data):
             context = row['argument']
             label = '+%04X | %s | %d bytes' % (row['offset'], row['kind'], row['payload_bytes'])
             if context:
-                label += ' | command %d, argument %d' % (context['command_id'], context['position'])
+                label += ' | command %d (%s), argument %d' % (context['command_id'], command_name(context['command_id']), context['position'])
             choices.addItem(label)
         form.addWidget(choices)
         value = W.QLineEdit(editor)
