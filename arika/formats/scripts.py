@@ -362,6 +362,26 @@ def compile_source_edit(original, source, *, allow_forward_references=False):
         def layout(p):
             return [(t['offset'], t['byte_length'], t['type'],
                      t['payload'] if t['type'] == 2 else None) for t in p['tokens']]
+        # Preserve pre-existing unusual literals, but reject newly introduced
+        # invalid values even when supplied through raw token directives.
+        from collections import Counter
+        unchanged = Counter((t['type'], t['payload'], t.get('string_bytes_hex'))
+                            for t in old['tokens'] if t['type'] in (0, 1))
+        for t in new['tokens']:
+            if t['type'] not in (0, 1):
+                continue
+            key = (t['type'], t['payload'], t.get('string_bytes_hex'))
+            if unchanged[key]:
+                unchanged[key] -= 1
+                continue
+            if t['type'] == 0:
+                number = struct.unpack('<f', struct.pack('<I', t['payload']))[0]
+                require(math.isfinite(number), 'edited float must be finite')
+            else:
+                raw = bytes.fromhex(t['string_bytes_hex'])
+                decoded = raw[:-1].decode('cp932', errors='strict')
+                require(chr(0) not in decoded and decoded.encode('cp932') + bytes([0]) == raw,
+                        'edited string must be canonical CP932 without embedded NUL')
         if layout(old) != layout(new):
             if allow_forward_references and any(
                     t['type'] == 2 and t['extra_hex'] for t in old['tokens']):
@@ -390,6 +410,10 @@ def compile_source_edit(original, source, *, allow_forward_references=False):
                             for t in p['tokens']),
                         'structural edit blocked by opaque token or command payload')
         else:
+            if any(t['type'] == 5 or (t['type'] == 2 and t['extra_hex'])
+                   for t in old['tokens']):
+                require(old['entry_points'] == new['entry_points'],
+                        'entry point change blocked by opaque payload')
             for x, y in zip(old['tokens'], new['tokens']):
                 if x['type'] == 5:
                     require(x['payload'] == y['payload'], 'opaque token changed')
