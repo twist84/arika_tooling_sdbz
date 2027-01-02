@@ -467,6 +467,48 @@ class ReachableTransferTests(unittest.TestCase):
 
 
 class SourceCompilerTests(unittest.TestCase):
+    def test_guarded_source_rejects_invalid_raw_literals_and_opaque_entries(self):
+        original = fixture()
+        source = arika_scripts.export_source(original)
+        for replacement in ('token 1 00000003 81000000',
+                            'token 1 00000003 61006200'):
+            edited = source.replace('token 1 00000003 61626300', replacement)
+            self.assertNotEqual(edited, source)
+            with self.assertRaises(ValueError):
+                arika_scripts.compile_source_edit(original, edited)
+        lines = source.splitlines()
+        header = lines[1].split()
+        header[3] = '9'
+        lines[1] = ' '.join(header)
+        with self.assertRaisesRegex(ValueError, 'entry point change'):
+            arika_scripts.compile_source_edit(original, '\n'.join(lines))
+
+    def test_guarded_source_preserves_existing_nonfinite_float(self):
+        code = struct.pack('<BI', 0, 0x7fc01234)
+        body = struct.pack('<7I', 0, 0, len(code), 0, 0, 0, 0) + code
+        original = struct.pack('<II', 1, len(body)) + body
+        source = arika_scripts.export_source(original, readable=True)
+        self.assertEqual(arika_scripts.compile_source_edit(original, source), original)
+        with self.assertRaisesRegex(ValueError, 'edited float must be finite'):
+            arika_scripts.compile_source_edit(original, source.replace('7fc01234', '7f800000'))
+
+    def test_guarded_source_forward_string_relocation(self):
+        code = (struct.pack('<BIII', 2, (8 << 16) | 12, 20, 20) +
+                struct.pack('<BI', 1, 1) + b'a\0' +
+                struct.pack('<BI', 2, 10))
+        body = struct.pack('<7I', 0, 0, len(code), 0, 20, 20, len(code)) + code
+        original = struct.pack('<II', 1, len(body)) + body
+        source = arika_scripts.export_source(original, readable=True,
+                                             symbolic_entries=True, symbolic_branches=True)
+        edited = source.replace('string "a"', 'string "long"')
+        self.assertNotEqual(source, edited)
+        expected = arika_scripts.apply_relocated_string_edits(
+            original, {(0, 13): 'long'}, allow_forward_references=True)
+        self.assertEqual(arika_scripts.compile_source_edit(
+            original, edited, allow_forward_references=True), expected)
+        with self.assertRaises(ValueError):
+            arika_scripts.compile_source_edit(original, edited)
+
     def test_source_diagnostic_line_numbers(self):
         cases = [
             ('\nvariable 65536 0', 4, 'variable operand out of range'),
