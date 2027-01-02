@@ -207,3 +207,27 @@ python -m arika.formats.faces catalog ../dat_research/assets/ply face_catalog.js
 It records program indices, event timestamps, expressions, behaviors, and counts for every character ANI group. Groups 0 through 2 are labeled by their verified native slots. Further groups remain indexed without an inferred role. The catalog is decoded game data, so it is not included in the repository.
 
 For a coordinated body and face export when the ANI group/program is known, use `arika/formats/faces.py animate` with `--motion`, `--motion-index`, and the corresponding `--group` and `--program`. `--face-start` places the program start after export time zero. `timeline-animate` schedules several program starts while preserving the controller's random and phase state; see docs/FACES.md. Form switching is supported as a static export option (`--super-form`), while an exact gameplay form-switch timeline remains to be recovered from the native gameplay handlers.
+
+## Fixed-size literal editing
+
+In the script preview, choose a program and open **Edit literals...**.
+Select a literal by token offset; where available, the enclosing command ID
+and one-based syntactic argument position are displayed. Enter the new
+value, stage it, and export a separate SPT file. Only staged changes are
+exported; closing the dialog does not modify the loaded archive.
+
+Numeric literals accept decimal float32 values or exact eight-digit raw
+bit patterns prefixed with 0x. New non-finite values are rejected. Strings
+must encode strictly as CP932, preserve their encoded byte length, and
+contain no embedded NUL. Original unchanged bytes are retained.
+
+JSON imports now enforce the same default restrictions. Use the serialized
+payload or string_bytes_hex fields to edit JSON; display-only fields such
+as text and float_bits_hex are not serialized. For expert workflows the CLI
+has an explicit --allow-structural-edits flag to permit other same-extent
+token changes. Program headers, entry points, offsets, token boundaries and
+trailing bytes remain fixed even with that flag.
+
+These are binary-layout safeguards, not proof of in-game validity. No
+relocation, native parameter type inference or pseudocode compilation is
+performed.

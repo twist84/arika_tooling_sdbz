@@ -46,6 +46,61 @@ class ScriptTests(unittest.TestCase):
             arika_scripts.parse(source)
 
 
+    def test_literal_edit_safe_import_and_advanced_mode(self):
+        source = fixture()
+        doc = arika_scripts.parse(source)
+        self.assertEqual(arika_scripts.validate_edited_script(source, doc), source)
+        self.assertEqual(arika_scripts.apply_literal_edits(source, {(0, 0): 'xyz'}),
+                         source.replace(b'abc\0', b'xyz\0'))
+        doc['programs'][0]['tokens'][1]['extra_hex'] = '7a7a'
+        with self.assertRaises(ValueError):
+            arika_scripts.validate_edited_script(source, doc)
+        self.assertIn(b'zz', arika_scripts.validate_edited_script(source, doc, allow_structural=True))
+
+    def test_literal_edit_rejects_bad_strings_and_locations(self):
+        source = fixture()
+        for val in ('long', 'a\0b', '😀', 'ああ'):
+            with self.subTest(val=val), self.assertRaises(ValueError):
+                arika_scripts.apply_literal_edits(source, {(0, 0): val})
+        for key in ((0, 9), (1, 0), (0, 1)):
+            with self.assertRaises(ValueError):
+                arika_scripts.apply_literal_edits(source, {key: 'xyz'})
+        result = arika_scripts.apply_literal_edits(source, {(0, 0): 'あb'})
+        self.assertIn('あb'.encode('cp932') + b'\0', result)
+
+    def test_safe_import_disallows_header_trailer_and_type_changes(self):
+        source = fixture()
+        for field, value in (('reserved', 1), ('index', 2), ('file_offset', 9),
+                             ('entry_points', [9, 0, 0, 0])):
+            doc = arika_scripts.parse(source)
+            doc['programs'][0][field] = value
+            with self.assertRaises(ValueError):
+                arika_scripts.validate_edited_script(source, doc, allow_structural=True)
+        doc = arika_scripts.parse(source)
+        doc['trailing_hex'] = '00'
+        with self.assertRaises(ValueError):
+            arika_scripts.validate_edited_script(source, doc, allow_structural=True)
+        doc = arika_scripts.parse(source)
+        doc['programs'][0]['tokens'][2]['type'] = 5
+        with self.assertRaises(ValueError):
+            arika_scripts.validate_edited_script(source, doc)
+        arika_scripts.validate_edited_script(source, doc, allow_structural=True)
+
+    def test_float_literal_bits_and_syntactic_context(self):
+        code = b''.join(struct.pack('<BI', kind, value) for kind, value in
+                        ((2, 12), (4, 40), (0, 0x3f800000), (4, 41)))
+        body = struct.pack('<7I', 0, 0, len(code), 0, 0, 0, 0) + code
+        source = struct.pack('<II', 1, len(body)) + body
+        row, = arika_scripts.literal_entries(arika_scripts.parse(source), 0)
+        self.assertEqual(row['argument'], {'command_id': 12, 'position': 1})
+        self.assertEqual(row['offset'], 10)
+        for value, bits in (('-0.0', 0x80000000), ('0x3F000000', 0x3f000000)):
+            edited = arika_scripts.apply_literal_edits(source, {(0, 10): value})
+            self.assertEqual(arika_scripts.parse(edited)['programs'][0]['tokens'][2]['payload'], bits)
+        for value in ('inf', 'nan', '1e100', '0x7f800000', '0x12'):
+            with self.assertRaises(ValueError):
+                arika_scripts.apply_literal_edits(source, {(0, 10): value})
+
     def test_reference_registry_is_scoped_and_unknown_labels_stay_unknown(self):
         doc = arika_scripts.parse(fixture())
         evidence = arika_scripts.inspect_commands(doc)

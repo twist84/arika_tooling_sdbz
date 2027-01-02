@@ -97,6 +97,8 @@ def show_script(parent, path, data):
         name, _ = W.QFileDialog.getSaveFileName(dialog, 'Export script',
                                                Path(path).stem + suffix)
         if name:
+            if Path(name).resolve() == Path(path).resolve():
+                raise ValueError('Choose an output distinct from the source')
             Path(name).write_bytes(body)
     def guarded(fn):
         try:
@@ -119,16 +121,65 @@ def show_script(parent, path, data):
         if not name:
             return
         edited = json.loads(Path(name).read_text(encoding='utf-8'))
-        if edited.get('source_sha256') != doc['source_sha256']:
-            raise ValueError('JSON belongs to another source')
-        if len(edited['programs']) != len(doc['programs']):
-            raise ValueError('Program count changed')
-        for a, b in zip(doc['programs'], edited['programs']):
-            for field in ('size', 'entry_points', 'variable_count', 'bytecode_size'):
-                if a[field] != b[field]:
-                    raise ValueError('Program layout changed: ' + field)
-        save(scripts.rebuild(edited), '.spt')
+        save(scripts.validate_edited_script(data, edited), '.edited.spt')
     button('Import JSON / export SPT', lambda: guarded(import_json))
+    def edit_literals():
+        index = programs.currentIndex()
+        rows = scripts.literal_entries(doc, index)
+        if not rows:
+            W.QMessageBox.information(dialog, 'Edit literals', 'No literals in this program.')
+            return
+        editor = W.QDialog(dialog)
+        editor.setWindowTitle('Edit literals: program %d' % index)
+        form = W.QVBoxLayout(editor)
+        form.addWidget(W.QLabel('Fixed-size edits only. Argument context is syntactic, not a runtime type check.'))
+        choices = W.QComboBox(editor)
+        for row in rows:
+            context = row['argument']
+            label = '+%04X | %s | %d bytes' % (row['offset'], row['kind'], row['payload_bytes'])
+            if context:
+                label += ' | command %d, argument %d' % (context['command_id'], context['position'])
+            choices.addItem(label)
+        form.addWidget(choices)
+        value = W.QLineEdit(editor)
+        form.addWidget(value)
+        status = W.QLabel('No staged edits.')
+        form.addWidget(status)
+        staged = {}
+        def refresh(i):
+            row = rows[i]
+            value.setText(staged.get((index, row['offset']), row['value']))
+        choices.currentIndexChanged.connect(refresh)
+        refresh(0)
+        def stage():
+            row = rows[choices.currentIndex()]
+            key = (index, row['offset'])
+            proposal = dict(staged)
+            if value.text() == row['value']:
+                proposal.pop(key, None)
+            else:
+                proposal[key] = value.text()
+            scripts.apply_literal_edits(data, proposal)
+            staged.clear()
+            staged.update(proposal)
+            status.setText('%d staged edits. Only staged changes are exported.' % len(staged))
+        def run(fn):
+            try:
+                fn()
+            except Exception as error:
+                W.QMessageBox.warning(editor, 'Literal edit rejected', str(error))
+        controls = W.QHBoxLayout()
+        form.addLayout(controls)
+        for title, fn in (
+                ('Stage value', stage),
+                ('Export staged SPT', lambda: save(scripts.apply_literal_edits(data, staged), '.edited.spt')),
+                ('Close', editor.accept)):
+            control = W.QPushButton(title)
+            controls.addWidget(control)
+            control.clicked.connect(lambda checked=False, fn=fn: run(fn))
+        editor.resize(710, 200)
+        editor.exec()
+    button('Edit literals...', lambda: guarded(edit_literals))
     button('Close', dialog.accept)
     dialog.resize(1000, 700)
     dialog.exec()

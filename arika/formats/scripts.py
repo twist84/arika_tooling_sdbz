@@ -285,6 +285,112 @@ def rebuild(document):
     return result
 
 
+def validate_edited_script(original, edited, *, allow_structural=False):
+    """Rebuild an edited document without relocating tokens or program entries.
+
+    Default imports permit only same-extent literal changes. The advanced flag
+    permits other token payloads, but never layout or trailer modifications.
+    Display-only fields are not serialized.
+    """
+    before = parse(original)
+    require(edited.get('source_sha256') == before['source_sha256'],
+            'edited script belongs to another source')
+    require(len(before['programs']) == len(edited['programs']), 'program count changed')
+    fields = ('index', 'file_offset', 'size', 'reserved', 'variable_count',
+              'bytecode_size', 'entry_points')
+    require(bytes.fromhex(edited['trailing_hex']) == bytes.fromhex(before['trailing_hex']),
+            'trailing bytes changed')
+    for a, b in zip(before['programs'], edited['programs']):
+        for field in fields:
+            require(a[field] == b[field], 'program layout changed: ' + field)
+        require(len(a['tokens']) == len(b['tokens']), 'token count changed')
+        for x, y in zip(a['tokens'], b['tokens']):
+            for field in ('offset', 'byte_length'):
+                require(x[field] == y[field], 'token layout changed: ' + field)
+            if not allow_structural:
+                require(x['type'] == y['type'], 'token type changed')
+                if x['type'] == 0 and x['payload'] != y['payload']:
+                    value = struct.unpack('<f', struct.pack('<I', y['payload']))[0]
+                    require(math.isfinite(value), 'new float must be finite')
+                elif x['type'] == 1:
+                    raw = bytes.fromhex(y['string_bytes_hex'])
+                    require(x['payload'] == y['payload'], 'string payload length changed')
+                    if raw != bytes.fromhex(x['string_bytes_hex']):
+                        require(raw.endswith(b'\0') and b'\0' not in raw[:-1],
+                                'edited string contains an embedded NUL')
+                        raw[:-1].decode('cp932', errors='strict')
+                elif x['type'] not in (0, 1):
+                    require(x['payload'] == y['payload'], 'non-literal payload changed')
+                    if x['type'] == 2:
+                        require(bytes.fromhex(x['extra_hex']) == bytes.fromhex(y['extra_hex']),
+                                'command extra bytes changed')
+    result = rebuild(edited)
+    after = parse(result)
+    for a, b in zip(before['programs'], after['programs']):
+        require([(t['offset'], t['byte_length']) for t in a['tokens']] ==
+                [(t['offset'], t['byte_length']) for t in b['tokens']],
+                'rebuilt token boundaries changed')
+    return result
+
+
+def literal_entries(document, program_index):
+    """Describe editable literals and their innermost syntactic argument span."""
+    p = document['programs'][program_index]
+    syntax = command_arguments(document)
+    spans = []
+    for t in p['tokens']:
+        if t['type'] != 2:
+            continue
+        for i, arg in enumerate(syntax[(p['index'], t['offset'])]['arguments']):
+            if arg['start_offset'] is not None:
+                spans.append((arg['start_offset'], arg['end_offset'], t['command_id'], i + 1))
+    rows = []
+    for t in p['tokens']:
+        if t['type'] not in (0, 1):
+            continue
+        if t['type'] == 0:
+            value = struct.unpack('<f', struct.pack('<I', t['payload']))[0]
+            display = repr(value) if math.isfinite(value) else '0x%08X' % t['payload']
+            length = 4
+        else:
+            display = t['text']
+            length = t['payload']
+        matches = [s for s in spans if s[0] <= t['offset'] < s[1]]
+        context = min(matches, key=lambda s: s[1] - s[0]) if matches else None
+        rows.append({'offset': t['offset'], 'kind': 'float32' if t['type'] == 0 else 'CP932',
+                     'value': display, 'payload_bytes': length,
+                     'argument': {'command_id': context[2], 'position': context[3]} if context else None})
+    return rows
+
+
+def apply_literal_edits(original, edits):
+    """Apply a mapping of (program index, token offset) to literal text."""
+    doc = parse(original)
+    index = {(p['index'], t['offset']): t for p in doc['programs'] for t in p['tokens']}
+    for key, value in edits.items():
+        require(key in index, 'unknown literal location')
+        t = index[key]
+        require(t['type'] in (0, 1), 'selected token is not a literal')
+        require(isinstance(value, str), 'literal edit must be text')
+        if t['type'] == 0:
+            if value.lower().startswith('0x'):
+                require(len(value) == 10 and all(c in '0123456789abcdefABCDEF' for c in value[2:]),
+                        'float bit pattern must have eight hexadecimal digits')
+                bits = int(value, 16)
+            else:
+                try:
+                    bits = struct.unpack('<I', struct.pack('<f', float(value)))[0]
+                except (OverflowError, ValueError) as error:
+                    raise ValueError('invalid float32 literal') from error
+            t['payload'] = bits
+        else:
+            require('\0' not in value, 'edited string contains NUL')
+            raw = value.encode('cp932', errors='strict')
+            require(len(raw) == t['payload'], 'CP932 byte length must remain %d' % t['payload'])
+            t['string_bytes_hex'] = (raw + b'\0').hex()
+    return validate_edited_script(original, doc)
+
+
 # Hash-gated registration ranges. Addresses are virtual, not file offsets.
 # The four PS2 ranges have identical non-JAL words and registration order.
 ARCADE_ELF_SHA256 = '71056eb85d55cf522c1ad4a6da69433ba0065aef35a55e3556b20149e5b75648'
@@ -543,7 +649,7 @@ def compare_handler_evidence(left, right):
 def main():
     p=argparse.ArgumentParser(description=__doc__);s=p.add_subparsers(dest='command',required=True)
     q=s.add_parser('json');q.add_argument('input');q.add_argument('output')
-    q=s.add_parser('import-json');q.add_argument('original');q.add_argument('edited');q.add_argument('output')
+    q=s.add_parser('import-json');q.add_argument('original');q.add_argument('edited');q.add_argument('output');q.add_argument('--allow-structural-edits', action='store_true')
     q=s.add_parser('registry');q.add_argument('elf');q.add_argument('output')
     q=s.add_parser('handlers');q.add_argument('elf');q.add_argument('output')
     q=s.add_parser('compare-handlers');q.add_argument('left');q.add_argument('right');q.add_argument('output')
@@ -561,12 +667,8 @@ def main():
             inputs = [args.left, args.right]
         else:
             original=Path(args.original).read_bytes();edited=json.loads(Path(args.edited).read_text(encoding='utf-8'))
-            require(edited['source_sha256']==hashlib.sha256(original).hexdigest(),'edited script belongs to another source')
-            before=parse(original)
-            require(len(before['programs'])==len(edited['programs']),'program count changed')
-            for a,b in zip(before['programs'],edited['programs']):
-                require((a['size'],a['entry_points'],a['variable_count'])==(b['size'],b['entry_points'],b['variable_count']),'program layout changed')
-            body=rebuild(edited);inputs=[args.original,args.edited]
+            body=validate_edited_script(original, edited, allow_structural=args.allow_structural_edits)
+            inputs=[args.original,args.edited]
         write_output(args.output,body,inputs);print('Wrote '+args.output)
     except (ValueError,OSError,KeyError,TypeError,struct.error,zipfile.BadZipFile) as error:
         print('error: '+str(error),file=sys.stderr);return 1
