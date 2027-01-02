@@ -23,6 +23,7 @@ from arika.formats import ebz as arika_ebz
 from arika.formats import cht as arika_cht
 from arika.formats import stages as arika_stages
 from arika.formats import scripts as arika_spt
+from arika.editor.script_preview import SourceEdit, DecompiledHighlighter
 from arika.editor.webgpu import c_webgpu_renderer,DEFAULT_BACKGROUND,camera_matrix
 from arika.editor.gizmo import (gizmo_geometry,quaternion_from_axis_angle,quaternion_from_matrix,quaternion_inverse,
     quaternion_multiply,quaternion_to_euler)
@@ -1454,11 +1455,24 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         # --- Script Viewer dock ---
         self.m_script_list=W.QListWidget();self.m_script_list.setSelectionMode(W.QAbstractItemView.SelectionMode.SingleSelection)
         self.m_script_list.currentItemChanged.connect(self._script_selected)
-        self.m_script_text=W.QTextEdit();self.m_script_text.setReadOnly(True);self.m_script_text.setLineWrapMode(W.QTextEdit.LineWrapMode.NoWrap);self.m_script_text.setFont(G.QFont('Consolas',10))
-        self.m_script_decompile_cb=W.QCheckBox('Pseudocode');self.m_script_decompile_cb.setChecked(False);self.m_script_decompile_cb.stateChanged.connect(self._script_selected)
+        self.m_script_text=SourceEdit()
+        self.m_script_disassembly=SourceEdit()
+        for pane in (self.m_script_text,self.m_script_disassembly):
+            pane.setReadOnly(True)
+            pane.setLineWrapMode(W.QPlainTextEdit.LineWrapMode.NoWrap)
+            pane.setFont(G.QFont('Consolas',10))
+        self.m_script_highlighter=DecompiledHighlighter(self.m_script_text.document(),self.m_script_text.palette())
+        self.m_script_mode=W.QComboBox()
+        self.m_script_mode.addItems(['Pseudocode','Disassembly','Side by side'])
+        self.m_script_mode.currentIndexChanged.connect(self._script_selected)
         script_panel=W.QWidget();sp=W.QVBoxLayout(script_panel);sp.setContentsMargins(8,8,8,8);sp.setSpacing(6)
-        btnrow=W.QHBoxLayout();btnrow.addWidget(self.m_script_decompile_cb);btnrow.addStretch();sp.addLayout(btnrow)
-        script_split=W.QSplitter();script_split.addWidget(self.m_script_list);script_split.addWidget(self.m_script_text);script_split.setStretchFactor(1,3);script_split.setSizes([220,700]);sp.addWidget(script_split,1)
+        btnrow=W.QHBoxLayout();btnrow.addWidget(self.m_script_mode);btnrow.addStretch();sp.addLayout(btnrow)
+        panes=W.QSplitter()
+        panes.addWidget(self.m_script_text)
+        panes.addWidget(self.m_script_disassembly)
+        panes.setSizes([600,600])
+        self.m_script_disassembly.hide()
+        script_split=W.QSplitter();script_split.addWidget(self.m_script_list);script_split.addWidget(panes);script_split.setStretchFactor(1,3);script_split.setSizes([220,700]);sp.addWidget(script_split,1)
         self.m_views.addWidget(script_panel)
         # script state
         self.m_scripts={}   # name -> parsed SPT document
@@ -2789,6 +2803,7 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
     def _script_selected(self,current=None,previous=None):
         """Show token details for the selected script."""
         self.m_script_text.clear()
+        self.m_script_disassembly.clear()
         self.m_current_script=None
         self.m_current_token_path=None
         if not isinstance(current, W.QListWidgetItem):
@@ -2800,41 +2815,26 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         if not doc:
             return
         self.m_current_script=name
-        if self.m_script_decompile_cb.isChecked():
-            # Show decompiled pseudocode
+        mode=self.m_script_mode.currentIndex()
+        self.m_script_text.setVisible(mode != 1)
+        self.m_script_disassembly.setVisible(mode != 0)
+        if mode != 1:
             try:
-                pseudo=arika_spt.decompile(Path(name).read_bytes() if Path(name).is_file() else self.m_virtual_files.get(name,b''))
-            except Exception:
-                # Try reading from virtual files
-                data=self.m_virtual_files.get(name,b'') if self.m_virtual_files else b''
-                try:
-                    pseudo=arika_spt.decompile(data)
-                except Exception as e2:
-                    self.m_script_text.setPlainText('Decompile error: %s'%e2)
-                    return
-            lines=['Script: %s'%name,'Pseudocode decompilation']
-            lines.append('')
-            for p in pseudo.get('programs',[]):
-                lines.append('// Program %d (vars=%d, entries=%s)'%(
-                    p['index'],p['variable_count'],p['entry_points']))
-                for line in p['lines']:
-                    lines.append(line)
-                lines.append('')
-            self.m_script_text.setPlainText('\n'.join(lines))
-        else:
-            # Show raw tokens
-            lines=['Script: %s'%name,'Format: %s'%doc.get('format','ARIKA_SPT'),'Programs: %d'%len(doc.get('programs',[]))]
-            lines.append('')
-            for p in doc.get('programs',[]):
-                lines.append('Program %d:'%p['index'])
-                lines.append('  size=%d  reserved=%d  vars=%d  bytecode_size=%d  entry_points=%s'%(
-                    p['size'],p['reserved'],p['variable_count'],p['bytecode_size'],p['entry_points']))
-                lines.append('  Tokens (%d):'%len(p.get('tokens',[])))
-                for ti,tok in enumerate(p.get('tokens',[])):
-                    desc=self._token_desc(tok)
-                    lines.append('    [%d] off=0x%04X type=%d %s'%(ti,tok['offset'],tok['type'],desc))
-                lines.append('')
-            self.m_script_text.setPlainText('\n'.join(lines))
+                data=Path(name).read_bytes() if Path(name).is_file() else (self.m_virtual_files or {}).get(name,b'')
+                pseudo=arika_spt.decompile(data)
+                self.m_script_text.setPlainText('\n\n'.join(
+                    '\n'.join(p['lines']) for p in pseudo['programs']))
+            except Exception as error:
+                self.m_script_text.setPlainText('Decompile error: %s'%error)
+        if mode != 0:
+            try:
+                analysis=arika_spt.disassemble(doc)
+                self.m_script_disassembly.setPlainText('\n\n'.join(
+                    'Program %d:\n'%p['index']+'\n'.join(
+                        '%08X  +%04X  %s  %s'%(t['file_offset'],t['offset'],t['bytes_hex'],t['label'])
+                        for t in p['instructions']) for p in analysis['programs']))
+            except Exception as error:
+                self.m_script_disassembly.setPlainText('Disassembly error: %s'%error)
 
     def _token_desc(self,tok):
         t=tok['type']
