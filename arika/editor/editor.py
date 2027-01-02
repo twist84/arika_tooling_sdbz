@@ -2834,7 +2834,8 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
             try:
                 data=Path(name).read_bytes() if Path(name).is_file() else (self.m_virtual_files or {}).get(name,b'')
                 names={}
-                research=[]
+                research={}
+                self.m_script_text.research_tooltips={}
                 self.m_script_text.setToolTip('')
                 if self.m_script_names.isChecked():
                     for command in arika_spt.inspect_commands(doc)['commands']:
@@ -2846,9 +2847,9 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
                                 continue
                             names[cid]=clean
                             evidence=command.get('provisional_evidence') or 'Reference-build behavior; selected script build not verified.'
-                            research.append('%s — command_%d\n%s'%(clean,cid,evidence))
-                if research:
-                    self.m_script_text.setToolTip('Reference research names (not verified for this script build):\n\n'+'\n\n'.join(research))
+                            import textwrap
+                            research[clean]='%s — command_%d\nReference research (provisional for this build)\n%s'%(clean,cid,textwrap.fill(evidence,width=72))
+                self.m_script_text.research_tooltips=research
                 pseudo=arika_spt.decompile(data, command_names=names)
                 for n,p in enumerate(pseudo['programs']):
                     if n:
