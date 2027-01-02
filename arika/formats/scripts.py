@@ -166,20 +166,38 @@ def decompile(data, command_names=None):
     return result
 
 
-def export_source(data, *, symbolic_entries=False):
-    """Export lossless token assembly, independent of heuristic pseudocode."""
+def export_source(data, *, symbolic_entries=False, symbolic_branches=False):
+    """Export lossless token assembly; branch labels are experimental."""
     doc = parse(data)
     lines = ['SPT1']
     for p in doc['programs']:
-        labels = {offset: 'L%08x' % offset for offset in p['entry_points']} if symbolic_entries else {}
-        entries = ['@' + labels[v] if v in labels else str(v) for v in p['entry_points']]
+        offsets = set(p['entry_points']) if symbolic_entries else set()
+        branches = {}
+        if symbolic_branches:
+            commands = {t['offset'] for t in p['tokens'] if t['type'] == 2}
+            for t in p['tokens']:
+                if t['type'] != 2 or t['command_id'] not in (12, 13, 14):
+                    continue
+                raw = bytes.fromhex(t['extra_hex'])
+                if len(raw) != 8:
+                    continue
+                targets = struct.unpack('<2I', raw)
+                if all(v > t['offset'] and v in commands for v in targets):
+                    branches[t['offset']] = targets
+                    offsets.update(targets)
+        labels = {offset: 'L%08x' % offset for offset in offsets}
+        entries = ['@' + labels[v] if symbolic_entries else str(v) for v in p['entry_points']]
         lines.append('program ' + ' '.join(
             [str(p['reserved']), str(p['variable_count']), *entries]))
         for t in p['tokens']:
             if t['offset'] in labels:
                 lines.append('label ' + labels[t['offset']])
-            raw = t.get('string_bytes_hex', t.get('extra_hex', ''))
-            lines.append('token %d %08x %s' % (t['type'], t['payload'], raw or '-'))
+            if t['offset'] in branches:
+                lines.append('branch %d %s' % (t['command_id'], ' '.join(
+                    '@' + labels[v] for v in branches[t['offset']])))
+            else:
+                raw = t.get('string_bytes_hex', t.get('extra_hex', ''))
+                lines.append('token %d %08x %s' % (t['type'], t['payload'], raw or '-'))
         if p['bytecode_size'] in labels:
             lines.append('label ' + labels[p['bytecode_size']])
         lines.append('end')
