@@ -102,25 +102,38 @@ class SourceHighlighter(G.QSyntaxHighlighter):
 
 
 class DecompiledHighlighter(G.QSyntaxHighlighter):
-    """Highlight reconstructed C-style source without asserting native types."""
+    """Highlight reconstructed C++-style source without asserting native types."""
     def __init__(self, document, palette):
         super().__init__(document)
         self.rules = []
-        for pattern, color, bold in (
-                (r'\b(?:void|float|string|type2|if|else|return)\b', palette.highlight().color(), True),
-                (r'\b(?:\d+(?:\.\d*)?(?:e[+-]?\d+)?f|0x[0-9a-fA-F]+)\b', palette.link().color(), False),
-                (r'"(?:\\.|[^"\\])*"', palette.link().color(), False),
-                (r'//.*|/\*.*?\*/', palette.placeholderText().color(), False)):
+        # A single lexical pass prevents comment and keyword patterns from
+        # recoloring quoted script literals (including paths containing //).
+        patterns = (
+            ('comment', r'//.*|/\*.*?\*/', palette.placeholderText().color(), False),
+            ('string', r'"(?:\\.|[^"\\])*"', palette.link().color(), False),
+            ('keyword', r'\b(?:struct|void|float|string|type2|if|else|return)\b', palette.highlight().color(), True),
+            ('program', r'\bprogram_\d+\b', palette.highlight().color(), True),
+            ('lifecycle', r'\b(?:initialize|begin|update|end)_proc\b(?=\s*\()', palette.highlight().color(), True),
+            ('variable', r'\bvar_\d+_\d+\b', palette.text().color(), True),
+            ('number', r'\b(?:\d+(?:\.\d*)?(?:[eE][+-]?\d+)?f|0x[0-9a-fA-F]+)\b', palette.link().color(), False),
+            ('call', r'\b[a-z_][a-z0-9_]*\b(?=\s*\()', palette.link().color(), False),
+        )
+        self.formats = {}
+        for name, pattern, color, bold in patterns:
             fmt = G.QTextCharFormat()
             fmt.setForeground(color)
             if bold:
                 fmt.setFontWeight(G.QFont.Weight.Bold)
-            self.rules.append((re.compile(pattern), fmt))
+            self.formats[name] = fmt
+        self.lexical_pattern = re.compile('|'.join(
+            '(?P<%s>%s)' % (name, pattern) for name, pattern, _, _ in patterns))
 
     def highlightBlock(self, text):
-        for pattern, fmt in self.rules:
-            for match in pattern.finditer(text):
-                self.setFormat(match.start(), len(match.group()), fmt)
+        for match in self.lexical_pattern.finditer(text):
+            # Qt positions are UTF-16 code units, not Python code points.
+            start = len(text[:match.start()].encode('utf-16-le', errors='surrogatepass')) // 2
+            length = len(match.group().encode('utf-16-le', errors='surrogatepass')) // 2
+            self.setFormat(start, length, self.formats[match.lastgroup])
 
 
 def show_script(parent, path, data):
