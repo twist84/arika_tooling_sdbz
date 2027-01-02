@@ -72,3 +72,15 @@ def pose(icon, time):
         weights[0] = 1.
     return [tuple(sum(w * p[i] for w, p in zip(weights, vertex))
                   for i in range(3)) for vertex in icon.vertices]
+
+
+def texture_rgba(icon):
+    """Decode the uncompressed 128x128 PS2 RGB555 texture (type 7)."""
+    if icon.texture_type != 7 or len(icon.texture) != 32768:
+        raise ValueError('Unsupported icon texture format')
+    rgba = bytearray()
+    for (pixel,) in struct.iter_unpack('<H', icon.texture):
+        rgba.extend(((pixel & 31) * 255 // 31,
+                     ((pixel >> 5) & 31) * 255 // 31,
+                     ((pixel >> 10) & 31) * 255 // 31, 255))
+    return bytes(rgba)
