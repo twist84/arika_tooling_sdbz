@@ -659,6 +659,43 @@ def _entry_transfers(reader, address, max_words=64):
             i += 1
 
 
+def _reachable_transfers(reader, address, max_words=256):
+    """Bounded intraprocedural MIPS traversal; never follow call targets.
+
+    Results are possible static transfers, not a runtime trace. Indirect
+    transfers and jumps outside the forward analysis window terminate paths.
+    """
+    pending = [address]
+    visited = set()
+    transfers = {}
+    end = address + max_words * 4
+    while pending:
+        pc = pending.pop()
+        if pc in visited or not address <= pc < end or pc % 4:
+            continue
+        visited.add(pc)
+        word, = struct.unpack('<I', reader.read(pc, 4))
+        op = word >> 26
+        if op in (2, 3):
+            target = ((pc + 4) & 0xf0000000) | ((word & 0x3ffffff) * 4)
+            delay, = struct.unpack('<I', reader.read(pc + 4, 4))
+            transfers[pc] = (pc, target, delay, 'call' if op == 3 else 'jump')
+            pending.append(pc + 8 if op == 3 else target)
+        elif op == 0 and word & 63 in (8, 9):
+            continue
+        elif (op in (4, 5, 6, 7, 0x14, 0x15, 0x16, 0x17)
+              or (op == 1 and (word >> 16) & 31 in (0, 1, 2, 3))
+              or (op in (0x10, 0x11, 0x12) and (word >> 21) & 31 == 8)):
+            displacement = struct.unpack('<h', struct.pack('<H', word & 0xffff))[0]
+            pending.extend((pc + 8, pc + 4 + displacement * 4))
+        elif op == 1 and (word >> 16) & 31 in (16, 17, 18, 19):
+            # Branch-and-link is not an ordinary intraprocedural branch.
+            continue
+        else:
+            pending.append(pc + 4)
+    return [transfers[pc] for pc in sorted(transfers)]
+
+
 def _entry_symbol_checks(reader, address, helper, max_words=64):
     """Record literal symbol checks; do not infer the full grammar."""
     checks = []
@@ -704,6 +741,15 @@ def handler_registry(data):
             evidence['symbol_check_helper'] = None
             evidence['entry_operand_calls'] = None
             evidence['operand_scope'] = 'no verified helper anchors for this executable'
+        evidence['reachable_direct_calls'] = [
+            {'call_address': pc, 'target': target, 'transfer': transfer,
+             'delay_word_hex': '%08x' % delay,
+             'operand_helper': operand_catalog.get(target),
+             'symbol_check': target == helper}
+            for pc, target, delay, transfer in _reachable_transfers(
+                reader, evidence['handler_candidate'])
+        ]
+        evidence['reachable_scope'] = 'bounded 256-word static traversal; not a function extent or runtime trace'
         command['native_evidence'] = evidence
     require(len({c['native_evidence']['table_address'] for c in result['commands']})
             == _registry_count(result['elf_sha256']),
