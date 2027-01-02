@@ -153,6 +153,12 @@ def decompile(data, command_names=None):
                 if value == 123:
                     indent += 4
                 continue
+            if kind == 3 and depth == 0 and pending and position + 1 < len(tokens):
+                following = tokens[position + 1]
+                if following['type'] == 4 and following['payload'] == 61 and pending[-1] not in (
+                        '=', '+', '-', '*', '/', '<', '>', '<=', '>=',
+                        '==', '!=', '&', '|', '!', ':', ','):
+                    flush()
             if kind == 2 and depth == 0:
                 # A command can be an expression operand, not a statement.
                 if not pending or pending[-1] not in (
@@ -173,7 +179,7 @@ def decompile(data, command_names=None):
                 following = tokens[position + 1] if position + 1 < len(tokens) else None
                 # Only infer an empty call at a known statement boundary.
                 boundary = following is None or following['type'] == 2 or (
-                    following['type'] == 4 and following['payload'] in (59, 125))
+                    following['type'] == 4 and following['payload'] in (41, 44, 59, 125, 43, 45, 42, 47, 38, 124, 60, 62, 0x213D, 0x3C3D, 0x3D3D, 0x3E3D))
                 if boundary:
                     extra = token['extra_hex']
                     pending.append(cmd_name(token['command_id']) + '()' +
