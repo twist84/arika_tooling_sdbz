@@ -8,7 +8,7 @@ python -m arika.formats.scripts registry ../upload/SLES_541.61 examples/script_c
 python -m arika.formats.scripts import-json original.spt edited.json rebuilt.spt
 ```
 
-Rebuilding preserves program sizes and entry points. It does not relocate bytecode if a token changes size, and it does not validate edited command semantics. The 77 supplied SPT files contain 200 programs and 41,886 tokens; all were parsed and rebuilt byte-for-byte. No script calls the confirmed face/form commands 68 or 69, so gameplay action timing is not encoded in these SPT files.
+Ordinary rebuilding preserves program sizes and entry points. Experimental literal relocation is a separate validated operation described below; neither operation validates runtime command semantics. The 77 supplied SPT files contain 200 programs and 41,886 tokens; all were parsed and rebuilt byte-for-byte. No script calls the confirmed face/form commands 68 or 69, so gameplay action timing is not encoded in these SPT files.
 
 
 ## Cross-build format validation
@@ -43,8 +43,7 @@ the legacy ELF constructor tool also delegates registration discovery to that
 scan. Constructor addresses and the two confirmed behavior descriptions are
 reference-ELF evidence only, not proof of meanings in Arcade or retail.
 Unknown names stay unknown; pseudocode uses numeric IDs by default.
-Execution semantics, build-specific registration mappings, control-flow
-relocation, and variable-length script edits remain unresolved.
+Execution semantics and general control-flow relocation remain unresolved. Supported build registries and restricted literal relocation are described below.
 
 
 ### Executable selection and argument evidence
@@ -59,8 +58,8 @@ registration relocation, so each registry is read from its own ELF.
 In the editor, **Load matching ELF or arcade ROM ZIP** selects a supported
 executable by SHA-256. The inspector records which registry was used, but
 does not infer a script's originating build from its bytes. Arcade native
-registry support is described below. The two beta behavior labels are
-not automatically transferred to retail.
+registry support is described below. The two beta behavior labels are not transferred as verified retail behavior.
+Reference names may appear as explicitly provisional numeric-ID hints.
 
 Argument evidence now records per-command syntactic spans and token kinds,
 including nested expressions, variable type tags, literal kinds, bare
@@ -228,6 +227,29 @@ has an explicit --allow-structural-edits flag to permit other same-extent
 token changes. Program headers, entry points, offsets, token boundaries and
 trailing bytes remain fixed even with that flag.
 
-These are binary-layout safeguards, not proof of in-game validity. No
-relocation, native parameter type inference or pseudocode compilation is
-performed.
+These are binary-layout safeguards, not proof of in-game validity. Fixed-size
+editing performs no relocation, native parameter type inference or pseudocode compilation.
+
+## Current editor workflow
+
+- Select a program and use Disassembly or Command operands to inspect numeric IDs, available names, syntactic argument shapes and byte ranges (end offsets are exclusive).
+- Load a supported ELF or arcade ROM ZIP to inspect build-specific native evidence. Reference names carried across numeric IDs remain provisional; native addresses are never borrowed from the reference registry.
+- Edit literals lists all supported literals in the program. Edit command arguments restricts that list to the selected command occurrence's parsed argument spans, including nested literals.
+- Stage each change before exporting. Export revalidates the staged set and writes a separate file; it does not replace an archive member.
+- Import JSON defaults to fixed-size edits. Import relocated JSON is a separate experimental workflow.
+
+## Experimental CP932 relocation
+
+```sh
+python -m arika.formats.scripts import-json original.spt edited.json rebuilt.spt --relocate-strings
+```
+
+Retain the original source hash, program headers, token offsets and token byte lengths in edited JSON. Modify serialized string_bytes_hex (including the terminating NUL) or float payload bits. String replacements must round-trip through strict CP932. The importer computes new offsets, sizes and entry points itself. Unsupported command extras and type-5 tokens block resizing of the affected program.
+
+The optional --allow-forward-references flag (also an explicit GUI checkbox) permits experimental relocation of eight-byte extras on commands 12–14 only when both original targets are forward command-token boundaries. Command 15 extras are not supported for resizing. This is a structural hypothesis, not verified runtime control flow. Keep original assets and test modified scripts independently.
+
+Command insertion/removal, arbitrary expression rewriting, pseudocode compilation and runtime equivalence are outside the supported editor workflow. Native motion simulation is not required for script editing.
+
+## Regression checklist
+
+Run the script unit tests and full repository CI, then independently verify unchanged corpus round trips and representative fixed-size and relocated edits. Exercise the GUI on a supported Qt installation, including registry switching, command-scoped editing, cancellation, rejected edits and separate-file export. The historical corpus counts above are not a fresh validation of the latest editor changes.
