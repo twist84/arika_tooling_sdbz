@@ -335,6 +335,24 @@ _SYMBOL_CHECK_BUILD = {
 }
 
 
+# CrossBuild address-map anchors. All five helpers retain their relative
+# distance from the symbol-check anchor in the four supported PS2 ELFs.
+# Labels describe observed output paths, not C++ types or command semantics.
+_OPERAND_HELPERS = {
+    -0xC20: ('float_expression_output', 'float operations and float-word output'),
+    -0xB50: ('alternate_float_output', 'float-word output path; acceptance rules unresolved'),
+    -0x4A0: ('byte_comparison_output', 'comparison expression and byte output'),
+    0x110: ('command_or_variable_reference', 'token kinds 2/3 and reference-word output'),
+    0x220: ('string_or_reference_output', 'token kind 1 or kinds 2/3 and word output'),
+}
+
+
+def _operand_helper_catalog(digest):
+    anchor = _SYMBOL_CHECK_BUILD[digest]
+    return {anchor + offset: {'kind': kind, 'evidence': evidence}
+            for offset, (kind, evidence) in _OPERAND_HELPERS.items()}
+
+
 def _constructor_method_table(reader, address):
     """Recover only the validated LUI/ADDIU/store pointer pattern."""
     words = struct.unpack('<9I', reader.read(address, 36))
@@ -354,34 +372,45 @@ def _constructor_method_table(reader, address):
             'handler_status': 'method slot evidence; execution semantics unverified'}
 
 
-def _entry_symbol_checks(reader, address, helper, max_words=64):
-    """Direct symbol-check calls in the initial linear region only.
-
-    Stop at branches, indirect transfers or returns. Only recognize literal
-    a1 in the delay slot of a direct call/jump to the anchored helper.
-    This is not a list of every required delimiter or a native signature.
-    """
-    checks = []
-    for i in range(max_words):
+def _entry_transfers(reader, address, max_words=64):
+    """Yield direct transfers in a bounded initial linear region only."""
+    i = 0
+    while i < max_words:
         pc = address + i*4
         word, = struct.unpack('<I', reader.read(pc, 4))
         op = word >> 26
         if op in (2, 3):
             target = ((pc + 4) & 0xf0000000) | ((word & 0x3ffffff) * 4)
-            if target == helper:
-                delay, = struct.unpack('<I', reader.read(pc+4, 4))
-                if delay >> 16 == 0x2405:
-                    value, = struct.unpack('<h', struct.pack('<H', delay & 0xffff))
-                    checks.append({'call_address': pc, 'symbol_value': value,
-                                   'symbol': symbol_spelling(value),
-                                   'transfer': 'call' if op == 3 else 'tail_jump'})
+            delay, = struct.unpack('<I', reader.read(pc+4, 4))
+            yield pc, target, delay, 'call' if op == 3 else 'tail_jump'
             if op == 2:
                 break
+            i += 2  # delay slot must not be interpreted as another transfer
         elif (op in (1, 4, 5, 6, 7, 0x14, 0x15, 0x16, 0x17)
               or (op == 0 and word & 63 in (8, 9))
               or (op in (0x10, 0x11, 0x12) and (word >> 21) & 31 == 8)):
             break
+        else:
+            i += 1
+
+
+def _entry_symbol_checks(reader, address, helper, max_words=64):
+    """Record literal symbol checks; do not infer the full grammar."""
+    checks = []
+    for pc, target, delay, transfer in _entry_transfers(reader, address, max_words):
+        if target == helper and delay >> 16 == 0x2405:
+            value, = struct.unpack('<h', struct.pack('<H', delay & 0xffff))
+            checks.append({'call_address': pc, 'symbol_value': value,
+                           'symbol': symbol_spelling(value), 'transfer': transfer})
     return checks
+
+
+def _entry_operand_calls(reader, address, catalog, max_words=64):
+    """Report only direct calls to previously anchored operand helpers."""
+    return [{'call_address': pc, 'helper_address': target, 'transfer': transfer,
+             **catalog[target]}
+            for pc, target, _, transfer in _entry_transfers(reader, address, max_words)
+            if target in catalog]
 
 
 def handler_registry(data):
@@ -389,6 +418,9 @@ def handler_registry(data):
     result = registry(data)
     reader = c_elf_reader(data)
     helper = _SYMBOL_CHECK_BUILD[result['elf_sha256']]
+    operand_catalog = _operand_helper_catalog(result['elf_sha256'])
+    for operand_address in operand_catalog:
+        reader.read(operand_address, 4)
     for command in result['commands']:
         evidence = _constructor_method_table(reader, command['constructor'])
         if 'handler' in command:
@@ -398,6 +430,9 @@ def handler_registry(data):
         evidence['entry_symbol_checks'] = _entry_symbol_checks(
             reader, evidence['handler_candidate'], helper)
         evidence['symbol_check_helper'] = helper
+        evidence['entry_operand_calls'] = _entry_operand_calls(
+            reader, evidence['handler_candidate'], operand_catalog)
+        evidence['operand_scope'] = 'initial linear region only; not a native parameter signature'
         command['native_evidence'] = evidence
     require(len({c['native_evidence']['table_address'] for c in result['commands']}) == 77,
             'unexpected duplicate method tables')

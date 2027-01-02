@@ -184,5 +184,39 @@ class ScriptTests(unittest.TestCase):
             arika_scripts.handler_registry(b'unknown ELF')
 
 
+    def test_entry_operand_calls_preserve_order_and_stop_at_branch(self):
+        base, first, second, unrelated = 0x100000, 0x200000, 0x200100, 0x200200
+        def jal(target):
+            return (3 << 26) | (target >> 2)
+        words = [jal(first), 0, jal(unrelated), 0, jal(second), 0,
+                 0x10000001, 0, jal(first), 0]
+        class Reader:
+            def read(self, address, size):
+                return struct.pack('<I', words[(address-base)//4])
+        catalog = {first: {'kind': 'float_output'}, second: {'kind': 'reference_output'}}
+        calls = arika_scripts._entry_operand_calls(Reader(), base, catalog)
+        self.assertEqual([c['kind'] for c in calls], ['float_output', 'reference_output'])
+        self.assertEqual([c['call_address'] for c in calls], [base, base+16])
+
+    def test_entry_transfers_skip_call_delay_slot(self):
+        base, helper = 0x100000, 0x200000
+        jal = (3 << 26) | (helper >> 2)
+        # A transfer encoding in the synthetic delay word must not be scanned.
+        words = [jal, jal, 0x03e00008, 0]
+        class Reader:
+            def read(self, address, size):
+                return struct.pack('<I', words[(address-base)//4])
+        calls = list(arika_scripts._entry_transfers(Reader(), base))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][0], base)
+
+    def test_operand_catalog_has_five_distinct_anchored_helpers(self):
+        for digest in arika_scripts.REGISTRY_BUILDS:
+            catalog = arika_scripts._operand_helper_catalog(digest)
+            self.assertEqual(len(catalog), 5)
+            self.assertEqual(len({v['kind'] for v in catalog.values()}), 5)
+            self.assertTrue(all(addr % 4 == 0 for addr in catalog))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -101,6 +101,31 @@ symbol-check evidence. No ELF bytes or executable instruction listings are
 exported by this analysis. The packaged beta fallback has no method-table
 data until an ELF is supplied. Arcade ELF support is still pending.
 
+
+### Native operand-reader evidence
+
+Five operand helper anchors from the existing cross-build address map were
+checked against the four PS2 ELFs. Their selected instruction windows match
+after masking only relocated direct jump/call targets. The evidence labels
+describe the output path, not a recovered source-level parameter declaration:
+
+| Helper evidence | Direct transfers per build |
+| --- | ---: |
+| Float expression output | 79 |
+| Alternate float output (acceptance rules unresolved) | 3 |
+| String or reference output | 29 |
+| Command or variable reference | 6 |
+| Byte comparison expression output | 10 |
+
+The same ordered sequence of 127 direct operand-helper transfers occurs
+across 52 registered IDs in each build, including 31 of the 52 PS2 script IDs.
+The initial-linear-region scan deliberately excludes branches and indirect
+calls, so an empty result does not mean a command has no arguments.
+The inspector includes these helper references when a supported ELF is
+loaded, separately from the argument token spans. The reader output kind
+does not alone establish the accepted operand types or the native command
+signature, and no command behavior names have been inferred from the calls.
+
 ## Native facial slots
 
 The player asset loader at `0x1E8B98` resolves three indexed program pointers from the character ANI resource and stores them at loader offsets `0x5C`, `0x60`, and `0x64`. The player binding function at `0x1EB150` copies these to `player+0x7E4`, `player+0x7F0`, and `player+0x7FC`. Native voice event handlers pair them with voice handles as follows:
