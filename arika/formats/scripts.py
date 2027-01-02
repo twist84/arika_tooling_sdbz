@@ -241,6 +241,31 @@ def decompile(data, command_names=None, *, diagnostics=False):
                     'offset': t['offset'], 'command_id': cid,
                     'message': 'Branch payload does not match observed forward-target pattern',
                 })
+        # Check interval nesting independently of the rendered braces.
+        # Else/else-if markers must belong to the innermost open chain.
+        active_chains = []
+        for t in branch_tokens.values():
+            cid = t['command_id']
+            offset = t['offset']
+            while active_chains and offset > active_chains[-1]:
+                active_chains.pop()
+            raw = bytes.fromhex(t['extra_hex'])
+            if cid in (12, 13, 14) and len(raw) == 8:
+                first, last = struct.unpack('<II', raw)
+                if last <= offset or branch_tokens.get(last, {}).get('command_id') != 15:
+                    continue
+                if cid == 12:
+                    valid = not active_chains or last < active_chains[-1]
+                    active_chains.append(last)
+                else:
+                    valid = bool(active_chains) and last == active_chains[-1]
+                if not valid:
+                    control_flow_warnings.append({
+                        'offset': offset, 'command_id': cid,
+                        'message': 'Conditional chain crosses or lacks an enclosing termination',
+                    })
+            elif cid == 15 and active_chains and offset == active_chains[-1]:
+                active_chains.pop()
         for position, token in enumerate(tokens):
             if token['offset'] in entry_labels:
                 flush()
