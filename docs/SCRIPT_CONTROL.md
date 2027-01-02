@@ -56,10 +56,10 @@ targets; each build has 77 distinct constructor calls in the same order.
 Two EU retail constructor addresses differ from the otherwise uniform
 registration relocation, so each registry is read from its own ELF.
 
-In the editor, **Load matching PS2 ELF registry** selects a supported
+In the editor, **Load matching ELF or arcade ROM ZIP** selects a supported
 executable by SHA-256. The inspector records which registry was used, but
 does not infer a script's originating build from its bytes. Arcade native
-registry support remains unresolved. The two beta behavior labels are
+registry support is described below. The two beta behavior labels are
 not automatically transferred to retail.
 
 Argument evidence now records per-command syntactic spans and token kinds,
@@ -99,7 +99,7 @@ complete grammar, runtime behavior or execution order.
 Loading a matching PS2 ELF in the editor now includes this method and
 symbol-check evidence. No ELF bytes or executable instruction listings are
 exported by this analysis. The packaged beta fallback has no method-table
-data until an ELF is supplied. Arcade ELF support is still pending.
+data until an ELF is supplied. Arcade helper anchors remain unverified (see below).
 
 
 ### Native operand-reader evidence
@@ -125,6 +125,31 @@ The inspector includes these helper references when a supported ELF is
 loaded, separately from the argument token spans. The reader output kind
 does not alone establish the accepted operand types or the native command
 signature, and no command behavior names have been inferred from the calls.
+
+
+### Arcade executable discovery and registry support
+
+CrossBuild-24 independently revalidated the source disc and asset inventory
+but still recorded Arcade as data-only. A subsequently supplied arcade ROM
+ZIP contains a structurally valid MIPS ELF with exact null-terminated
+path references for 54 of the 59 indexed Arcade scripts.
+The exact ROM member and embedded ELF are independently SHA-256 gated.
+The source can be read locally without extracting any files to disk:
+
+```sh
+python -m arika.formats.scripts registry path/to/superdbz.zip arcade_registry.json
+python -m arika.formats.scripts handlers path/to/superdbz.zip arcade_handlers.json
+```
+
+The Arcade registration block has six separately initialized members
+followed by 75 distinct indexed command constructors. The 75 command
+method tables share the validated pointer layout, and all 48 IDs observed
+in the 59 Arcade scripts have a candidate in this registry. The registry
+does not assign PS2 behavior names or helper anchors to Arcade by numeric
+ID. Native symbol and operand evidence is explicitly unavailable until
+Arcade helpers are verified. The editor accepts a supported standalone ELF
+or the local arcade ROM ZIP. Only tooling and derived metadata are included
+in this repository; no ROM or executable bytes are committed.
 
 ## Native facial slots
 

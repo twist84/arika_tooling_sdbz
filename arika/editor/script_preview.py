@@ -59,15 +59,15 @@ def show_script(parent, path, data):
     select(0)
     registry_status = W.QLabel('Registry: EU beta reference (script build not inferred)')
     layout.addWidget(registry_status)
-    choose_elf = W.QPushButton('Load matching PS2 ELF registry...')
+    choose_elf = W.QPushButton('Load matching ELF or arcade ROM ZIP...')
     layout.addWidget(choose_elf)
     def load_elf_registry():
         nonlocal commands
-        name, _ = W.QFileDialog.getOpenFileName(dialog, 'Choose supported PS2 ELF')
+        name, _ = W.QFileDialog.getOpenFileName(dialog, 'Choose supported ELF or arcade ROM ZIP')
         if not name:
             return
         try:
-            candidate = scripts.handler_registry(Path(name).read_bytes())
+            candidate = scripts.handler_registry(scripts.read_registry_source(name))
             commands = scripts.inspect_commands(doc, candidate)
         except (OSError, ValueError) as error:
             W.QMessageBox.warning(dialog, 'Registry unavailable', str(error))

@@ -213,9 +213,50 @@ class ScriptTests(unittest.TestCase):
     def test_operand_catalog_has_five_distinct_anchored_helpers(self):
         for digest in arika_scripts.REGISTRY_BUILDS:
             catalog = arika_scripts._operand_helper_catalog(digest)
+            if digest == arika_scripts.ARCADE_ELF_SHA256:
+                self.assertEqual(catalog, {})
+                continue
             self.assertEqual(len(catalog), 5)
             self.assertEqual(len({v['kind'] for v in catalog.values()}), 5)
             self.assertTrue(all(addr % 4 == 0 for addr in catalog))
+
+
+    def test_arcade_rom_zip_reader_validates_member_and_digest(self):
+        import hashlib
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        import zipfile
+        elf = b'\x7fELF' + bytes(32)
+        offset = 128
+        rom = bytes(offset) + elf + bytes(8*1024*1024-offset-len(elf))
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'test.zip'
+            with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr(arika_scripts._ARCADE_ROM_MEMBER, rom)
+            with patch.object(arika_scripts, '_ARCADE_ROM_SHA256', hashlib.sha256(rom).hexdigest()), \
+                 patch.object(arika_scripts, 'ARCADE_ELF_SHA256', hashlib.sha256(elf).hexdigest()), \
+                 patch.object(arika_scripts, '_ARCADE_ELF_OFFSET', offset), \
+                 patch.object(arika_scripts, '_ARCADE_ELF_LENGTH', len(elf)):
+                self.assertEqual(arika_scripts.read_registry_source(path), elf)
+            with self.assertRaises(ValueError):
+                arika_scripts.read_registry_source(path)
+
+    def test_arcade_registry_count_and_missing_helper_evidence(self):
+        self.assertEqual(arika_scripts._registry_count(arika_scripts.ARCADE_ELF_SHA256), 75)
+        self.assertEqual(arika_scripts._operand_helper_catalog(arika_scripts.ARCADE_ELF_SHA256), {})
+        self.assertNotIn(arika_scripts.ARCADE_ELF_SHA256, arika_scripts._SYMBOL_CHECK_BUILD)
+
+    def test_registry_source_rejects_unrelated_zip(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import zipfile
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'test.zip'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('unrelated.bin', bytes(64))
+            with self.assertRaises(ValueError):
+                arika_scripts.read_registry_source(path)
 
 
 if __name__ == '__main__':

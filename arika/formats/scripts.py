@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 import struct
 import sys
+import zipfile
 from arika.formats.models import require
 from arika.formats.importing import write_output
 from arika.motion.actions import c_elf_reader, REFERENCE_SHA256
@@ -286,7 +287,14 @@ def rebuild(document):
 
 # Hash-gated registration ranges. Addresses are virtual, not file offsets.
 # The four PS2 ranges have identical non-JAL words and registration order.
+ARCADE_ELF_SHA256 = '71056eb85d55cf522c1ad4a6da69433ba0065aef35a55e3556b20149e5b75648'
+_ARCADE_ROM_SHA256 = 'fdf0030653ae1cb1eacf6d050498a59e1225afe966c73be2d5801ad9d0eb5e6a'
+_ARCADE_ROM_MEMBER = 'db1verb.ic002'
+_ARCADE_ELF_OFFSET = 273408
+_ARCADE_ELF_LENGTH = 3686320
+
 REGISTRY_BUILDS = {
+    ARCADE_ELF_SHA256: ('Arcade DB1 Ver. B', 0x2BC638, 0x2BD1E0, 0x2B6BD0),
     REFERENCE_SHA256: ('EU beta', 0x2F9DB8, 0x2FAD48, 0x2F41D0),
     '9fd07e1678978ae283471cb4d0ad6a9bf31e14f3bc69be6786498ae6a4c96d50':
         ('EU retail', 0x2FB1C8, 0x2FC158, 0x2F55E0),
@@ -297,7 +305,45 @@ REGISTRY_BUILDS = {
 }
 
 
-def _registration_commands(reader, start, end, allocator):
+def _registry_count(digest):
+    return 75 if digest == ARCADE_ELF_SHA256 else 77
+
+
+def _arcade_rom_elf(data):
+    """Read the verified embedded ELF from an authorized local ROM image."""
+    require(hashlib.sha256(data).hexdigest() == _ARCADE_ROM_SHA256,
+            'unsupported arcade ROM image')
+    elf = data[_ARCADE_ELF_OFFSET:_ARCADE_ELF_OFFSET + _ARCADE_ELF_LENGTH]
+    require(hashlib.sha256(elf).hexdigest() == ARCADE_ELF_SHA256,
+            'embedded ELF hash mismatch')
+    return elf
+
+
+def read_registry_source(path):
+    """Read a supported standalone ELF, raw ROM or local ROM ZIP.
+
+    No archive members are written to disk.
+    """
+    path = Path(path)
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as archive:
+            members = [info for info in archive.infolist()
+                       if info.filename == _ARCADE_ROM_MEMBER]
+            require(len(members) == 1 and members[0].file_size == 8*1024*1024,
+                    'unsupported arcade ROM ZIP')
+            try:
+                data = archive.read(members[0])
+            except (RuntimeError, zipfile.BadZipFile, NotImplementedError) as error:
+                raise ValueError('unable to read arcade ROM member') from error
+        return _arcade_rom_elf(data)
+    require(path.stat().st_size <= 16*1024*1024, 'unsupported executable source size')
+    data = path.read_bytes()
+    if data.startswith(b'\x7fELF'):
+        return data
+    return _arcade_rom_elf(data)
+
+
+def _registration_commands(reader, start, end, allocator, expected_count=77):
     commands = []
     for pc in range(start, end, 4):
         word, = struct.unpack('<I', reader.read(pc, 4))
@@ -309,16 +355,16 @@ def _registration_commands(reader, start, end, allocator):
         # Check the target is backed by the executable.
         reader.read(target, 4)
         commands.append(dict(command_id=len(commands), constructor=target, registration_call=pc))
-    require(len(commands) == 77 and len({c['constructor'] for c in commands}) == 77,
+    require(len(commands) == expected_count and len({c['constructor'] for c in commands}) == expected_count,
             'unexpected command registration count or duplicate constructor')
     return commands
 
 
 def registry(data):
     digest = hashlib.sha256(data).hexdigest()
-    require(digest in REGISTRY_BUILDS, 'command registry requires a supported PS2 ELF')
+    require(digest in REGISTRY_BUILDS, 'command registry requires a supported ELF')
     _, start, end, allocator = REGISTRY_BUILDS[digest]
-    commands = _registration_commands(c_elf_reader(data), start, end, allocator)
+    commands = _registration_commands(c_elf_reader(data), start, end, allocator, _registry_count(digest))
     if digest == REFERENCE_SHA256:
         # Verified reference behaviors only. Do not transfer to retail by ID.
         commands[68].update(behavior='set_face_and_hair_form',handler=0x2F6980,native=0x2E19F0)
@@ -348,7 +394,9 @@ _OPERAND_HELPERS = {
 
 
 def _operand_helper_catalog(digest):
-    anchor = _SYMBOL_CHECK_BUILD[digest]
+    anchor = _SYMBOL_CHECK_BUILD.get(digest)
+    if anchor is None:
+        return {}
     return {anchor + offset: {'kind': kind, 'evidence': evidence}
             for offset, (kind, evidence) in _OPERAND_HELPERS.items()}
 
@@ -417,7 +465,7 @@ def handler_registry(data):
     """Hash-gated native method evidence; does not execute the game."""
     result = registry(data)
     reader = c_elf_reader(data)
-    helper = _SYMBOL_CHECK_BUILD[result['elf_sha256']]
+    helper = _SYMBOL_CHECK_BUILD.get(result['elf_sha256'])
     operand_catalog = _operand_helper_catalog(result['elf_sha256'])
     for operand_address in operand_catalog:
         reader.read(operand_address, 4)
@@ -427,14 +475,21 @@ def handler_registry(data):
             require(evidence['handler_candidate'] == command['handler'],
                     'method slot disagrees with confirmed reference handler')
             evidence['handler_status'] = 'verified reference handler'
-        evidence['entry_symbol_checks'] = _entry_symbol_checks(
-            reader, evidence['handler_candidate'], helper)
-        evidence['symbol_check_helper'] = helper
-        evidence['entry_operand_calls'] = _entry_operand_calls(
-            reader, evidence['handler_candidate'], operand_catalog)
-        evidence['operand_scope'] = 'initial linear region only; not a native parameter signature'
+        if helper is not None:
+            evidence['entry_symbol_checks'] = _entry_symbol_checks(
+                reader, evidence['handler_candidate'], helper)
+            evidence['symbol_check_helper'] = helper
+            evidence['entry_operand_calls'] = _entry_operand_calls(
+                reader, evidence['handler_candidate'], operand_catalog)
+            evidence['operand_scope'] = 'initial linear region only; not a native parameter signature'
+        else:
+            evidence['entry_symbol_checks'] = None
+            evidence['symbol_check_helper'] = None
+            evidence['entry_operand_calls'] = None
+            evidence['operand_scope'] = 'no verified helper anchors for this executable'
         command['native_evidence'] = evidence
-    require(len({c['native_evidence']['table_address'] for c in result['commands']}) == 77,
+    require(len({c['native_evidence']['table_address'] for c in result['commands']})
+            == _registry_count(result['elf_sha256']),
             'unexpected duplicate method tables')
     return result
 
@@ -451,7 +506,7 @@ def main():
             data=parse(Path(args.input).read_bytes());body=json.dumps(data,indent=2,ensure_ascii=False).encode();inputs=[args.input]
         elif args.command in ('registry', 'handlers'):
             scan = handler_registry if args.command == 'handlers' else registry
-            body=json.dumps(scan(Path(args.elf).read_bytes()),indent=2).encode();inputs=[args.elf]
+            body=json.dumps(scan(read_registry_source(args.elf)),indent=2).encode();inputs=[args.elf]
         else:
             original=Path(args.original).read_bytes();edited=json.loads(Path(args.edited).read_text(encoding='utf-8'))
             require(edited['source_sha256']==hashlib.sha256(original).hexdigest(),'edited script belongs to another source')
@@ -461,7 +516,7 @@ def main():
                 require((a['size'],a['entry_points'],a['variable_count'])==(b['size'],b['entry_points'],b['variable_count']),'program layout changed')
             body=rebuild(edited);inputs=[args.original,args.edited]
         write_output(args.output,body,inputs);print('Wrote '+args.output)
-    except (ValueError,OSError,KeyError,TypeError,struct.error) as error:
+    except (ValueError,OSError,KeyError,TypeError,struct.error,zipfile.BadZipFile) as error:
         print('error: '+str(error),file=sys.stderr);return 1
     return 0
 

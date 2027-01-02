@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from mips_disasm import decode_instruction
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from arika.formats.scripts import registry
+from arika.formats.scripts import registry, read_registry_source
 
 
 def file_to_vaddr(file_off):
@@ -171,13 +171,13 @@ def group_by_constructor(results):
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description='Analyze ELF script command constructors')
-    parser.add_argument('elf', help='Path to a supported PS2 ELF')
+    parser.add_argument('elf', help='Path to a supported ELF or arcade ROM ZIP')
     parser.add_argument('output', nargs='?', help='Output JSON file (optional)')
     parser.add_argument('--groups', action='store_true',
                         help='Group commands by shared constructor address')
     args = parser.parse_args()
     
-    data = Path(args.elf).read_bytes()
+    data = read_registry_source(args.elf)
     results = resolve_command_names(data)
     
     print(f"Analyzed {len(results)} command constructors from ELF:")
