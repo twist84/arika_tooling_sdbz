@@ -453,3 +453,32 @@ def resource_candidates(analysis, paths):
                                 'literal': literal['text'], 'candidates': candidates,
                                 'status': 'literal_match_not_verified_reference'})
     return matches
+
+
+def structured_listing(document):
+    """Token-preserving expression listing; no assumed operator precedence."""
+    programs = []
+    for p in document['programs']:
+        lines = []
+        depth = 0
+        for t in p['tokens']:
+            k, v = t['type'], t['payload']
+            if k == 0:
+                label = 'float(%r; bits=0x%08X)' % (struct.unpack('<f', struct.pack('<I', v))[0], v)
+            elif k == 1:
+                label = 'string(%s; raw=%s)' % (json.dumps(t['text'], ensure_ascii=False), t['string_bytes_hex'])
+            elif k == 2:
+                label = 'cmd[%d](extra=%s)' % (t['command_id'], t['extra_hex'])
+            elif k == 3:
+                label = 'var[%d,type=%d]' % (t['variable_index'], t['variable_type'])
+            elif k == 4:
+                label = repr(t['symbol']) if t['symbol'] is not None else 'symbol[0x%08X]' % v
+            else:
+                label = 'unknown[%d,0x%08X]' % (k, v)
+            if k == 4 and v in (41, 125):
+                depth = max(0, depth-1)
+            lines.append('%08X  %s%s' % (t['offset'], '  '*depth, label))
+            if k == 4 and v in (40, 123):
+                depth += 1
+        programs.append({'index': p['index'], 'lines': lines})
+    return programs
