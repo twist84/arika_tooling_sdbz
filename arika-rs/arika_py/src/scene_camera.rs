@@ -38,6 +38,22 @@ impl PyVeil {
     fn m_value(&self) -> f64 {
         self.veil.value
     }
+
+    /// Covered or not at once, as some scenes and the areas of a stage do.
+    #[setter]
+    fn set_m_value(&mut self, value: f64) {
+        self.veil.value = value;
+    }
+
+    #[getter]
+    fn m_goal(&self) -> f64 {
+        self.veil.goal
+    }
+
+    #[setter]
+    fn set_m_goal(&mut self, goal: f64) {
+        self.veil.goal = goal;
+    }
 }
 
 fn what(name: &str) -> PyResult<What> {
