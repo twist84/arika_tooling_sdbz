@@ -192,9 +192,10 @@ def detect_format(data, name):
         return 'memory card icon'
     if lower.endswith('.txt'):
         try:
-            data.decode('shift_jis')
+            from arika.editor.text_preview import decode_text
+            decode_text(data)
             return 'text'
-        except UnicodeDecodeError:
+        except (UnicodeError, ValueError):
             pass
     try:
         data.decode('utf-8')
@@ -2470,6 +2471,13 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
             pass
 
     def preview_virtual(self,path,data,kind):
+        if kind=='text' and str(path).lower().endswith('.txt'):
+            try:
+                from arika.editor.text_preview import show_text
+                show_text(self,path,data)
+            except Exception as error:
+                self.fail(error)
+            return
         if kind=='memory card icon':
             try:
                 from arika.editor.icon_preview import show_icon
