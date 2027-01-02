@@ -108,6 +108,17 @@ class DecompiledHighlighter(G.QSyntaxHighlighter):
         self.rules = []
         # A single lexical pass prevents comment and keyword patterns from
         # recoloring quoted script literals (including paths containing //).
+        dark = palette.base().color().lightness() < 128
+        colors = {
+            'comment': ('#8A9BA8', '#52616B'),
+            'string': ('#CE9178', '#A31515'),
+            'keyword': ('#82AAFF', '#174EA6'),
+            'program': ('#4EC9B0', '#087F70'),
+            'lifecycle': ('#DCDCAA', '#795E26'),
+            'variable': ('#9CDCFE', '#005A9C'),
+            'number': ('#B5CEA8', '#397300'),
+            'call': ('#DCDCAA', '#795E26'),
+        }
         patterns = (
             ('comment', r'//.*|/\*.*?\*/', palette.placeholderText().color(), False),
             ('string', r'"(?:\\.|[^"\\])*"', palette.link().color(), False),
@@ -121,7 +132,7 @@ class DecompiledHighlighter(G.QSyntaxHighlighter):
         self.formats = {}
         for name, pattern, color, bold in patterns:
             fmt = G.QTextCharFormat()
-            fmt.setForeground(color)
+            fmt.setForeground(G.QColor(colors[name][0 if dark else 1]))
             if bold:
                 fmt.setFontWeight(G.QFont.Weight.Bold)
             self.formats[name] = fmt
