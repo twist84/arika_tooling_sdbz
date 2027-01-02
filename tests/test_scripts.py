@@ -467,6 +467,27 @@ class ReachableTransferTests(unittest.TestCase):
 
 
 class SourceCompilerTests(unittest.TestCase):
+    def test_source_diagnostic_line_numbers(self):
+        cases = [
+            ('\nvariable 65536 0', 4, 'variable operand out of range'),
+            ('float nan', 3, 'float must be finite'),
+            ('float 1e100', 3, ''),
+            ('token 2 0008000c ff', 3, 'token payload length mismatch'),
+            ('label target\n\nlabel target', 5, 'duplicate label'),
+            ('branch 15 @target @target', 3, 'unsupported symbolic branch'),
+            ('branch 12 @missing @missing', 4, 'undefined branch label'),
+            ('label target\ncommand 10\nbranch 12 @target @target', 6,
+             'forward command boundary'),
+            ('unknown', 3, 'unknown source directive'),
+        ]
+        for instructions, line, message in cases:
+            source = 'SPT1\nprogram 0 0 0 0 0 0\n' + instructions + '\nend\ntrailer -\n'
+            with self.subTest(instructions=instructions):
+                with self.assertRaises(ValueError) as caught:
+                    arika_scripts.compile_source(source, allow_forward_references=True)
+                self.assertTrue(str(caught.exception).startswith('line %d:' % line))
+                self.assertIn(message, str(caught.exception))
+
     def test_source_cli_roundtrip_and_guarded_import(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory
