@@ -86,6 +86,13 @@ def decompile(data, command_names=None, *, diagnostics=False):
             return '0x%08X' % bits
         # Nine significant digits suffice for float32 round-trip.
         spelling = format(f, '.9g')
+        for precision in range(1, 10):
+            candidate = format(f, '.%dg' % precision)
+            if struct.pack('<f', float(candidate)) == struct.pack('<I', bits):
+                spelling = candidate
+                break
+        if f.is_integer() and abs(f) < 1e9:
+            spelling = format(f, '.1f')
         mantissa, sep, exponent = spelling.partition('e')
         if '.' not in mantissa:
             mantissa += '.0'
@@ -134,11 +141,16 @@ def decompile(data, command_names=None, *, diagnostics=False):
                 # Join punctuation without altering quoted literal contents.
                 rendered = ''
                 previous = None
+                unary = False
                 for part in pending:
-                    if rendered and part not in (')', ']', ',', ';') and previous not in ('(', '[') and not (
+                    if rendered and not unary and part not in (')', ']', ',', ';') and previous not in ('(', '[') and not (
                             part == '(' and previous and previous.isidentifier() and previous not in ('if', 'while', 'switch', 'for')):
                         rendered += ' '
                     rendered += part
+                    unary = part in ('-', '+', '!', '~') and (
+                        previous is None or previous in (
+                            '(', '[', ',', '=', '+', '-', '*', '/', '%',
+                            '<', '>', '<=', '>=', '==', '!=', '&', '|', '^'))
                     previous = part
                 if not before_block and not rendered.endswith(';'):
                     rendered += ';'
