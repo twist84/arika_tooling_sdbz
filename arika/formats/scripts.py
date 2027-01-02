@@ -761,6 +761,7 @@ def main():
     q=s.add_parser('registry');q.add_argument('elf');q.add_argument('output')
     q=s.add_parser('handlers');q.add_argument('elf');q.add_argument('output')
     q=s.add_parser('compare-handlers');q.add_argument('left');q.add_argument('right');q.add_argument('output')
+    q=s.add_parser('profile-commands');q.add_argument('output');q.add_argument('inputs', nargs='+');q.add_argument('--elf')
     args=p.parse_args()
     try:
         if args.command=='json':
@@ -768,6 +769,16 @@ def main():
         elif args.command in ('registry', 'handlers'):
             scan = handler_registry if args.command == 'handlers' else registry
             body=json.dumps(scan(read_registry_source(args.elf)),indent=2).encode();inputs=[args.elf]
+        elif args.command == 'profile-commands':
+            paths = sorted({p.resolve() for name in args.inputs
+                            for p in (Path(name).rglob('*') if Path(name).is_dir() else [Path(name)])
+                            if p.is_file() and p.suffix.lower() == '.spt'})
+            require(bool(paths), 'no SPT files found')
+            reference = handler_registry(read_registry_source(args.elf)) if args.elf else None
+            profile = command_usage_profile((parse(p.read_bytes()) for p in paths), reference)
+            profile['script_count'] = len(paths)
+            body = json.dumps(profile, indent=2).encode()
+            inputs = [str(p) for p in paths] + ([args.elf] if args.elf else [])
         elif args.command == 'compare-handlers':
             left = handler_registry(read_registry_source(args.left))
             right = handler_registry(read_registry_source(args.right))
