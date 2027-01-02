@@ -929,6 +929,20 @@ def command_usage_profile(documents, registry_doc=None):
                         operand['shape_counts'][arg['shape']] += 1
                         operand['token_kind_sequences'][','.join(map(str, arg['token_kinds']))] += 1
                 row['extra_lengths'][str(len(bytes.fromhex(occurrence['extra_hex'])))] += 1
+    for row in profiles.values():
+        evidence = row['native_evidence'] or {}
+        calls = evidence.get('entry_operand_calls')
+        reachable = evidence.get('reachable_direct_calls')
+        row['signature_evidence'] = {
+            'observed_arities': sorted(int(n) for n in row['observed_arities']),
+            'linear_reader_sequence': None if calls is None else [
+                call['kind'] for call in sorted(calls, key=lambda call: call['call_address'])],
+            'reachable_reader_counts': None if reachable is None else dict(Counter(
+                call['operand_helper']['kind'] for call in reachable
+                if call.get('operand_helper'))),
+            'status': 'candidate evidence only',
+            'scope': 'static reader sites are not positional parameters or runtime call counts',
+        }
     return {'scope': 'observed syntax and native evidence; not verified behavior',
             'commands': [profiles[cid] for cid in sorted(profiles)]}
 
