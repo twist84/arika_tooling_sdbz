@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 
 import numpy as np
-
+from arika import rules
 from arika.fight import fight
 from arika.fight.ball_ring import STONE
 from arika.fight.fight_camera import c_fight_camera
@@ -228,7 +228,7 @@ class c_match_tests(unittest.TestCase):
             match.step()
             dark += match.light() == fight.DARK
             seen.append(match.camera())
-        self.assertEqual((dark, match.light()), (fight.STILL - 1, 1.0))
+        self.assertEqual((dark, match.light()), (rules.STILL - 1, 1.0))
         self.assertIsNone(match.m_film)
         self.assertLess(math.dist(seen[30][0], one.m_position), 60)
         self.assertGreater(math.dist(before[0], seen[30][0]), 10)

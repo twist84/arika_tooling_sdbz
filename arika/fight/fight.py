@@ -28,7 +28,8 @@ from arika.screens.native_card_data import FIGHTERS
 from arika.fight.game import OTHER, RETRY, c_continue, c_run
 from arika.formats.hits import c_hits
 from arika.rules import (
-    PUSHES, meets, places, skips, smash, step_match, turn)
+    PUSHES, START, meets, places, play_frame, skips, smash, step_match,
+    turn)
 from arika.fight.last_fight import CELL, RING, c_cell_arrives, c_finale
 from arika.formats.models import parse_motions
 from arika.fight.native_fight_data import (
@@ -62,7 +63,6 @@ COMMON = 'ply/p00/p00x.pmt'                 # motions that all may use
 HOUSE = 'ply/exthit.hit'                    # the floor and walls of Buu's
 SAME_GROUND = {8: 1, 9: 2}                  # the night stages
 STAGES = tuple(STARTS)
-START = 0x10                            # leaves a scene; not for fighters
 CHOOSES = {'up': UP, 'down': DOWN, 'confirm': HEAVY | JUMP | LIGHT,
            'start': START}
 STANDING = 101                              # a motion
@@ -121,7 +121,7 @@ def lacking(files, stage, numbers, skills=None):
 
 
 # How many frames all stand still when a super begins.
-STILL, DARK = 50, 0.35                  # and how bright the stage is then
+DARK = 0.35             # how bright the stage is while all stands still
 
 
 _PARSED = {}                            # motion files, by the last ones used
@@ -679,126 +679,78 @@ class c_fight:
             other.step([one.m_position for one in self.pair()])
 
     def _play(self, buttons):
-        new = [now & ~old for now, old in zip(buttons, self.m_pressed)]
-        self.m_pressed = tuple(buttons)
+        return play_frame(self, buttons)
+
+    def _ring(self):
         self.m_clicks = list(self.m_ring.step())
-        buttons = tuple(held & ~START for held in buttons)
-        if self.m_result is not None:
+
+    def _finale(self, start):
+        if self.m_finale.step(start):
+            self.m_result = NEXT
+        self.m_clicks = self.m_finale.m_sounds
+
+    def _before(self, new):
+        """The scene before the match; false once it was left."""
+        if self.last_scene() is not None:
+            self.m_clicks = self.m_before.m_sounds
+            self.m_things.broke(self.m_before.m_broken)
+        if self.m_before.step(self._skips(new)):
+            self.skip()
             return False
-        if self._joined(new[1]):
-            return False
-        if self.m_finale is not None:
-            if self.m_finale.step(bool(new[0] & START)):
-                self.m_result = NEXT
-            self.m_clicks = self.m_finale.m_sounds
-            return True
-        if self.m_before is not None:
-            if self.last_scene() is not None:
-                self.m_clicks = self.m_before.m_sounds
-                self.m_things.broke(self.m_before.m_broken)
-            if self.m_before.step(self._skips(new)):
-                self.skip()
-                return False
-            return True
-        if self.m_after is not None:
-            self.m_after.step()
-            if self.m_asks is not None:
-                self._ask(new[0])
-                return True
-            speech = self.m_after.m_speech
-            self.m_rounds.m_speaks = speech is not None and speech.speaks()
-            self.m_rounds.step(False)
-            if self._leaves():
-                return True
-            if self.m_rounds.m_next:
-                self._choose_lines()
-                self._begin()
-            return True
-        if self.m_leaves is not None:
-            self.m_things.rest()
-            self.m_trembles.step()
-            over = self.m_leaves.step()
-            if self.m_leaves.m_area != self.m_area:
-                self._go_over()
-            self.m_clicks = self.m_leaves.m_sounds
-            if over:
-                self.m_leaves, self.m_dawn = None, self.m_leaves.m_veil
-            return True
-        if self.m_dawn is not None:             # it is still getting light
-            self.m_dawn.step()
-            self.m_dawn = self.m_dawn if self.m_dawn.busy() else None
-        if self.m_still:                        # 0x2D54B0: during a super
-            self.m_still -= 1
-            self._roll_film()
-            for fighter in self.m_fighters:
-                fighter.m_sparks, fighter.m_heard, fighter.m_news = [], [], []
-            self.m_blasts.quiet()
-            self.m_things.rest()
-            self.m_trembles.rest()
-            return True
-        if self.m_scouters:
-            for scouter in self.m_scouters:
-                scouter.step()
-            self.m_clicks = [sound for scouter in self.m_scouters
-                             for sound in scouter.m_sounds]
-            self.m_scouters = [
-                one for one in self.m_scouters if not one.done()]
-        moved = self.m_rounds.moves()
-        if self.m_training is not None:
-            self.m_rounds.m_history.step(buttons[0])
+        return True
+
+    def _speak(self):
+        speech = self.m_after.m_speech
+        self.m_rounds.m_speaks = speech is not None and speech.speaks()
+
+    def _leave(self):
+        """Both go to the other area."""
         self.m_things.rest()
-        if moved:
-            self._match(buttons)
-            self._leave_area()
-            self.m_things.turn()
-            if self.m_ruin is not None:
-                self._crumbles()
-            self._houses()
-            for fighter in self.m_fighters:
-                ride(fighter)
-                for shake in fighter.m_shakes:
-                    self.m_trembles.start(*shake)
-            self._roll_film()
-            for index, fighter in enumerate(self.m_fighters):
-                for what, *rest in fighter.m_news:
-                    if what == 'still' and self._stands_still(index):
-                        self.m_still = STILL                    # 0x2D51A8
-                        self.film(index, int(fighter.m_mirrored))
-                    elif what == 'film':
-                        self.film(index, *rest)
-                    elif what == 'cut':
-                        self._cut(index)
-                    elif what == 'slow':
-                        self.m_rounds.slows(*rest, 3)
-            if self.m_planet is not None:
-                self.m_planet.step(self.m_camera.m_target)
-                self.m_walls.move(self.m_planet.parts())
-        if self.m_asks is not None:             # no scenes to show
-            self._ask(new[0])
-            return moved
-        slow, fights = self.m_rounds.m_slow, self.m_rounds.m_phase == FIGHT
-        self.m_rounds.step(moved)
-        if any(self.m_records):
-            self._record(moved, fights and self.m_rounds.m_phase != FIGHT)
-        if self.m_rounds.m_slow > slow:         # 0x2D5220
-            self.m_trembles.start(*KNOCKED_OUT)
         self.m_trembles.step()
-        self.m_age += 1
-        if self.m_run is not None:
-            if moved and not self.m_rounds.elsewhere():
-                self.m_run.m_rating.step()
-                if hasattr(self.m_run, 'watch'):
-                    self.m_run.watch(self.m_fighters[0])
-            if self._leaves():
-                return moved
-        if self.m_rounds.m_next:
-            if self.m_run is not None and self.m_rounds.m_winner != 0:
-                self.m_run.m_rating.lost_round()
-            self._begin()
-            return False
-        if self.m_rounds.m_phase == CHEER and self.m_rounds.elsewhere():
-            self._end()
-        return moved
+        over = self.m_leaves.step()
+        if self.m_leaves.m_area != self.m_area:
+            self._go_over()
+        self.m_clicks = self.m_leaves.m_sounds
+        if over:
+            self.m_leaves, self.m_dawn = None, self.m_leaves.m_veil
+
+    def _dawns(self):
+        self.m_dawn.step()
+        self.m_dawn = self.m_dawn if self.m_dawn.busy() else None
+
+    def _hush(self):
+        """0x2D54B0: during a super nothing else moves."""
+        for fighter in self.m_fighters:
+            fighter.m_sparks, fighter.m_heard, fighter.m_news = [], [], []
+        self.m_blasts.quiet()
+        self.m_things.rest()
+        self.m_trembles.rest()
+
+    def _scout(self):
+        for scouter in self.m_scouters:
+            scouter.step()
+        self.m_clicks = [sound for scouter in self.m_scouters
+                         for sound in scouter.m_sounds]
+        self.m_scouters = [one for one in self.m_scouters if not one.done()]
+
+    def _ride(self):
+        for fighter in self.m_fighters:
+            ride(fighter)
+            for shake in fighter.m_shakes:
+                self.m_trembles.start(*shake)
+
+    def _turn_planet(self):
+        self.m_planet.step(self.m_camera.m_target)
+        self.m_walls.move(self.m_planet.parts())
+
+    def _knocked_out(self):
+        """0x2D5220: the last blow shakes the stage."""
+        self.m_trembles.start(*KNOCKED_OUT)
+
+    def _rate(self):
+        self.m_run.m_rating.step()
+        if hasattr(self.m_run, 'watch'):
+            self.m_run.watch(self.m_fighters[0])
 
     def _match(self, buttons):
         step_match(self.m_fighters, buttons, self.m_camera, self._meets,

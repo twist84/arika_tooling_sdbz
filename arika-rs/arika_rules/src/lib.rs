@@ -37,4 +37,5 @@ pub mod states;
 pub mod strings;
 pub mod throws;
 pub mod training;
+pub mod turn;
 pub mod walls;
