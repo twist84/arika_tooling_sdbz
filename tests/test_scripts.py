@@ -466,5 +466,46 @@ class ReachableTransferTests(unittest.TestCase):
         self.assertEqual(arika_scripts._reachable_transfers(reader, 0x1000, 4), [])
 
 
+class SourceCompilerTests(unittest.TestCase):
+    def test_fixture_roundtrip(self):
+        original = fixture()
+        self.assertEqual(arika_scripts.compile_source(
+            arika_scripts.export_source(original)), original)
+
+    def test_all_token_types_multiple_programs(self):
+        code = (struct.pack('<BI', 0, 0x7fc01234) +
+                struct.pack('<BI', 0, 0x80000000) +
+                struct.pack('<BI', 1, 2) + 'あ'.encode('cp932') + b'\0' +
+                struct.pack('<BI', 2, (8 << 16) | 12) + bytes(range(8)) +
+                struct.pack('<BI', 3, 0x10002) +
+                struct.pack('<BI', 4, 0x3d3d) +
+                struct.pack('<BI', 5, 0xdeadbeef))
+        body = struct.pack('<7I', 7, 3, len(code), 0, 5, 10, len(code)) + code
+        original = struct.pack('<III', 2, len(body), len(body)) + body * 2 + b'\xff'
+        self.assertEqual(arika_scripts.compile_source(
+            arika_scripts.export_source(original)), original)
+
+    def test_same_extent_edit(self):
+        source = arika_scripts.export_source(fixture())
+        edited = source.replace('61626300', '78797a00')
+        self.assertEqual(arika_scripts.compile_source(edited),
+                         fixture().replace(b'abc\0', b'xyz\0'))
+
+    def test_invalid_source(self):
+        source = arika_scripts.export_source(fixture())
+        for edited in (
+            source.replace('SPT1', 'SPT2'),
+            source.replace('61626300', '616263'),
+            source.replace('61626300', '616263ff'),
+            source.replace('token 3 ', 'token 6 '),
+            source.replace('end\n', ''),
+            source + 'end\n',
+            source.replace('program 0 5 0 ', 'program 0 5 1 '),
+            source.replace('token 4 ', 'unknown 4 '),
+        ):
+            with self.subTest(edited=edited), self.assertRaises(ValueError):
+                arika_scripts.compile_source(edited)
+
+
 if __name__ == '__main__':
     unittest.main()
