@@ -84,6 +84,28 @@ class SourceHighlighter(G.QSyntaxHighlighter):
             self.setFormat(match.end(), len(text)-match.end(), self.operand)
 
 
+class DecompiledHighlighter(G.QSyntaxHighlighter):
+    """Highlight reconstructed C-style source without asserting native types."""
+    def __init__(self, document, palette):
+        super().__init__(document)
+        self.rules = []
+        for pattern, color, bold in (
+                (r'\b(?:void|float|string|type2|if|else|return)\b', palette.highlight().color(), True),
+                (r'\b(?:\d+(?:\.\d*)?(?:e[+-]?\d+)?f|0x[0-9a-fA-F]+)\b', palette.link().color(), False),
+                (r'"(?:\\.|[^"\\])*"', palette.link().color(), False),
+                (r'//.*|/\*.*?\*/', palette.placeholderText().color(), False)):
+            fmt = G.QTextCharFormat()
+            fmt.setForeground(color)
+            if bold:
+                fmt.setFontWeight(G.QFont.Weight.Bold)
+            self.rules.append((re.compile(pattern), fmt))
+
+    def highlightBlock(self, text):
+        for pattern, fmt in self.rules:
+            for match in pattern.finditer(text):
+                self.setFormat(match.start(), len(match.group()), fmt)
+
+
 def show_script(parent, path, data):
     doc = scripts.parse(data)
     pseudo = scripts.decompile(data)
@@ -111,9 +133,22 @@ def show_script(parent, path, data):
     for widget in (raw, code, disassembly, evidence, expressions, operands):
         widget.setReadOnly(True)
         widget.setLineWrapMode(W.QPlainTextEdit.LineWrapMode.NoWrap)
+    comparison = W.QSplitter(C.Qt.Orientation.Horizontal)
+    compare_code = SourceEdit()
+    compare_raw = SourceEdit()
+    for widget in (compare_code, compare_raw):
+        widget.setReadOnly(True)
+        widget.setLineWrapMode(W.QPlainTextEdit.LineWrapMode.NoWrap)
+        widget.setFont(G.QFontDatabase.systemFont(G.QFontDatabase.SystemFont.FixedFont))
+    highlighters = [DecompiledHighlighter(widget.document(), widget.palette())
+                    for widget in (code, compare_code)]
+    comparison.addWidget(compare_code)
+    comparison.addWidget(compare_raw)
+    comparison.setSizes([600, 600])
     tabs.addTab(raw, 'Complete tokens / metadata')
     tabs.addTab(code, 'Heuristic pseudocode')
     tabs.addTab(disassembly, 'Disassembly')
+    tabs.addTab(comparison, 'Source / disassembly')
     tabs.addTab(expressions, 'Structured expressions')
     tabs.addTab(operands, 'Command operands')
     tabs.addTab(evidence, 'Command / resource evidence')
@@ -166,6 +201,8 @@ def show_script(parent, path, data):
         raw.setPlainText(json.dumps(doc['programs'][index], indent=2, ensure_ascii=False))
         code.setPlainText('/* Interpretation only; not compilable source. */\n' +
                           '\n'.join(pseudo['programs'][index]['lines']))
+        compare_code.setPlainText('\n'.join(pseudo['programs'][index]['lines']))
+        compare_raw.setPlainText(disassembly.toPlainText())
     programs.currentIndexChanged.connect(select)
     select(0)
     registry_status = W.QLabel('Registry: EU beta reference (script build not inferred)')
@@ -192,6 +229,8 @@ def show_script(parent, path, data):
     layout.addWidget(search)
     def find():
         widget = tabs.currentWidget()
+        if widget is comparison:
+            widget = compare_raw if compare_raw.hasFocus() else compare_code
         if search.text() and not widget.find(search.text()):
             cursor = widget.textCursor()
             cursor.movePosition(cursor.MoveOperation.Start)
