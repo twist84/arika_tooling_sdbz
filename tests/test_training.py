@@ -10,10 +10,11 @@ from arika.fight.fight import c_fight, needed
 from arika.fight.pause import (
     GOES_ON, MENU, SELECT, STATUS_ROWS, TRAINING_ROWS, _c_crates_page,
     _c_status_page, _c_training_page, c_training_pause)
+from arika.fight.computer import GUARDED, HIT
 from arika.fight.training import (
     AFTER_ESCAPE, AFTER_GUARD, AFTER_HIT, AFTER_RISING, ALWAYS, ARROWS,
-    EMPTY, ENDLESS, ESCAPE_WAYS, ESCAPING, GUARDED, GUARDING, HARD, HEALTH,
-    HEAVY, HIT, LIGHT, LIGHTLY, MOST_ROWS, MOST_SUPER, NEVER, NOTHING, PLAYER,
+    EMPTY, ENDLESS, ESCAPE_WAYS, ESCAPING, GUARDING, HARD, HEALTH,
+    HEAVY, LIGHT, LIGHTLY, MOST_ROWS, MOST_SUPER, NEVER, NOTHING, PLAYER,
     PRESSED, QUIET, RANDOM, RECORD, RISE_WAYS, RISING, ROWS, STAGE, SUPER,
     SUPERS, ULTIMATE, ULTIMATES, c_counts, c_history, c_partner, c_training,
     c_training_rounds)

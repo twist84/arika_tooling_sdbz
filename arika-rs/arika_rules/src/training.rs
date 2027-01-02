@@ -133,8 +133,9 @@ pub enum Answer {
 /// Who stands there and answers as it was told.
 #[derive(Clone, Copy, Debug)]
 pub struct Partner {
-    now: i64,
-    last: Option<i64>,
+    /// Its state, and the one before that.
+    pub now: i64,
+    pub last: Option<i64>,
 }
 
 impl Partner {
@@ -185,30 +186,42 @@ pub fn guards(pages: &Pages, is_careful: bool) -> bool {
 
 /// 0x1F4878: how it is on its feet at once, if it is; `chance` is below
 /// 0x8000.
-pub fn escapes(pages: &Pages, escapes: &[i64], chance: impl FnOnce() -> i64) -> Option<i64> {
+pub fn escapes<E>(
+    pages: &Pages,
+    escapes: &[i64],
+    chance: impl FnOnce() -> Result<i64, E>,
+) -> Result<Option<i64>, E> {
     if pages.escaping == RANDOM {
-        return escapes.get((chance() >> 5 & 3) as usize).copied();
+        return Ok(escapes.get((chance()? >> 5 & 3) as usize).copied());
     }
     let way = usize::try_from(pages.escaping).ok();
-    way.and_then(|way| ESCAPE_WAYS.get(way).copied()).flatten()
+    Ok(way.and_then(|way| ESCAPE_WAYS.get(way).copied()).flatten())
 }
 
 /// 0x1DD270: the state in which it gets up.
-pub fn rises(pages: &Pages, rises: &[i64], chance: impl FnOnce() -> i64) -> i64 {
+pub fn rises<E>(
+    pages: &Pages,
+    rises: &[i64],
+    chance: impl FnOnce() -> Result<i64, E>,
+) -> Result<i64, E> {
     let (way, ways) = if pages.rising == RANDOM {
-        match (chance() >> 5) % 5 {
-            4 => return UP_AGAIN,
+        match (chance()? >> 5) % 5 {
+            4 => return Ok(UP_AGAIN),
             way => (way, rises),
         }
     } else {
         (pages.rising, &RISE_WAYS[..])
     };
-    ways.get(way as usize).copied().unwrap_or(UP_AGAIN)
+    Ok(ways.get(way as usize).copied().unwrap_or(UP_AGAIN))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn luck(number: i64) -> impl FnOnce() -> Result<i64, ()> {
+        move || Ok(number)
+    }
 
     #[test]
     fn health_comes_back_when_it_is_quiet() {
@@ -250,13 +263,13 @@ mod tests {
     #[test]
     fn it_escapes_and_gets_up_as_it_was_told() {
         let mut pages = Pages::default();
-        assert_eq!(escapes(&pages, &[7; 4], || 0), None);
-        assert_eq!(rises(&pages, &[7; 4], || 0), UP_AGAIN);
+        assert_eq!(escapes(&pages, &[7; 4], luck(0)), Ok(None));
+        assert_eq!(rises(&pages, &[7; 4], luck(0)), Ok(UP_AGAIN));
         (pages.escaping, pages.rising) = (3, 1);
-        assert_eq!(escapes(&pages, &[7; 4], || 0), Some(82));
-        assert_eq!(rises(&pages, &[7; 4], || 0), RISES_BACK);
+        assert_eq!(escapes(&pages, &[7; 4], luck(0)), Ok(Some(82)));
+        assert_eq!(rises(&pages, &[7; 4], luck(0)), Ok(RISES_BACK));
         (pages.escaping, pages.rising) = (RANDOM, RANDOM);
-        assert_eq!(escapes(&pages, &[1, 2, 3, 4], || 64), Some(3));
-        assert_eq!(rises(&pages, &[1, 2, 3, 4], || 4 << 5), UP_AGAIN);
+        assert_eq!(escapes(&pages, &[1, 2, 3, 4], luck(64)), Ok(Some(3)));
+        assert_eq!(rises(&pages, &[1, 2, 3, 4], luck(4 << 5)), Ok(UP_AGAIN));
     }
 }

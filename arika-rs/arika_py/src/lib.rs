@@ -18,6 +18,7 @@ mod rounds;
 mod scripts;
 mod shots;
 mod states;
+mod training;
 mod walls;
 
 use pyo3::prelude::*;
@@ -41,5 +42,6 @@ fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     scripts::add(module)?;
     shots::add(module)?;
     states::add(module)?;
+    training::add(module)?;
     walls::add(module)
 }
