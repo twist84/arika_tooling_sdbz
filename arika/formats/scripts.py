@@ -122,6 +122,8 @@ def decompile(data, command_names=None, *, diagnostics=False):
 
     for prog in doc['programs']:
         lines, pending, annotations = [], [], []
+        line_offsets = {}
+        pending_offsets = []
         indent = 4
         lines.extend(['void program_%d()' % prog['index'], '{'])
 
@@ -154,8 +156,10 @@ def decompile(data, command_names=None, *, diagnostics=False):
                     previous = part
                 if not before_block and not rendered.endswith(';'):
                     rendered += ';'
+                line_offsets[len(lines)] = list(pending_offsets)
                 lines.append(' ' * indent + rendered)
                 pending.clear()
+                pending_offsets.clear()
 
         depth = 0
         entry_labels = {}
@@ -165,6 +169,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
         for position, token in enumerate(tokens):
             if token['offset'] in entry_labels:
                 flush()
+                line_offsets[len(lines)] = [token['offset']]
                 lines.append(' ' * indent + '// Entry points: ' +
                              ', '.join(str(v) for v in entry_labels[token['offset']]))
             kind, value = token['type'], token['payload']
@@ -181,6 +186,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
                 flush(before_block=value == 123)
                 if value == 125:
                     indent = max(4, indent - 4)
+                line_offsets[len(lines)] = [token['offset']]
                 lines.append(' ' * indent + chr(value))
                 if value == 123:
                     indent += 4
@@ -197,6 +203,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
                         '=', '+', '-', '*', '/', '<', '>', '<=', '>=',
                         '==', '!=', '&', '|', '!', ':', ','):
                     flush()
+            pending_offsets.append(token['offset'])
             if kind == 2 and depth == 0 and token['command_id'] in (0, 2, 4):
                 # Retain the numeric command identity in the display.
                 annotations.append(render_token(token))
@@ -254,6 +261,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
                 if line.startswith('    ' + name + ' = ') and not re.search(
                         r'\b' + re.escape(name) + r'\b', line.split(' = ', 1)[1]):
                     lines[line_index] = '    ' + typename + ' ' + line.strip()
+                    line_offsets[line_index] = line_offsets.get(decl_index, []) + line_offsets.get(line_index, [])
                     removed.add(decl_index)
                     if decl_index and lines[decl_index - 1].strip() in ('// command_0', '// command_2', '// command_4'):
                         removed.add(decl_index - 1)
@@ -261,7 +269,9 @@ def decompile(data, command_names=None, *, diagnostics=False):
             # Do not move declarations across a nested block or entry label.
             if line.strip() == '{' or ' : ' in line:
                 declarations.clear()
-        lines = [line for n, line in enumerate(lines) if n not in removed]
+        kept = [n for n in range(len(lines)) if n not in removed]
+        offsets = [line_offsets.get(n, []) for n in kept] + [[]]
+        lines = [lines[n] for n in kept]
         lines.append('}')
         result['programs'].append({
             'index': prog['index'],
@@ -269,6 +279,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
             'variable_count': prog['variable_count'],
             'entry_points': prog['entry_points'],
             'lines': lines,
+            'line_offsets': offsets,
         })
 
     return result
