@@ -2470,6 +2470,13 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
             pass
 
     def preview_virtual(self,path,data,kind):
+        if kind=='memory card icon':
+            try:
+                from arika.editor.icon_preview import show_icon
+                show_icon(self,path,data)
+            except Exception as error:
+                self.fail(error)
+            return
         self.work()
         try:
             self.m_preview_stack.setCurrentIndex(0)
