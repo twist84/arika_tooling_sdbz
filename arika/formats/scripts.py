@@ -277,6 +277,8 @@ def compile_source(source, *, allow_forward_references=False):
 
 def compile_source_edit(original, source, *, allow_forward_references=False):
     """Compile against an original bundle, conservatively guarding opaque offsets."""
+    # Reuse the existing guarded string relocation implementation rather
+    # than trusting arbitrary changes to embedded branch offsets.
     result = compile_source(source, allow_forward_references=allow_forward_references)
     before, after = parse(original), parse(result)
     require(before['trailing_hex'] == after['trailing_hex'], 'trailer changed')
@@ -288,6 +290,25 @@ def compile_source_edit(original, source, *, allow_forward_references=False):
             return [(t['offset'], t['byte_length'], t['type'],
                      t['payload'] if t['type'] == 2 else None) for t in p['tokens']]
         if layout(old) != layout(new):
+            if allow_forward_references and any(
+                    t['type'] == 2 and t['extra_hex'] for t in old['tokens']):
+                require(len(old['tokens']) == len(new['tokens']),
+                        'opaque program instruction count changed')
+                edits = {}
+                for x, y in zip(old['tokens'], new['tokens']):
+                    require(x['type'] == y['type'], 'opaque program token type changed')
+                    if x['type'] == 1 and x['string_bytes_hex'] != y['string_bytes_hex']:
+                        raw = bytes.fromhex(y['string_bytes_hex'])
+                        text = raw[:-1].decode('cp932', errors='strict')
+                        require(text.encode('cp932') + bytes([0]) == raw,
+                                'noncanonical edited string')
+                        edits[(old['index'], x['offset'])] = text
+                expected = parse(apply_relocated_string_edits(
+                    original, edits, allow_forward_references=True))
+                require(expected['programs'][old['index']]['tokens'] == new['tokens']
+                        and expected['programs'][old['index']]['entry_points'] == new['entry_points'],
+                        'opaque program differs from guarded string relocation')
+                continue
             # Until all embedded offsets are understood, structural editing
             # is restricted to programs without opaque token payloads.
             for p in (old, new):
