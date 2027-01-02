@@ -279,6 +279,61 @@ def show_script(parent, path, data):
             edit_literals(entries[labels.index(selected)][0])
     button('Edit command arguments...', lambda: guarded(edit_command_arguments))
     button('Edit literals...', lambda: guarded(edit_literals))
+    def edit_source():
+        editor = W.QDialog(dialog)
+        editor.setWindowTitle('SPT source editor (whole bundle)')
+        form = W.QVBoxLayout(editor)
+        form.addWidget(W.QLabel('Editable SPT1 assembly. Guarded compilation; original remains unchanged.'))
+        forward = W.QCheckBox('Allow experimental forward branch relocation')
+        form.addWidget(forward)
+        source = W.QPlainTextEdit()
+        source.setLineWrapMode(W.QPlainTextEdit.LineWrapMode.NoWrap)
+        source.setPlainText(scripts.export_source(data, readable=True, symbolic_entries=True))
+        form.addWidget(source)
+        status = W.QLabel('Not validated.')
+        form.addWidget(status)
+        def invalidate():
+            status.setText('Not validated. Export revalidates current source.')
+        source.textChanged.connect(invalidate)
+        forward.toggled.connect(invalidate)
+        def build():
+            return scripts.compile_source_edit(
+                data, source.toPlainText(), allow_forward_references=forward.isChecked())
+        def validate():
+            candidate = build()
+            status.setText('Validated | %d bytes | change %+d | %s' %
+                           (len(candidate), len(candidate)-len(data),
+                            'byte-identical' if candidate == data else 'modified'))
+        def load():
+            name, _ = W.QFileDialog.getOpenFileName(editor, 'Import SPT source', '', 'Text (*.txt *.spt1);;All files (*)')
+            if name:
+                source.setPlainText(Path(name).read_text(encoding='utf-8'))
+        def reset():
+            if W.QMessageBox.question(editor, 'Reset source', 'Discard current source edits?') == W.QMessageBox.StandardButton.Yes:
+                source.setPlainText(scripts.export_source(
+                    data, readable=True, symbolic_entries=True,
+                    symbolic_branches=forward.isChecked()))
+        def run(fn):
+            try:
+                fn()
+            except Exception as error:
+                status.setText('Operation failed.')
+                W.QMessageBox.warning(editor, 'Source operation failed', str(error))
+        controls = W.QHBoxLayout()
+        form.addLayout(controls)
+        for title, fn in (
+                ('Import source', load),
+                ('Reset / regenerate', reset),
+                ('Export source', lambda: save(source.toPlainText().encode('utf-8'), '.spt1')),
+                ('Validate', validate),
+                ('Export SPT', lambda: save(build(), '.source-edited.spt')),
+                ('Close', editor.accept)):
+            control = W.QPushButton(title)
+            controls.addWidget(control)
+            control.clicked.connect(lambda checked=False, fn=fn: run(fn))
+        editor.resize(1000, 700)
+        editor.exec()
+    button('Edit source...', lambda: guarded(edit_source))
     button('Close', dialog.accept)
     dialog.resize(1000, 700)
     dialog.exec()
