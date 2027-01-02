@@ -67,8 +67,8 @@ def parse(data):
 
 # Variable tag spellings are supported by declaration-token pairs in the
 # supplied scripts. Tag 2 still has no verified source-level type.
-_VARIABLE_PREFIXES = {0: 'f', 1: 'str', 2: 'type2'}
-PSEUDO_VARIABLE_PATTERN = r'\b(?:m_)?(?:f_\d+|str_\d+|type2_\d+|var_\d+_\d+)\b'
+_VARIABLE_PREFIXES = {0: 'real', 1: 'string', 2: 'type2'}
+PSEUDO_VARIABLE_PATTERN = r'\b(?:m_)?(?:real_\d+|string_\d+|type2_\d+|var_\d+_\d+)\b'
 _PSEUDO_VARIABLE_LEXER = re.compile(
     r'"(?:\\.|[^"\\])*"|//.*|/\*.*?\*/|(?P<variable>\bvar_(?P<tag>\d+)_(?P<index>\d+)\b)')
 
@@ -248,7 +248,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
             if kind == 2 and depth == 0 and token['command_id'] in (0, 2, 4):
                 # Retain the numeric command identity in the display.
                 annotations.append(render_token(token))
-                pending.append({0: 'float', 2: 'string', 4: 'type2'}[token['command_id']])
+                pending.append({0: 'real', 2: 'string', 4: 'type2'}[token['command_id']])
             elif kind == 2 and depth == 0 and token['command_id'] in (12, 13, 14, 15):
                 # Structural hints only: preserve opaque branch payloads.
                 keyword = {12: 'if', 13: 'else', 14: 'else if', 15: 'end_if'}[
@@ -287,7 +287,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
             if not line.startswith('    ') or line.startswith('        '):
                 continue
             parts = line.strip().rstrip(';').split()
-            if len(parts) == 2 and parts[0] in ('float', 'string', 'type2') and parts[1].startswith('var_'):
+            if len(parts) == 2 and parts[0] in ('real', 'string', 'type2') and parts[1].startswith('var_'):
                 declarations[parts[1]] = (line_index, parts[0])
                 continue
             if line.strip().startswith('//'):
@@ -359,7 +359,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
                     section = int(match.group(1))
                     sections[section].append((None, mapping))
                     continue
-                declaration = re.fullmatch(r'    (float|string|type2) (var_\d+_\d+)(?: = (.*))?;', line)
+                declaration = re.fullmatch(r'    (real|string|type2) (var_\d+_\d+)(?: = (.*))?;', line)
                 if declaration:
                     typename, name, initializer = declaration.groups()
                     declared_names.add(name)
@@ -370,7 +370,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
                             break
                         sections[section].append(('    %s = %s;' % (name, initializer), mapping))
                 elif section is not None:
-                    if re.match(r'\s+(float|string|type2) var_', line):
+                    if re.match(r'\s+(real|string|type2) var_', line):
                         safe = False
                         break
                     sections[section].append((line, mapping))
