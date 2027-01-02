@@ -1471,6 +1471,11 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         panes.addWidget(self.m_script_text)
         panes.addWidget(self.m_script_disassembly)
         panes.setSizes([600,600])
+        self.m_script_source_map=[]
+        self.m_script_bytecode_map=[]
+        self.m_script_syncing=False
+        self.m_script_text.cursorPositionChanged.connect(lambda: self._script_sync(True))
+        self.m_script_disassembly.cursorPositionChanged.connect(lambda: self._script_sync(False))
         self.m_script_disassembly.hide()
         script_split=W.QSplitter();script_split.addWidget(self.m_script_list);script_split.addWidget(panes);script_split.setStretchFactor(1,3);script_split.setSizes([220,700]);sp.addWidget(script_split,1)
         self.m_views.addWidget(script_panel)
@@ -2802,6 +2807,10 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
 
     def _script_selected(self,current=None,previous=None):
         """Show token details for the selected script."""
+        self.m_script_source_map=[]
+        self.m_script_bytecode_map=[]
+        self.m_script_text.setExtraSelections([])
+        self.m_script_disassembly.setExtraSelections([])
         self.m_script_text.clear()
         self.m_script_disassembly.clear()
         self.m_current_script=None
@@ -2822,6 +2831,10 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
             try:
                 data=Path(name).read_bytes() if Path(name).is_file() else (self.m_virtual_files or {}).get(name,b'')
                 pseudo=arika_spt.decompile(data)
+                for n,p in enumerate(pseudo['programs']):
+                    if n:
+                        self.m_script_source_map.append(set())
+                    self.m_script_source_map.extend({(p['index'],o) for o in offsets} for offsets in p['line_offsets'])
                 self.m_script_text.setPlainText('\n\n'.join(
                     '\n'.join(p['lines']) for p in pseudo['programs']))
             except Exception as error:
@@ -2829,12 +2842,46 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         if mode != 0:
             try:
                 analysis=arika_spt.disassemble(doc)
+                for n,p in enumerate(analysis['programs']):
+                    if n:
+                        self.m_script_bytecode_map.append(set())
+                    self.m_script_bytecode_map.append(set())
+                    self.m_script_bytecode_map.extend({(p['program'],t['offset'])} for t in p['instructions'])
                 self.m_script_disassembly.setPlainText('\n\n'.join(
                     'Program %d:\n'%p['program']+'\n'.join(
                         '%08X  +%04X  %s  %s'%(t['file_offset'],t['offset'],t['bytes_hex'],t['label'])
                         for t in p['instructions']) for p in analysis['programs']))
             except Exception as error:
                 self.m_script_disassembly.setPlainText('Disassembly error: %s'%error)
+
+    def _script_sync(self, from_source):
+        if self.m_script_syncing or self.m_script_mode.currentIndex()!=2:
+            return
+        origin,target=(self.m_script_text,self.m_script_disassembly) if from_source else (self.m_script_disassembly,self.m_script_text)
+        source_map,target_map=(self.m_script_source_map,self.m_script_bytecode_map) if from_source else (self.m_script_bytecode_map,self.m_script_source_map)
+        row=origin.textCursor().blockNumber()
+        keys=source_map[row] if row<len(source_map) else set()
+        selections=[]
+        for n,offsets in enumerate(target_map):
+            if not keys.intersection(offsets):
+                continue
+            block=target.document().findBlockByNumber(n)
+            if not block.isValid():
+                continue
+            selection=W.QTextEdit.ExtraSelection()
+            selection.cursor=G.QTextCursor(block)
+            selection.format.setBackground(target.palette().highlight())
+            selection.format.setForeground(target.palette().highlightedText())
+            selection.format.setProperty(G.QTextFormat.Property.FullWidthSelection,True)
+            selections.append(selection)
+        self.m_script_syncing=True
+        try:
+            target.setExtraSelections(selections)
+            if selections:
+                target.setTextCursor(selections[0].cursor)
+                target.centerCursor()
+        finally:
+            self.m_script_syncing=False
 
     def _token_desc(self,tok):
         t=tok['type']
