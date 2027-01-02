@@ -207,7 +207,47 @@ def export_source(data, *, symbolic_entries=False, symbolic_branches=False):
 
 def compile_source(source, *, allow_forward_references=False):
     """Compile explicit token assembly; entry labels and opt-in forward branch labels are supported."""
-    lines = [line.split() for line in source.splitlines() if line.strip()]
+    lines = []
+    for line in source.splitlines():
+        if not line.strip():
+            continue
+        fields = line.split(None, 1)
+        op = fields[0]
+        if op in ('float', 'string', 'variable', 'symbol', 'command'):
+            require(len(fields) == 2, 'missing instruction operand')
+            operand = fields[1]
+            raw = b''
+            if op == 'float':
+                number = float(operand)
+                require(math.isfinite(number), 'float must be finite')
+                kind, value = 0, struct.unpack('<I', struct.pack('<f', number))[0]
+            elif op == 'string':
+                value_text = json.loads(operand)
+                require(isinstance(value_text, str) and chr(0) not in value_text,
+                        'expected string without NUL')
+                raw = value_text.encode('cp932') + bytes([0])
+                kind, value = 1, len(raw) - 1
+            elif op == 'variable':
+                parts = operand.split()
+                require(len(parts) == 2, 'expected variable index and type')
+                index, vtype = map(int, parts)
+                require(0 <= index <= 65535 and 0 <= vtype <= 65535,
+                        'variable operand out of range')
+                kind, value = 3, index | (vtype << 16)
+            elif op == 'symbol':
+                spelling = json.loads(operand)
+                require(isinstance(spelling, str), 'expected symbol string')
+                known = {symbol_spelling(v): v for v in
+                         list(range(32, 127)) + [0x213d, 0x3c3d, 0x3d3d, 0x3e3d]}
+                require(spelling in known, 'unknown symbol spelling')
+                kind, value = 4, known[spelling]
+            else:
+                value = int(operand)
+                require(0 <= value <= 65535, 'command ID out of range')
+                kind = 2
+            lines.append(['token', str(kind), '%08x' % value, raw.hex() or '-'])
+        else:
+            lines.append(line.split())
     require(bool(lines) and lines[0] == ['SPT1'], 'expected SPT1 header')
     bodies, header, code, trailer = [], None, None, None
     for fields in lines[1:]:
