@@ -2,8 +2,62 @@
 import json
 import re
 from pathlib import Path
-from PySide6 import QtWidgets as W, QtGui as G
+from PySide6 import QtWidgets as W, QtGui as G, QtCore as C
 from arika.formats import scripts
+
+
+class SourceGutter(W.QWidget):
+    def __init__(self, editor):
+        super().__init__(editor)
+        self.editor = editor
+
+    def paintEvent(self, event):
+        editor = self.editor
+        painter = G.QPainter(self)
+        painter.fillRect(event.rect(), editor.palette().alternateBase())
+        painter.setPen(editor.palette().text().color())
+        block = editor.firstVisibleBlock()
+        top = editor.blockBoundingGeometry(block).translated(editor.contentOffset()).top()
+        while block.isValid() and top <= event.rect().bottom():
+            height = editor.blockBoundingRect(block).height()
+            if block.isVisible() and top + height >= event.rect().top():
+                painter.drawText(0, int(top), self.width()-5, editor.fontMetrics().height(),
+                                 C.Qt.AlignmentFlag.AlignRight, str(block.blockNumber()+1))
+            block = block.next()
+            top += height
+
+
+class SourceEdit(W.QPlainTextEdit):
+    def __init__(self):
+        super().__init__()
+        self.gutter = SourceGutter(self)
+        self.blockCountChanged.connect(self.update_gutter_width)
+        self.updateRequest.connect(self.update_gutter)
+        self.update_gutter_width()
+
+    def gutter_width(self):
+        return 10 + self.fontMetrics().horizontalAdvance('9') * len(str(max(1, self.blockCount())))
+
+    def update_gutter_width(self):
+        self.setViewportMargins(self.gutter_width(), 0, 0, 0)
+        self.position_gutter()
+
+    def position_gutter(self):
+        rect = self.contentsRect()
+        self.gutter.setGeometry(rect.left(), rect.top(), self.gutter_width(), rect.height())
+
+    def update_gutter(self, rect, dy):
+        if dy:
+            self.gutter.scroll(0, dy)
+        else:
+            self.gutter.update(0, rect.y(), self.gutter.width(), rect.height())
+        if rect.contains(self.viewport().rect()):
+            self.update_gutter_width()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, 'gutter'):
+            self.position_gutter()
 
 
 class SourceHighlighter(G.QSyntaxHighlighter):
@@ -311,7 +365,7 @@ def show_script(parent, path, data):
         form.addWidget(W.QLabel('Editable SPT1 assembly. Guarded compilation; original remains unchanged.'))
         forward = W.QCheckBox('Allow experimental forward branch relocation')
         form.addWidget(forward)
-        source = W.QPlainTextEdit()
+        source = SourceEdit()
         source.setLineWrapMode(W.QPlainTextEdit.LineWrapMode.NoWrap)
         highlighter = SourceHighlighter(source.document(), source.palette())
         source.setPlainText(scripts.export_source(data, readable=True, symbolic_entries=True))
