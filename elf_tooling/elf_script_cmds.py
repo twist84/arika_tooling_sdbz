@@ -3,7 +3,7 @@
 ELF tooling for Super Dragon Ball Z script command resolution.
 
 Discovers script command behavior by:
-1. Scanning ELF code for JAL instructions that register commands (0x2F9DB8-0x2FAD48)
+1. Scanning the supported ELF registration range
 2. Disassembling each command constructor function
 3. Extracting JAL targets (called functions) and GP-relative data accesses
 4. Producing a command ID -> behavior mapping
@@ -35,7 +35,7 @@ def find_command_refs(data):
     """
     Find all script command constructor references in ELF code.
     
-    Scans for JAL instructions in range 0x2F9DB8-0x2FAD48 that call
+    Scans for JAL instructions in the supported ELF registration range that call
     command constructor functions. Returns list of (command_id, vaddr) pairs.
     """
     # The registration range is a virtual-address range, not a file offset.
@@ -171,7 +171,7 @@ def group_by_constructor(results):
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description='Analyze ELF script command constructors')
-    parser.add_argument('elf', help='Path to the supported reference SLES_541.61 beta ELF')
+    parser.add_argument('elf', help='Path to a supported PS2 ELF')
     parser.add_argument('output', nargs='?', help='Output JSON file (optional)')
     parser.add_argument('--groups', action='store_true',
                         help='Group commands by shared constructor address')

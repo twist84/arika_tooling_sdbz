@@ -57,6 +57,25 @@ def show_script(parent, path, data):
                           '\n'.join(pseudo['programs'][index]['lines']))
     programs.currentIndexChanged.connect(select)
     select(0)
+    registry_status = W.QLabel('Registry: EU beta reference (script build not inferred)')
+    layout.addWidget(registry_status)
+    choose_elf = W.QPushButton('Load matching PS2 ELF registry...')
+    layout.addWidget(choose_elf)
+    def load_elf_registry():
+        nonlocal commands
+        name, _ = W.QFileDialog.getOpenFileName(dialog, 'Choose supported PS2 ELF')
+        if not name:
+            return
+        try:
+            candidate = scripts.registry(Path(name).read_bytes())
+            commands = scripts.inspect_commands(doc, candidate)
+        except (OSError, ValueError) as error:
+            W.QMessageBox.warning(dialog, 'Registry unavailable', str(error))
+            return
+        registry_status.setText('Registry: %s (script build not inferred)' %
+                                commands['registry_build'])
+        select(programs.currentIndex())
+    choose_elf.clicked.connect(load_elf_registry)
     search = W.QLineEdit()
     search.setPlaceholderText('Find in current tab')
     layout.addWidget(search)

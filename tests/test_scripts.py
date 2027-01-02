@@ -81,5 +81,56 @@ class ScriptTests(unittest.TestCase):
         self.assertIn("==", arika_scripts.structured_listing(doc)[0]['lines'][2])
 
 
+    def test_syntactic_argument_spans_and_nested_calls(self):
+        def token(kind, value):
+            return struct.pack('<BI', kind, value)
+        def sym(value):
+            return token(4, ord(value))
+        code = (token(2, 43) + sym('(') + token(0, 0) + sym(',') +
+                token(2, 25) + sym('(') + token(3, 1 << 16) + sym(')') + sym(')'))
+        body = struct.pack('<7I', 0, 1, len(code), 0, 0, 0, 0) + code
+        doc = arika_scripts.parse(struct.pack('<II', 1, len(body)) + body)
+        syntax = arika_scripts.command_arguments(doc)
+        outer = syntax[(0, 0)]
+        self.assertEqual(outer['status'], 'parenthesized')
+        self.assertEqual(len(outer['arguments']), 2)
+        self.assertEqual(outer['arguments'][0]['shape'], 'float_literal')
+        self.assertEqual(outer['arguments'][1]['shape'], 'expression')
+        self.assertEqual(outer['arguments'][1]['start_offset'], 20)
+        self.assertEqual(syntax[(0, 20)]['arguments'][0]['shape'], 'variable_type_1')
+        self.assertEqual(arika_scripts.argument_signatures(doc), {'25': {'1': 1}, '43': {'2': 1}})
+
+    def test_unclosed_and_mismatched_arguments(self):
+        for close, expected in [(None, 'unclosed'), (125, 'mismatched')]:
+            code = struct.pack('<BI', 2, 43) + struct.pack('<BI', 4, 40)
+            if close is not None:
+                code += struct.pack('<BI', 4, close)
+            body = struct.pack('<7I', 0, 0, len(code), 0, 0, 0, 0) + code
+            doc = arika_scripts.parse(struct.pack('<II', 1, len(body)) + body)
+            self.assertEqual(arika_scripts.command_arguments(doc)[(0, 0)]['status'], expected)
+
+    def test_registry_rejects_unknown_executable(self):
+        with self.assertRaises(ValueError):
+            arika_scripts.registry(b'not an executable')
+
+    def test_registry_scans_constructor_calls_in_virtual_address_order(self):
+        base = 0x100000
+        allocator = 0x200000
+        targets = [0x200100 + 4*i for i in range(77)]
+        words = {}
+        for i, target in enumerate(targets):
+            words[base + i*8] = (3 << 26) | (allocator >> 2)
+            words[base + i*8 + 4] = (3 << 26) | (target >> 2)
+            words[target] = 0
+        class Reader:
+            def read(self, address, size):
+                return struct.pack('<I', words[address])
+        result = arika_scripts._registration_commands(Reader(), base, base+77*8, allocator)
+        self.assertEqual([c['constructor'] for c in result], targets)
+        self.assertEqual(result[-1]['command_id'], 76)
+        with self.assertRaises(ValueError):
+            arika_scripts._registration_commands(Reader(), base, base+76*8, allocator)
+
+
 if __name__ == '__main__':
     unittest.main()

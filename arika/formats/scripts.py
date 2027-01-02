@@ -284,20 +284,46 @@ def rebuild(document):
     return result
 
 
+# Hash-gated registration ranges. Addresses are virtual, not file offsets.
+# The four PS2 ranges have identical non-JAL words and registration order.
+REGISTRY_BUILDS = {
+    REFERENCE_SHA256: ('EU beta', 0x2F9DB8, 0x2FAD48, 0x2F41D0),
+    '9fd07e1678978ae283471cb4d0ad6a9bf31e14f3bc69be6786498ae6a4c96d50':
+        ('EU retail', 0x2FB1C8, 0x2FC158, 0x2F55E0),
+    '5673b96b70c848fe697621bf6801dfa8ff42c887ac09903f9ab722d6aab76423':
+        ('Japan retail', 0x2FB9A8, 0x2FC938, 0x2F5DC0),
+    '1b213a85a2c305dc0f893c007a502c93e0851d1bb7db6164f9e0b72adb074a16':
+        ('US retail', 0x2FAD78, 0x2FBD08, 0x2F5190),
+}
+
+
+def _registration_commands(reader, start, end, allocator):
+    commands = []
+    for pc in range(start, end, 4):
+        word, = struct.unpack('<I', reader.read(pc, 4))
+        if word >> 26 != 3:
+            continue
+        target = ((pc + 4) & 0xf0000000) | ((word & 0x3ffffff) * 4)
+        if target == allocator:
+            continue
+        # Check the target is backed by the executable.
+        reader.read(target, 4)
+        commands.append(dict(command_id=len(commands), constructor=target, registration_call=pc))
+    require(len(commands) == 77 and len({c['constructor'] for c in commands}) == 77,
+            'unexpected command registration count or duplicate constructor')
+    return commands
+
+
 def registry(data):
-    require(hashlib.sha256(data).hexdigest()==REFERENCE_SHA256,'command registry requires the reference ELF')
-    reader=c_elf_reader(data);commands=[]
-    for pc in range(0x2F9DB8,0x2FAD48,4):
-        word,=struct.unpack('<I',reader.read(pc,4))
-        if word>>26!=3:continue
-        target=(word&0x3ffffff)*4
-        if target==0x2F41D0:continue
-        commands.append(dict(command_id=len(commands),constructor=target,registration_call=pc))
-    require(len(commands)==77,'unexpected command registration count')
-    # These names describe verified behavior; original source names are unknown.
-    commands[68].update(behavior='set_face_and_hair_form',handler=0x2F6980,native=0x2E19F0)
-    commands[69].update(behavior='start_character_facial_program',handler=0x2F6AA0,native=0x2E1BF0)
-    return dict(format='ARIKA_SPT_COMMANDS',elf_sha256=REFERENCE_SHA256,commands=commands)
+    digest = hashlib.sha256(data).hexdigest()
+    require(digest in REGISTRY_BUILDS, 'command registry requires a supported PS2 ELF')
+    _, start, end, allocator = REGISTRY_BUILDS[digest]
+    commands = _registration_commands(c_elf_reader(data), start, end, allocator)
+    if digest == REFERENCE_SHA256:
+        # Verified reference behaviors only. Do not transfer to retail by ID.
+        commands[68].update(behavior='set_face_and_hair_form',handler=0x2F6980,native=0x2E19F0)
+        commands[69].update(behavior='start_character_facial_program',handler=0x2F6AA0,native=0x2E1BF0)
+    return dict(format='ARIKA_SPT_COMMANDS', elf_sha256=digest, commands=commands)
 
 
 def main():
@@ -326,10 +352,14 @@ def main():
 
 
 
-def inspect_commands(document):
+def inspect_commands(document, registry_doc=None):
     """Inventory observed commands; labels are hints, not execution semantics."""
-    registry_path = Path(__file__).with_name('spt_command_names.json')
-    registry_doc = json.loads(registry_path.read_text(encoding='utf-8'))
+    if registry_doc is None:
+        registry_path = Path(__file__).with_name('spt_command_names.json')
+        registry_doc = json.loads(registry_path.read_text(encoding='utf-8'))
+    registry_build = REGISTRY_BUILDS.get(registry_doc.get('elf_sha256'))
+    require(registry_build is not None, 'unsupported registry ELF')
+    syntax = command_arguments(document)
     references = {r['command_id']: r for r in registry_doc['commands']}
     observed = {}
     for program in document['programs']:
@@ -350,10 +380,12 @@ def inspect_commands(document):
                 entry['extra_lengths'].append(length)
             entry['occurrences'].append({
                 'program': program['index'], 'offset': token['offset'],
-                'extra_hex': token['extra_hex']})
+                'extra_hex': token['extra_hex'],
+                'syntax': syntax[(program['index'], token['offset'])]})
     return {'source_sha256': document['source_sha256'],
             'registry_elf_sha256': registry_doc.get('elf_sha256'),
             'registry_declared_count': len(references),
+            'registry_build': registry_build[0],
             'registry_scope': 'reference ELF only; script build not inferred',
             'commands': [observed[cid] for cid in sorted(observed)]}
 
@@ -456,36 +488,76 @@ def structured_listing(document):
     return programs
 
 
+def command_arguments(document):
+    """Report syntactic argument spans and token kinds, not native types."""
+    result = {}
+    def symbol(token, value):
+        return token['type'] == 4 and token['payload'] == value
+
+    def describe(tokens):
+        kinds = []
+        for token in tokens:
+            kind = token['type']
+            label = {0: 'float_literal', 1: 'string_literal', 2: 'command',
+                     3: 'variable', 4: 'symbol', 5: 'unknown_5'}[kind]
+            if kind == 3:
+                label += '_type_%d' % token['variable_type']
+            if label not in kinds:
+                kinds.append(label)
+        return {'start_offset': tokens[0]['offset'] if tokens else None,
+                'end_offset': tokens[-1]['offset'] + tokens[-1]['byte_length'] if tokens else None,
+                'token_kinds': kinds,
+                'shape': kinds[0] if len(tokens) == 1 else 'expression' if tokens else 'empty'}
+
+    for p in document['programs']:
+        tokens = p['tokens']
+        for i, token in enumerate(tokens):
+            if token['type'] != 2:
+                continue
+            key = (p['index'], token['offset'])
+            if i + 1 == len(tokens) or not symbol(tokens[i + 1], 40):
+                result[key] = {'status': 'bare', 'arguments': []}
+                continue
+            stack = [41]
+            args = []
+            start = i + 2
+            for j in range(start, len(tokens)):
+                arg = tokens[j]
+                if arg['type'] != 4:
+                    continue
+                value = arg['payload']
+                if value in (40, 123):
+                    stack.append({40: 41, 123: 125}[value])
+                elif value in (41, 125):
+                    if stack[-1] != value:
+                        result[key] = {'status': 'mismatched', 'arguments': []}
+                        break
+                    stack.pop()
+                    if not stack:
+                        if j != start or args:
+                            args.append(describe(tokens[start:j]))
+                        result[key] = {'status': 'parenthesized', 'arguments': args}
+                        break
+                elif value == 44 and len(stack) == 1:
+                    args.append(describe(tokens[start:j]))
+                    start = j + 1
+            else:
+                result[key] = {'status': 'unclosed', 'arguments': []}
+    return result
+
+
 def argument_signatures(document):
     """Count syntactic arguments, preserving nested groups and bare commands."""
     from collections import Counter
+    syntax = command_arguments(document)
     counts = {}
     for p in document['programs']:
-        tokens = p['tokens']
-        for i, t in enumerate(tokens):
-            if t['type'] != 2:
+        for token in p['tokens']:
+            if token['type'] != 2:
                 continue
-            key = t['command_id']
-            counts.setdefault(key, Counter())
-            def symbol(token, value):
-                return token['type'] == 4 and token['payload'] == value
-            if i+1 == len(tokens) or not symbol(tokens[i+1], 40):
-                counts[key]['bare'] += 1
-                continue
-            depth, commas, content = 0, 0, False
-            for arg in tokens[i+2:]:
-                if symbol(arg, 41) and depth == 0:
-                    counts[key][str(commas+1 if content else 0)] += 1
-                    break
-                if symbol(arg, 40):
-                    depth += 1
-                elif symbol(arg, 41):
-                    depth -= 1
-                elif symbol(arg, 44) and depth == 0:
-                    commas += 1
-                content = True
-            else:
-                counts[key]['unclosed'] += 1
+            entry = syntax[(p['index'], token['offset'])]
+            label = str(len(entry['arguments'])) if entry['status'] == 'parenthesized' else entry['status']
+            counts.setdefault(token['command_id'], Counter())[label] += 1
     return {str(k): dict(v) for k, v in sorted(counts.items())}
 
 

@@ -46,6 +46,31 @@ Unknown names stay unknown; pseudocode uses numeric IDs by default.
 Execution semantics, build-specific registration mappings, control-flow
 relocation, and variable-length script edits remain unresolved.
 
+
+### Executable selection and argument evidence
+
+The existing cross-build executable hashes and registration scan now support
+the four PS2 builds (EU beta, EU retail, Japan, US) via the same registry CLI.
+The complete 3,984-byte registration range matches after masking only JAL
+targets; each build has 77 distinct constructor calls in the same order.
+Two EU retail constructor addresses differ from the otherwise uniform
+registration relocation, so each registry is read from its own ELF.
+
+In the editor, **Load matching PS2 ELF registry** selects a supported
+executable by SHA-256. The inspector records which registry was used, but
+does not infer a script's originating build from its bytes. Arcade native
+registry support remains unresolved. The two beta behavior labels are
+not automatically transferred to retail.
+
+Argument evidence now records per-command syntactic spans and token kinds,
+including nested expressions, variable type tags, literal kinds, bare
+commands and malformed groups. All 367 scripts preserve the previous
+argument-count results. Across 53 observed IDs, 12 occur only as bare
+commands and 41 have parenthesized arguments. All 32,547 command occurrences
+were classified without unclosed or mismatched argument lists. One observed
+ID has two distinct syntactic arities. These are token-level observations,
+not proof of native parameter types, runtime behavior or control flow.
+
 ## Native facial slots
 
 The player asset loader at `0x1E8B98` resolves three indexed program pointers from the character ANI resource and stores them at loader offsets `0x5C`, `0x60`, and `0x64`. The player binding function at `0x1EB150` copies these to `player+0x7E4`, `player+0x7F0`, and `player+0x7FC`. Native voice event handlers pair them with voice handles as follows:
