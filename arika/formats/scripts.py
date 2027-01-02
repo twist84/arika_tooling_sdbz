@@ -166,16 +166,22 @@ def decompile(data, command_names=None):
     return result
 
 
-def export_source(data):
+def export_source(data, *, symbolic_entries=False):
     """Export lossless token assembly, independent of heuristic pseudocode."""
     doc = parse(data)
     lines = ['SPT1']
     for p in doc['programs']:
-        lines.append('program ' + ' '.join(str(v) for v in
-                     [p['reserved'], p['variable_count'], *p['entry_points']]))
+        labels = {offset: 'L%08x' % offset for offset in p['entry_points']} if symbolic_entries else {}
+        entries = ['@' + labels[v] if v in labels else str(v) for v in p['entry_points']]
+        lines.append('program ' + ' '.join(
+            [str(p['reserved']), str(p['variable_count']), *entries]))
         for t in p['tokens']:
+            if t['offset'] in labels:
+                lines.append('label ' + labels[t['offset']])
             raw = t.get('string_bytes_hex', t.get('extra_hex', ''))
             lines.append('token %d %08x %s' % (t['type'], t['payload'], raw or '-'))
+        if p['bytecode_size'] in labels:
+            lines.append('label ' + labels[p['bytecode_size']])
         lines.append('end')
     lines.append('trailer ' + (doc['trailing_hex'] or '-'))
     return '\n'.join(lines) + '\n'
