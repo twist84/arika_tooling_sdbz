@@ -340,5 +340,52 @@ class ScriptTests(unittest.TestCase):
                          report['commands'][0]['right_sequence'])
 
 
+
+class RelocationTests(unittest.TestCase):
+    @staticmethod
+    def source(cid=12, targets=(22, 27), unknown=False):
+        code = (struct.pack('<BI2I', 2, (8 << 16) | cid, *targets) +
+                struct.pack('<BI', 1, 3) + b'abc\0' +
+                struct.pack('<BI', 2, 1) + struct.pack('<BI', 2, 2))
+        if unknown:
+            code += struct.pack('<BI', 5, 0)
+        body = struct.pack('<7I', 0, 0, len(code), 0, 13, 22, len(code)) + code
+        return struct.pack('<III', 2, len(body), len(body)) + body + body + b'tail'
+
+    def test_forward_reference_expansion_and_contraction(self):
+        for cid in (12, 13, 14):
+            for value in ('', 'abcdef', '日本語'):
+                with self.subTest(cid=cid, value=value):
+                    source = self.source(cid)
+                    result = arika_scripts.apply_relocated_string_edits(
+                        source, {(0, 13): value}, allow_forward_references=True)
+                    before, after = map(arika_scripts.parse, (source, result))
+                    p, q = after['programs']
+                    delta = len(value.encode('cp932')) - 3
+                    self.assertEqual(p['entry_points'], [0, 13, 22+delta, 32+delta])
+                    self.assertEqual(struct.unpack('<2I', bytes.fromhex(p['tokens'][0]['extra_hex'])),
+                                     (22+delta, 27+delta))
+                    self.assertEqual(p['tokens'][1]['text'], value)
+                    self.assertEqual(q['file_offset'], before['programs'][1]['file_offset']+delta)
+                    self.assertEqual(q['tokens'], before['programs'][1]['tokens'])
+                    self.assertEqual(after['trailing_hex'], b'tail'.hex())
+                    self.assertEqual(arika_scripts.rebuild(after), result)
+
+    def test_relocation_rejects_unverified_layouts(self):
+        for source in (self.source(15), self.source(targets=(0, 27)),
+                       self.source(targets=(23, 27)), self.source(unknown=True)):
+            with self.assertRaises(ValueError):
+                arika_scripts.apply_relocated_string_edits(
+                    source, {(0, 13): 'longer'}, allow_forward_references=True)
+        with self.assertRaises(ValueError):
+            arika_scripts.apply_relocated_string_edits(self.source(), {(0, 13): ''})
+
+    def test_noop_and_same_extent_preserve_opaque_data(self):
+        source = self.source(15)
+        self.assertEqual(arika_scripts.apply_relocated_string_edits(source, {}), source)
+        self.assertEqual(arika_scripts.apply_relocated_string_edits(source, {(0, 13): 'xyz'}),
+                         source.replace(b'abc\0', b'xyz\0', 1))
+
+
 if __name__ == '__main__':
     unittest.main()
