@@ -316,6 +316,26 @@ def show_script(parent, path, data):
         highlighter = SourceHighlighter(source.document(), source.palette())
         source.setPlainText(scripts.export_source(data, readable=True, symbolic_entries=True))
         form.addWidget(source)
+        assistance = W.QLabel()
+        assistance.setWordWrap(True)
+        form.addWidget(assistance)
+        registry = {entry['command_id']: entry for entry in commands['commands']}
+        def describe_command():
+            line = source.textCursor().block().text().strip()
+            match = re.match(r'(?:command|branch)\s+(\d+)\b', line)
+            if not match:
+                assistance.setText('Select a command or branch line for observed operand evidence.')
+                return
+            cid = int(match.group(1))
+            entry = registry.get(cid, {})
+            shapes = sorted({', '.join(arg['shape'] for arg in occurrence['syntax']['arguments'])
+                             or '(none)' for occurrence in entry.get('occurrences', [])
+                             if occurrence['syntax']['status'] in ('bare', 'parenthesized')})
+            assistance.setText('Command %d | %s | Observed operands: %s' %
+                               (cid, command_name(cid), '; '.join(shapes) or 'unavailable'))
+        source.cursorPositionChanged.connect(describe_command)
+        source.textChanged.connect(describe_command)
+        describe_command()
         status = W.QLabel('Not validated.')
         form.addWidget(status)
         def invalidate():
