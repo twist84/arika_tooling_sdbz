@@ -387,5 +387,41 @@ class RelocationTests(unittest.TestCase):
                          source.replace(b'abc\0', b'xyz\0', 1))
 
 
+class ReachableTransferTests(unittest.TestCase):
+    class Reader:
+        def __init__(self, words):
+            self.data = struct.pack('<' + 'I' * len(words), *words)
+
+        def read(self, address, size):
+            offset = address - 0x1000
+            if offset < 0 or offset + size > len(self.data):
+                raise ValueError('outside fixture')
+            return self.data[offset:offset + size]
+
+    def test_conditional_paths_and_delay_slots(self):
+        # Branch to +24 or fall through to +8; both paths return.
+        reader = self.Reader([0x10800005, 0x0c000999,
+                              0x0c000800, 0x24050028,
+                              0x03e00008, 0,
+                              0x0c000900, 0x24050029,
+                              0x03e00008, 0])
+        self.assertEqual(arika_scripts._reachable_transfers(reader, 0x1000, 10),
+                         [(0x1008, 0x2000, 0x24050028, 'call'),
+                          (0x1018, 0x2400, 0x24050029, 'call')])
+
+    def test_backward_branch_terminates_and_deduplicates(self):
+        reader = self.Reader([0x0c000800, 0, 0x1480fffd, 0,
+                              0x03e00008, 0])
+        self.assertEqual(arika_scripts._reachable_transfers(reader, 0x1000, 6),
+                         [(0x1000, 0x2000, 0, 'call')])
+
+    def test_external_jump_and_indirect_return_stop(self):
+        reader = self.Reader([0x08000800, 0, 0x0c000900, 0])
+        self.assertEqual(arika_scripts._reachable_transfers(reader, 0x1000, 4),
+                         [(0x1000, 0x2000, 0, 'jump')])
+        reader = self.Reader([0x03e00008, 0, 0x0c000900, 0])
+        self.assertEqual(arika_scripts._reachable_transfers(reader, 0x1000, 4), [])
+
+
 if __name__ == '__main__':
     unittest.main()
