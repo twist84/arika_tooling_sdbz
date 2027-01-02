@@ -335,16 +335,16 @@ def decompile(data, command_names=None, *, diagnostics=False):
                     safe = False
                     break
             if safe and all(s and s[0][0] is None for s in sections):
-                structured = [('program program_%d' % prog['index'], []), ('{', [])]
+                structured = [('struct program_%d' % prog['index'], []), ('{', [])]
                 structured.extend(fields)
-                for name, section_lines in zip(('initialize', 'on_start', 'on_update', 'on_end'), sections):
+                for name, section_lines in zip(('initialize_proc', 'start_proc', 'update_proc', 'end_proc'), sections):
                     structured.extend([('', []), ('    void %s()' % name, section_lines[0][1]), ('    {', [])])
                     body = section_lines[1:]
                     while body and not body[-1][0].strip():
                         body.pop()
                     structured.extend(('    '+line if line.strip() else '', mapping) for line, mapping in body)
                     structured.append(('    }', []))
-                structured.append(('}', []))
+                structured.append(('};', []))
                 lines = [line for line, mapping in structured]
                 offsets = [mapping for line, mapping in structured]
         result['programs'].append({
