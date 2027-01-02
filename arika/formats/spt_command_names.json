@@ -405,9 +405,15 @@
         3030720,
         3030720,
         3027072,
+        3027072,
+        3027072,
         3027072
       ],
-      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; constructor pointer pattern checked; raw JAL matches to anchored operand helpers within first 32 handler words, not a runtime signature. Empty sequence means no matching helper in window, not zero operands."
+      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; complete straight-line handler through return inspected. Opening parenthesis, five commas, closing parenthesis; two string/reference readers and four float readers. Previous 32-word scan was incomplete.",
+      "native_dispatch_candidate": {
+        "target": 3019328,
+        "evidence": "Both destinations scan eight pointer entries at 0x494E50 using 0x191398; command 39 passes second reference to 0x2E1F50 and calls 0x2E0BD0 once in initial region; command 40 passes both references to 0x2E1F50 and calls 0x2E0BD0 twice in initial region. Functional semantics unresolved."
+      }
     },
     {
       "command_id": 40,
@@ -424,9 +430,15 @@
         3030720,
         3030720,
         3027072,
+        3027072,
+        3027072,
         3027072
       ],
-      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; constructor pointer pattern checked; raw JAL matches to anchored operand helpers within first 32 handler words, not a runtime signature. Empty sequence means no matching helper in window, not zero operands."
+      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; complete straight-line handler through return inspected. Opening parenthesis, five commas, closing parenthesis; two string/reference readers and four float readers. Previous 32-word scan was incomplete.",
+      "native_dispatch_candidate": {
+        "target": 3019984,
+        "evidence": "Both destinations scan eight pointer entries at 0x494E50 using 0x191398; command 39 passes second reference to 0x2E1F50 and calls 0x2E0BD0 once in initial region; command 40 passes both references to 0x2E1F50 and calls 0x2E0BD0 twice in initial region. Functional semantics unresolved."
+      }
     },
     {
       "command_id": 41,
