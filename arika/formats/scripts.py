@@ -372,8 +372,9 @@ def registry(data):
     return dict(format='ARIKA_SPT_COMMANDS', elf_sha256=digest, commands=commands)
 
 
-# Existing cross-build address-map anchors for the symbol-token check helper.
+# PS2 cross-build address-map anchors and independently matched Arcade helper.
 _SYMBOL_CHECK_BUILD = {
+    ARCADE_ELF_SHA256: 0x2A5D20,
     REFERENCE_SHA256: 0x2E3CA0,
     '9fd07e1678978ae283471cb4d0ad6a9bf31e14f3bc69be6786498ae6a4c96d50': 0x2E5020,
     '5673b96b70c848fe697621bf6801dfa8ff42c887ac09903f9ab722d6aab76423': 0x2E58A0,
@@ -382,7 +383,9 @@ _SYMBOL_CHECK_BUILD = {
 
 
 # CrossBuild address-map anchors. All five helpers retain their relative
-# distance from the symbol-check anchor in the four supported PS2 ELFs.
+# distance from the symbol-check anchor in all five supported ELFs.
+# Arcade helper windows were independently compared against beta with only
+# direct jump/call targets masked.
 # Labels describe observed output paths, not C++ types or command semantics.
 _OPERAND_HELPERS = {
     -0xC20: ('float_expression_output', 'float operations and float-word output'),
@@ -494,12 +497,56 @@ def handler_registry(data):
     return result
 
 
+def _entry_evidence_signature(command):
+    """Compare only observed direct helper transfers, in address order."""
+    evidence = command.get('native_evidence')
+    if not evidence or evidence.get('entry_symbol_checks') is None or evidence.get('entry_operand_calls') is None:
+        return None
+    rows = [(row['call_address'], 'symbol', row['symbol_value'], row['transfer'])
+            for row in evidence['entry_symbol_checks']]
+    rows += [(row['call_address'], 'operand', row['kind'], row['transfer'])
+             for row in evidence['entry_operand_calls']]
+    return [{'kind': kind, 'value': value, 'transfer': transfer}
+            for _, kind, value, transfer in sorted(rows)]
+
+
+def compare_handler_evidence(left, right):
+    """Compare matching numeric IDs without inferring functional equivalence."""
+    from collections import Counter
+    left_commands = {row['command_id']: row for row in left['commands']}
+    right_commands = {row['command_id']: row for row in right['commands']}
+    results = []
+    for cid in sorted(left_commands.keys() | right_commands.keys()):
+        a, b = left_commands.get(cid), right_commands.get(cid)
+        sa = _entry_evidence_signature(a) if a is not None else None
+        sb = _entry_evidence_signature(b) if b is not None else None
+        if a is None:
+            status = 'right_only'
+        elif b is None:
+            status = 'left_only'
+        elif sa is None or sb is None:
+            status = 'unavailable'
+        elif not sa and not sb:
+            status = 'no_entry_evidence'
+        elif sa == sb:
+            status = 'matching_observed_sequence'
+        else:
+            status = 'different_observed_sequence'
+        results.append({'command_id': cid, 'status': status,
+                        'left_sequence': sa, 'right_sequence': sb})
+    return {'left_elf_sha256': left['elf_sha256'], 'right_elf_sha256': right['elf_sha256'],
+            'scope': 'numeric ID and bounded direct helper evidence only; not functional equivalence',
+            'counts': dict(sorted(Counter(row['status'] for row in results).items())),
+            'commands': results}
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__);s=p.add_subparsers(dest='command',required=True)
     q=s.add_parser('json');q.add_argument('input');q.add_argument('output')
     q=s.add_parser('import-json');q.add_argument('original');q.add_argument('edited');q.add_argument('output')
     q=s.add_parser('registry');q.add_argument('elf');q.add_argument('output')
     q=s.add_parser('handlers');q.add_argument('elf');q.add_argument('output')
+    q=s.add_parser('compare-handlers');q.add_argument('left');q.add_argument('right');q.add_argument('output')
     args=p.parse_args()
     try:
         if args.command=='json':
@@ -507,6 +554,11 @@ def main():
         elif args.command in ('registry', 'handlers'):
             scan = handler_registry if args.command == 'handlers' else registry
             body=json.dumps(scan(read_registry_source(args.elf)),indent=2).encode();inputs=[args.elf]
+        elif args.command == 'compare-handlers':
+            left = handler_registry(read_registry_source(args.left))
+            right = handler_registry(read_registry_source(args.right))
+            body = json.dumps(compare_handler_evidence(left, right), indent=2).encode()
+            inputs = [args.left, args.right]
         else:
             original=Path(args.original).read_bytes();edited=json.loads(Path(args.edited).read_text(encoding='utf-8'))
             require(edited['source_sha256']==hashlib.sha256(original).hexdigest(),'edited script belongs to another source')

@@ -99,7 +99,7 @@ complete grammar, runtime behavior or execution order.
 Loading a matching PS2 ELF in the editor now includes this method and
 symbol-check evidence. No ELF bytes or executable instruction listings are
 exported by this analysis. The packaged beta fallback has no method-table
-data until an ELF is supplied. Arcade helper anchors remain unverified (see below).
+data until an ELF is supplied. Arcade helper anchors are independently checked below.
 
 
 ### Native operand-reader evidence
@@ -145,11 +145,44 @@ The Arcade registration block has six separately initialized members
 followed by 75 distinct indexed command constructors. The 75 command
 method tables share the validated pointer layout, and all 48 IDs observed
 in the 59 Arcade scripts have a candidate in this registry. The registry
-does not assign PS2 behavior names or helper anchors to Arcade by numeric
-ID. Native symbol and operand evidence is explicitly unavailable until
-Arcade helpers are verified. The editor accepts a supported standalone ELF
+does not assign PS2 behavior names to Arcade by numeric ID; the separately
+verified Arcade helper anchors are described below. The editor accepts a supported standalone ELF
 or the local arcade ROM ZIP. Only tooling and derived metadata are included
 in this repository; no ROM or executable bytes are committed.
+
+
+### Arcade and PS2 helper comparison
+
+CrossBuild-25 independently identifies the same bounded Arcade ELF
+candidate. Its asset inventory and PS2 address map are unchanged from
+R24. Separate inspection of the Arcade executable located the symbol
+check and five operand-reader helper anchors. Selected instruction
+windows for those six helpers match the beta windows when relocated
+direct call/jump targets are masked, as do two supporting expression
+helper windows. This validates the local helper labels, not gameplay
+behavior or runtime boot identity.
+
+```sh
+python -m arika.formats.scripts compare-handlers path/to/superdbz.zip path/to/ps2-elf comparison.json
+```
+
+The same comparison result holds against each of the four PS2 builds:
+
+| Numeric ID comparison | Count |
+| --- | ---: |
+| Matching nonempty ordered direct helper sequences | 57 |
+| No observations in either bounded entry scan | 18 |
+| PS2-only numeric IDs (75, 76) | 2 |
+| Differing observed sequences | 0 |
+
+Arcade has 166 detected literal symbol checks and 125 direct operand
+transfers; PS2 has 170 and 127 respectively. Across the supplied scripts,
+47 command IDs are observed in both platforms, one only in Arcade and
+five only in PS2. An ID absent from a script corpus is not necessarily
+absent from the registry. All comparisons are by numeric ID, output kind,
+symbol value and direct transfer order; absent evidence is not a match
+and identical evidence is not proof of command or behavior equivalence.
+The Arcade boot path and full native types remain unresolved.
 
 ## Native facial slots
 

@@ -213,9 +213,6 @@ class ScriptTests(unittest.TestCase):
     def test_operand_catalog_has_five_distinct_anchored_helpers(self):
         for digest in arika_scripts.REGISTRY_BUILDS:
             catalog = arika_scripts._operand_helper_catalog(digest)
-            if digest == arika_scripts.ARCADE_ELF_SHA256:
-                self.assertEqual(catalog, {})
-                continue
             self.assertEqual(len(catalog), 5)
             self.assertEqual(len({v['kind'] for v in catalog.values()}), 5)
             self.assertTrue(all(addr % 4 == 0 for addr in catalog))
@@ -242,10 +239,10 @@ class ScriptTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 arika_scripts.read_registry_source(path)
 
-    def test_arcade_registry_count_and_missing_helper_evidence(self):
+    def test_arcade_registry_count_and_helper_evidence(self):
         self.assertEqual(arika_scripts._registry_count(arika_scripts.ARCADE_ELF_SHA256), 75)
-        self.assertEqual(arika_scripts._operand_helper_catalog(arika_scripts.ARCADE_ELF_SHA256), {})
-        self.assertNotIn(arika_scripts.ARCADE_ELF_SHA256, arika_scripts._SYMBOL_CHECK_BUILD)
+        self.assertEqual(len(arika_scripts._operand_helper_catalog(arika_scripts.ARCADE_ELF_SHA256)), 5)
+        self.assertIn(arika_scripts.ARCADE_ELF_SHA256, arika_scripts._SYMBOL_CHECK_BUILD)
 
     def test_registry_source_rejects_unrelated_zip(self):
         from pathlib import Path
@@ -257,6 +254,35 @@ class ScriptTests(unittest.TestCase):
                 archive.writestr('unrelated.bin', bytes(64))
             with self.assertRaises(ValueError):
                 arika_scripts.read_registry_source(path)
+
+
+    def test_compare_handler_evidence_distinguishes_no_evidence_and_mismatch(self):
+        def command(cid, sequence=None, unavailable=False, base=0):
+            if unavailable:
+                return {'command_id': cid, 'native_evidence': None}
+            symbols = []
+            operands = []
+            for index, (kind, value, transfer) in enumerate(sequence or []):
+                target = symbols if kind == 'symbol' else operands
+                target.append({'call_address': base + 4*index,
+                               'symbol_value' if kind == 'symbol' else 'kind': value,
+                               'transfer': transfer})
+            return {'command_id': cid, 'native_evidence': {
+                'entry_symbol_checks': symbols, 'entry_operand_calls': operands}}
+        sequence = [('symbol', 40, 'call'), ('operand', 'float_output', 'call')]
+        left = {'elf_sha256': 'left', 'commands': [
+            command(0, sequence), command(1), command(2, sequence),
+            command(3, unavailable=True), command(4)]}
+        right = {'elf_sha256': 'right', 'commands': [
+            command(0, sequence, base=100), command(1), command(2, list(reversed(sequence))),
+            command(3), command(5)]}
+        report = arika_scripts.compare_handler_evidence(left, right)
+        self.assertEqual(report['counts'], {
+            'matching_observed_sequence': 1, 'no_entry_evidence': 1,
+            'different_observed_sequence': 1, 'unavailable': 1,
+            'left_only': 1, 'right_only': 1})
+        self.assertEqual(report['commands'][0]['left_sequence'],
+                         report['commands'][0]['right_sequence'])
 
 
 if __name__ == '__main__':
