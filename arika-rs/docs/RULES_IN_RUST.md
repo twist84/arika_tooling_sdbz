@@ -39,7 +39,7 @@ each rule is in one place.
 | Stage 12: how the planet rolls below the fighters | `arika/stage/planet.py`, which moves its parts | `planet.rs` |
 | What breaks on a stage: hit points, breaking spreads inside, the halves switch, reset | `arika/stage/native_stage_state_runtime.py`, which reads the stage and reports | `stage_state.rs` |
 | Which things stand in the training room | `arika/stage/crates.py` | `crates.rs` |
-| Those who watch: Mr. Popo, the announcer, Upa, the Namekian, Chiaotzu | `arika/fight/bystanders.py`, which tells their files | `bystanders.rs` |
+| Those who watch: Mr. Popo, the announcer, Upa, the Namekian, Chiaotzu, Mr. Satan | `arika/fight/bystanders.py`, which tells their files | `bystanders.rs` |
 | Menus, screens, boot, files, the scene editor | `arika/menu`, `arika/screens`, `arika/boot`, `arika/formats`, `arika/editor` | stay in Python |
 
 How a layer moves:

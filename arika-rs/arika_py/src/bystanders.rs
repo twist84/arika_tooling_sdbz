@@ -3,7 +3,9 @@
 //! large they are.
 use std::cell::Cell;
 
-use arika_rules::bystanders::{Announcer, Body, Chance, Chiaotzu, Namekian, Popo, Upa, Upas, Walk};
+use arika_rules::bystanders::{
+    Announcer, Body, Chance, Chiaotzu, Namekian, Popo, Satan, Upa, Upas, Walk,
+};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyRange, PyTuple};
@@ -52,6 +54,7 @@ enum Kind {
     Upa(Upa),
     Namekian(Namekian),
     Chiaotzu(Chiaotzu),
+    Satan(Satan),
 }
 
 #[pyclass(module = "arika.rules", name = "c_bystander_rules", subclass)]
@@ -84,6 +87,10 @@ impl PyBystander {
                 let (it, body) = Upa::new(&mut chance);
                 (Kind::Upa(it), body)
             }
+            "satan" => {
+                let (it, body) = Satan::new();
+                (Kind::Satan(it), body)
+            }
             "chiaotzu" => {
                 let (it, body) = Chiaotzu::new(&mut chance);
                 (Kind::Chiaotzu(it), body)
@@ -110,7 +117,20 @@ impl PyBystander {
     }
 
     /// A thing of the stage broke: the name of its whole half.
-    fn broke(&mut self, _name: &str) {}
+    fn broke(&mut self, name: &str) {
+        if let Some(Kind::Satan(it)) = &mut self.kind {
+            it.broke(&mut self.body, name);
+        }
+    }
+
+    /// Where Mr. Satan still runs to.
+    #[getter]
+    fn m_flees(&self) -> Vec<(f64, f64, f64)> {
+        match &self.kind {
+            Some(Kind::Satan(it)) => it.flees.iter().map(|&[x, y, z]| (x, y, z)).collect(),
+            _ => Vec::new(),
+        }
+    }
 
     /// One frame; `places` are those of the fighters.
     fn step(&mut self, py: Python<'_>, places: Vec<[f64; 3]>) -> PyResult<()> {
@@ -127,6 +147,7 @@ impl PyBystander {
             Some(Kind::Upa(it)) => it.step(&mut self.body, &places, &mut chance),
             Some(Kind::Namekian(it)) => it.step(&mut self.body, &places, &mut chance),
             Some(Kind::Chiaotzu(it)) => it.step(&mut self.body, &places, &mut chance),
+            Some(Kind::Satan(it)) => it.step(&mut self.body, &places, &mut chance),
             None => {}
         }
         chance.error.take().map_or(Ok(()), Err)
@@ -278,6 +299,40 @@ fn table<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
                 "CHEERS",
                 any(PyTuple::new(py, Chiaotzu::CHEERS)?.into_any()),
             ),
+        ])?,
+    )?;
+    let deeds: Vec<Bound<'py, PyTuple>> = Satan::DEEDS
+        .iter()
+        .map(|one| {
+            PyTuple::new(
+                py,
+                [
+                    one.0.into_pyobject(py)?.into_any(),
+                    one.1.into_pyobject(py)?.into_any(),
+                    one.2.into_pyobject(py)?.into_any(),
+                ],
+            )
+        })
+        .collect::<PyResult<_>>()?;
+    let choices: Vec<Bound<'py, PyTuple>> = Satan::CHOICES
+        .iter()
+        .enumerate()
+        .flat_map(|(at, count)| std::iter::repeat_n(deeds[at].clone(), *count))
+        .collect();
+    let havens: Vec<Bound<'py, PyTuple>> = Satan::HAVENS
+        .iter()
+        .map(|one| PyTuple::new(py, one))
+        .collect::<PyResult<_>>()?;
+    out.set_item(
+        "satan",
+        one(&[
+            ("PLACE", any(PyTuple::new(py, Satan::PLACE)?.into_any())),
+            ("PLANE", any(Satan::PLANE.into_pyobject(py)?.into_any())),
+            ("HAVENS", any(PyTuple::new(py, havens)?.into_any())),
+            ("LAUGHS", any(deeds[0].clone().into_any())),
+            ("BOASTS", any(deeds[1].clone().into_any())),
+            ("OTHER", any(deeds[2].clone().into_any())),
+            ("CHOICES", any(PyTuple::new(py, choices)?.into_any())),
         ])?,
     )?;
     Ok(out)

@@ -605,6 +605,138 @@ impl Chiaotzu {
     }
 }
 
+/// How something Mr. Satan does begins, for how long, and how it goes on.
+pub type Deed = (&'static str, Option<f64>, Option<&'static str>);
+
+/// 0x298CD0, 0x298F70: Mr. Satan beside the ring of stage 7. He laughs, and
+/// cowers while a fighter is near him.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Satan {
+    /// Which of `DEEDS`.
+    pub does: usize,
+    pub begins: bool,
+    pub left: f64,
+    /// Where he still runs to.
+    pub flees: Vec<[f64; 3]>,
+    pub safe: bool,
+}
+
+impl Satan {
+    pub const PLACE: [f64; 3] = [-110.0, 12.0, -220.0];
+    const NEAR: f64 = 100.0;
+    const COWERS: &str = "msgmk3104";
+    const RUNS: &str = "msgmk3107";
+    const PACE: f64 = 0.5;
+    pub const PLANE: &str = "_1scims21B";
+    pub const HAVENS: [[f64; 3]; 2] = [[-300.0, 12.0, -200.0], [-500.0, 12.0, -105.0]];
+    /// He laughs, boasts, or does the other.
+    pub const DEEDS: [Deed; 3] = [
+        ("msgmk3101a", Some(0.43), Some("msgmk3101l")),
+        ("msgmk3102a", Some(0.566), Some("msgmk3102l")),
+        ("msgmk3103", None, None),
+    ];
+    /// 0x48DEC0: how often he does each, of sixteen.
+    pub const CHOICES: [usize; 3] = [12, 2, 2];
+    const LASTS: (f64, f64) = (2.0, 2.0);
+
+    pub fn new() -> (Self, Body) {
+        let it = Satan {
+            does: 0,
+            begins: false,
+            left: 0.0,
+            flees: Vec::new(),
+            safe: false,
+        };
+        (it, Body::new(Self::PLACE, "msgmk3101l"))
+    }
+
+    /// 0x25B030: once the plane beside him breaks, he runs away.
+    pub fn broke(&mut self, body: &mut Body, name: &str) {
+        if name == Self::PLANE && self.flees.is_empty() && !self.safe {
+            self.flees = Self::HAVENS.to_vec();
+            body.play(Self::RUNS);
+        }
+    }
+
+    fn runs(&mut self, body: &mut Body) {
+        let [x, y, z] = body.position;
+        let goal = self.flees[0];
+        let far = length(&[goal[0] - x, goal[2] - z]);
+        if far > 1.5 {
+            body.rotation = facing(goal[0] - x, goal[2] - z);
+            body.position = [
+                x + Self::PACE * (goal[0] - x) / far,
+                y,
+                z + Self::PACE * (goal[2] - z) / far,
+            ];
+            return;
+        }
+        self.flees.remove(0);
+        if self.flees.is_empty() {
+            // And laughs on there.
+            (body.position, self.safe) = (goal, true);
+            body.rotation = facing(-goal[0], -goal[2]);
+            (self.does, self.begins) = (0, true);
+            self.left = Self::DEEDS[0].1.unwrap_or_default();
+            body.play(Self::DEEDS[0].0);
+        }
+    }
+
+    pub fn step<C: Chance>(&mut self, body: &mut Body, places: &[[f64; 3]], chance: &mut C) {
+        body.tick();
+        if !self.flees.is_empty() {
+            self.runs(body);
+            return;
+        }
+        let near = body.near(places, Self::NEAR);
+        if body.motion == Self::COWERS {
+            if !near {
+                self.next(body, places, chance);
+            }
+            return;
+        }
+        self.left -= 1.0 / SECOND;
+        if self.begins {
+            if self.left < 0.0 {
+                (self.begins, self.left) = (false, how_long(Self::LASTS, chance));
+                if let Some(then) = Self::DEEDS[self.does].2 {
+                    body.play(then);
+                }
+            }
+        } else if self.left < 0.0 {
+            self.next(body, places, chance);
+        } else if near {
+            body.play(Self::COWERS);
+        }
+    }
+
+    /// He goes on with the same without beginning it again.
+    fn next<C: Chance>(&mut self, body: &mut Body, places: &[[f64; 3]], chance: &mut C) {
+        let before = (body.motion != Self::COWERS).then_some(self.does);
+        let mut draw = chance.choose(16);
+        self.does = Self::CHOICES
+            .iter()
+            .position(|&count| {
+                let this = draw < count;
+                draw = draw.saturating_sub(count);
+                this
+            })
+            .unwrap_or(0);
+        let (begins, lasts, _then) = Self::DEEDS[self.does];
+        if Some(self.does) != before {
+            body.play(begins);
+        }
+        self.begins = lasts.is_some();
+        self.left = match lasts {
+            Some(lasts) => lasts,
+            None => how_long(Self::LASTS, chance),
+        };
+        if !self.safe {
+            body.rotation = body.sight(places);
+        }
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -657,6 +789,18 @@ pub(crate) mod tests {
             one.step(&mut body, &[[0.0; 3]; 2], &mut Same(0.5));
         }
         assert!(one.flies);
+    }
+
+    #[test]
+    fn satan_runs_once_the_plane_breaks() {
+        let (mut one, mut body) = Satan::new();
+        one.broke(&mut body, "_1scims10B");
+        assert!(one.flees.is_empty());
+        one.broke(&mut body, Satan::PLANE);
+        for _ in 0..2000 {
+            one.step(&mut body, &[[0.0; 3]; 2], &mut Same(0.5));
+        }
+        assert_eq!((body.position, one.safe), (Satan::HAVENS[1], true));
     }
 
     #[test]

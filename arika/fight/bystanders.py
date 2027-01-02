@@ -75,80 +75,18 @@ class c_bystander(c_looks):
         return facing(x - self.m_position[0], z - self.m_position[2])
 
 
-class c_satan(c_bystander):
+class c_satan(c_bystander_rules, c_looks):
     """0x298CD0, 0x298F70: beside the ring of stage 7. He laughs, and cowers
-    while a fighter is near him.
+    while a fighter is near him, and runs once the plane beside him breaks.
     """
-    FILE, PLACE, NEAR = 'stg/sgmk31/sgmk31', (-110.0, 12.0, -220.0), 100.0
-    COWERS, RUNS, PACE = 'msgmk3104', 'msgmk3107', 0.5
-    PLANE = '_1scims21B'
-    HAVENS = (-300.0, 12.0, -200.0), (-500.0, 12.0, -105.0)
-    # What he does out of 16 times: how it begins and for how long, and how
-    # it goes on (0x48DEC0).
-    LAUGHS = 'msgmk3101a', 0.43, 'msgmk3101l'
-    BOASTS = 'msgmk3102a', 0.566, 'msgmk3102l'
-    OTHER = 'msgmk3103', None, None
-    CHOICES = (LAUGHS,) * 12 + (BOASTS,) * 2 + (OTHER,) * 2
+    FILE = 'stg/sgmk31/sgmk31'
+    PLACE, PLANE, HAVENS, LAUGHS, BOASTS, OTHER, CHOICES = (
+        BYSTANDERS['satan'][key] for key in (
+            'PLACE', 'PLANE', 'HAVENS', 'LAUGHS', 'BOASTS', 'OTHER',
+            'CHOICES'))
 
     def __init__(self, chooser=random):
-        super().__init__(self.PLACE, self.LAUGHS[2], chooser)
-        self.m_does, self.m_begins, self.m_left = self.LAUGHS, False, 0.0
-        self.m_flees, self.m_safe = [], False
-
-    def broke(self, name):
-        """0x25B030: once the plane beside him breaks, he runs away."""
-        if name == self.PLANE and not self.m_flees and not self.m_safe:
-            self.m_flees = [*self.HAVENS]
-            self._play(self.RUNS)
-
-    def _runs(self):
-        x, y, z = self.m_position
-        goal = self.m_flees[0]
-        far = math.hypot(goal[0] - x, goal[2] - z)
-        if far > 1.5:
-            self.m_rotation = facing(goal[0] - x, goal[2] - z)
-            self.m_position = (x + self.PACE * (goal[0] - x) / far, y,
-                               z + self.PACE * (goal[2] - z) / far)
-            return
-        self.m_flees.pop(0)
-        if not self.m_flees:                        # and laughs on there
-            self.m_position, self.m_safe = goal, True
-            self.m_rotation = facing(-goal[0], -goal[2])
-            self.m_does, self.m_begins = self.LAUGHS, True
-            self.m_left = self.LAUGHS[1]
-            self._play(self.LAUGHS[0])
-
-    def step(self, places):
-        super().step(places)
-        if self.m_flees:
-            self._runs()
-            return
-        near = self._near(places, self.NEAR)
-        if self.m_motion == self.COWERS:
-            if not near:
-                self._next(places)
-            return
-        self.m_left -= 1 / SECOND
-        if self.m_begins:
-            if self.m_left < 0:
-                self.m_begins, self.m_left = False, self._how_long()
-                self._play(self.m_does[2])
-        elif self.m_left < 0:
-            self._next(places)
-        elif near:
-            self._play(self.COWERS)
-
-    def _next(self, places):
-        """He goes on with the same without beginning it again."""
-        before = self.m_does if self.m_motion != self.COWERS else None
-        self.m_does = self.m_chooser.choice(self.CHOICES)
-        begins, lasts, _then = self.m_does
-        if self.m_does is not before:
-            self._play(begins)
-        self.m_begins = lasts is not None
-        self.m_left = lasts if self.m_begins else self._how_long()
-        if not self.m_safe:
-            self.m_rotation = self._sight(places)
+        self.rules('satan', chooser)
 
 
 class c_chiaotzu(c_bystander_rules, c_looks):
