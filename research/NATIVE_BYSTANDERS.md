@@ -2,8 +2,9 @@
 
 Some stages have living things that are no part of `sNNa.stg`: models `stg/sgmkNN/sgmkNN`
 with motions of their own (`.pmt`). The list of files of a stage names them (`0x4F8580` and on).
-`arika/fight/bystanders.py` moves them and `c_bystander_body` in `arika/fight/fight_view.py` draws those who are
-in the picture.
+`arika_rules::bystanders` (`arika-rs/arika_rules/src/bystanders.rs`) moves them,
+`arika/fight/bystanders.py` tells their files, and `c_bystander_body` in
+`arika/fight/fight_view.py` draws those who are in the picture.
 
 | Stage | Model | Who | Set up, each frame |
 | --- | --- | --- | --- |

@@ -1,7 +1,10 @@
 # The scenes around a match
 
-`arika/fight/scene_script.py` reads and runs the scripts, `arika/fight/scenes.py` has their
-camera and the order of the scenes, and `arika/fight/fight.py` shows them.
+`arika_rules::scene_script` reads and runs the scripts and `arika_rules::scene_camera`
+moves their camera and veil (both in `arika-rs/arika_rules/src/`);
+`arika/fight/scene_script.py` splits a file into its scripts, `arika/fight/scenes.py` does
+what the scripts call and keeps the order of the scenes, and `arika/fight/fight.py` shows
+them.
 `tests/scenes_oracle.py` runs the interpreter and the camera functions of the EU-beta
 ELF on the same files, and `tests/test_scenes.py` compares the cameras, fades
 and hidden fighters in every frame.
