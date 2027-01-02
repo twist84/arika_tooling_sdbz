@@ -467,6 +467,33 @@ class ReachableTransferTests(unittest.TestCase):
 
 
 class SourceCompilerTests(unittest.TestCase):
+    def test_readable_source_exact_roundtrip(self):
+        code = b''.join(struct.pack('<BI', 0, bits) for bits in
+                        (0x80000000, 1, 0x7f7fffff, 0x7fc01234, 0x7f800000))
+        code += (struct.pack('<BI', 1, 2) + 'あ'.encode('cp932') + b'\0' +
+                 struct.pack('<BI', 1, 1) + b'\x81\0' +
+                 struct.pack('<BI', 3, 0x10002) +
+                 struct.pack('<BI', 4, 0x3d3d) +
+                 struct.pack('<BI', 4, 0xdeadbeef) +
+                 struct.pack('<BI', 2, 39) +
+                 struct.pack('<BI', 5, 0xdeadbeef))
+        body = struct.pack('<7I', 0, 0, len(code), 0, 0, 0, len(code)) + code
+        original = struct.pack('<II', 1, len(body)) + body
+        source = arika_scripts.export_source(original, readable=True, symbolic_entries=True)
+        for line in ('float -0.0', 'string "\\u3042"', 'token 0 7fc01234 -',
+                     'token 1 00000001 8100', 'variable 2 1', 'symbol "=="',
+                     'command 39', 'token 5 deadbeef -'):
+            self.assertIn(line, source)
+        self.assertEqual(arika_scripts.compile_source(source), original)
+
+    def test_readable_invalid_operands(self):
+        for instruction in ('float nan', 'string 123', 'string "\\u0000"',
+                            'variable 65536 0', 'variable 0 -1',
+                            'symbol "unknown"', 'command 65536'):
+            source = 'SPT1\nprogram 0 0 0 0 0 0\n' + instruction + '\nend\ntrailer -\n'
+            with self.subTest(instruction=instruction), self.assertRaises(ValueError):
+                arika_scripts.compile_source(source)
+
     def test_guarded_source_literal_edit(self):
         original = fixture()
         source = arika_scripts.export_source(original)
