@@ -19,50 +19,53 @@ class IconCanvas(W.QWidget):
 
     def paintEvent(self, event):
         painter = G.QPainter(self)
-        painter.fillRect(self.rect(), G.QColor('#20242b'))
-        points = pose(self.icon, self.frame)
-        if not points:
-            return
-        center = [(min(p[i] for p in points) + max(p[i] for p in points))/2
-                  for i in range(3)]
-        radius = max(1e-6, max(math.dist(p, center) for p in points))
-        scale = min(self.width(), self.height()) * .43 * self.zoom / radius
-        c, s = math.cos(self.angle), math.sin(self.angle)
-        d, e = math.cos(self.pitch), math.sin(self.pitch)
-        projected = []
-        for x, y, z in points:
-            x, y, z = x-center[0], y-center[1], z-center[2]
-            x, z = x*c+z*s, -x*s+z*c
-            y, z = y*d-z*e, y*e+z*d
-            projected.append((self.width()/2+x*scale,
-                              self.height()/2+y*scale, z))
-        triangles = sorted(range(0, len(points), 3),
-                           key=lambda i: sum(p[2] for p in projected[i:i+3]))
-        painter.setPen(C.Qt.PenStyle.NoPen)
-        for i in triangles:
-            dst = [G.QPointF(x,y) for x,y,z in projected[i:i+3]]
-            src = [G.QPointF(u*128,v*128) for u,v in self.icon.uv[i:i+3]]
-            # Map the texture triangle to the projected triangle.
-            src.append(src[1]+src[2]-src[0])
-            dst.append(dst[1]+dst[2]-dst[0])
-            source = G.QPolygonF([src[0],src[1],src[3],src[2]])
-            target = G.QPolygonF([dst[0],dst[1],dst[3],dst[2]])
-            transform = G.QTransform()
-            # Draw a solid base even when UV mapping is degenerate.
-            painter.setBrush(G.QColor('#888888'))
-            painter.drawPolygon(G.QPolygonF(dst[:3]))
-            if G.QTransform.quadToQuad(source,target,transform):
-                clip = G.QPainterPath()
-                clip.addPolygon(G.QPolygonF(dst[:3]))
-                clip.closeSubpath()
-                painter.save()
-                painter.setClipPath(clip)
-                painter.setTransform(transform)
-                painter.drawImage(0,0,self.image)
-                painter.restore()
-            else:
+        try:
+            painter.fillRect(self.rect(), G.QColor('#20242b'))
+            points = pose(self.icon, self.frame)
+            if not points:
+                return
+            center = [(min(p[i] for p in points) + max(p[i] for p in points))/2
+                      for i in range(3)]
+            radius = max(1e-6, max(math.dist(p, center) for p in points))
+            scale = min(self.width(), self.height()) * .43 * self.zoom / radius
+            c, s = math.cos(self.angle), math.sin(self.angle)
+            d, e = math.cos(self.pitch), math.sin(self.pitch)
+            projected = []
+            for x, y, z in points:
+                x, y, z = x-center[0], y-center[1], z-center[2]
+                x, z = x*c+z*s, -x*s+z*c
+                y, z = y*d-z*e, y*e+z*d
+                projected.append((self.width()/2+x*scale,
+                                  self.height()/2+y*scale, z))
+            triangles = sorted(range(0, len(points), 3),
+                               key=lambda i: sum(p[2] for p in projected[i:i+3]))
+            painter.setPen(C.Qt.PenStyle.NoPen)
+            for i in triangles:
+                dst = [C.QPointF(x,y) for x,y,z in projected[i:i+3]]
+                src = [C.QPointF(u*128,v*128) for u,v in self.icon.uv[i:i+3]]
+                # Map the texture triangle to the projected triangle.
+                src.append(src[1]+src[2]-src[0])
+                dst.append(dst[1]+dst[2]-dst[0])
+                source = G.QPolygonF([src[0],src[1],src[3],src[2]])
+                target = G.QPolygonF([dst[0],dst[1],dst[3],dst[2]])
+                transform = G.QTransform()
+                # Draw a solid base even when UV mapping is degenerate.
                 painter.setBrush(G.QColor('#888888'))
                 painter.drawPolygon(G.QPolygonF(dst[:3]))
+                if G.QTransform.quadToQuad(source,target,transform):
+                    clip = G.QPainterPath()
+                    clip.addPolygon(G.QPolygonF(dst[:3]))
+                    clip.closeSubpath()
+                    painter.save()
+                    painter.setClipPath(clip)
+                    painter.setTransform(transform)
+                    painter.drawImage(0,0,self.image)
+                    painter.restore()
+                else:
+                    painter.setBrush(G.QColor('#888888'))
+                    painter.drawPolygon(G.QPolygonF(dst[:3]))
+        finally:
+            painter.end()
 
     def mousePressEvent(self, event):
         self.last = event.position()
