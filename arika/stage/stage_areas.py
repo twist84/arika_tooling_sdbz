@@ -180,7 +180,6 @@ class c_area_change:
         self.m_frames += 1
         if self.m_frames >= FADES:
             self.m_phase = 'arrives'
-            self.m_veil.start(False, FADES)
 
     def _chase(self, both=True):
         self._move(self.m_one)
@@ -194,6 +193,7 @@ class c_area_change:
         """0x256040, 0x256864: where, by the quarter that one came from."""
         one, two = self.m_one, self.m_two
         self.m_area = 1 - self.m_area
+        self.m_veil.start(False, FADES)
         x, _y, z = self.m_place
         ax, az, bx, bz = LINES[self.m_area][(x > 0) + 2 * (z > 0)]
         # Whoever was further to the left stays there.
@@ -358,7 +358,6 @@ class c_area_film(c_area_change):
             self.m_veil.start(True, FADES_WHITE)
         if self.m_frame >= self.m_film.m_lasts:         # 0x1C6150
             self.m_phase = 'arrives'
-            self.m_veil.start(False, FADES)
         else:
             self.m_frame += 1
 
@@ -376,6 +375,7 @@ class c_area_film(c_area_change):
         """0x27EF90"""
         one, two = self.m_one, self.m_two
         self.m_area, self.m_film = 1, None
+        self.m_veil.start(False, FADES)
         self.m_gone, self.m_meshes = (), ()
         x, _y, z = self.m_place
         ax, az, bx, bz = FAR_LINES[(x > 0) + 2 * (z > 0)]
