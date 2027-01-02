@@ -459,6 +459,46 @@ def apply_relocated_string_edits(original, edits, *, allow_forward_references=Fa
     return result
 
 
+def validate_relocated_json(original, edited, *, allow_forward_references=False):
+    """Import literal changes using original JSON offsets, never edited layout."""
+    before = parse(original)
+    require(edited.get('source_sha256') == before['source_sha256'],
+            'edited script belongs to another source')
+    require(len(edited['programs']) == len(before['programs']), 'program count changed')
+    require(edited['trailing_hex'] == before['trailing_hex'], 'trailing bytes changed')
+    floats, strings = {}, {}
+    for a, b in zip(before['programs'], edited['programs']):
+        for field in ('index', 'file_offset', 'size', 'reserved', 'variable_count',
+                      'bytecode_size', 'entry_points'):
+            require(a[field] == b[field], 'original program layout required: ' + field)
+        require(len(a['tokens']) == len(b['tokens']), 'token count changed')
+        for x, y in zip(a['tokens'], b['tokens']):
+            for field in ('offset', 'byte_length', 'type'):
+                require(x[field] == y[field], 'original token layout required: ' + field)
+            key = (a['index'], x['offset'])
+            if x['type'] == 1:
+                raw = bytes.fromhex(y['string_bytes_hex'])
+                require(y['payload'] in (x['payload'], len(raw)-1), 'invalid string payload length')
+                if raw != bytes.fromhex(x['string_bytes_hex']):
+                    require(raw.endswith(b'\0') and b'\0' not in raw[:-1],
+                            'invalid string terminator')
+                    strings[key] = raw[:-1].decode('cp932', errors='strict')
+                    require(strings[key].encode('cp932') == raw[:-1],
+                            'noncanonical CP932 replacement')
+            elif x['type'] == 0:
+                if x['payload'] != y['payload']:
+                    require(isinstance(y['payload'], int) and 0 <= y['payload'] <= 0xffffffff,
+                            'invalid float bits')
+                    floats[key] = '0x%08X' % y['payload']
+            else:
+                require(x['payload'] == y['payload'], 'nonliteral payload changed')
+                if x['type'] == 2:
+                    require(x['extra_hex'] == y['extra_hex'], 'command extra changed')
+    base = apply_literal_edits(original, floats)
+    return apply_relocated_string_edits(base, strings,
+                                       allow_forward_references=allow_forward_references)
+
+
 # Hash-gated registration ranges. Addresses are virtual, not file offsets.
 # The four PS2 ranges have identical non-JAL words and registration order.
 ARCADE_ELF_SHA256 = '71056eb85d55cf522c1ad4a6da69433ba0065aef35a55e3556b20149e5b75648'
@@ -717,7 +757,7 @@ def compare_handler_evidence(left, right):
 def main():
     p=argparse.ArgumentParser(description=__doc__);s=p.add_subparsers(dest='command',required=True)
     q=s.add_parser('json');q.add_argument('input');q.add_argument('output')
-    q=s.add_parser('import-json');q.add_argument('original');q.add_argument('edited');q.add_argument('output');q.add_argument('--allow-structural-edits', action='store_true')
+    q=s.add_parser('import-json');q.add_argument('original');q.add_argument('edited');q.add_argument('output');q.add_argument('--allow-structural-edits', action='store_true');q.add_argument('--relocate-strings', action='store_true');q.add_argument('--allow-forward-references', action='store_true')
     q=s.add_parser('registry');q.add_argument('elf');q.add_argument('output')
     q=s.add_parser('handlers');q.add_argument('elf');q.add_argument('output')
     q=s.add_parser('compare-handlers');q.add_argument('left');q.add_argument('right');q.add_argument('output')
@@ -735,7 +775,12 @@ def main():
             inputs = [args.left, args.right]
         else:
             original=Path(args.original).read_bytes();edited=json.loads(Path(args.edited).read_text(encoding='utf-8'))
-            body=validate_edited_script(original, edited, allow_structural=args.allow_structural_edits)
+            require(not (args.relocate_strings and args.allow_structural_edits), 'incompatible import modes')
+            require(not args.allow_forward_references or args.relocate_strings, 'forward references require relocation mode')
+            if args.relocate_strings:
+                body=validate_relocated_json(original, edited, allow_forward_references=args.allow_forward_references)
+            else:
+                body=validate_edited_script(original, edited, allow_structural=args.allow_structural_edits)
             inputs=[args.original,args.edited]
         write_output(args.output,body,inputs);print('Wrote '+args.output)
     except (ValueError,OSError,KeyError,TypeError,struct.error,zipfile.BadZipFile) as error:
