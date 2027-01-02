@@ -391,12 +391,12 @@ def apply_literal_edits(original, edits):
     return validate_edited_script(original, doc)
 
 
-def apply_relocated_string_edits(original, edits):
+def apply_relocated_string_edits(original, edits, *, allow_forward_references=False):
     """Experimental CP932 resizing for programs without opaque offset fields.
 
     Keys use original (program index, token offset). Until native reference
     encodings are independently verified, reject resizing any program with
-    command extra data or unknown type-5 tokens. Unchanged programs are copied.
+    command extra data or unknown type-5 tokens by default. The explicit\n    forward-reference option supports only validated command 12-14 layouts.
     """
     doc = parse(original)
     index = {(p['index'], t['offset']): t for p in doc['programs']
@@ -414,11 +414,24 @@ def apply_relocated_string_edits(original, edits):
                    if i == p['index']}
         resizing = any(len(raw) != index[(p['index'], offset)]['payload']
                        for offset, raw in changes.items())
+        references = []
         if resizing:
-            require(not any(t['type'] == 5 or
-                            (t['type'] == 2 and t['payload'] >> 16)
-                            for t in p['tokens']),
-                    'relocation blocked by unresolved token or command extra data')
+            for t in p['tokens']:
+                require(t['type'] != 5, 'unresolved type-5 token')
+                if t['type'] != 2 or not t['payload'] >> 16:
+                    continue
+                require(t['command_id'] in (12, 13, 14) and
+                        t['payload'] >> 16 == 8,
+                        'relocation blocked by unresolved command extra data')
+                require(allow_forward_references,
+                        'experimental forward-reference relocation not enabled')
+                targets = struct.unpack('<2I', bytes.fromhex(t['extra_hex']))
+                boundaries = {x['offset'] for x in p['tokens']
+                              if x['type'] == 2}
+                require(all(target > t['offset'] and target in boundaries
+                            for target in targets),
+                        'unsupported forward-reference layout')
+                references.append((t['offset'], targets))
         code = bytearray()
         offsets = {}
         for t in p['tokens']:
@@ -433,6 +446,9 @@ def apply_relocated_string_edits(original, edits):
                 start = p['file_offset'] + 28 + offset
                 code.extend(original[start:start + t['byte_length']])
         offsets[p['bytecode_size']] = len(code)
+        for source, targets in references:
+            struct.pack_into('<2I', code, offsets[source] + 5,
+                             *(offsets[target] for target in targets))
         entries = [offsets[e] for e in p['entry_points']]
         bodies.append(struct.pack('<7I', p['reserved'], p['variable_count'],
                                   len(code), *entries) + code)
