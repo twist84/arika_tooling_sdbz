@@ -227,6 +227,10 @@ class c_fight:
                                for look in looks]
             if stage == RUIN:
                 self.m_ruin = c_ruin(looks[1])
+        self.m_stage_revisions = {
+            stage_files(stage, area)[0] + '.stg':
+            bytes(files[stage_files(stage, area)[0] + '.stg'])
+            for area in AREAS.get(stage, 'a')[:1 if stage == RUIN else 2]}
         self.m_area, self.m_leaves, self.m_dawn = 0, None, None
         self.m_walls, self.m_things = self.m_grounds[0]
         self.m_built = parse_hit(files[HOUSE]) if HOUSE in files else None
@@ -277,6 +281,66 @@ class c_fight:
             return self.m_cards
         return (getattr(self.m_run, 'm_card', None),
                 brought_card(self.m_numbers[1], self.m_skills[1]))
+
+    def refresh_stage(self, files, view):
+        """Rebuild changed stage geometry, retaining live match objects."""
+        stage = self.m_stage
+        changed = {key for key, old in self.m_stage_revisions.items()
+                   if key in files and bytes(files[key]) != old}
+        if not changed:
+            return False
+        replacements = {}
+        for index, area in enumerate(
+                AREAS.get(stage, 'a')[:1 if stage == RUIN else 2]):
+            ground = stage_files(stage, area)[0]
+            if ground + '.stg' not in changed:
+                continue
+            scene = parse_stg(files[ground + '.stg'])
+            hits = parse_hit(files[ground + '.hit'])
+            looks = layouts(scene) if stage == RUIN else (scene,)
+            things = c_stage_things(scene, stage)
+            for offset, look in enumerate(looks):
+                replacements[index + offset] = read_walls(look, hits), things
+        # Collision geometry lives in the Rust base class, not __dict__.
+        # Replace the native wall objects and rebind live collision callbacks.
+        previous = list(self.m_grounds)
+        active = self.m_walls
+        rendered = {}
+        saved = []
+        try:
+            for index, (walls, things) in replacements.items():
+                old_walls, old_things = previous[index]
+                for name in ('m_broken', 'm_crates', 'm_houses', 'm_gone'):
+                    setattr(walls, name, getattr(old_walls, name))
+                saved.append((old_things, old_things.m_nodes,
+                              old_things.m_places))
+                old_things.m_nodes = things.m_nodes
+                old_things.m_places = things.m_places
+                self.m_grounds[index] = walls, old_things
+                rendered[index] = view._ground(files, index)
+            self.m_walls = next(
+                (self.m_grounds[index][0]
+                 for index, (walls, _) in enumerate(previous)
+                 if walls is active), active)
+            self.m_walls.move(self.lifts())
+        except Exception:
+            self.m_grounds[:] = previous
+            self.m_walls = active
+            for things, nodes, places in reversed(saved):
+                things.m_nodes, things.m_places = nodes, places
+            raise
+        if self.m_walls is not active:
+            for side, fighter in enumerate(self.m_fighters):
+                fighter.m_floor = self.m_walls.floor
+                fighter.m_wall = partial(self.m_walls.wall, side=side)
+            self.m_blasts.m_strike = self.m_walls.strike
+        for index, ground in rendered.items():
+            view.m_grounds[index] = ground
+        view.m_copied.clear()
+        view._show(self.m_area)
+        self.m_stage_revisions.update(
+            (key, bytes(files[key])) for key in changed)
+        return True
 
     def restart(self):
         """The match from its first round, and what comes before it."""

@@ -336,7 +336,7 @@ class c_fight_bar(W.QWidget):
             self.m_files, self.m_stage.currentData(),
             shown_fighter(mode, self.numbers()) if demo is None else (
                 demo.m_shown), self._maker(),
-            mode in NEXT_STAGE) if self.ready() else None
+            mode in NEXT_STAGE, fallback=True) if self.ready() else None
         if self.m_loading is None:
             return self._load()
         self.m_failed = ''
@@ -354,7 +354,7 @@ class c_fight_bar(W.QWidget):
     def _maker(self):
         """What reads the match that is set up now, in any thread."""
         files, stage, numbers, place, colors, scale = (
-            self.m_files, self.m_stage.currentData(), self.numbers(),
+            dict(self.m_files), self.m_stage.currentData(), self.numbers(),
             self.m_place.currentIndex(), self.m_colors,
             2 if self.m_sharp.isChecked() else 1)
 
@@ -428,16 +428,35 @@ class c_fight_bar(W.QWidget):
         return True
 
     def _reload(self, _index=0):
-        if self.m_loading is not None or self.playing() and (
-                self.m_crowd.currentData() is not None):
-            self.open(colors=self.m_colors, mode=self.m_mode,
-                      skills=self.m_skills, counts_on=True,
-                      cards=self.m_cards, duel=self.m_duel)
-        elif self.playing() and not self._load():
-            self.closed.emit()
+        if self.active():
+            # Stage selection must use the loading screen rather than
+            # synchronously rebuilding a match on the GUI thread.
+            if not self.open(colors=self.m_colors, mode=self.m_mode,
+                             run=self.m_run, skills=self.m_skills,
+                             counts_on=True, cards=self.m_cards,
+                             demo=self.m_demo, duel=self.m_duel):
+                self.closed.emit()
+
+    def refresh_stage(self):
+        """Refresh changed stage resources without restarting the match."""
+        if not self.playing() or self.m_busy:
+            return False
+        fight, view = self.m_fight, self.m_view
+        if not hasattr(fight, 'refresh_stage'):
+            return False
+        try:
+            if not fight.refresh_stage(self.m_files, view):
+                return False
+            self._draw()
+            self.changed.emit()
+            return True
+        except Exception as error:
+            self._say('Stage refresh failed: %s' % error)
+            return False
 
     def restart(self):
         if self.playing():
+            self.refresh_stage()
             self.m_results = None
             self.m_fight.restart()
             self.m_view.restart()
@@ -999,6 +1018,8 @@ class c_fight_bar(W.QWidget):
         super().hideEvent(event)
 
     def showEvent(self, event):
+        super().showEvent(event)
+        if self.playing() and self.m_view is not None:
+            self.refresh_stage()
         if self.active():
             self.m_timer.start()
-        super().showEvent(event)

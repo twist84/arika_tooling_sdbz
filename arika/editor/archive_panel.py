@@ -2,6 +2,7 @@
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 
 from arika.screens.native_card_data import FIGHTERS
+from arika.screens.native_select_data import STAGE_TITLES
 
 NAME = C.Qt.ItemDataRole.UserRole       # the whole name, None for a folder
 FOLDERS = {
@@ -34,7 +35,7 @@ def called(parts):
             return FIGHTERS.get(int(folder[1:]), '').title()
     if len(parts) == 2 and parts[0] == 'stg' and folder[1:].isdigit():
         number = int(folder[1:])
-        return 'Stage %d' % number if number else 'Test ground'
+        return STAGE_TITLES.get(number, 'Stage %d' % number)
     return ''
 
 
@@ -51,7 +52,7 @@ class c_archive_panel(W.QWidget):
         self.m_search.setPlaceholderText('Search files')
         self.m_search.setClearButtonEnabled(True)
         self.m_search.setToolTip(
-            'Part of a name, or of a folder: goku, stage 3, .mdl')
+            'Part of a name, or of a folder: goku, wasteland, .mdl')
         self.m_kind = W.QComboBox()
         self.m_kind.setToolTip('Show only one type of file')
         row = W.QHBoxLayout()

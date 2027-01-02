@@ -1187,7 +1187,7 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         self.m_virtual=False;self.m_virtual_files={};self.m_modified_files=set();self.m_loaded_models=set()
         self.m_font_font=None;self.m_font_data=None
         self.start_stage_state();self.start_animations()
-        self.setWindowTitle('Arika Editor');self.resize(1400,900);self.m_view=c_viewport();self.m_view.selection_requested.connect(self.select_view);self.m_view.selection_all.connect(self.select_all);self.m_view.delete_requested.connect(self.delete_selected);self.m_view.transform_changed.connect(self.sync_selection);self.m_view.gizmo_mode_requested.connect(self.set_gizmo_mode)
+        self.setWindowTitle('Arika Editor');self.resize(1400,900);self.m_view=c_viewport();self.m_view.selection_requested.connect(self.select_view);self.m_view.selection_all.connect(self.select_all);self.m_view.delete_requested.connect(self.delete_selected);self.m_view.transform_changed.connect(self.sync_selection);self.m_view.transform_changed.connect(self.sync_stage_overrides);self.m_view.gizmo_mode_requested.connect(self.set_gizmo_mode)
         self.m_views=W.QStackedWidget();self.m_views.addWidget(self.m_view);self.m_material_view=c_viewport();self.m_material_view.m_show_gizmo=False;self.m_material_view.m_options.update(grid=False,axes=False);self.m_views.addWidget(self.m_material_view)
         texture_panel=W.QWidget();texture_layout=W.QVBoxLayout(texture_panel);self.m_texture_info=W.QLabel('Choose a texture');texture_layout.addWidget(self.m_texture_info);self.m_texture_view=c_texture_view();texture_layout.addWidget(self.m_texture_view);self.m_views.addWidget(texture_panel)
         menu_panel=W.QWidget();menu_layout=W.QVBoxLayout(menu_panel);menu_layout.setContentsMargins(0,0,0,0);self.m_menu_info=W.QLabel('Game screens — EU beta',menu_panel);self.m_menu_info.hide()
@@ -1269,7 +1269,7 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
             flow_notice.setWordWrap(True)
             menu_layout.insertWidget(0,flow_notice)
         fit_shown_tab(self.m_menu_tabs)
-        self.m_object_view=c_viewport();self.m_object_view.m_isolated=set();self.m_object_view.selection_requested.connect(self.select_view);self.m_object_view.selection_all.connect(self.select_all);self.m_object_view.delete_requested.connect(self.delete_selected);self.m_object_view.transform_changed.connect(self.sync_selection);self.m_object_view.gizmo_mode_requested.connect(self.set_gizmo_mode);self.m_views.addWidget(self.m_object_view)
+        self.m_object_view=c_viewport();self.m_object_view.m_isolated=set();self.m_object_view.selection_requested.connect(self.select_view);self.m_object_view.selection_all.connect(self.select_all);self.m_object_view.delete_requested.connect(self.delete_selected);self.m_object_view.transform_changed.connect(self.sync_selection);self.m_object_view.transform_changed.connect(self.sync_stage_overrides);self.m_object_view.gizmo_mode_requested.connect(self.set_gizmo_mode);self.m_views.addWidget(self.m_object_view)
         self.m_object_view.m_options['highlight']=False         # it would only discolour what one looks at
         self.m_views.addWidget(scrolling(menu_panel))
         audio_panel=W.QWidget();al=W.QVBoxLayout(audio_panel);al.setContentsMargins(8,8,8,8);al.setSpacing(6)
@@ -1683,6 +1683,9 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         state=self.m_layouts.get(index)
         if state is None or not self.restoreState(state):self.place_panels()
         if index==5 and self.m_audio_browser.count():self.m_audio_dock.show()    # those of a project
+        if index == 4:
+            self.sync_stage_overrides()
+            C.QTimer.singleShot(0, self.refresh_game_stage)
 
     def full_screen(self):
         """Only the picture of the game, or everything again."""
@@ -1730,6 +1733,68 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
     def workspace(self,index):
         self.m_view_mode.setCurrentIndex(index)
         self.m_properties_tabs.setCurrentIndex(1 if index==1 else 0)
+        if index == 4:  # Game workspace
+            C.QTimer.singleShot(0, self.refresh_game_stage)
+
+
+    def sync_stage_overrides(self):
+        """Publish edited STG bytes without reopening the active match."""
+        project = getattr(self, 'm_project', None)
+        stage = getattr(project, 'm_stage', None) if project else None
+        files = getattr(self, 'm_virtual_files', None) or {}
+        if stage is None or not files or not getattr(stage, 'm_data', None):
+            return
+        key = self._stage_archive_key(getattr(stage, 'm_path', None), files)
+        if key is None:
+            return
+        data = stage.m_data
+        if files.get(key) != data:
+            files[key] = data
+            self.m_modified_files.add(key)
+        menu = getattr(self, 'm_menu_view', None)
+        fight = getattr(menu, 'm_fight', None)
+        if fight is not None and getattr(fight, 'm_files', None) is not None:
+            fight.m_files[key.replace(chr(92), '/').lower().lstrip('/')] = data
+    def refresh_game_stage(self):
+        """Refresh after the Game workspace has finished becoming visible."""
+        if self.m_view_mode.currentIndex() != 4:
+            return
+        self.sync_stage_overrides()
+        fight = getattr(getattr(self, 'm_menu_view', None), 'm_fight', None)
+        if fight is not None and hasattr(fight, 'refresh_stage'):
+            fight.refresh_stage()
+
+
+    def _stage_archive_key(self, path, files):
+        """Map an open stage path to the corresponding key inside the archive."""
+        if path is None:
+            return None
+        name = Path(path).name.lower()
+        # Direct filename match (virtual or extracted)
+        for key in files:
+            if Path(key).name.lower() == name:
+                return key
+        # Construct conventional archive path stg/sNN/sNNa.stg
+        try:
+            from arika.stage.native_stage_break_effects import stage_number
+            number = stage_number(path)
+        except Exception:
+            number = None
+        if number is None:
+            return None
+        candidates = [
+            'stg/s%s/s%sa.stg' % (number, number),
+            'stg/s%s/s%sb.stg' % (number, number),
+            'stg/s%s/s%s.stg' % (number, number),
+        ]
+        for cand in candidates:
+            if cand in files:
+                return cand
+            # case / separator variants
+            for key in files:
+                if key.replace('\\', '/').lower() == cand:
+                    return key
+        return None
 
     def fail(self,error):W.QMessageBox.critical(self,'Editor error',str(error))
     def discard(self):return not self.m_project or not self.m_project.m_changed or W.QMessageBox.question(self,'Unsaved project','Discard unsaved changes?')==W.QMessageBox.StandardButton.Yes
@@ -2921,6 +2986,7 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
             values=[current[i] if locks[('location','rotation','scale')[i//3]][i%3] else f.value() for i,f in enumerate(self.m_fields)]
             self.m_project.transform_node(self.m_index,values)
             self.m_view.set_project(self.m_project,geometry=False);self.m_object_view.set_project(self.m_project,geometry=False);self.sync_selection()
+            self.sync_stage_overrides()
         except Exception as e:self.fail(e)
 
     def set_axis_transform_lock(self,component,axis,locked):
@@ -3430,7 +3496,7 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         if path:
             if not path.lower().endswith('.stg'):path += '.stg'
             try:
-                self.m_project.m_stage.save_as(path);self.remember_file(path,'stage');self.statusBar().showMessage('Saved native STG transforms only. Object deletions, characters and materials require project/glTF saving.')
+                self.m_project.m_stage.save_as(path);self.remember_file(path,'stage');self.sync_stage_overrides();self.statusBar().showMessage('Saved native STG transforms only. Object deletions, characters and materials require project/glTF saving.')
             except Exception as e:self.fail(e)
     def export(self):
         if getattr(self,'m_virtual',False):
@@ -3443,6 +3509,7 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
     def history(self,redo):
         if self.m_project:
             self.m_project.redo() if redo else self.m_project.undo();self.populate()
+            self.sync_stage_overrides()
     def refresh_texture_browser(self):
         self.m_texture_browser.blockSignals(True);self.m_texture_browser.clear()
         for i,texture in enumerate(self.m_project.m_document.get('textures',[])):
