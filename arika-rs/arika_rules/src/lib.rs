@@ -28,6 +28,7 @@ pub mod mover;
 pub mod pose;
 pub mod rating;
 pub mod reactions;
+pub mod rewards;
 pub mod rounds;
 pub mod script;
 pub mod shots;
