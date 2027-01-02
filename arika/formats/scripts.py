@@ -849,9 +849,11 @@ def main():
 
 def inspect_commands(document, registry_doc=None):
     """Inventory observed commands; labels are hints, not execution semantics."""
+    registry_path = Path(__file__).with_name('spt_command_names.json')
+    reference_doc = json.loads(registry_path.read_text(encoding='utf-8'))
     if registry_doc is None:
-        registry_path = Path(__file__).with_name('spt_command_names.json')
-        registry_doc = json.loads(registry_path.read_text(encoding='utf-8'))
+        registry_doc = reference_doc
+    reference_names = {r['command_id']: r for r in reference_doc['commands']}
     registry_build = REGISTRY_BUILDS.get(registry_doc.get('elf_sha256'))
     require(registry_build is not None, 'unsupported registry ELF')
     syntax = command_arguments(document)
@@ -863,12 +865,20 @@ def inspect_commands(document, registry_doc=None):
                 continue
             cid = token['command_id']
             ref = references.get(cid, {})
+            hint = reference_names.get(cid, {}) if ref else {}
+            provisional = ref.get('provisional_label') or hint.get('provisional_label')
+            provisional_evidence = ref.get('provisional_evidence') or hint.get('provisional_evidence')
+            if not provisional and not ref.get('behavior') and hint.get('behavior'):
+                provisional = hint['behavior']
+                provisional_evidence = 'Reference behavior only; numeric ID correspondence is not functional equivalence.'
             entry = observed.setdefault(cid, {
                 'command_id': cid, 'label': ref.get('behavior'),
                 'label_status': 'verified_reference_behavior' if ref.get('behavior')
                                 else 'unknown',
-                'provisional_label': ref.get('provisional_label'),
-                'provisional_evidence': ref.get('provisional_evidence'),
+                'provisional_label': provisional,
+                'provisional_evidence': provisional_evidence,
+                'provisional_scope': ('reference registry hint; not verified for selected ELF'
+                                      if provisional else None),
                 'constructor_candidates': ['0x%08X' % ref['constructor']] if ref else [],
                 'reference_registration_call': ref.get('registration_call'),
                 'native_evidence': ref.get('native_evidence'),
