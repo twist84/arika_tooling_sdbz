@@ -129,6 +129,13 @@ def decompile(data, command_names=None, *, diagnostics=False):
 
         def flush(before_block=False):
             if pending:
+                # A complete zero-argument call is also a single operand.
+                if (len(pending) == 5 and pending[0].startswith('var_')
+                        and pending[1] == '=' and pending[0] == pending[2]
+                        and pending[3] in ('+', '-', '*', '/')
+                        and pending[4].endswith('()')
+                        and pending[4][:-2].isidentifier()):
+                    pending[:] = [pending[0], pending[3] + '=', pending[4]]
                 # Only fold a single binary operation; longer expressions
                 # may have different precedence and must remain unchanged.
                 if (len(pending) == 5 and pending[0].startswith('var_')
