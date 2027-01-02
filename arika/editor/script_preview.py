@@ -183,9 +183,15 @@ def show_script(parent, path, data):
         if answer == W.QMessageBox.StandardButton.Yes:
             save(candidate, '.relocated.spt')
     button('Import relocated JSON...', lambda: guarded(import_relocated_json))
-    def edit_literals():
+    def edit_literals(command_offset=None):
         index = programs.currentIndex()
         rows = scripts.literal_entries(doc, index)
+        if command_offset is not None:
+            syntax = scripts.command_arguments(doc)[(index, command_offset)]
+            spans = [(a['start_offset'], a['end_offset']) for a in syntax['arguments']
+                     if a['start_offset'] is not None]
+            rows = [row for row in rows if any(start <= row['offset'] < end
+                                               for start, end in spans)]
         if not rows:
             W.QMessageBox.information(dialog, 'Edit literals', 'No literals in this program.')
             return
@@ -257,6 +263,21 @@ def show_script(parent, path, data):
             control.clicked.connect(lambda checked=False, fn=fn: run(fn))
         editor.resize(710, 300)
         editor.exec()
+    def edit_command_arguments():
+        index = programs.currentIndex()
+        entries = sorted((o['offset'], c['command_id'])
+                         for c in commands['commands'] for o in c['occurrences']
+                         if o['program'] == index and o['syntax']['arguments'])
+        if not entries:
+            W.QMessageBox.information(dialog, 'Edit arguments', 'No parsed command arguments.')
+            return
+        labels = ['+%04X | COMMAND %d | %s' % (offset, cid, command_name(cid))
+                  for offset, cid in entries]
+        selected, ok = W.QInputDialog.getItem(
+            dialog, 'Edit command arguments', 'Select command occurrence', labels, 0, False)
+        if ok:
+            edit_literals(entries[labels.index(selected)][0])
+    button('Edit command arguments...', lambda: guarded(edit_command_arguments))
     button('Edit literals...', lambda: guarded(edit_literals))
     button('Close', dialog.accept)
     dialog.resize(1000, 700)
