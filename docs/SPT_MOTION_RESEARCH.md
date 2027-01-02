@@ -47,3 +47,7 @@ These are direct instruction observations, not proof of angle units, camera owne
 A hash-matched executable PT_LOAD scan for byte, halfword, word and float loads/stores at offsets 0x2E0, 0x2E4, 0x2E8, 0x2EC, 0x2F0 and 0x2F4 recovered 517 EU retail, 515 EU beta, 579 Japan, 515 US and 935 arcade candidate instructions. These are offset matches, not proven object references. Local table: spt_sequence_field_access.
 
 A particularly strong consumer candidate occurs at command 32's secondary target +0x98 in every build: five consecutive LW instructions using s0 as base, loading offsets 0x2EC, 0x2E0, 0x2E4, 0x2E8, 0x2F0 in that order. Start addresses: EU retail 0x2B3888, EU beta 0x2B25C8, Japan 0x2B3178, US 0x2B3548, arcade 0x268BC8. This is a reproducible structural match; the enclosing function, downstream use and camera ownership remain to be established. SQLite quick_check returned ok.
+
+## Sequence consumer downstream trace
+
+Re-read 128 bytes at each consumer address from the five SHA-256-matched ELF inputs. Direct JAL before return: EU beta 0x30B3D0, EU retail 0x30C830, Japan 0x30CF20, US 0x30C3C0, arcade 0x2CDF80. EU retail loads a1/a2/a3/t0/t1 from s0+0x2EC/0x2E0/0x2E4/0x2E8/0x2F0 respectively; the JAL delay slot sets a0=s0+0x2D4. After the call it stores byte 3 at s0+0x2A4, connecting this sequence consumer to the T-channel state field. This is not yet proof of camera ownership or XYZ/time ordering. Local table spt_sequence_consumer_trace retains raw words, ELF hashes and call addresses; SQLite quick_check returned ok.
