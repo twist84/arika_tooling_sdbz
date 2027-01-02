@@ -38,6 +38,7 @@ pub mod shots;
 pub mod skills;
 pub mod space;
 pub mod specials;
+pub mod stage_state;
 pub mod states;
 pub mod strings;
 pub mod survivor;

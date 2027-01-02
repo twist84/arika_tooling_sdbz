@@ -22,6 +22,7 @@ mod rounds;
 mod ruin;
 mod scripts;
 mod shots;
+mod stage_state;
 mod states;
 mod survivor;
 mod training;
@@ -45,6 +46,7 @@ fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     turn::add(module)?;
     rating::add(module)?;
     rewards::add(module)?;
+    stage_state::add(module)?;
     planet::add(module)?;
     areas::add(module)?;
     ruin::add(module)?;

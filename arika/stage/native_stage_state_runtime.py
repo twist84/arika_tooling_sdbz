@@ -1,5 +1,8 @@
 """Deterministic EU-beta kind-6 model: hit points, break, switch and reset.
 
+What happens is decided in `arika_rules::stage_state`; here the stage is read,
+and what happened is reported.
+
 Each operation reproduces instruction effects listed in
 arika/stage/native_stage_damage.py, arika/stage/native_stage_controls.py and
 arika/stage/native_stage_state_switch.py. This is not an EE interpreter: break
@@ -14,11 +17,13 @@ from arika.stage.native_stage_controls import (
 )
 from arika.stage.native_stage_damage import (
     CASCADE_DAMAGE, DAMAGE_FUNCTION, DRAW_BLOCK_MASK, STAGE_RESET_FUNCTION,
-    UPDATE_BLOCK_MASK, native_stage_hit_points,
+    native_stage_hit_points,
 )
 from arika.stage.native_stage_state_switch import (
     ALTERNATE_FUNCTION, RESTORE_FUNCTION,
 )
+
+from arika.rules import c_stage_state
 
 INT32_MAX = 0x7FFFFFFF
 UINT32_MAX = 0xFFFFFFFF
@@ -43,33 +48,31 @@ class c_native_stage_state_runtime:
             text for text in initial['conflicts_or_unresolved']
             if 'overlaps' not in text]
         self.m_roots = (scene['effect_root'], scene['stage_root'])
-        self.m_controllers = {}
+        self.m_kinds, self.m_most = {}, {}    # of each control, in order
         self.m_targets = {}
-        self.m_target_flags = {}
-        self.m_hit_disabled = set()
+        flags = {}
         self.m_events = []
         for root in self.m_roots:
             for index in self._preorder(root):
                 control = self.m_nodes[index].get('state_control')
-                if control is None or index in self.m_controllers:
+                if control is None or index in self.m_kinds:
                     continue
                 maximum = native_stage_hit_points(control['parameter_index'])
                 if maximum is None:
                     self.m_unknowns.append(
                         'control %d: hit-point index %d outside the native table'
                         % (index, control['parameter_index']))
-                self.m_controllers[index] = {
-                    'phase': 0, 'hit_points': maximum,
-                    'max_hit_points': maximum,
+                self.m_kinds[index] = {
                     'hit_point_index': control['parameter_index'],
                     'handler_index': control['handler_index'],
                 }
+                self.m_most[index] = maximum
                 self.m_targets[index] = {}
         claims = {}
         for action in initial['native_mask_actions']:
             target = action['target_node']
             self.m_targets[action['controller_node']][action['role']] = target
-            self.m_target_flags.setdefault(target, 0)
+            flags.setdefault(target, 0)
             claims[target] = claims.get(target, 0) + 1
         self.m_shared_targets = {
             target for target, count in claims.items() if count > 1}
@@ -77,11 +80,32 @@ class c_native_stage_state_runtime:
         if not isinstance(supplied, dict):
             raise ValueError('initial target flags must be a mapping')
         for key, value in supplied.items():
-            if type(key) is not int or key not in self.m_target_flags:
+            if type(key) is not int or key not in flags:
                 raise ValueError('initial flag target is not resolved')
-            self.m_target_flags[key] = _word(value, 'target flags')
-        self.m_baseline = dict(self.m_target_flags)
-        self.reset_to_initial()
+            flags[key] = _word(value, 'target flags')
+        self.m_rules = c_stage_state(
+            [(node['children'], node['kind'] == HIT_NODE_KIND)
+             for node in self.m_nodes], list(self.m_roots),
+            [(index, self.m_most[index], self.m_targets[index].get('primary'),
+              self.m_targets[index].get('secondary'))
+             for index in self.m_kinds],
+            list(flags.items()), CASCADE_DAMAGE)
+        self.m_events = []
+
+    @property
+    def m_controllers(self):
+        """Of each control: phase, hit points, and what its file tells."""
+        return {node: {'phase': phase, 'hit_points': left,
+                       'max_hit_points': most, **self.m_kinds[node]}
+                for node, phase, left, most in self.m_rules.controls()}
+
+    @property
+    def m_target_flags(self):
+        return dict(self.m_rules.flags())
+
+    @property
+    def m_hit_disabled(self):
+        return set(self.m_rules.hit_disabled())
 
     # -- tree helpers -------------------------------------------------------
 
@@ -91,11 +115,6 @@ class c_native_stage_state_runtime:
             index = stack.pop()
             yield index
             stack.extend(reversed(self.m_nodes[index]['children']))
-
-    def _postorder(self, root):
-        for child in self.m_nodes[root]['children']:
-            yield from self._postorder(child)
-        yield root
 
     def _controller(self, controller_node):
         if (type(controller_node) is not int or
@@ -111,39 +130,6 @@ class c_native_stage_state_runtime:
         self.m_events.append(report)
         return dict(report)
 
-    # -- target visibility and collision ------------------------------------
-
-    def _suppress(self, target):
-        """Set 0x300; disable every hit node below (callback 0x2409A0)."""
-        self.m_target_flags[target] |= INITIAL_MASK
-        for index in self._preorder(target):
-            if self.m_nodes[index]['kind'] == HIT_NODE_KIND:
-                self.m_hit_disabled.add(index)
-
-    def _reveal(self, target):
-        """Clear 0x300; enable hit nodes and re-seat nested controls."""
-        self.m_target_flags[target] &= ~INITIAL_MASK & UINT32_MAX
-        self._reveal_subtree(target)
-
-    def _reveal_subtree(self, index):
-        # Callback 0x2409F0: a nested control re-seats its own two targets
-        # and returns 0, so its remaining children are not visited.
-        if index in self.m_controllers:
-            self._seat_targets(index)
-            return
-        if self.m_nodes[index]['kind'] == HIT_NODE_KIND:
-            self.m_hit_disabled.discard(index)
-        for child in self.m_nodes[index]['children']:
-            self._reveal_subtree(child)
-
-    def _seat_targets(self, controller_node):
-        """Reveal the primary, then suppress the secondary."""
-        targets = self.m_targets[controller_node]
-        if 'primary' in targets:
-            self._reveal(targets['primary'])
-        if 'secondary' in targets:
-            self._suppress(targets['secondary'])
-
     # -- operations ---------------------------------------------------------
 
     def reset_to_initial(self):
@@ -152,32 +138,13 @@ class c_native_stage_state_runtime:
         The native stage reset is stage_reset(); it does not always restore
         this exact state.
         """
-        self.m_target_flags = dict(self.m_baseline)
-        self.m_hit_disabled = set()
-        for controller in self.m_controllers.values():
-            controller['phase'] = 0
-            controller['hit_points'] = controller['max_hit_points']
-        # The loader finishes children before binding a control's targets.
-        for root in self.m_roots:
-            for index in self._postorder(root):
-                if index in self.m_controllers:
-                    self._seat_targets(index)
+        self.m_rules.reset_to_initial()
         self.m_events = []
         return self.snapshot()
 
     def stage_reset(self):
         """Apply 0x240220: refill hit points, then re-seat outermost controls."""
-        for controller in self.m_controllers.values():
-            controller['phase'] = 0
-            controller['hit_points'] = controller['max_hit_points']
-        for root in self.m_roots:
-            stack = [root]
-            while stack:
-                index = stack.pop()
-                if index in self.m_controllers:
-                    self._seat_targets(index)  # 0x240910 returns 0
-                else:
-                    stack.extend(reversed(self.m_nodes[index]['children']))
+        self.m_rules.stage_reset()
         return self._record(None, 'stage_reset', STAGE_RESET_FUNCTION, True)
 
     def apply_damage(self, controller_node, amount):
@@ -185,8 +152,7 @@ class c_native_stage_state_runtime:
         self._controller(controller_node)
         if type(amount) is not int or not 0 <= amount <= INT32_MAX:
             raise ValueError('damage must be a non-negative 32-bit integer')
-        broken = []
-        outcome = self._damage(controller_node, amount, broken)
+        outcome, broken = self.m_rules.damage(controller_node, amount)
         controller = self.m_controllers[controller_node]
         reasons = {
             'survived': '%s hit points left' % controller['hit_points'],
@@ -201,27 +167,6 @@ class c_native_stage_state_runtime:
             outcome in ('survived', 'broken'), reasons[outcome],
             outcome=outcome, amount=amount, broken_controllers=broken)
 
-    def _damage(self, controller_node, amount, broken):
-        controller = self.m_controllers[controller_node]
-        if controller['hit_points'] is None:
-            return 'unknown'
-        if controller['hit_points'] <= 0:
-            return 'ignored'
-        controller['hit_points'] -= amount
-        if controller['hit_points'] > 0:
-            return 'survived'
-        controller['phase'] = 1
-        broken.append(controller_node)
-        primary = self.m_targets[controller_node].get('primary')
-        if primary is not None:
-            for index in self._preorder(primary):
-                # 0x240860 skips a control whose own object has both bits set.
-                if (index in self.m_controllers and
-                        self.m_target_flags.get(index, 0) & INITIAL_MASK
-                        != INITIAL_MASK):
-                    self._damage(index, CASCADE_DAMAGE, broken)
-        return 'broken'
-
     def advance(self, passes=1):
         """Run update passes (0x1C4180): broken controls switch their targets.
 
@@ -231,12 +176,7 @@ class c_native_stage_state_runtime:
         """
         if type(passes) is not int or passes < 1:
             raise ValueError('passes must be a positive integer')
-        switched = []
-        for _ in range(passes):
-            for root in self.m_roots:
-                self._update(root, switched)
-        waiting = [key for key, controller in self.m_controllers.items()
-                   if controller['phase'] == 1]
+        switched, waiting = self.m_rules.advance(passes)
         reason = '%d switched' % len(switched)
         if waiting:
             reason += ', %d broken but inside a hidden object' % len(waiting)
@@ -245,36 +185,18 @@ class c_native_stage_state_runtime:
             passes=passes, switched_controllers=switched,
             waiting_controllers=waiting, original_clock_emulated=False)
 
-    def _update(self, index, switched):
-        if self.m_target_flags.get(index, 0) & UPDATE_BLOCK_MASK:
-            return
-        if (index in self.m_controllers and
-                self.m_controllers[index]['phase'] == 1):
-            self._switch(index)
-            switched.append(index)
-        for child in self.m_nodes[index]['children']:
-            self._update(child, switched)
-
-    def _switch(self, controller_node):
-        targets = self.m_targets[controller_node]
-        if 'primary' in targets:
-            self._suppress(targets['primary'])
-        if 'secondary' in targets:
-            self._reveal(targets['secondary'])
-        self.m_controllers[controller_node]['phase'] += 1
-
     def switch(self, controller_node):
         """Invoke only the vtable +0x18 callback 0x240710 on one control."""
-        if self._controller(controller_node)['phase'] != 1:
+        self._controller(controller_node)
+        if not self.m_rules.switch(controller_node):
             return self._record(controller_node, 'switch', ALTERNATE_FUNCTION,
                                 False, 'controller +0x54 != 1')
-        self._switch(controller_node)
         return self._record(controller_node, 'switch', ALTERNATE_FUNCTION, True)
 
     def restore(self, controller_node):
         """Invoke only 0x240910 on one control; phase and hit points stay."""
         self._controller(controller_node)
-        self._seat_targets(controller_node)
+        self.m_rules.restore(controller_node)
         return self._record(controller_node, 'direct_restore',
                             RESTORE_FUNCTION, True,
                             'phase and hit points unchanged')
