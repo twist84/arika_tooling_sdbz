@@ -16,7 +16,7 @@ from arika.fight.fighter import (
     AHEAD, BACK, DOWN, GUARD, JUMP, LIGHT, UP, c_fighter, c_moves)
 from arika.formats.hits import c_hit, c_hits
 from arika import rules
-from arika.rules import c_mover, touch
+from arika.rules import c_mover, step_match, touch
 from arika.stage.stage_walls import c_stop
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
@@ -92,7 +92,7 @@ def pair(hit, apart=20, numbers=(25, 29), wall=None):
 
 def play(fighters, buttons=(0, 0), frames=1):
     for _frame in range(frames):
-        fight.step_match(fighters, buttons, None, near)
+        step_match(fighters, buttons, None, near)
 
 
 def strike(fighters, other=0):

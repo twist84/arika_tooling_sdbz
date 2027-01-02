@@ -7,16 +7,17 @@ import numpy as np
 
 from arika.fight.fight import needed
 from arika.fight.fighter import (
-    ATTACK, HEAVY, STAND, c_fighter, c_moves, flat_floor)
-from arika.fight.fighter_throws import HELD
+    HEAVY, STAND, c_fighter, c_moves, flat_floor)
 from arika.fight.rounds import FIGHT, NOBODY, OVER
 from arika.fight.fight_camera import c_fight_camera
-from arika.fight.rumble import (
-    FARTHEST, LIES_FOR, OUT_FOR, c_rumble, c_rumble_rounds,
-    drawn)
+from arika.fight.rumble import c_rumble, c_rumble_rounds, drawn
 from arika.screens.native_card_data import FIGHTERS
 from test_fight import ARCHIVE, read_files
 from test_hits import c_lengths
+
+# Of `arika_rules::crowd`: how long who is beaten lies there, and is told to be
+# out, and how far one may be from the opponent.
+LIES_FOR, OUT_FOR, FARTHEST = 150, 120, 110.0
 
 
 def crowd(places, at_once=4):
@@ -36,7 +37,7 @@ def crowd(places, at_once=4):
     fight.m_rounds = c_rumble_rounds(fight)
     fight.m_rounds.m_supers = [0] * len(places)
     fight.m_rounds.begin(fight.m_fighters)
-    fight.m_rounds._go(FIGHT)
+    fight.m_rounds.go(FIGHT)
     return fight
 
 
@@ -56,24 +57,9 @@ class c_rules_tests(unittest.TestCase):
                          [two, one, four, three])
         one.m_position[0] = 95.0
         for _frame in range(200):
-            fight._targets()
+            fight.m_crowd.targets(fight)
         self.assertIs(one.m_other, three)
         self.assertEqual(two.m_tether, FARTHEST)
-
-    def test_a_blow_makes_them_opponents(self):
-        fight = crowd([(0, 0), (20, 0), (30, 0)])
-        one, two, three = fight.m_fighters
-        fight._meets = lambda *_: True
-        hit = SimpleNamespace(m_flags=0)
-        one.m_state = ATTACK
-        self.assertTrue(fight._may_meet(one, three, hit))
-        self.assertIs(one.m_other, three)
-        self.assertIs(three.m_other, one)
-        two.m_state = HELD                      # of the third
-        two.m_other = three
-        self.assertFalse(fight._may_meet(one, two, hit))
-        self.assertFalse(fight._may_meet(one, three, hit))
-        self.assertTrue(fight._may_meet(three, two, hit))
 
     def test_the_next_one_comes_and_the_last_one_wins(self):
         fight = crowd([(0, 0), (20, 0), (0, 0)], at_once=2)
@@ -81,37 +67,50 @@ class c_rules_tests(unittest.TestCase):
         self.assertEqual((fight.left(), three.m_absent), (3, True))
         two.m_health = 0
         for _frame in range(LIES_FOR):
-            fight._row()
-            fight._targets()
+            fight.m_crowd.row(fight)
+            fight.m_crowd.targets(fight)
         self.assertTrue(two.m_absent)
         self.assertFalse(three.m_absent)
         self.assertGreater(three.m_position[1], 0)
         self.assertEqual(fight.pair(), (one, three))
         self.assertEqual(fight.left(), 2)
         one.m_health = 0
-        fight._row()
-        fight.m_rounds._fight()
+        fight.m_crowd.row(fight)
+        fight.m_rounds.step()
         self.assertEqual(fight.m_rounds.m_phase, OVER)
         self.assertEqual(fight.m_rounds.won(), 2)
-        fight._targets()
+        fight.m_crowd.targets(fight)
         self.assertIs(fight.pair()[0], three)
+
+    def test_the_third_one_may_win(self):
+        """That was told to be a draw once: 2 was also nobody's number."""
+        fight = crowd([(0, 0), (20, 0), (40, 0)])
+        for one in fight.m_fighters[:2]:
+            one.m_health = 0
+        fight.m_crowd.row(fight)
+        said = set()
+        while not fight.m_rounds.m_next:
+            fight.m_rounds.step()
+            said.add(fight.m_rounds.m_words.m_what)
+        self.assertEqual(said, {'knockout', 'winner'})
+        self.assertEqual(fight.m_rounds.m_ended, 2)
 
     def test_nobody_wins_when_both_go_down(self):
         fight = crowd([(0, 0), (20, 0)])
         for one in fight.m_fighters:
             one.m_health = 0
-        fight._row()
-        fight.m_rounds._fight()
+        fight.m_crowd.row(fight)
+        fight.m_rounds.step()
         self.assertEqual(fight.m_rounds.won(), NOBODY)
 
     def test_a_computer_comes_back(self):
         fight = crowd([(0, 0), (20, 0), (0, 300), (20, 300)])
         one, _two, three, four = fight.m_fighters
         three.m_other, four.m_other = four, three
-        fight._targets()
+        fight.m_crowd.targets(fight)
         self.assertIs(three.m_other, four)      # a player goes where it likes
         three.m_computer = object()
-        fight._targets()
+        fight.m_crowd.targets(fight)
         self.assertIs(three.m_other, one)
 
     def test_a_player_turns_to_another(self):
@@ -135,11 +134,11 @@ class c_rules_tests(unittest.TestCase):
         def words():
             return ''.join(letter[4] for letter in fight._count())
         self.assertEqual(words(), '3 LEFT')
-        fight._leave(fight.m_fighters[2])
+        fight.m_crowd.leave(fight, 2)
         self.assertEqual(words(), '2 LEFT%s IS OUT' % FIGHTERS[
             fight.m_fighters[2].m_moves.m_number])
         for _ in range(OUT_FOR + 1):
-            fight._row()
+            fight.m_crowd.row(fight)
         self.assertEqual(words(), '2 LEFT')
         self.assertTrue(fight.m_rounds.sprites())
 

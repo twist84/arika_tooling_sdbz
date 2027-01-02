@@ -10,11 +10,10 @@ import numpy as np
 
 from arika.fight import blasts
 from arika.fight.fighter import (
-    AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves,
-    step_match)
+    AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP, c_fighter, c_moves)
 from arika.fight.fighter_reactions import CATCHES, ENDS, KEEPS
 from test_hits import a_hit, c_lengths
-from arika.rules import FASTER
+from arika.rules import FASTER, step_match
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 NUMBERS = 1, 2, 3, 4, 5, 9, 10, 11, 12, 22, 23, 24, 25, 26, 27, 28, 29, 30

@@ -18,8 +18,6 @@ from arika.fight.fighter_specials import (
     SPECIAL, actions, burning, c_presses_of, c_specials, close_cage,
     fire_beam, forget_gone_shots, free_hands, says, shouts, special,
     throw_globe, throw_shot, wear, wear_cage, wear_fist, wear_wheel)
-from arika.formats.hits import (
-    FOR_THROWS, GRABBING)
 from arika.fight.native_computer_data import DAMAGES, DEFENCES
 from arika.fight.native_fight_data import (
     ACTIONS, AGAIN, ATTACK_ENDS, BARS, BRISK, BRISK_SPEED,
@@ -37,7 +35,7 @@ from arika.fight.tint import BLACK, c_tint
 from arika import rules
 from arika.rules import (
     blow, c_fight_action, c_gauged, c_presses, c_ways, come_to_rest,
-    enter, flat_floor, grab, homes_late, push_apart, throw, wrap)
+    enter, flat_floor, grab, homes_late, throw, wrap)
 from arika.fight.skills import c_skills
 from arika.fight.sword import GRIP, HAND, SWORDS, c_sword
 
@@ -104,81 +102,6 @@ class c_moves:
             records, index = self.m_actions[101], 0     # stands there instead
         return c_fight_action(records, index, blend, self.m_lengths,
                               self.m_ways, before)
-
-
-def exchange(fighters, meets, blasts=None, smash=None):
-    """0x2ADAF0, 0x1CC220: whose blows meet the other, and what they do."""
-    met, points = [], {}
-    for one, two in (fighters, fighters[::-1]):
-        hit = one.waits_for()
-        point = hit is not None and two.swings() and meets(one, two, hit)
-        if point:
-            # 0x2AE1A0: also what met it in this frame is gone.
-            one.m_parried = one.m_struck = two.m_struck = True
-            one.m_connected = two.m_connected = True
-            met = [entry for entry in met if entry[0] is not one]
-            met.append((two, hit, one, one.m_angle))
-            points[id(two)] = None if point is True else point
-            one.keep_safe()
-        hit = one.strikes()
-        point = hit is not None and not two.m_safe and not (
-            hit.m_flags & GRABBING and two.m_ungrabbed) and (
-                meets(one, two, hit))
-        if point:
-            one.m_struck = one.m_connected = True
-            met.append((two, hit, one, one.m_angle))
-            points[id(two)] = None if point is True else point
-        if smash is not None:
-            hit = one.strikes(True)
-            if hit is not None:                 # 0x2AE200
-                smash(one, hit)
-    for fighter in fighters:
-        fighter.m_met = any(entry[0] is fighter for entry in met)
-    for two, hit, one, angle in sorted(
-            met, key=lambda entry: entry[0] is not fighters[0]):
-        if hit.m_flags & GRABBING:              # 0x30D180
-            one.grabs(two, hit, any(who is one and not (
-                blow.m_flags & FOR_THROWS) for who, blow, *_rest in met))
-        else:
-            two.take(hit, one, angle, point=points[id(two)])
-            if one.m_touch is not None:
-                one.m_touch()
-    if blasts is not None:
-        blasts.meet()
-    if any(fighter.m_first for fighter in fighters):    # 0x2AD860
-        for fighter in fighters:
-            fighter.m_first = True
-    return met
-
-
-def step_match(fighters, buttons, camera=None, meets=None, pose=None,
-               blasts=None, smash=None):
-    """One frame of two fighters, and of the camera that tells left.
-
-    `meets(one, two, hit)` tells whether, or where, a hit of the first reaches
-    the second;
-    `pose` is called before that, when all have moved. `blasts` are the
-    `c_blasts` of a match, and `smash(one, hit)` lets a blow meet the stage.
-    """
-    for fighter in fighters:                    # one may tell for the other
-        fighter.clear_news()
-    for fighter, held in zip(fighters, buttons):
-        fighter.step(held)
-    push_apart(*fighters)
-    for fighter in fighters:
-        fighter.settle()
-    if blasts is not None:
-        blasts.step()                       # from where the hands were
-    if pose:
-        pose()
-        if blasts is not None:
-            blasts.settle()
-    met = exchange(fighters, meets, blasts, smash) if meets else []
-    if camera is not None:
-        camera.step()
-    for fighter in fighters:
-        fighter.look()
-    return met
 
 
 class c_fighter(c_gauged):

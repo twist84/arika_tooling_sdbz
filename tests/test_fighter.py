@@ -10,7 +10,7 @@ from arika.fight import native_fight_data as data
 from arika.fight.fight_camera import c_fight_camera
 from arika.fight.fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, UP, c_fighter, flat_floor)
-from arika.rules import c_ways
+from arika.rules import c_ways, step_match
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
 
@@ -73,7 +73,7 @@ def pair(distance=40.0, floor=flat_floor, wall=None):
 
 def play(fighters, buttons, frames=1):
     for _ in range(frames):
-        fight.step_match(fighters, buttons)
+        step_match(fighters, buttons)
 
 
 class c_fighter_tests(unittest.TestCase):

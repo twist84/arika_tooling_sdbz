@@ -49,7 +49,7 @@ class c_scouter_tests(unittest.TestCase):
         rounds.m_fighters, rounds._show = [], lambda _moved: None
         rounds.m_words = c_words(ROUND)
         first = rounds.m_words.m_age
-        rounds.m_phase, rounds.m_age, rounds.m_slow = BEGIN, 0, 0
+        rounds.go(BEGIN)
         ages = []
         for _ in range(5):
             rounds.step()

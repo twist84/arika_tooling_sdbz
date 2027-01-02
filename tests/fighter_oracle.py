@@ -20,10 +20,10 @@ import struct
 import folders  # noqa: F401, finds the tools
 from arika.motion.actions import c_elf_reader
 from arika.fight.fight_camera import c_fight_camera
-from arika.rules import row
+from arika.rules import row, step_match
 from arika.fight.fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, JUMP, LIGHT, TURN, TURN_STEP, UP,
-    SPECIAL, THROWS, c_fighter, c_moves, flat_floor, step_match)
+    SPECIAL, THROWS, c_fighter, c_moves, flat_floor)
 from arika.fight.fighter_specials import burning, c_specials
 from arika.fight.native_hit_data import WEIGHT
 from arika.fight.native_special_data import SPECIALS

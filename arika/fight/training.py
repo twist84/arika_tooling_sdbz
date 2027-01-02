@@ -220,14 +220,13 @@ class c_history:
 class c_training_rounds(c_rounds):
     """One round that goes on until somebody leaves (0x3E8DBC, 0x3E8F8C)."""
 
+    KIND = 'endless'
+
     def __init__(self, training):
         super().__init__(None, 0)
         self.m_training, self.m_counts = training, c_counts()
         self.m_history = c_history()
         self.m_quiet = self.m_string = 0
-
-    def won(self):
-        """Nobody ever does."""
 
     def begin(self, fighters):
         super().begin(fighters)
@@ -238,7 +237,7 @@ class c_training_rounds(c_rounds):
             fighter.m_unbeaten = True
         self.tell()
         self.reset()
-        self._go(FIGHT)
+        self.go(FIGHT)
 
     def letters(self):
         """0x4071F8"""
@@ -267,8 +266,13 @@ class c_training_rounds(c_rounds):
             fighter.m_health = HEALTH
             fighter.m_ki = fighter.m_most_ki
 
-    def _fight(self):
-        player, other = self.m_fighters
+    def step(self, moved=True):
+        self._recover()
+        super().step(moved)
+
+    def _recover(self):
+        """What the hits took is told, and comes back."""
+        _player, other = self.m_fighters
         for fighter in self.m_fighters:
             for what, *rest in fighter.m_news:
                 if what == 'hurt':

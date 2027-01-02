@@ -12,10 +12,10 @@ from arika.fight import fighter_reactions as reactions
 from arika.fight import fighter_throws as throws
 from arika.fight import native_fight_data as data
 from arika.fight.fighter import (
-    ATTACK, BACK, FALL, GUARD, HEAVY, JUMP, LIGHT, RECOVER,
-    STAND, c_fighter, c_moves, step_match)
+    ATTACK, BACK, FALL, GUARD, HEAVY, JUMP, LIGHT, RECOVER, STAND,
+    c_fighter, c_moves)
 from arika.fight.fighter_throws import GRABS, HELD, THROWS
-from arika.rules import BOUNCING, STRIKES
+from arika.rules import BOUNCING, STRIKES, step_match
 from test_hits import a_hit, c_lengths
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')

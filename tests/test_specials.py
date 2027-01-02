@@ -9,12 +9,12 @@ import unittest
 import numpy as np
 
 from arika.fight import native_special_data as data
-from arika.rules import c_command, c_pad, has_special
+from arika.rules import c_command, c_pad, has_special, step_match
 from arika.fight.blasts import c_blasts
 from arika.fight.fight_flashes import c_flashes
 from arika.fight.fighter import (
     AHEAD, BACK, DOWN, GUARD, HEAVY, HOVERING, JUMP, LIGHT, SPECIAL, UP,
-    c_fighter, c_moves, flat_floor, step_match)
+    c_fighter, c_moves, flat_floor)
 from arika.fight.fighter_specials import (
     BEAMS, GREAT, STRONGER, c_specials)
 from arika.fight.skills import c_skills

@@ -535,7 +535,7 @@ impl PyMover {
 
 /// 0x2AC440: fighters who overlap go half of it each. True if they did.
 #[pyfunction]
-fn push_apart(one: &Bound<'_, PyMover>, two: &Bound<'_, PyMover>) -> PyResult<bool> {
+pub fn push_apart(one: &Bound<'_, PyMover>, two: &Bound<'_, PyMover>) -> PyResult<bool> {
     let (py, movers) = (one.py(), [now(one)?, now(two)?]);
     let ways = mover::push_apart([&movers[0], &movers[1]], [build(one)?, build(two)?]);
     let Some(ways) = ways else {

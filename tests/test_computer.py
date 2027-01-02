@@ -5,14 +5,14 @@ import random
 import unittest
 
 from arika.fight.computer import CALLS, CAREFUL_FOR, SEES, c_computer
-from arika.fight.fighter import AHEAD, c_fighter, c_moves, step_match
+from arika.fight.fighter import AHEAD, c_fighter, c_moves
 from arika.fight.fighter_specials import SPECIAL
 from arika.fight.native_computer_data import (
     CALLED, CHOICES, DAMAGES, DEFENCES, FOLLOWS, FOLLOW_CHOICES, RISING,
     SCRIPTS, SEEN, SKILLS, STATES)
 from arika.fight.native_hit_data import DAMAGE, DEFENCE, HEALTH
 from arika.fight.native_special_data import SPECIALS
-from arika.rules import step_length
+from arika.rules import step_length, step_match
 from test_specials import c_long
 
 ELF = os.environ.get('SDBZ_EU_BETA_ELF')
