@@ -8,6 +8,9 @@ from arika.formats import scripts
 def show_script(parent, path, data):
     doc = scripts.parse(data)
     pseudo = scripts.decompile(data)
+    analysis = scripts.disassemble(doc)
+    commands = scripts.inspect_commands(doc)
+    references = scripts.resource_candidates(analysis, (getattr(parent, 'm_virtual_files', None) or {}).keys())
     dialog = W.QDialog(parent)
     dialog.setWindowTitle(str(path))
     layout = W.QVBoxLayout(dialog)
@@ -21,15 +24,29 @@ def show_script(parent, path, data):
     tabs = W.QTabWidget(dialog)
     raw = W.QPlainTextEdit()
     code = W.QPlainTextEdit()
-    for widget in (raw, code):
+    disassembly = W.QPlainTextEdit()
+    evidence = W.QPlainTextEdit()
+    for widget in (raw, code, disassembly, evidence):
         widget.setReadOnly(True)
         widget.setLineWrapMode(W.QPlainTextEdit.LineWrapMode.NoWrap)
     tabs.addTab(raw, 'Complete tokens / metadata')
     tabs.addTab(code, 'Heuristic pseudocode')
+    tabs.addTab(disassembly, 'Disassembly')
+    tabs.addTab(evidence, 'Command / resource evidence')
     layout.addWidget(tabs)
     def select(index):
         if index < 0:
             return
+        p = analysis['programs'][index]
+        disassembly.setPlainText('\n'.join(
+            '%08X  +%04X  %s  %s%s' % (t['file_offset'], t['offset'], t['bytes_hex'],
+            t['label'], ' ENTRY '+str(t['entry_indices']) if t['entry_indices'] else '')
+            for t in p['instructions']))
+        evidence.setPlainText(json.dumps({
+            'structure': {k:v for k,v in p.items() if k != 'instructions'},
+            'commands': [c for c in commands['commands'] if any(o['program']==index for o in c['occurrences'])],
+            'resource_candidates': [r for r in references if r['program']==index]
+        }, indent=2, ensure_ascii=False))
         raw.setPlainText(json.dumps(doc['programs'][index], indent=2, ensure_ascii=False))
         code.setPlainText('/* Interpretation only; not compilable source. */\n' +
                           '\n'.join(pseudo['programs'][index]['lines']))
@@ -71,6 +88,7 @@ def show_script(parent, path, data):
         if scripts.rebuild(doc) != data:
             raise ValueError('Round-trip differs from original')
         W.QMessageBox.information(dialog, 'Round-trip', 'Byte-identical rebuild verified.')
+    button('Export analysis', lambda: guarded(lambda: save(json.dumps({'disassembly': analysis, 'commands': commands, 'resource_candidates': references}, indent=2, ensure_ascii=False).encode('utf-8'), '.analysis.json')))
     button('Verify round-trip', lambda: guarded(verify))
     def import_json():
         name, _ = W.QFileDialog.getOpenFileName(dialog, 'Import edited JSON', '', 'JSON (*.json)')
