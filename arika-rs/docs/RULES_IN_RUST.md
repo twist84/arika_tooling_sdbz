@@ -35,6 +35,7 @@ each rule is in one place.
 | What a match gives to a card: experience, ranks, power, Dragon Balls, bonuses, the wheel of Z Survivor | `arika/fight/rewards.py` | `rewards.rs` |
 | Z Survivor: points and ranks, who meets the last opponent, what the wheel offers and gives | `arika/fight/survivor.py` | `survivor.rs` |
 | Stage 5: what breaks ruins it, and how its ground rises in the ruins | `arika/stage/ruin.py` | `ruin.rs` |
+| Stages 3 and 4: the blow that sends both to the other area, and who may follow | `arika/stage/stage_areas.py`, which keeps the scenes | `areas.rs` |
 | Menus, screens, boot, files, the scene editor | `arika/menu`, `arika/screens`, `arika/boot`, `arika/formats`, `arika/editor` | stay in Python |
 
 How a layer moves:
