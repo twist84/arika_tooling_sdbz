@@ -179,12 +179,15 @@
       "method_table_candidate": 5166368,
       "handler_candidate": 3099616,
       "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified.",
-      "provisional_evidence": "All five ELF builds: slot 0x10 loads vtable from a0, loads pointer at table+0x0C and tail-jumps through t9. Slot 0x0C begins specialised routine. Runtime meaning unresolved."
+      "provisional_evidence": "All five ELF builds: slot 0x10 loads vtable from a0, loads pointer at table+0x0C and tail-jumps through t9. Slot 0x0C begins specialised routine. Runtime meaning unresolved. Prior cross-build research associates T/L selectors with motion state fields; other selectors and object ownership remain unresolved.",
+      "provisional_label": "is_motion_active_candidate"
     },
     {
       "command_id": 27,
       "constructor": 3099632,
-      "registration_call": 3121988
+      "registration_call": 3121988,
+      "provisional_label": "start_t_motion_candidate",
+      "provisional_evidence": "Local cross-build operand scan records a string and four numeric expressions and a reachable T setup wrapper; operand ordering and ownership remain provisional."
     },
     {
       "command_id": 28,
@@ -199,7 +202,9 @@
     {
       "command_id": 30,
       "constructor": 3100624,
-      "registration_call": 3122144
+      "registration_call": 3122144,
+      "provisional_label": "start_l_motion_candidate",
+      "provisional_evidence": "Local cross-build operand scan records a string and four numeric expressions and a reachable L setup wrapper; operand ordering and ownership remain provisional."
     },
     {
       "command_id": 31,
