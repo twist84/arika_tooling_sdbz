@@ -10,8 +10,8 @@ class IconCanvas(W.QWidget):
         self.icon = icon
         self.image = G.QImage(texture_rgba(icon), 128, 128, 512,
                               G.QImage.Format.Format_RGBA8888).copy()
-        self.angle = 0.0
-        self.pitch = 0.0
+        self.angle = 0.5
+        self.pitch = -0.3
         self.zoom = 1.0
         self.frame = 0.0
         self.last = None
@@ -48,6 +48,9 @@ class IconCanvas(W.QWidget):
             source = G.QPolygonF([src[0],src[1],src[3],src[2]])
             target = G.QPolygonF([dst[0],dst[1],dst[3],dst[2]])
             transform = G.QTransform()
+            # Draw a solid base even when UV mapping is degenerate.
+            painter.setBrush(G.QColor('#888888'))
+            painter.drawPolygon(G.QPolygonF(dst[:3]))
             if G.QTransform.quadToQuad(source,target,transform):
                 clip = G.QPainterPath()
                 clip.addPolygon(G.QPolygonF(dst[:3]))
