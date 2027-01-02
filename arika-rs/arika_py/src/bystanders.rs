@@ -4,7 +4,8 @@
 use std::cell::Cell;
 
 use arika_rules::bystanders::{
-    Announcer, Body, Chance, Chiaotzu, Namekian, Popo, Satan, Upa, Upas, Walk,
+    Announcer, Body, Chance, Chiaotzu, Flight, Namekian, Oolong, Popo, Satan, Suppaman, Upa, Upas,
+    Walk,
 };
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -55,6 +56,8 @@ enum Kind {
     Namekian(Namekian),
     Chiaotzu(Chiaotzu),
     Satan(Satan),
+    Suppaman(Suppaman),
+    Oolong(Oolong),
 }
 
 #[pyclass(module = "arika.rules", name = "c_bystander_rules", subclass)]
@@ -87,6 +90,14 @@ impl PyBystander {
                 let (it, body) = Upa::new(&mut chance);
                 (Kind::Upa(it), body)
             }
+            "suppaman" => {
+                let (it, body) = Suppaman::new();
+                (Kind::Suppaman(it), body)
+            }
+            "oolong" => {
+                let (it, body) = Oolong::new();
+                (Kind::Oolong(it), body)
+            }
             "satan" => {
                 let (it, body) = Satan::new();
                 (Kind::Satan(it), body)
@@ -117,10 +128,24 @@ impl PyBystander {
     }
 
     /// A thing of the stage broke: the name of its whole half.
-    fn broke(&mut self, name: &str) {
-        if let Some(Kind::Satan(it)) = &mut self.kind {
-            it.broke(&mut self.body, name);
+    fn broke(&mut self, py: Python<'_>, name: &str) -> PyResult<()> {
+        match &mut self.kind {
+            Some(Kind::Satan(it)) => it.broke(&mut self.body, name),
+            Some(Kind::Suppaman(it)) => it.broke(&mut self.body, name),
+            Some(Kind::Oolong(it)) => {
+                let Some(chooser) = &self.chooser else {
+                    return Ok(());
+                };
+                let mut chance = Chooser {
+                    it: chooser.bind(py).clone(),
+                    error: Cell::new(None),
+                };
+                it.broke(&mut self.body, name, &mut chance);
+                return chance.error.take().map_or(Ok(()), Err);
+            }
+            _ => {}
         }
+        Ok(())
     }
 
     /// Where Mr. Satan still runs to.
@@ -148,6 +173,8 @@ impl PyBystander {
             Some(Kind::Namekian(it)) => it.step(&mut self.body, &places, &mut chance),
             Some(Kind::Chiaotzu(it)) => it.step(&mut self.body, &places, &mut chance),
             Some(Kind::Satan(it)) => it.step(&mut self.body, &places, &mut chance),
+            Some(Kind::Suppaman(it)) => it.step(&mut self.body),
+            Some(Kind::Oolong(it)) => it.step(&mut self.body, &places, &mut chance),
             None => {}
         }
         chance.error.take().map_or(Ok(()), Err)
@@ -202,6 +229,13 @@ impl PyBystander {
                 Walk::Flees => "flees",
                 Walk::Aside => "aside",
                 Walk::Returns => "returns",
+            }),
+            Some(Kind::Suppaman(it)) => Some(match it.state {
+                Flight::Away => "away",
+                Flight::Jumps => "jumps",
+                Flight::Poses => "poses",
+                Flight::Starts => "starts",
+                Flight::Flies => "flies",
             }),
             Some(Kind::Upa(it)) => Some(match it.state {
                 Upas::Watches => "watches",
@@ -333,6 +367,33 @@ fn table<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
             ("BOASTS", any(deeds[1].clone().into_any())),
             ("OTHER", any(deeds[2].clone().into_any())),
             ("CHOICES", any(PyTuple::new(py, choices)?.into_any())),
+        ])?,
+    )?;
+    out.set_item(
+        "suppaman",
+        one(&[
+            ("PLACE", any(PyTuple::new(py, Suppaman::PLACE)?.into_any())),
+            ("BOX", any(Suppaman::BOX.into_pyobject(py)?.into_any())),
+        ])?,
+    )?;
+    let does: Vec<Bound<'py, PyTuple>> = Oolong::DOES
+        .iter()
+        .map(|one| {
+            PyTuple::new(
+                py,
+                [
+                    one.0.into_pyobject(py)?.into_any(),
+                    one.1.into_pyobject(py)?.into_any(),
+                    one.2.into_pyobject(py)?.into_any(),
+                ],
+            )
+        })
+        .collect::<PyResult<_>>()?;
+    out.set_item(
+        "oolong",
+        one(&[
+            ("PLACE", any(PyTuple::new(py, Oolong::PLACE)?.into_any())),
+            ("DOES", any(PyTuple::new(py, does)?.into_any())),
         ])?,
     )?;
     Ok(out)

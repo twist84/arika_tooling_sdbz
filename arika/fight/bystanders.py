@@ -223,106 +223,29 @@ class c_bubbles(c_bystander):
             self._play(self.LEAVES)
 
 
-class c_suppaman(c_bystander):
+class c_suppaman(c_bystander_rules, c_looks):
     """0x28FDB0, 0x290150: Suppaman, who comes out when the
     telephone box of stage 2 breaks, and flies away on his skateboard.
     """
-    FILE, PLACE = 'stg/sgmk27/sgmk27', (-167.3, 49.7, -124.5)
-    BOX = '_1telboxB'
-    POSES, STARTS, FLIES = 'msgmk2700', 'msgmk2701a', 'msgmk2701l'
+    FILE = 'stg/sgmk27/sgmk27'
+    PLACE, BOX = BYSTANDERS['suppaman']['PLACE'], BYSTANDERS['suppaman'][
+        'BOX']
 
     def __init__(self, chooser=random, suffix=''):
-        super().__init__(self.PLACE, self.POSES, chooser)
-        self.SUFFIX, self.m_shown, self.m_state = suffix, 0.0, 'away'
-        self.m_left = self.m_rises = 0.0
-
-    def broke(self, name):
-        if name == self.BOX:                        # 0x290780
-            self.m_state, self.m_rises, self.m_shown = 'jumps', 2.0, 1.0
-            self.m_position = self.PLACE
-            self._play(self.POSES)
-
-    def _ahead(self, pace):
-        x, y, z = self.m_position
-        self.m_position = x, y, z + pace
-
-    def step(self, places):
-        super().step(places)
-        self.m_left -= 1 / SECOND
-        if self.m_state == 'jumps':
-            x, y, z = self.m_position
-            self.m_rises -= PULL
-            y += self.m_rises
-            if y < self.PLACE[1]:
-                self.m_state, self.m_left, y = 'poses', 1.0, self.PLACE[1]
-            self.m_position = x, y, z
-        elif self.m_state == 'poses':
-            if self.m_left < 0:
-                self.m_state, self.m_left = 'starts', 0.75
-                self._play(self.STARTS)
-        elif self.m_state == 'starts':
-            self._ahead(0.5)
-            if self.m_left < 0:
-                self.m_state, self.m_left = 'flies', 3.2
-                self._play(self.FLIES)
-        elif self.m_state == 'flies':
-            self._ahead(0.75)
-            if self.m_left < 2:
-                self.m_shown = max(0.0, self.m_shown - FADES)
-            if self.m_left < 0:
-                self.m_state = 'away'
+        self.rules('suppaman', chooser)
+        self.SUFFIX = suffix
 
 
-class c_oolong(c_bystander):
+class c_oolong(c_bystander_rules, c_looks):
     """0x2A5AE0, 0x2A5D40: Oolong drives the taxi of stage 2. When a car
     there breaks for the first time, he gets up and runs away.
     """
-    FILE, PLACE, PACE = 'stg/sgmk35/sgmk35', (321.512, 50.0, -330.929), 0.5
-    CARS = '_1fiatto', '_1taxi', '_1wagon', '_1AFskycar', '_1wg'
-    DOES = (('msgmk3502', 0.75, 0.0), ('msgmk3503', 1.0, 1.0),
-            ('msgmk3504', 1.0, 1.0), ('msgmk3505', 0.65, 0.0),
-            ('msgmk3507', 6.0, 0.0))
+    FILE = 'stg/sgmk35/sgmk35'
+    PLACE, DOES = BYSTANDERS['oolong']['PLACE'], BYSTANDERS['oolong']['DOES']
 
     def __init__(self, chooser=random, suffix=''):
-        super().__init__(self.PLACE, 'msgmk3500', chooser)
-        self.SUFFIX, self.m_shown, self.m_part = suffix, 0.0, None
-        self.m_done, self.m_left, self.m_step = False, 0.0, (0.0, 0.0)
-
-    def broke(self, name):
-        if name.startswith(self.CARS) and not self.m_done:  # 0x2A64A0
-            self.m_done, self.m_part, self.m_shown = True, -1, 1.0
-            self._next()
-
-    def _next(self):
-        self.m_part += 1
-        motion, least, more = self.DOES[self.m_part]
-        self.m_left = least + more * self.m_chooser.random()
-        self._play(motion)
-
-    def step(self, places):
-        super().step(places)
-        if self.m_part is None:
-            return
-        self.m_left -= 1 / SECOND
-        if self.m_part < len(self.DOES) - 1:
-            if self.m_left < 0:
-                self._next()
-                if self.m_part == len(self.DOES) - 1:
-                    self._runs(places)
-            return
-        x, y, z = self.m_position
-        self.m_position = x + self.m_step[0], y, z + self.m_step[1]
-        if self.m_left < 4:
-            self.m_shown = max(0.0, self.m_shown - FADES)
-        if self.m_left < 0:
-            self.m_part = None
-
-    def _runs(self, places):
-        """Away from the fighters."""
-        x, _y, z = ((a + b) / 2 for a, b in zip(*places))
-        way = self.PLACE[0] - x, self.PLACE[2] - z
-        self.m_rotation, length = facing(*way), math.hypot(*way) or 1.0
-        self.m_step = [self.PACE * part / length for part in way]
+        self.rules('oolong', chooser)
+        self.SUFFIX = suffix
 
 
 ON_STAGE = {2: (c_suppaman, c_oolong), 3: (c_popo, c_upa),

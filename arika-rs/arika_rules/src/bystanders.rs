@@ -737,6 +737,184 @@ impl Satan {
     }
 }
 
+/// How much less of what fades is seen, in a frame.
+const FADES: f64 = 0.05;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Flight {
+    Away,
+    Jumps,
+    Poses,
+    Starts,
+    Flies,
+}
+
+/// 0x28FDB0, 0x290150: Suppaman, who comes out when the telephone box of
+/// stage 2 breaks, and flies away on his skateboard.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Suppaman {
+    pub state: Flight,
+    pub left: f64,
+    pub rises: f64,
+}
+
+impl Suppaman {
+    pub const PLACE: [f64; 3] = [-167.3, 49.7, -124.5];
+    pub const BOX: &str = "_1telboxB";
+    const POSES: &str = "msgmk2700";
+    const STARTS: &str = "msgmk2701a";
+    const FLIES: &str = "msgmk2701l";
+
+    pub fn new() -> (Self, Body) {
+        let mut body = Body::new(Self::PLACE, Self::POSES);
+        body.shown = 0.0;
+        let it = Suppaman {
+            state: Flight::Away,
+            left: 0.0,
+            rises: 0.0,
+        };
+        (it, body)
+    }
+
+    /// 0x290780
+    pub fn broke(&mut self, body: &mut Body, name: &str) {
+        if name == Self::BOX {
+            (self.state, self.rises, body.shown) = (Flight::Jumps, 2.0, 1.0);
+            body.position = Self::PLACE;
+            body.play(Self::POSES);
+        }
+    }
+
+    pub fn step(&mut self, body: &mut Body) {
+        body.tick();
+        self.left -= 1.0 / SECOND;
+        match self.state {
+            Flight::Jumps => {
+                self.rises -= PULL;
+                let mut y = body.position[1] + self.rises;
+                if y < Self::PLACE[1] {
+                    (self.state, self.left, y) = (Flight::Poses, 1.0, Self::PLACE[1]);
+                }
+                body.position[1] = y;
+            }
+            Flight::Poses => {
+                if self.left < 0.0 {
+                    (self.state, self.left) = (Flight::Starts, 0.75);
+                    body.play(Self::STARTS);
+                }
+            }
+            Flight::Starts => {
+                body.position[2] += 0.5;
+                if self.left < 0.0 {
+                    (self.state, self.left) = (Flight::Flies, 3.2);
+                    body.play(Self::FLIES);
+                }
+            }
+            Flight::Flies => {
+                body.position[2] += 0.75;
+                if self.left < 2.0 {
+                    body.shown = (body.shown - FADES).max(0.0);
+                }
+                if self.left < 0.0 {
+                    self.state = Flight::Away;
+                }
+            }
+            Flight::Away => {}
+        }
+    }
+}
+
+/// 0x2A5AE0, 0x2A5D40: Oolong drives the taxi of stage 2. When a car there
+/// breaks for the first time, he gets up and runs away.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Oolong {
+    /// Which of `DOES` he does, if anything.
+    pub part: Option<usize>,
+    pub done: bool,
+    pub left: f64,
+    step: [f64; 2],
+}
+
+impl Oolong {
+    pub const PLACE: [f64; 3] = [321.512, 50.0, -330.929];
+    const PACE: f64 = 0.5;
+    const CARS: [&str; 5] = ["_1fiatto", "_1taxi", "_1wagon", "_1AFskycar", "_1wg"];
+    /// Each motion, and for how many seconds, and how many more at most.
+    pub const DOES: [(&str, f64, f64); 5] = [
+        ("msgmk3502", 0.75, 0.0),
+        ("msgmk3503", 1.0, 1.0),
+        ("msgmk3504", 1.0, 1.0),
+        ("msgmk3505", 0.65, 0.0),
+        ("msgmk3507", 6.0, 0.0),
+    ];
+
+    pub fn new() -> (Self, Body) {
+        let mut body = Body::new(Self::PLACE, "msgmk3500");
+        body.shown = 0.0;
+        let it = Oolong {
+            part: None,
+            done: false,
+            left: 0.0,
+            step: [0.0; 2],
+        };
+        (it, body)
+    }
+
+    /// 0x2A64A0
+    pub fn broke<C: Chance>(&mut self, body: &mut Body, name: &str, chance: &mut C) {
+        if Self::CARS.iter().any(|car| name.starts_with(car)) && !self.done {
+            (self.done, body.shown) = (true, 1.0);
+            self.does(body, 0, chance);
+        }
+    }
+
+    fn does<C: Chance>(&mut self, body: &mut Body, part: usize, chance: &mut C) {
+        self.part = Some(part);
+        let (motion, least, more) = Self::DOES[part];
+        self.left = least + more * chance.random();
+        body.play(motion);
+    }
+
+    pub fn step<C: Chance>(&mut self, body: &mut Body, places: &[[f64; 3]], chance: &mut C) {
+        body.tick();
+        let Some(part) = self.part else {
+            return;
+        };
+        self.left -= 1.0 / SECOND;
+        let last = Self::DOES.len() - 1;
+        if part < last {
+            if self.left < 0.0 {
+                self.does(body, part + 1, chance);
+                if part + 1 == last {
+                    self.runs(body, places);
+                }
+            }
+            return;
+        }
+        body.position[0] += self.step[0];
+        body.position[2] += self.step[1];
+        if self.left < 4.0 {
+            body.shown = (body.shown - FADES).max(0.0);
+        }
+        if self.left < 0.0 {
+            self.part = None;
+        }
+    }
+
+    /// Away from the fighters.
+    fn runs(&mut self, body: &mut Body, places: &[[f64; 3]]) {
+        let x = (places[0][0] + places[1][0]) / 2.0;
+        let z = (places[0][2] + places[1][2]) / 2.0;
+        let way = [Self::PLACE[0] - x, Self::PLACE[2] - z];
+        body.rotation = facing(way[0], way[1]);
+        let long = match length(&way) {
+            0.0 => 1.0,
+            long => long,
+        };
+        self.step = way.map(|part| Self::PACE * part / long);
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -801,6 +979,28 @@ pub(crate) mod tests {
             one.step(&mut body, &[[0.0; 3]; 2], &mut Same(0.5));
         }
         assert_eq!((body.position, one.safe), (Satan::HAVENS[1], true));
+    }
+
+    #[test]
+    fn suppaman_comes_out_of_the_box_and_flies_off() {
+        let (mut one, mut body) = Suppaman::new();
+        one.broke(&mut body, Suppaman::BOX);
+        for _ in 0..400 {
+            one.step(&mut body);
+        }
+        assert_eq!((one.state, body.shown), (Flight::Away, 0.0));
+        assert!(body.position[2] > Suppaman::PLACE[2] + 150.0);
+    }
+
+    #[test]
+    fn oolong_runs_once_a_car_breaks() {
+        let (mut one, mut body) = Oolong::new();
+        one.broke(&mut body, "_1taxi01B", &mut Same(0.0));
+        for _ in 0..400 {
+            one.step(&mut body, &[[0.0; 3]; 2], &mut Same(0.0));
+        }
+        assert_eq!(body.motion, "msgmk3507");
+        assert!(body.position[0] > Oolong::PLACE[0]);
     }
 
     #[test]
