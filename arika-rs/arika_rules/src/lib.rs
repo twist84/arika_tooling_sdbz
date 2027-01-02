@@ -11,6 +11,7 @@ pub mod blows;
 pub mod bones;
 pub mod bout;
 pub mod buttons;
+pub mod bystanders;
 pub mod camera;
 pub mod clock;
 pub mod commands;

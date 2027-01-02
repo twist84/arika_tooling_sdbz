@@ -1,7 +1,8 @@
 """Those who live on a stage and watch the match.
 
 They have models of their own, `stg/sgmk..`, next to those of the stages. Some
-wait until a thing of the stage breaks. See `research/NATIVE_BYSTANDERS.md`.
+wait until a thing of the stage breaks. What some of them do is in
+`arika_rules::bystanders`. See `research/NATIVE_BYSTANDERS.md`.
 """
 import math
 import random
@@ -9,6 +10,7 @@ import random
 import numpy as np
 
 from arika.formats.models import local_matrix
+from arika.rules import c_bystander_rules
 
 SECOND = 60.0                           # frames
 TURNS = 0.1                             # of the rest of a turn, in a frame
@@ -22,10 +24,14 @@ def facing(x, z):
     return 0.0, math.sin(half), 0.0, math.cos(half)
 
 
-class c_bystander:
-    """Where one is, which motion it makes, and for how long already."""
+class c_looks:
+    """What is drawn of one."""
     FILE, AREA = None, 0                # of the stage, when it has two
     SUFFIX, SIZE = '', 1.0               # another model with the same motions
+
+
+class c_bystander(c_looks):
+    """Where one is, which motion it makes, and for how long already."""
     LASTS = 2.0, 2.0                    # seconds, and how many more at most
 
     def __init__(self, place, motion, chooser):
@@ -211,83 +217,16 @@ class c_chiaotzu(c_bystander):
         self._turn(self.m_wanted)
 
 
-class c_announcer(c_bystander):
+class c_announcer(c_bystander_rules, c_looks):
     """0x266DA0, 0x267000: the announcer of the tournament, stage 6.
 
     He walks up and down a little, and steps aside from who comes near.
     """
-    FILE, PLACE, NEAR = 'stg/sgmk20/sgmk20', (0.0, 24.0, -115.0), 50.0
-    STANDS, STARTLED, WALKS = 'msgmk2000', 'msgmk2001', 'msgmk2002'
-    ASIDE = 'msgmk2004', 'msgmk2003'            # to the left, to the right
-    STROLLS = 16                                # once in so many times
-    FAR, AWAY, BACK = 13.0, 17.0, 0.7
+    FILE = 'stg/sgmk20/sgmk20'
+    STROLLS = 16                # once in so many times, as the rules have it
 
     def __init__(self, chooser=random):
-        super().__init__(self.PLACE, self.STANDS, chooser)
-        self.m_state, self.m_left, self.m_way = 'choose', 0.0, 1.0
-
-    def _walks(self):
-        self.m_way = -self.m_way
-        self._heads()
-        if self.m_motion != self.WALKS:
-            self._play(self.WALKS)
-
-    def _heads(self):
-        self.m_rotation = facing(self.m_way, 0.0)
-
-    def _stands(self):
-        x, y, z = self.PLACE
-        self.m_position, self.m_rotation = (x, y, z), STILL
-        self.m_state, self.m_left = 'stands', self._how_long()
-        if self.m_motion != self.STANDS:
-            self._play(self.STANDS)
-
-    def step(self, places):
-        super().step(places)
-        x, home = self.m_position[0], self.PLACE[0]
-        near = any(math.hypot(one[0] - home, one[2] - self.PLACE[2]) <= (
-            self.NEAR) for one in places)
-        if self.m_state in ('strolls', 'flees', 'returns'):
-            x += self.m_way
-            self.m_position = x, *self.PLACE[1:]
-        self.m_left -= 1 / SECOND
-        far = abs(x - home)
-        if self.m_state == 'choose':
-            if self.m_chooser.randrange(self.STROLLS):
-                self._stands()
-            else:
-                self.m_state, self.m_left = 'strolls', self._how_long()
-                self._walks()
-        elif self.m_state == 'stands':
-            if self.m_left < 0:
-                self.m_state = 'choose'
-            elif near:
-                self.m_state, self.m_left = 'startled', 0.5
-                self._play(self.STARTLED)
-        elif self.m_state == 'strolls':
-            if far >= self.FAR:
-                self.m_way = math.copysign(1.0, home - x)
-                self._heads()
-            if self.m_left < 0 and far < self.BACK:
-                self.m_state = 'choose'
-                self.m_position, self.m_rotation = self.PLACE, STILL
-        elif self.m_state == 'startled':
-            if self.m_left < 0:
-                self.m_state = 'flees'
-                self._walks()
-        elif self.m_state == 'flees':
-            if far >= self.AWAY:
-                self.m_state, self.m_left = 'aside', 1.0
-                self.m_rotation = STILL
-                self._play(self.ASIDE[x > home])
-        elif self.m_state == 'aside':
-            if near:
-                self.m_left += 1 / SECOND           # he waits
-            elif self.m_left < 0:
-                self.m_state = 'returns'
-                self._walks()
-        elif far < self.BACK:                       # he is back
-            self._stands()
+        self.rules('announcer', chooser)
 
 
 class c_namekian(c_bystander):
@@ -353,20 +292,12 @@ class c_namekian(c_bystander):
         self._turn(self.m_wanted)
 
 
-class c_popo(c_bystander):
+class c_popo(c_bystander_rules, c_looks):
     """0x27BC90, 0x27BED0: Mr. Popo flies around the lookout on a carpet."""
-    FILE, FAR, HIGH, PACE = 'stg/sgmk13/sgmk13', 400.0, 14.0, -0.001
+    FILE = 'stg/sgmk13/sgmk13'
 
     def __init__(self, chooser=random):
-        super().__init__((self.FAR, self.HIGH, 0.0), 'msgmk1300', chooser)
-        self.m_angle = 0.0
-
-    def step(self, places):
-        super().step(places)
-        self.m_angle += self.PACE
-        sine, cosine = math.sin(self.m_angle), math.cos(self.m_angle)
-        self.m_position = self.FAR * cosine, self.HIGH, -self.FAR * sine
-        self.m_rotation = facing(sine, cosine)
+        self.rules('popo', chooser)
 
 
 class c_upa(c_bystander):
