@@ -301,29 +301,39 @@ class c_fight:
             things = c_stage_things(scene, stage)
             for offset, look in enumerate(looks):
                 replacements[index + offset] = read_walls(look, hits), things
-        # Keep wall identities: fighters and projectiles hold bound methods.
-        saved = []
+        # Collision geometry lives in the Rust base class, not __dict__.
+        # Replace the native wall objects and rebind live collision callbacks.
+        previous = list(self.m_grounds)
+        active = self.m_walls
         rendered = {}
+        saved = []
         try:
             for index, (walls, things) in replacements.items():
-                old_walls, old_things = self.m_grounds[index]
-                saved.append((old_walls, old_walls.__dict__.copy(),
-                              old_things, old_things.__dict__.copy()))
-                old_walls.__dict__.update(walls.__dict__)
+                old_walls, old_things = previous[index]
                 for name in ('m_broken', 'm_crates', 'm_houses', 'm_gone'):
-                    if name in saved[-1][1]:
-                        setattr(old_walls, name, saved[-1][1][name])
+                    setattr(walls, name, getattr(old_walls, name))
+                saved.append((old_things, old_things.m_nodes,
+                              old_things.m_places))
                 old_things.m_nodes = things.m_nodes
                 old_things.m_places = things.m_places
+                self.m_grounds[index] = walls, old_things
                 rendered[index] = view._ground(files, index)
+            self.m_walls = next(
+                (self.m_grounds[index][0]
+                 for index, (walls, _) in enumerate(previous)
+                 if walls is active), active)
             self.m_walls.move(self.lifts())
         except Exception:
-            for walls, wall_state, things, thing_state in reversed(saved):
-                walls.__dict__.clear()
-                walls.__dict__.update(wall_state)
-                things.__dict__.clear()
-                things.__dict__.update(thing_state)
+            self.m_grounds[:] = previous
+            self.m_walls = active
+            for things, nodes, places in reversed(saved):
+                things.m_nodes, things.m_places = nodes, places
             raise
+        if self.m_walls is not active:
+            for side, fighter in enumerate(self.m_fighters):
+                fighter.m_floor = self.m_walls.floor
+                fighter.m_wall = partial(self.m_walls.wall, side=side)
+            self.m_blasts.m_strike = self.m_walls.strike
         for index, ground in rendered.items():
             view.m_grounds[index] = ground
         view.m_copied.clear()
