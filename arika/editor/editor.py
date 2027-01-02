@@ -1683,6 +1683,9 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         state=self.m_layouts.get(index)
         if state is None or not self.restoreState(state):self.place_panels()
         if index==5 and self.m_audio_browser.count():self.m_audio_dock.show()    # those of a project
+        if index == 4:
+            self.sync_stage_overrides()
+            C.QTimer.singleShot(0, self.refresh_game_stage)
 
     def full_screen(self):
         """Only the picture of the game, or everything again."""
@@ -1731,7 +1734,7 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         self.m_view_mode.setCurrentIndex(index)
         self.m_properties_tabs.setCurrentIndex(1 if index==1 else 0)
         if index == 4:  # Game workspace
-            self.sync_stage_overrides()
+            C.QTimer.singleShot(0, self.refresh_game_stage)
 
 
     def sync_stage_overrides(self):
@@ -1752,9 +1755,13 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         fight = getattr(menu, 'm_fight', None)
         if fight is not None and getattr(fight, 'm_files', None) is not None:
             fight.m_files[key.replace(chr(92), '/').lower().lstrip('/')] = data
-        if getattr(self, 'm_workspaces', None) is not None and (
-                self.m_workspaces.currentIndex() == 4 and
-                fight is not None and hasattr(fight, 'refresh_stage')):
+    def refresh_game_stage(self):
+        """Refresh after the Game workspace has finished becoming visible."""
+        if self.m_view_mode.currentIndex() != 4:
+            return
+        self.sync_stage_overrides()
+        fight = getattr(getattr(self, 'm_menu_view', None), 'm_fight', None)
+        if fight is not None and hasattr(fight, 'refresh_stage'):
             fight.refresh_stage()
 
 
