@@ -467,6 +467,31 @@ class ReachableTransferTests(unittest.TestCase):
 
 
 class SourceCompilerTests(unittest.TestCase):
+    def test_source_cli_roundtrip_and_guarded_import(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            original, source, compiled, edited = [
+                root / name for name in ('input.spt', 'source.txt', 'compiled.spt', 'edited.spt')]
+            original.write_bytes(fixture())
+
+            def run(*args):
+                with patch('sys.argv', ['scripts', *map(str, args)]):
+                    return arika_scripts.main()
+
+            self.assertEqual(run('export-source', original, source,
+                                 '--readable', '--symbolic-entries'), 0)
+            self.assertEqual(run('compile-source', source, compiled), 0)
+            self.assertEqual(compiled.read_bytes(), fixture())
+            source.write_text(source.read_text(encoding='utf-8').replace(
+                'string "abc"', 'string "xyz"'), encoding='utf-8')
+            self.assertEqual(run('import-source', original, source, edited), 0)
+            self.assertEqual(edited.read_bytes(), fixture().replace(b'abc\0', b'xyz\0'))
+            self.assertEqual(run('import-source', original, source, original), 1)
+            self.assertEqual(original.read_bytes(), fixture())
+
     def test_readable_source_exact_roundtrip(self):
         code = b''.join(struct.pack('<BI', 0, bits) for bits in
                         (0x80000000, 1, 0x7f7fffff, 0x7fc01234, 0x7f800000))
