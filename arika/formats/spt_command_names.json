@@ -320,7 +320,14 @@
         "target": "0x2E28B0",
         "site": "0x2F55B0",
         "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
-      }
+      },
+      "method_table_candidate": 5166112,
+      "handler_candidate": 3102048,
+      "native_reader_sequence_candidate": [
+        3030720,
+        3027072
+      ],
+      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; constructor pointer pattern checked; raw JAL matches to anchored operand helpers within first 32 handler words, not a runtime signature. Empty sequence means no matching helper in window, not zero operands."
     },
     {
       "command_id": 35,
@@ -364,12 +371,24 @@
         "target": "0x2E28B0",
         "site": "0x2F610C",
         "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
-      }
+      },
+      "method_table_candidate": 5166752,
+      "handler_candidate": 3104928,
+      "native_reader_sequence_candidate": [
+        3030720,
+        3027072,
+        3027072
+      ],
+      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; constructor pointer pattern checked; raw JAL matches to anchored operand helpers within first 32 handler words, not a runtime signature. Empty sequence means no matching helper in window, not zero operands."
     },
     {
       "command_id": 38,
       "constructor": 3105104,
-      "registration_call": 3122560
+      "registration_call": 3122560,
+      "method_table_candidate": 5166720,
+      "handler_candidate": 3105408,
+      "native_reader_sequence_candidate": [],
+      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; constructor pointer pattern checked; raw JAL matches to anchored operand helpers within first 32 handler words, not a runtime signature. Empty sequence means no matching helper in window, not zero operands."
     },
     {
       "command_id": 39,
@@ -379,7 +398,16 @@
         "target": "0x2E28B0",
         "site": "0x2F63E0",
         "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
-      }
+      },
+      "method_table_candidate": 5166688,
+      "handler_candidate": 3105584,
+      "native_reader_sequence_candidate": [
+        3030720,
+        3030720,
+        3027072,
+        3027072
+      ],
+      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; constructor pointer pattern checked; raw JAL matches to anchored operand helpers within first 32 handler words, not a runtime signature. Empty sequence means no matching helper in window, not zero operands."
     },
     {
       "command_id": 40,
@@ -389,7 +417,16 @@
         "target": "0x2E28B0",
         "site": "0x2F6570",
         "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
-      }
+      },
+      "method_table_candidate": 5166656,
+      "handler_candidate": 3105984,
+      "native_reader_sequence_candidate": [
+        3030720,
+        3030720,
+        3027072,
+        3027072
+      ],
+      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; constructor pointer pattern checked; raw JAL matches to anchored operand helpers within first 32 handler words, not a runtime signature. Empty sequence means no matching helper in window, not zero operands."
     },
     {
       "command_id": 41,
@@ -399,7 +436,16 @@
         "target": "0x2E28B0",
         "site": "0x2F6714",
         "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
-      }
+      },
+      "method_table_candidate": 5166624,
+      "handler_candidate": 3106384,
+      "native_reader_sequence_candidate": [
+        3030720,
+        3027072,
+        3030720,
+        3027072
+      ],
+      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; constructor pointer pattern checked; raw JAL matches to anchored operand helpers within first 32 handler words, not a runtime signature. Empty sequence means no matching helper in window, not zero operands."
     },
     {
       "command_id": 42,
@@ -409,7 +455,16 @@
         "target": "0x2E28B0",
         "site": "0x2F68A4",
         "scope": "EU beta reference ELF; raw JAL match within first 256 bytes of slot-4 handler, bounded by next constructor; reachability and semantics unverified"
-      }
+      },
+      "method_table_candidate": 5166592,
+      "handler_candidate": 3106832,
+      "native_reader_sequence_candidate": [
+        3030720,
+        3027072,
+        3027072,
+        3027072
+      ],
+      "native_candidate_evidence": "EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0; constructor pointer pattern checked; raw JAL matches to anchored operand helpers within first 32 handler words, not a runtime signature. Empty sequence means no matching helper in window, not zero operands."
     },
     {
       "command_id": 43,
