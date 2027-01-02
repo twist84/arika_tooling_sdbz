@@ -26,12 +26,15 @@ class c_loading:
     def of(cls, files, stage, who, work, next_stage=True, fallback=False):
         """None when the archive or the game has no such screen."""
         wanted = textures(stage, who)
-        if wanted is None:
-            return cls(None, work, next_stage) if fallback else None
-        view = c_options_menu_view(wanted)
+        if wanted is None and not fallback:
+            return None
+        view = c_options_menu_view(wanted or {})
         view.load_archive_assets(files)
-        return cls(view if view.ready() else None, work, next_stage) if (
-            view.ready() or fallback) else None
+        if view.ready():
+            return cls(view, work, next_stage)
+        if fallback:
+            return cls(view if view.writes() else None, work, next_stage)
+        return None
 
     def _run(self):
         try:
