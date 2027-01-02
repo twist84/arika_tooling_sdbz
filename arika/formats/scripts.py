@@ -118,7 +118,7 @@ def decompile(data, command_names=None):
         indent = 4
         lines.extend(['void program_%d()' % prog['index'], '{'])
 
-        def flush():
+        def flush(before_block=False):
             if pending:
                 # Join punctuation without altering quoted literal contents.
                 rendered = ''
@@ -129,6 +129,8 @@ def decompile(data, command_names=None):
                         rendered += ' '
                     rendered += part
                     previous = part
+                if not before_block and not rendered.endswith(';'):
+                    rendered += ';'
                 lines.append(' ' * indent + rendered)
                 pending.clear()
 
@@ -136,14 +138,15 @@ def decompile(data, command_names=None):
         entry_labels = {}
         for entry, offset in enumerate(prog['entry_points']):
             entry_labels.setdefault(offset, []).append(entry)
-        for token in prog['tokens']:
+        tokens = prog['tokens']
+        for position, token in enumerate(tokens):
             if token['offset'] in entry_labels:
                 flush()
                 lines.append(' ' * indent + '// Entry points: ' +
                              ', '.join(str(v) for v in entry_labels[token['offset']]))
             kind, value = token['type'], token['payload']
             if kind == 4 and value in (123, 125) and depth == 0:
-                flush()
+                flush(before_block=value == 123)
                 if value == 125:
                     indent = max(4, indent - 4)
                 lines.append(' ' * indent + chr(value))
@@ -166,6 +169,17 @@ def decompile(data, command_names=None):
                     token['command_id']]
                 pending.append(keyword + ' /* ' + render_token(token).replace(
                     ' /* extra: ', ' extra: ').replace(' */', '') + ' */')
+            elif kind == 2:
+                following = tokens[position + 1] if position + 1 < len(tokens) else None
+                # Only infer an empty call at a known statement boundary.
+                boundary = following is None or following['type'] == 2 or (
+                    following['type'] == 4 and following['payload'] in (59, 125))
+                if boundary:
+                    extra = token['extra_hex']
+                    pending.append(cmd_name(token['command_id']) + '()' +
+                                   (' /* extra: ' + extra + ' */' if extra else ''))
+                else:
+                    pending.append(render_token(token))
             else:
                 pending.append(render_token(token))
             if kind == 4:
@@ -173,6 +187,8 @@ def decompile(data, command_names=None):
                     depth += 1
                 elif value == 41:
                     depth = max(0, depth - 1)
+                elif value == 59 and depth == 0:
+                    flush()
         flush()
         if prog['bytecode_size'] in entry_labels:
             lines.append(' ' * indent + '// End entry points: ' +
