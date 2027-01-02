@@ -943,9 +943,31 @@ def main():
     q=s.add_parser('handlers');q.add_argument('elf');q.add_argument('output')
     q=s.add_parser('compare-handlers');q.add_argument('left');q.add_argument('right');q.add_argument('output')
     q=s.add_parser('profile-commands');q.add_argument('output');q.add_argument('inputs', nargs='+');q.add_argument('--elf')
+    q=s.add_parser('export-source');q.add_argument('input');q.add_argument('output')
+    q.add_argument('--readable', action='store_true')
+    q.add_argument('--symbolic-entries', action='store_true')
+    q.add_argument('--symbolic-branches', action='store_true')
+    q=s.add_parser('compile-source');q.add_argument('input');q.add_argument('output')
+    q.add_argument('--allow-forward-references', action='store_true')
+    q=s.add_parser('import-source');q.add_argument('original');q.add_argument('edited');q.add_argument('output')
+    q.add_argument('--allow-forward-references', action='store_true')
     args=p.parse_args()
     try:
-        if args.command=='json':
+        if args.command == 'export-source':
+            body = export_source(Path(args.input).read_bytes(), readable=args.readable,
+                                 symbolic_entries=args.symbolic_entries,
+                                 symbolic_branches=args.symbolic_branches).encode('utf-8')
+            inputs = [args.input]
+        elif args.command == 'compile-source':
+            body = compile_source(Path(args.input).read_text(encoding='utf-8'),
+                                  allow_forward_references=args.allow_forward_references)
+            inputs = [args.input]
+        elif args.command == 'import-source':
+            body = compile_source_edit(Path(args.original).read_bytes(),
+                                       Path(args.edited).read_text(encoding='utf-8'),
+                                       allow_forward_references=args.allow_forward_references)
+            inputs = [args.original, args.edited]
+        elif args.command=='json':
             data=parse(Path(args.input).read_bytes());body=json.dumps(data,indent=2,ensure_ascii=False).encode();inputs=[args.input]
         elif args.command in ('registry', 'handlers'):
             scan = handler_registry if args.command == 'handlers' else registry
@@ -975,7 +997,7 @@ def main():
                 body=validate_edited_script(original, edited, allow_structural=args.allow_structural_edits)
             inputs=[args.original,args.edited]
         write_output(args.output,body,inputs);print('Wrote '+args.output)
-    except (ValueError,OSError,KeyError,TypeError,struct.error,zipfile.BadZipFile) as error:
+    except (ValueError,OSError,KeyError,TypeError,OverflowError,struct.error,zipfile.BadZipFile) as error:
         print('error: '+str(error),file=sys.stderr);return 1
     return 0
 
