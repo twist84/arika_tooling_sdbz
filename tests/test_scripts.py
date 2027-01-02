@@ -467,6 +467,38 @@ class ReachableTransferTests(unittest.TestCase):
 
 
 class SourceCompilerTests(unittest.TestCase):
+    def test_symbolic_branch_roundtrip_and_relocation(self):
+        code = (struct.pack('<BIII', 2, 0x8000c, 18, 18) +
+                struct.pack('<BI', 0, 0x3f800000) +
+                struct.pack('<BI', 2, 10))
+        body = struct.pack('<7I', 0, 0, len(code), 0, 18, 18, 18) + code
+        original = struct.pack('<II', 1, len(body)) + body
+        source = arika_scripts.export_source(
+            original, symbolic_entries=True, symbolic_branches=True)
+        self.assertIn('branch 12 @L00000012 @L00000012', source)
+        with self.assertRaises(ValueError):
+            arika_scripts.compile_source(source)
+        self.assertEqual(arika_scripts.compile_source(
+            source, allow_forward_references=True), original)
+        edited = source.replace('label L00000012',
+                                'token 0 00000000 -\nlabel L00000012')
+        p, = arika_scripts.parse(arika_scripts.compile_source(
+            edited, allow_forward_references=True))['programs']
+        self.assertEqual(p['entry_points'], [0, 23, 23, 23])
+        self.assertEqual(bytes.fromhex(p['tokens'][0]['extra_hex']),
+                         struct.pack('<2I', 23, 23))
+
+    def test_invalid_branch_labels(self):
+        source = ('SPT1\nprogram 0 0 @start @start @start @start\n'
+                  'label start\nbranch 12 @target @target\n'
+                  'label target\ntoken 2 0000000a -\nend\ntrailer -\n')
+        for edited in (source.replace('@target', '@missing'),
+                       source.replace('@target', '@start'),
+                       source.replace('token 2 0000000a', 'token 0 0000000a'),
+                       source.replace('branch 12', 'branch 15')):
+            with self.subTest(edited=edited), self.assertRaises(ValueError):
+                arika_scripts.compile_source(edited, allow_forward_references=True)
+
     def test_symbolic_entry_roundtrip(self):
         original = fixture()
         source = arika_scripts.export_source(original, symbolic_entries=True)
