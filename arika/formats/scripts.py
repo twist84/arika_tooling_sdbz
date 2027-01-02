@@ -830,6 +830,33 @@ def inspect_commands(document, registry_doc=None):
             'commands': [observed[cid] for cid in sorted(observed)]}
 
 
+def command_usage_profile(documents, registry_doc=None):
+    """Aggregate local script evidence without exporting literal contents."""
+    from collections import Counter
+    profiles = {}
+    for document in documents:
+        for command in inspect_commands(document, registry_doc)['commands']:
+            cid = command['command_id']
+            row = profiles.setdefault(cid, {
+                'command_id': cid, 'label': command['label'],
+                'provisional_label': command['provisional_label'],
+                'script_count': 0, 'occurrence_count': 0,
+                'syntax_counts': Counter(), 'argument_shapes': Counter(),
+                'extra_lengths': Counter(),
+                'native_evidence': command['native_evidence']})
+            row['script_count'] += 1
+            for occurrence in command['occurrences']:
+                row['occurrence_count'] += 1
+                syntax = occurrence['syntax']
+                args = syntax['arguments']
+                row['syntax_counts'][syntax['status']] += 1
+                signature = ','.join(arg['shape'] for arg in args)
+                row['argument_shapes'][signature] += 1
+                row['extra_lengths'][str(len(bytes.fromhex(occurrence['extra_hex'])))] += 1
+    return {'scope': 'observed syntax and native evidence; not verified behavior',
+            'commands': [profiles[cid] for cid in sorted(profiles)]}
+
+
 def disassemble(document):
     """Lossless token listing and structural evidence, not an executable CFG."""
     result = []
