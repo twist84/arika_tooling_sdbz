@@ -141,6 +141,12 @@ def decompile(data, command_names=None):
                 # Retain the numeric command identity in the display.
                 pending.append({0: 'float', 2: 'string', 4: 'type2'}[
                     token['command_id']] + ' /* ' + render_token(token) + ' */')
+            elif kind == 2 and depth == 0 and token['command_id'] in (12, 13, 14, 15):
+                # Structural hints only: preserve opaque branch payloads.
+                keyword = {12: 'if', 13: 'else', 14: 'else if', 15: 'end_if'}[
+                    token['command_id']]
+                pending.append(keyword + ' /* ' + render_token(token).replace(
+                    ' /* extra: ', ' extra: ').replace(' */', '') + ' */')
             else:
                 pending.append(render_token(token))
             if kind == 4:
