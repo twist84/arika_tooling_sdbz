@@ -12,6 +12,13 @@ from arika.formats.importing import write_output
 from arika.motion.actions import c_elf_reader, REFERENCE_SHA256
 
 
+def symbol_spelling(value):
+    """Display observed ASCII spellings without assigning operator semantics."""
+    if 32 <= value < 127:
+        return chr(value)
+    return {0x213D: '!=', 0x3C3D: '<=', 0x3D3D: '==', 0x3E3D: '>='}.get(value)
+
+
 def parse(data):
     require(len(data)>=4,'truncated SPT bundle')
     count,=struct.unpack_from('<I',data)
@@ -44,7 +51,7 @@ def parse(data):
             elif kind==3:
                 token.update(variable_index=value&65535,variable_type=value>>16)
             elif kind==4:
-                token['symbol']=chr(value) if 32<=value<127 else None
+                token['symbol']=symbol_spelling(value)
             token['byte_length']=cursor-start-offset
             tokens.append(token)
         boundaries={t['offset'] for t in tokens}|{size-28}
@@ -65,47 +72,12 @@ def decompile(data, command_names=None):
     doc = parse(data)
     result = {'format': 'ARIKA_SPT_PSEUDO', 'programs': []}
 
-    # Load command names from JSON file if not provided
-    if command_names is None:
-        cmd_names_path = Path(__file__).parent / 'spt_command_names.json'
-        if cmd_names_path.exists():
-            try:
-                with open(cmd_names_path) as f:
-                    cmd_names_data = json.load(f)
-                command_names = {int(k): v for k, v in cmd_names_data.get('command_names', {}).items()}
-            except Exception:
-                command_names = {}
-
-    # Known command names from ELF cross-referencing
+    # Only explicit caller-supplied names are used in this heuristic view.
+    # The reference ELF registry is not proof of a script's originating build.
     CMD_NAMES = dict(command_names or {})
-    CMD_NAMES.update({
-        68: 'set_face_and_hair_form',
-        69: 'start_character_facial_program',
-    })
-
-    # Symbol value to character mapping
-    SYM_CHARS = {
-        38: '&', 40: '(', 41: ')', 43: '+', 44: ',', 45: '-',
-        58: ':', 61: '=', 62: '>', 123: '{', 125: '}',
-    }
-
-    # Special symbol values
-    SYM_QUESTION = 15677  # 0x3D3D - separator in arg lists
-    SYM_QUESTION2 = 15421  # 0x3C3D - possibly <=
-    SYM_QUESTION3 = 15933  # 0x3E3D - possibly >=
 
     def sym_char(v):
-        if v in SYM_CHARS:
-            return SYM_CHARS[v]
-        if 32 <= v < 127:
-            return chr(v)
-        if v == SYM_QUESTION:
-            return '??'
-        if v == SYM_QUESTION2:
-            return '<=?'
-        if v == SYM_QUESTION3:
-            return '>=?'
-        return '0x%04X' % v
+        return symbol_spelling(v) or '0x%08X' % v
 
     def float_str(bits):
         f = struct.unpack('<f', struct.pack('<I', bits & 0xFFFFFFFF))[0]
@@ -353,26 +325,25 @@ def main():
     return 0
 
 
-if __name__=='__main__':sys.exit(main())
-
 
 def inspect_commands(document):
     """Inventory observed commands; labels are hints, not execution semantics."""
     registry_path = Path(__file__).with_name('spt_command_names.json')
     registry_doc = json.loads(registry_path.read_text(encoding='utf-8'))
-    names = registry_doc.get('command_names', {})
-    groups = registry_doc.get('constructor_groups', {})
+    references = {r['command_id']: r for r in registry_doc['commands']}
     observed = {}
     for program in document['programs']:
         for token in program['tokens']:
             if token['type'] != 2:
                 continue
             cid = token['command_id']
+            ref = references.get(cid, {})
             entry = observed.setdefault(cid, {
-                'command_id': cid, 'label': names.get(str(cid)),
-                'label_status': 'verified_reference_behavior' if cid in (68, 69)
-                                else 'provisional' if str(cid) in names else 'unknown',
-                'constructor_candidates': [address for address, ids in groups.items() if cid in ids],
+                'command_id': cid, 'label': ref.get('behavior'),
+                'label_status': 'verified_reference_behavior' if ref.get('behavior')
+                                else 'unknown',
+                'constructor_candidates': ['0x%08X' % ref['constructor']] if ref else [],
+                'reference_registration_call': ref.get('registration_call'),
                 'occurrences': [], 'extra_lengths': []})
             length = len(bytes.fromhex(token['extra_hex']))
             if length not in entry['extra_lengths']:
@@ -382,7 +353,8 @@ def inspect_commands(document):
                 'extra_hex': token['extra_hex']})
     return {'source_sha256': document['source_sha256'],
             'registry_elf_sha256': registry_doc.get('elf_sha256'),
-            'registry_declared_count': registry_doc.get('total_commands'),
+            'registry_declared_count': len(references),
+            'registry_scope': 'reference ELF only; script build not inferred',
             'commands': [observed[cid] for cid in sorted(observed)]}
 
 
@@ -420,7 +392,7 @@ def disassemble(document):
             elif kind == 1:
                 label += ' ' + repr(t['text'])
             elif kind == 4:
-                label += ' ' + repr(t.get('symbol'))
+                label += ' ' + repr(symbol_spelling(value)) if symbol_spelling(value) is not None else '0x%08X' % value
             lines.append({'offset': offset, 'file_offset': p['file_offset']+28+offset,
                           'bytes_hex': raw.hex(), 'label': label,
                           'entry_indices': [i for i, e in enumerate(entries) if e == offset]})
@@ -472,7 +444,7 @@ def structured_listing(document):
             elif k == 3:
                 label = 'var[%d,type=%d]' % (t['variable_index'], t['variable_type'])
             elif k == 4:
-                label = repr(t['symbol']) if t['symbol'] is not None else 'symbol[0x%08X]' % v
+                label = repr(symbol_spelling(v)) if symbol_spelling(v) is not None else 'symbol[0x%08X]' % v
             else:
                 label = 'unknown[%d,0x%08X]' % (k, v)
             if k == 4 and v in (41, 125):
@@ -515,3 +487,6 @@ def argument_signatures(document):
             else:
                 counts[key]['unclosed'] += 1
     return {str(k): dict(v) for k, v in sorted(counts.items())}
+
+
+if __name__=='__main__':sys.exit(main())

@@ -10,6 +10,42 @@ python -m arika.formats.scripts import-json original.spt edited.json rebuilt.spt
 
 Rebuilding preserves program sizes and entry points. It does not relocate bytecode if a token changes size, and it does not validate edited command semantics. The 77 supplied SPT files contain 200 programs and 41,886 tokens; all were parsed and rebuilt byte-for-byte. No script calls the confirmed face/form commands 68 or 69, so gameplay action timing is not encoded in these SPT files.
 
+
+## Cross-build format validation
+
+The existing CrossBuild-20 asset manifest was reused to read script extents
+from the five already-extracted GAME.DAT archives. All 367 entries matched
+their manifest SHA-256 and passed parse/rebuild byte equality. No script
+binaries or decoded script bodies are committed.
+
+| Build | SPT files | Programs | Tokens | Observed command IDs |
+| --- | ---: | ---: | ---: | ---: |
+| Arcade DB1 Ver. B | 59 | 141 | 24,836 | 48 |
+| European beta | 77 | 200 | 41,886 | 52 |
+| European retail | 77 | 200 | 41,886 | 52 |
+| Japanese retail | 77 | 200 | 41,886 | 52 |
+| US retail | 77 | 200 | 41,886 | 52 |
+
+There are 118 distinct script hashes across 77 paths. The three PS2 retail
+script sets are byte-identical. Beta differs from retail in one file, with
+two changed float tokens. Arcade shares 59 paths with PS2; five are identical,
+54 differ (including two differing only in the unparsed trailer), and 18
+PS2 paths are absent from Arcade. There are 53 observed numeric command IDs
+across the corpus; IDs 68 and 69 do not occur. Only IDs 12–15 have nonempty
+command extras (eight bytes each); variable types 0–2 are observed. Compound
+symbol values 0x213D, 0x3C3D, 0x3D3D and 0x3E3D now display their ASCII
+spellings, without asserting operator precedence or execution semantics.
+
+The old provisional 111-registration name table used file offsets where
+virtual addresses were required. The packaged inspector registry now matches
+the existing 77-entry example generated from the SHA-256-gated beta ELF;
+the legacy ELF constructor tool also delegates registration discovery to that
+scan. Constructor addresses and the two confirmed behavior descriptions are
+reference-ELF evidence only, not proof of meanings in Arcade or retail.
+Unknown names stay unknown; pseudocode uses numeric IDs by default.
+Execution semantics, build-specific registration mappings, control-flow
+relocation, and variable-length script edits remain unresolved.
+
 ## Native facial slots
 
 The player asset loader at `0x1E8B98` resolves three indexed program pointers from the character ANI resource and stores them at loader offsets `0x5C`, `0x60`, and `0x64`. The player binding function at `0x1EB150` copies these to `player+0x7E4`, `player+0x7F0`, and `player+0x7FC`. Native voice event handlers pair them with voice handles as follows:

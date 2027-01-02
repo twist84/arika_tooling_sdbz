@@ -17,6 +17,8 @@ import json
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from mips_disasm import decode_instruction
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from arika.formats.scripts import registry
 
 
 def file_to_vaddr(file_off):
@@ -36,21 +38,13 @@ def find_command_refs(data):
     Scans for JAL instructions in range 0x2F9DB8-0x2FAD48 that call
     command constructor functions. Returns list of (command_id, vaddr) pairs.
     """
-    code_start = 0x2F9DB8
-    code_end = 0x2FAD48
-    results = []
-    
-    for off in range(code_start, code_end - 4, 4):
-        word = struct.unpack_from('<I', data, off)[0]
-        op = (word >> 26) & 0x3F
-        if op == 0x03:  # JAL
-            target = word & 0x3FFFFFF
-            vaddr = file_to_vaddr(off)
-            target_vaddr = (vaddr & 0xF0000000) | (target << 2)
-            results.append(dict(command_id=len(results), vaddr=target_vaddr,
-                                file_off=vaddr_to_file(target_vaddr),
-                                registration_vaddr=vaddr))
-    return results
+    # The registration range is a virtual-address range, not a file offset.
+    # Reuse the hash-gated canonical scan (also excludes allocator calls).
+    return [dict(command_id=r['command_id'], vaddr=r['constructor'],
+                 file_off=vaddr_to_file(r['constructor']),
+                 registration_vaddr=r['registration_call'])
+            for r in registry(data)['commands']]
+
 
 
 def disassemble_function(data, start_file_off, max_instructions=300):
@@ -177,7 +171,7 @@ def group_by_constructor(results):
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description='Analyze ELF script command constructors')
-    parser.add_argument('elf', help='Path to SLUS_214.42 ELF file')
+    parser.add_argument('elf', help='Path to the supported reference SLES_541.61 beta ELF')
     parser.add_argument('output', nargs='?', help='Output JSON file (optional)')
     parser.add_argument('--groups', action='store_true',
                         help='Group commands by shared constructor address')

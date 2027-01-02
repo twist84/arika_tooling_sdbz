@@ -48,6 +48,7 @@ def show_script(parent, path, data):
             for t in p['instructions']))
         evidence.setPlainText(json.dumps({
             'structure': {k:v for k,v in p.items() if k != 'instructions'},
+            'registry': {k:v for k,v in commands.items() if k != 'commands'},
             'commands': [c for c in commands['commands'] if any(o['program']==index for o in c['occurrences'])],
             'resource_candidates': [r for r in references if r['program']==index]
         }, indent=2, ensure_ascii=False))
