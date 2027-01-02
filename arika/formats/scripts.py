@@ -129,6 +129,13 @@ def decompile(data, command_names=None, *, diagnostics=False):
 
         def flush(before_block=False):
             if pending:
+                # Explicit call delimiters are separate bytecode tokens.
+                if (len(pending) == 7 and pending[0].startswith('var_')
+                        and pending[1] == '=' and pending[0] == pending[2]
+                        and pending[3] in ('+', '-', '*', '/')
+                        and pending[4].isidentifier()
+                        and pending[5:] == ['(', ')']):
+                    pending[:] = [pending[0], pending[3] + '=', pending[4], '(', ')']
                 # A complete zero-argument call is also a single operand.
                 if (len(pending) == 5 and pending[0].startswith('var_')
                         and pending[1] == '=' and pending[0] == pending[2]
