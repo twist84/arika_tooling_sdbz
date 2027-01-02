@@ -15,6 +15,48 @@ def fixture():
 
 
 class ScriptTests(unittest.TestCase):
+    def test_decompiled_variable_prefixes_and_members(self):
+        def command(cid):
+            return struct.pack('<BI', 2, cid)
+
+        def var(tag, index):
+            return struct.pack('<BI', 3, (tag << 16) | index)
+
+        def symbol(value):
+            return struct.pack('<BI', 4, ord(value))
+
+        def literal(text):
+            raw = text.encode('ascii')
+            return struct.pack('<BI', 1, len(raw)) + raw + b'\0'
+
+        def entry(cid, body=b''):
+            return command(cid) + symbol(':') + body
+
+        sections = [
+            entry(6, command(0) + var(0, 1) + symbol(';') +
+                  command(2) + var(1, 1) + symbol(';') +
+                  command(4) + var(2, 1) + symbol(';')),
+            entry(7, var(1, 1) + symbol('=') + literal('var_0_1') + symbol(';')),
+            entry(8, var(0, 1) + symbol('=') + var(0, 1) + symbol('+') +
+                  var(0, 11) + symbol(';') + var(8, 1) + symbol(';')),
+            entry(9),
+        ]
+        code = b''.join(sections)
+        offsets = [sum(map(len, sections[:i])) for i in range(4)]
+        program = struct.pack('<7I', 0, 12, len(code), *offsets) + code
+        source = struct.pack('<II', 1, len(program)) + program
+        pseudo = arika_scripts.decompile(source)['programs'][0]
+        self.assertEqual(pseudo['source_layout'], 'lifecycle_struct')
+        rendered = '\n'.join(pseudo['lines'])
+        for expected in ('float m_f_1;', 'string m_str_1;', 'type2 m_type2_1;',
+                         'm_str_1 = "var_0_1";', 'm_f_1 = m_f_1 + f_11;', 'var_8_1;'):
+            self.assertIn(expected, rendered)
+        diagnostic = '\n'.join(arika_scripts.decompile(
+            source, diagnostics=True)['programs'][0]['lines'])
+        self.assertIn('float f_1;', diagnostic)
+        self.assertNotIn('m_f_1', diagnostic)
+        self.assertEqual(arika_scripts.rebuild(arika_scripts.parse(source)), source)
+
     def test_exact_roundtrip_variable_tokens_and_trailer(self):
         source = fixture()
         self.assertEqual(arika_scripts.rebuild(arika_scripts.parse(source)), source)

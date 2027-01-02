@@ -50,3 +50,16 @@ class SourceEditorTests(unittest.TestCase):
         second = first.next()
         self.assertTrue(any(f.start == 5 for f in second.layout().formats()))
         self.assertEqual(self.editor.toPlainText(), source)
+
+
+    def test_decompiled_highlighter_recognizes_variable_prefixes(self):
+        from arika.editor.script_preview import DecompiledHighlighter
+        highlighter = DecompiledHighlighter(self.editor.document(), self.editor.palette())
+        source = 'm_f_1 = str_2 + m_type2_3 + var_8_1; // var_0_1'
+        self.editor.setPlainText(source)
+        highlighter.rehighlight()
+        formats = self.editor.document().firstBlock().layout().formats()
+        color = highlighter.formats['variable'].foreground().color()
+        for name in ('m_f_1', 'str_2', 'm_type2_3', 'var_8_1'):
+            self.assertTrue(any(f.start == source.index(name) and f.length == len(name)
+                                and f.format.foreground().color() == color for f in formats))

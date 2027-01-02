@@ -36,6 +36,14 @@ command extras (eight bytes each); variable types 0–2 are observed. Compound
 symbol values 0x213D, 0x3C3D, 0x3D3D and 0x3E3D now display their ASCII
 spellings, without asserting operator precedence or execution semantics.
 
+The heuristic pseudo-C++ display uses `f_<index>` for variable tag 0,
+`str_<index>` for tag 1, and `type2_<index>` for tag 2 (its native type is
+unresolved). These spellings reflect observed declaration-token pairs.
+Unknown tags retain `var_<tag>_<index>`. Variables promoted to fields in a
+reconstructed lifecycle struct gain an additional `m_` prefix; flat views
+do not claim member scope. This does not change bytecode, editable SPT1,
+or offset mappings.
+
 The old provisional 111-registration name table used file offsets where
 virtual addresses were required. The packaged inspector registry now matches
 the existing 77-entry example generated from the SHA-256-gated beta ELF;

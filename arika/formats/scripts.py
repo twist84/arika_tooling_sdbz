@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 import struct
 import sys
@@ -62,6 +63,27 @@ def parse(data):
         at=end
     return dict(format='ARIKA_SPT',source_sha256=hashlib.sha256(data).hexdigest(),programs=programs,
                 trailing_hex=data[at:].hex())
+
+
+# Variable tag spellings are supported by declaration-token pairs in the
+# supplied scripts. Tag 2 still has no verified source-level type.
+_VARIABLE_PREFIXES = {0: 'f', 1: 'str', 2: 'type2'}
+PSEUDO_VARIABLE_PATTERN = r'\b(?:m_)?(?:f_\d+|str_\d+|type2_\d+|var_\d+_\d+)\b'
+_PSEUDO_VARIABLE_LEXER = re.compile(
+    r'"(?:\\.|[^"\\])*"|//.*|/\*.*?\*/|(?P<variable>\bvar_(?P<tag>\d+)_(?P<index>\d+)\b)')
+
+
+def _display_variable_names(line, members):
+    """Rename generated identifiers, never literal/comment contents."""
+    def rename(match):
+        name = match.group('variable')
+        if name is None:
+            return match.group()
+        prefix = _VARIABLE_PREFIXES.get(int(match.group('tag')))
+        spelling = prefix + '_' + match.group('index') if prefix else name
+        return ('m_' if name in members else '') + spelling
+
+    return _PSEUDO_VARIABLE_LEXER.sub(rename, line)
 
 
 def decompile(data, command_names=None, *, diagnostics=False):
@@ -274,7 +296,6 @@ def decompile(data, command_names=None, *, diagnostics=False):
                 continue
             for name, (decl_index, typename) in list(declarations.items()):
                 # Match complete identifiers, not prefixes of other variables.
-                import re
                 if not re.search(r'\b' + re.escape(name) + r'\b', line):
                     continue
                 if line.startswith('    ' + name + ' = ') and not re.search(
@@ -325,10 +346,11 @@ def decompile(data, command_names=None, *, diagnostics=False):
                             canonical = False
                             break
             canonical = canonical and not nesting
+        member_names = set()
         if canonical and not diagnostics:
-            import re
             sections = [[], [], [], []]
             fields = []
+            declared_names = set()
             section = None
             safe = True
             for line, mapping in zip(lines[2:-1], offsets[2:-1]):
@@ -340,6 +362,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
                 declaration = re.fullmatch(r'    (float|string|type2) (var_\d+_\d+)(?: = (.*))?;', line)
                 if declaration:
                     typename, name, initializer = declaration.groups()
+                    declared_names.add(name)
                     fields.append(('    %s %s;' % (typename, name), mapping if initializer is None else []))
                     if initializer is not None:
                         if section is None:
@@ -370,7 +393,9 @@ def decompile(data, command_names=None, *, diagnostics=False):
                     structured.append(('    }', []))
                 structured.append(('};', []))
                 lines = [line for line, mapping in structured]
+                member_names = declared_names
                 offsets = [mapping for line, mapping in structured]
+        lines = [_display_variable_names(line, member_names) for line in lines]
         result['programs'].append({
             'index': prog['index'],
             'size': prog['size'],

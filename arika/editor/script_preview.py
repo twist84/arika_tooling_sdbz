@@ -125,7 +125,7 @@ class DecompiledHighlighter(G.QSyntaxHighlighter):
             ('keyword', r'\b(?:struct|void|float|string|type2|if|else|return)\b', palette.highlight().color(), True),
             ('program', r'\bprogram_\d+\b', palette.highlight().color(), True),
             ('lifecycle', r'\b(?:initialize|begin|update|end)_proc\b(?=\s*\()', palette.highlight().color(), True),
-            ('variable', r'\bvar_\d+_\d+\b', palette.text().color(), True),
+            ('variable', scripts.PSEUDO_VARIABLE_PATTERN, palette.text().color(), True),
             ('number', r'\b(?:\d+(?:\.\d*)?(?:[eE][+-]?\d+)?f|0x[0-9a-fA-F]+)\b', palette.link().color(), False),
             ('call', r'\b[a-z_][a-z0-9_]*\b(?=\s*\()', palette.link().color(), False),
         )
