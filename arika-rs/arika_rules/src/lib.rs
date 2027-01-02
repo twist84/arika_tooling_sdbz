@@ -30,6 +30,7 @@ pub mod rating;
 pub mod reactions;
 pub mod rewards;
 pub mod rounds;
+pub mod ruin;
 pub mod script;
 pub mod shots;
 pub mod skills;
