@@ -383,6 +383,42 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual([c['kind'] for c in calls], ['float_output', 'reference_output'])
         self.assertEqual([c['call_address'] for c in calls], [base, base+16])
 
+    def test_method_operand_evidence_and_slot_comparison(self):
+        base, helper = 0x100000, 0x200000
+        jal = (3 << 26) | (helper >> 2)
+        words = [jal, 0, 0x03e00008, 0]
+        class Reader:
+            def read(self, address, size):
+                return struct.pack('<I', words[(address-base)//4])
+        catalog = {helper: {'kind': 'float_output'}}
+        evidence = arika_scripts._method_operand_evidence(Reader(), base, 0x300000, catalog)
+        self.assertEqual([c['kind'] for c in evidence['entry_operand_calls']], ['float_output'])
+        self.assertEqual(len(evidence['reachable_direct_calls']), 1)
+        self.assertIsNone(arika_scripts._method_operand_evidence(
+            Reader(), base, None, {})['entry_operand_calls'])
+        primary = {'entry_symbol_checks': [], 'entry_operand_calls': []}
+        command = {'command_id': 0, 'native_evidence': {
+            **primary, 'method_evidence': [{'slot_offset': 12, 'address': base, **evidence}]}}
+        left = {'elf_sha256': 'left', 'commands': [command]}
+        right = {'elf_sha256': 'right', 'commands': [command]}
+        report = arika_scripts.compare_handler_evidence(left, right, slot_offset=12)
+        self.assertEqual(report['slot_offset'], 12)
+        self.assertEqual(report['counts'], {'matching_observed_sequence': 1})
+        self.assertEqual(arika_scripts.compare_handler_evidence(left, right)['counts'],
+                         {'no_entry_evidence': 1})
+        self.assertEqual(arika_scripts.compare_handler_evidence(left, right, slot_offset=8)['counts'],
+                         {'unavailable': 1})
+        with self.assertRaises(ValueError):
+            arika_scripts.compare_handler_evidence(left, right, slot_offset=4)
+
+        fixture_registry = {'elf_sha256': arika_scripts.REFERENCE_SHA256,
+                            'commands': [{**command, 'command_id': 68, 'constructor': base}]}
+        profile = arika_scripts.command_usage_profile(
+            [arika_scripts.parse(fixture())], fixture_registry)['commands'][0]
+        self.assertEqual(profile['signature_evidence']['method_reader_evidence'], [
+            {'slot_offset': 12, 'linear_reader_sequence': ['float_output'],
+             'reachable_reader_counts': {'float_output': 1}}])
+
     def test_entry_transfers_skip_call_delay_slot(self):
         base, helper = 0x100000, 0x200000
         jal = (3 << 26) | (helper >> 2)

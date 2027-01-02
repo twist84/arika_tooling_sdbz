@@ -1204,6 +1204,26 @@ def _entry_operand_calls(reader, address, catalog, max_words=64):
             if target in catalog]
 
 
+def _method_operand_evidence(reader, address, helper, operand_catalog):
+    """Collect bounded evidence for one method without naming its role."""
+    return {
+        'entry_symbol_checks': None if helper is None else
+            _entry_symbol_checks(reader, address, helper),
+        'symbol_check_helper': helper,
+        'entry_operand_calls': None if helper is None else
+            _entry_operand_calls(reader, address, operand_catalog),
+        'operand_scope': ('no verified helper anchors for this executable' if helper is None
+                          else 'initial linear region only; not a native parameter signature'),
+        'reachable_direct_calls': [
+            {'call_address': pc, 'target': target, 'transfer': transfer,
+             'delay_word_hex': '%08x' % delay,
+             'operand_helper': operand_catalog.get(target),
+             'symbol_check': target == helper}
+            for pc, target, delay, transfer in _reachable_transfers(reader, address)],
+        'reachable_scope': 'bounded 256-word static traversal; not a function extent or runtime trace',
+    }
+
+
 def handler_registry(data):
     """Hash-gated native method evidence; does not execute the game."""
     result = registry(data)
@@ -1212,33 +1232,23 @@ def handler_registry(data):
     operand_catalog = _operand_helper_catalog(result['elf_sha256'])
     for operand_address in operand_catalog:
         reader.read(operand_address, 4)
+    method_cache = {}
     for command in result['commands']:
         evidence = _constructor_method_table(reader, command['constructor'])
         if 'handler' in command:
             require(evidence['handler_candidate'] == command['handler'],
                     'method slot disagrees with confirmed reference handler')
             evidence['handler_status'] = 'verified reference handler'
-        if helper is not None:
-            evidence['entry_symbol_checks'] = _entry_symbol_checks(
-                reader, evidence['handler_candidate'], helper)
-            evidence['symbol_check_helper'] = helper
-            evidence['entry_operand_calls'] = _entry_operand_calls(
-                reader, evidence['handler_candidate'], operand_catalog)
-            evidence['operand_scope'] = 'initial linear region only; not a native parameter signature'
-        else:
-            evidence['entry_symbol_checks'] = None
-            evidence['symbol_check_helper'] = None
-            evidence['entry_operand_calls'] = None
-            evidence['operand_scope'] = 'no verified helper anchors for this executable'
-        evidence['reachable_direct_calls'] = [
-            {'call_address': pc, 'target': target, 'transfer': transfer,
-             'delay_word_hex': '%08x' % delay,
-             'operand_helper': operand_catalog.get(target),
-             'symbol_check': target == helper}
-            for pc, target, delay, transfer in _reachable_transfers(
-                reader, evidence['handler_candidate'])
-        ]
-        evidence['reachable_scope'] = 'bounded 256-word static traversal; not a function extent or runtime trace'
+        method_evidence = []
+        for method in evidence['methods']:
+            address = method['address']
+            if address not in method_cache:
+                method_cache[address] = _method_operand_evidence(
+                    reader, address, helper, operand_catalog)
+            method_evidence.append({**method, **method_cache[address]})
+        # Keep the original slot-0x10 fields for existing consumers.
+        evidence.update(method_cache[evidence['handler_candidate']])
+        evidence['method_evidence'] = method_evidence
         command['native_evidence'] = evidence
     require(len({c['native_evidence']['table_address'] for c in result['commands']})
             == _registry_count(result['elf_sha256']),
@@ -1246,9 +1256,12 @@ def handler_registry(data):
     return result
 
 
-def _entry_evidence_signature(command):
+def _entry_evidence_signature(command, slot_offset=16):
     """Compare only observed direct helper transfers, in address order."""
     evidence = command.get('native_evidence')
+    if evidence and slot_offset != 16:
+        evidence = next((method for method in evidence.get('method_evidence', [])
+                         if method['slot_offset'] == slot_offset), None)
     if not evidence or evidence.get('entry_symbol_checks') is None or evidence.get('entry_operand_calls') is None:
         return None
     rows = [(row['call_address'], 'symbol', row['symbol_value'], row['transfer'])
@@ -1259,16 +1272,17 @@ def _entry_evidence_signature(command):
             for _, kind, value, transfer in sorted(rows)]
 
 
-def compare_handler_evidence(left, right):
+def compare_handler_evidence(left, right, *, slot_offset=16):
     """Compare matching numeric IDs without inferring functional equivalence."""
     from collections import Counter
+    require(slot_offset in (8, 12, 16, 20), 'unsupported method slot')
     left_commands = {row['command_id']: row for row in left['commands']}
     right_commands = {row['command_id']: row for row in right['commands']}
     results = []
     for cid in sorted(left_commands.keys() | right_commands.keys()):
         a, b = left_commands.get(cid), right_commands.get(cid)
-        sa = _entry_evidence_signature(a) if a is not None else None
-        sb = _entry_evidence_signature(b) if b is not None else None
+        sa = _entry_evidence_signature(a, slot_offset) if a is not None else None
+        sb = _entry_evidence_signature(b, slot_offset) if b is not None else None
         if a is None:
             status = 'right_only'
         elif b is None:
@@ -1284,6 +1298,7 @@ def compare_handler_evidence(left, right):
         results.append({'command_id': cid, 'status': status,
                         'left_sequence': sa, 'right_sequence': sb})
     return {'left_elf_sha256': left['elf_sha256'], 'right_elf_sha256': right['elf_sha256'],
+            'slot_offset': slot_offset,
             'scope': 'numeric ID and bounded direct helper evidence only; not functional equivalence',
             'counts': dict(sorted(Counter(row['status'] for row in results).items())),
             'commands': results}
@@ -1295,7 +1310,7 @@ def main():
     q=s.add_parser('import-json');q.add_argument('original');q.add_argument('edited');q.add_argument('output');q.add_argument('--allow-structural-edits', action='store_true');q.add_argument('--relocate-strings', action='store_true');q.add_argument('--allow-forward-references', action='store_true')
     q=s.add_parser('registry');q.add_argument('elf');q.add_argument('output')
     q=s.add_parser('handlers');q.add_argument('elf');q.add_argument('output')
-    q=s.add_parser('compare-handlers');q.add_argument('left');q.add_argument('right');q.add_argument('output')
+    q=s.add_parser('compare-handlers');q.add_argument('left');q.add_argument('right');q.add_argument('output');q.add_argument('--slot-offset', type=lambda v: int(v, 0), choices=(8, 12, 16, 20), default=16)
     q=s.add_parser('profile-commands');q.add_argument('output');q.add_argument('inputs', nargs='+');q.add_argument('--elf')
     q=s.add_parser('export-source');q.add_argument('input');q.add_argument('output')
     q.add_argument('--readable', action='store_true')
@@ -1339,7 +1354,7 @@ def main():
         elif args.command == 'compare-handlers':
             left = handler_registry(read_registry_source(args.left))
             right = handler_registry(read_registry_source(args.right))
-            body = json.dumps(compare_handler_evidence(left, right), indent=2).encode()
+            body = json.dumps(compare_handler_evidence(left, right, slot_offset=args.slot_offset), indent=2).encode()
             inputs = [args.left, args.right]
         else:
             original=Path(args.original).read_bytes();edited=json.loads(Path(args.edited).read_text(encoding='utf-8'))
@@ -1454,6 +1469,15 @@ def command_usage_profile(documents, registry_doc=None):
             'reachable_reader_counts': None if reachable is None else dict(Counter(
                 call['operand_helper']['kind'] for call in reachable
                 if call.get('operand_helper'))),
+            'method_reader_evidence': [
+                {'slot_offset': method['slot_offset'],
+                 'linear_reader_sequence': None if method['entry_operand_calls'] is None else [
+                     call['kind'] for call in sorted(method['entry_operand_calls'],
+                                                    key=lambda call: call['call_address'])],
+                 'reachable_reader_counts': None if method['entry_operand_calls'] is None else dict(Counter(
+                     call['operand_helper']['kind'] for call in method['reachable_direct_calls']
+                     if call.get('operand_helper')))}
+                for method in evidence.get('method_evidence', [])],
             'status': 'candidate evidence only',
             'scope': 'static reader sites are not positional parameters or runtime call counts',
         }
