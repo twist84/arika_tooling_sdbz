@@ -220,6 +220,27 @@ def decompile(data, command_names=None, *, diagnostics=False):
         for entry, offset in enumerate(prog['entry_points']):
             entry_labels.setdefault(offset, []).append(entry)
         tokens = prog['tokens']
+        # Branch payloads are opaque unless their targets agree with the
+        # observed forward command-boundary pattern.
+        branch_tokens = {t['offset']: t for t in tokens if t['type'] == 2}
+        control_flow_warnings = []
+        for t in branch_tokens.values():
+            cid = t['command_id']
+            if cid not in (12, 13, 14):
+                continue
+            raw = bytes.fromhex(t['extra_hex'])
+            valid = len(raw) == 8
+            if valid:
+                first, last = struct.unpack('<II', raw)
+                valid = (t['offset'] < first <= last and
+                         branch_tokens.get(first, {}).get('command_id') in
+                         ((15,) if cid == 13 else (13, 14, 15)) and
+                         branch_tokens.get(last, {}).get('command_id') == 15)
+            if not valid:
+                control_flow_warnings.append({
+                    'offset': t['offset'], 'command_id': cid,
+                    'message': 'Branch payload does not match observed forward-target pattern',
+                })
         for position, token in enumerate(tokens):
             if token['offset'] in entry_labels:
                 flush()
@@ -369,7 +390,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
                             break
             canonical = canonical and not nesting
         member_names = set()
-        if canonical and not diagnostics:
+        if canonical and not diagnostics and not control_flow_warnings:
             sections = [[], [], [], []]
             fields = []
             declared_names = set()
@@ -432,6 +453,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
             'lines': lines,
             'line_offsets': offsets,
             'source_layout': 'lifecycle_struct' if lines[0].startswith('struct ') else 'flat',
+            'control_flow_warnings': control_flow_warnings,
         })
 
     return result
