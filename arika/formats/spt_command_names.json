@@ -211,14 +211,14 @@
       "constructor": 3101008,
       "registration_call": 3122196,
       "provisional_label": "init_motion_sequence_candidate",
-      "provisional_evidence": "Prior wrapper trace associates command with four sequence arrays; downstream evaluator independently verified across five ELF hashes as cubic Bezier vector interpolation. Camera ownership unresolved."
+      "provisional_evidence": "Prior wrapper-trace hypothesis associates this command with sequence initialization. Downstream evaluator claims require independent reproduction; script semantics and ownership remain unresolved."
     },
     {
       "command_id": 32,
       "constructor": 3101296,
       "registration_call": 3122248,
       "provisional_label": "append_motion_keyframe_candidate",
-      "provisional_evidence": "Prior wrapper trace records four float array writes and index increment; downstream evaluator uses three vector components and integer segment time endpoints. Camera ownership and script operand order unresolved."
+      "provisional_evidence": "Prior wrapper-trace hypothesis associates this command with appending sequence values. Native field interpretation requires independent reproduction; script operand order and ownership remain unresolved."
     },
     {
       "command_id": 33,
