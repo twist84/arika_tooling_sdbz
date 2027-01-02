@@ -391,6 +391,58 @@ def apply_literal_edits(original, edits):
     return validate_edited_script(original, doc)
 
 
+def apply_relocated_string_edits(original, edits):
+    """Experimental CP932 resizing for programs without opaque offset fields.
+
+    Keys use original (program index, token offset). Until native reference
+    encodings are independently verified, reject resizing any program with
+    command extra data or unknown type-5 tokens. Unchanged programs are copied.
+    """
+    doc = parse(original)
+    index = {(p['index'], t['offset']): t for p in doc['programs']
+             for t in p['tokens']}
+    replacements = {}
+    for key, value in edits.items():
+        require(key in index and index[key]['type'] == 1,
+                'expected original string token location')
+        require(isinstance(value, str) and '\\0' not in value,
+                'expected string without NUL')
+        replacements[key] = value.encode('cp932', errors='strict')
+    bodies = []
+    for p in doc['programs']:
+        changes = {offset: raw for (i, offset), raw in replacements.items()
+                   if i == p['index']}
+        resizing = any(len(raw) != index[(p['index'], offset)]['payload']
+                       for offset, raw in changes.items())
+        if resizing:
+            require(not any(t['type'] == 5 or
+                            (t['type'] == 2 and t['payload'] >> 16)
+                            for t in p['tokens']),
+                    'relocation blocked by unresolved token or command extra data')
+        code = bytearray()
+        offsets = {}
+        for t in p['tokens']:
+            offset = t['offset']
+            offsets[offset] = len(code)
+            kind, value = t['type'], t['payload']
+            if offset in changes:
+                raw = changes[offset]
+                code.extend(struct.pack('<BI', 1, len(raw)))
+                code.extend(raw + b'\\0')
+            else:
+                start = p['file_offset'] + 28 + offset
+                code.extend(original[start:start + t['byte_length']])
+        offsets[p['bytecode_size']] = len(code)
+        entries = [offsets[e] for e in p['entry_points']]
+        bodies.append(struct.pack('<7I', p['reserved'], p['variable_count'],
+                                  len(code), *entries) + code)
+    result = (struct.pack('<I', len(bodies)) +
+              struct.pack('<' + 'I' * len(bodies), *map(len, bodies)) +
+              b''.join(bodies) + bytes.fromhex(doc['trailing_hex']))
+    parse(result)
+    return result
+
+
 # Hash-gated registration ranges. Addresses are virtual, not file offsets.
 # The four PS2 ranges have identical non-JAL words and registration order.
 ARCADE_ELF_SHA256 = '71056eb85d55cf522c1ad4a6da69433ba0065aef35a55e3556b20149e5b75648'
