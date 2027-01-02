@@ -467,6 +467,27 @@ class ReachableTransferTests(unittest.TestCase):
 
 
 class SourceCompilerTests(unittest.TestCase):
+    def test_symbolic_entry_roundtrip(self):
+        original = fixture()
+        source = arika_scripts.export_source(original, symbolic_entries=True)
+        self.assertIn('label L00000000', source)
+        self.assertEqual(arika_scripts.compile_source(source), original)
+
+    def test_symbolic_entry_relocation(self):
+        source = arika_scripts.export_source(fixture(), symbolic_entries=True)
+        source = source.replace('token 1 00000003 61626300',
+                                'token 1 00000004 6162636400')
+        program, = arika_scripts.parse(arika_scripts.compile_source(source))['programs']
+        self.assertEqual(program['entry_points'], [0] + [program['bytecode_size']] * 3)
+        self.assertEqual(program['tokens'][0]['text'], 'abcd')
+
+    def test_invalid_symbolic_labels(self):
+        source = arika_scripts.export_source(fixture(), symbolic_entries=True)
+        for edited in (source.replace('@L00000000', '@missing'),
+                       source.replace('label L00000000', 'label L00000000\nlabel L00000000')):
+            with self.subTest(edited=edited), self.assertRaises(ValueError):
+                arika_scripts.compile_source(edited)
+
     def test_fixture_roundtrip(self):
         original = fixture()
         self.assertEqual(arika_scripts.compile_source(
