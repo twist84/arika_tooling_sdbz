@@ -298,6 +298,55 @@ def decompile(data, command_names=None, *, diagnostics=False):
         offsets = [line_offsets.get(n, []) for n in kept] + [[]]
         lines = [lines[n] for n in kept]
         lines.append('}')
+        # Render lifecycle sections only for the canonical four distinct
+        # entry markers. Keep the flat view for unusual or diagnostic data.
+        markers = {t['offset']: t for t in tokens}
+        canonical = (len(entry_labels) == 4 and
+                     list(prog['entry_points']) == sorted(prog['entry_points']) and
+                     all(markers.get(o, {}).get('command_id') == 6+i
+                         for i, o in enumerate(prog['entry_points'])))
+        if canonical and not diagnostics:
+            import re
+            sections = [[], [], [], []]
+            fields = []
+            section = None
+            safe = True
+            for line, mapping in zip(lines[2:-1], offsets[2:-1]):
+                match = re.fullmatch(r'    // Entry points: ([0-3])', line)
+                if match:
+                    section = int(match.group(1))
+                    sections[section].append((None, mapping))
+                    continue
+                declaration = re.fullmatch(r'    (float|string|type2) (var_\d+_\d+)(?: = (.*))?;', line)
+                if declaration:
+                    typename, name, initializer = declaration.groups()
+                    fields.append(('    %s %s;' % (typename, name), mapping if initializer is None else []))
+                    if initializer is not None:
+                        if section is None:
+                            safe = False
+                            break
+                        sections[section].append(('    %s = %s;' % (name, initializer), mapping))
+                elif section is not None:
+                    if re.match(r'\s+(float|string|type2) var_', line):
+                        safe = False
+                        break
+                    sections[section].append((line, mapping))
+                elif line.strip():
+                    safe = False
+                    break
+            if safe and all(s and s[0][0] is None for s in sections):
+                structured = [('program program_%d' % prog['index'], []), ('{', [])]
+                structured.extend(fields)
+                for name, section_lines in zip(('initialize', 'on_start', 'on_update', 'on_end'), sections):
+                    structured.extend([('', []), ('    void %s()' % name, section_lines[0][1]), ('    {', [])])
+                    body = section_lines[1:]
+                    while body and not body[-1][0].strip():
+                        body.pop()
+                    structured.extend(('    '+line if line.strip() else '', mapping) for line, mapping in body)
+                    structured.append(('    }', []))
+                structured.append(('}', []))
+                lines = [line for line, mapping in structured]
+                offsets = [mapping for line, mapping in structured]
         result['programs'].append({
             'index': prog['index'],
             'size': prog['size'],
