@@ -9,6 +9,7 @@ def show_script(parent, path, data):
     doc = scripts.parse(data)
     pseudo = scripts.decompile(data)
     analysis = scripts.disassemble(doc)
+    structured = scripts.structured_listing(doc)
     commands = scripts.inspect_commands(doc)
     references = scripts.resource_candidates(analysis, (getattr(parent, 'm_virtual_files', None) or {}).keys())
     dialog = W.QDialog(parent)
@@ -26,17 +27,20 @@ def show_script(parent, path, data):
     code = W.QPlainTextEdit()
     disassembly = W.QPlainTextEdit()
     evidence = W.QPlainTextEdit()
-    for widget in (raw, code, disassembly, evidence):
+    expressions = W.QPlainTextEdit()
+    for widget in (raw, code, disassembly, evidence, expressions):
         widget.setReadOnly(True)
         widget.setLineWrapMode(W.QPlainTextEdit.LineWrapMode.NoWrap)
     tabs.addTab(raw, 'Complete tokens / metadata')
     tabs.addTab(code, 'Heuristic pseudocode')
     tabs.addTab(disassembly, 'Disassembly')
+    tabs.addTab(expressions, 'Structured expressions')
     tabs.addTab(evidence, 'Command / resource evidence')
     layout.addWidget(tabs)
     def select(index):
         if index < 0:
             return
+        expressions.setPlainText('\n'.join(structured[index]['lines']))
         p = analysis['programs'][index]
         disassembly.setPlainText('\n'.join(
             '%08X  +%04X  %s  %s%s' % (t['file_offset'], t['offset'], t['bytes_hex'],
@@ -88,7 +92,7 @@ def show_script(parent, path, data):
         if scripts.rebuild(doc) != data:
             raise ValueError('Round-trip differs from original')
         W.QMessageBox.information(dialog, 'Round-trip', 'Byte-identical rebuild verified.')
-    button('Export analysis', lambda: guarded(lambda: save(json.dumps({'disassembly': analysis, 'commands': commands, 'resource_candidates': references}, indent=2, ensure_ascii=False).encode('utf-8'), '.analysis.json')))
+    button('Export analysis', lambda: guarded(lambda: save(json.dumps({'disassembly': analysis, 'structured_expressions': structured, 'commands': commands, 'resource_candidates': references}, indent=2, ensure_ascii=False).encode('utf-8'), '.analysis.json')))
     button('Verify round-trip', lambda: guarded(verify))
     def import_json():
         name, _ = W.QFileDialog.getOpenFileName(dialog, 'Import edited JSON', '', 'JSON (*.json)')
