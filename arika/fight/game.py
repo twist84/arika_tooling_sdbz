@@ -17,15 +17,8 @@ from arika.fight.native_game_data import OPPONENTS, RUNS, STRONGER
 from arika.screens.native_options_menu import (
     CONFIRM_SOUND, CURSOR_SOUND, _c_manager, _c_page, _c_window, text_width)
 from arika.fight.rewards import c_record, opponent_card, reward
+from arika.rules import LEVELS, c_rating
 
-LEVELS = 1, 3, 5, 8                 # easy to very hard (0x4CBA80)
-# The least and the most by level; ten are one of skill (0x474D10, 0x474D20).
-LEAST = 0, 20, 40, 60, 80, 130, 190, 270
-MOST = 140, 170, 190, 210, 230, 250, 270, 290
-CONTINUED = 0, -10, -13, -16, -19, -22, -25, -28, -31, -35, -40     # 0x474D30
-LOST_ROUND = -10, -20, -15, -30     # 0x4F7D60
-WON_MATCH = 15, 10, -10, -20        # 0x4F7D58
-TOP, STRONG, EASIER, LONG = 290, 50, 20, 600
 RETRY, OTHER, OVER = range(3)
 ROWS = 'Retry', 'Character Select', 'Complete'      # 0x4FC224
 STAND_FOR, FADES, FLASHES = 120, 15, 3
@@ -37,62 +30,6 @@ BEGINS_AT, BOTTOM, STOPS_AT = 500, 448, 224
 SECRET = {13: 29, 15: 11, 24: 28, 27: 30}
 CREDITS_FADES, HURRIES = 60, 15
 RED, WHITE, BLACK = (1.0, 0.0, 0.0), (1.0, 1.0, 1.0), (0.0, 0.0, 0.0)
-
-
-class c_rating:
-    """How well somebody has played, for the skill of who fights it."""
-
-    def __init__(self, level=LEVELS[1], chooser=random):
-        """0x1C9790"""
-        index = min(level, len(LEAST)) - 1
-        self.m_chooser = chooser
-        self.m_least, self.m_most = LEAST[index], MOST[index]
-        self.m_base = self.m_now = self.m_least
-        self.m_less = self.m_more = self.m_skill = 0
-        self.m_frames, self.m_eased = 0, False
-
-    def _within(self, value):
-        return max(self.m_least, min(self.m_most, value))
-
-    def begin_match(self, stronger=False):
-        """0x1C9830"""
-        self.m_more = STRONG if stronger else 0
-        self.m_now = self.m_base
-        self.m_skill = self.m_now // 10
-
-    def begin_round(self):
-        """0x1C9930: the first one after a defeat is easier."""
-        self.m_less = EASIER if self.m_eased else 0
-        self.m_eased, self.m_frames = False, 0
-
-    def step(self):
-        """0x1C9960"""
-        self.m_frames += 1
-        if self.m_frames > LONG:
-            self.m_frames -= LONG
-            self.m_now += 1
-        self.m_now = self._within(self.m_now)
-        self.m_skill = max(self.m_least, min(
-            TOP, self.m_more + self.m_now - self.m_less)) // 10
-
-    def add(self, points):
-        self.m_now += points
-
-    def lost_round(self):
-        """0x1C9B30"""
-        self.m_now += self.m_chooser.choice(LOST_ROUND)
-
-    def won(self):
-        """0x1C9C20, 0x1C9820"""
-        self.m_now += 5 if self.m_chooser.random() >= 0.05 else (
-            self.m_chooser.choice(WON_MATCH))
-        self.m_base = self.m_now
-
-    def goes_on(self, times):
-        """0x1C9B90: easier each time that somebody continues."""
-        self.m_base = self.m_now = self._within(
-            self.m_base + CONTINUED[min(times, len(CONTINUED) - 1)])
-        self.m_eased = True
 
 
 class c_run:

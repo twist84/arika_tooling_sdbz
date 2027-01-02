@@ -6,9 +6,10 @@ from types import SimpleNamespace
 import unittest
 
 from arika.fight.computer import c_computer
+from arika.rules import CONTINUED, LEAST, LOST_ROUND, MOST, WON_MATCH
 from arika.fight.game import (
-    CONTINUED, LEAST, LEVELS, LOST_ROUND, MOST, OTHER, OVER, RETRY, WON_MATCH,
-    c_continue, c_credits, c_game_over, c_rating, c_run)
+    LEVELS, OTHER, OVER, RETRY, c_continue, c_credits, c_game_over, c_rating,
+    c_run)
 from arika.fight.native_game_data import OPPONENTS, RUNS, STRONGER
 from arika.screens.native_select_flow import c_native_select_flow
 from arika.fight.native_speech_data import LINES
