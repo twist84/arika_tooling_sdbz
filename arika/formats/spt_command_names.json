@@ -432,7 +432,8 @@
           "us": "0x497360"
         },
         "scope": "All four PS2 ELF files inspected directly: eight consecutive pointers to identical NUL-terminated strings in identical order. Command association from beta destination evidence only; selector semantics and other-build handler associations unresolved."
-      }
+      },
+      "script_usage_evidence": "Local spt.zip token scan: 3 calls in fgt/win03.spt and test_st.spt; all have two type-1 variable references followed by four numeric expressions, including a unary negative literal."
     },
     {
       "command_id": 40,
@@ -476,7 +477,8 @@
           "us": "0x497360"
         },
         "scope": "All four PS2 ELF files inspected directly: eight consecutive pointers to identical NUL-terminated strings in identical order. Command association from beta destination evidence only; selector semantics and other-build handler associations unresolved."
-      }
+      },
+      "script_usage_evidence": "Local spt.zip token scan: 4 calls in stage_test.spt and test_st.spt; all have two string literals or type-1 variable references followed by four numeric expressions. Observed literal reference pairs (1P,C) and (2P,1P); C is outside the eight-entry native table, so that table is not an exhaustive argument whitelist. Runtime acceptance unverified."
     },
     {
       "command_id": 41,
