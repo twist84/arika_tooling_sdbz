@@ -1,4 +1,5 @@
 //! `arika_rules::rounds` for the fighters of a match.
+use arika_rules::bout::{self, Follows};
 use arika_rules::rounds::{Change, Kind, Phase, Rounds, Stands, Winner, Words};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
@@ -28,6 +29,10 @@ fn number(winner: Option<Winner>) -> Option<i64> {
         Winner::Nobody => NOBODY,
         Winner::Fighter(who) => who as i64,
     })
+}
+
+fn winner(who: i64) -> Winner {
+    usize::try_from(who).map_or(Winner::Nobody, Winner::Fighter)
 }
 
 /// How a `c_words` begins.
@@ -218,6 +223,24 @@ impl PyJudge {
         self.rounds.is_final()
     }
 
+    /// May the match be paused, if no scene is busy?
+    fn pauses(&self, is_busy: bool) -> bool {
+        bout::pauses(is_busy, &self.rounds)
+    }
+
+    /// 0x3E75D0: what follows a match of a game: 'results', 'give up',
+    /// 'asks', 'won', 'waits', or None while it is not over.
+    fn follows(&self, is_rated: bool) -> Option<&'static str> {
+        match bout::follows(&self.now(), is_rated) {
+            Follows::Nothing => None,
+            Follows::Results => Some("results"),
+            Follows::GivesUp => Some("give up"),
+            Follows::Asks => Some("asks"),
+            Follows::Won => Some("won"),
+            Follows::Waits => Some("waits"),
+        }
+    }
+
     #[getter]
     fn m_phase(&self) -> &'static str {
         let found = PHASES.iter().find(|(phase, _)| *phase == self.rounds.phase);
@@ -278,10 +301,20 @@ impl PyJudge {
         number(self.rounds.ended)
     }
 
+    #[setter]
+    fn set_m_ended(&mut self, who: Option<i64>) {
+        self.rounds.ended = who.map(winner);
+    }
+
     /// The fighters have to be put back.
     #[getter]
     fn m_next(&self) -> bool {
         self.rounds.next
+    }
+
+    #[setter]
+    fn set_m_next(&mut self, is: bool) {
+        self.rounds.next = is;
     }
 
     #[getter]

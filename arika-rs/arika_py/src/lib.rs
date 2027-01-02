@@ -19,6 +19,7 @@ mod scripts;
 mod shots;
 mod states;
 mod training;
+mod turn;
 mod walls;
 
 use pyo3::prelude::*;
@@ -35,6 +36,7 @@ fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     computer::add(module)?;
     gauges::add(module)?;
     matches::add(module)?;
+    turn::add(module)?;
     meeting::add(module)?;
     mover::add(module)?;
     pose::add(module)?;

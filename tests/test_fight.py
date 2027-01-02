@@ -9,6 +9,7 @@ import unittest
 
 import numpy as np
 
+from arika import rules
 from arika.fight import fight
 from arika.fight.ball_ring import STONE
 from arika.fight.fight_camera import c_fight_camera
@@ -183,8 +184,12 @@ class c_match_tests(unittest.TestCase):
                         look='e26388')
         match.m_blasts.m_beams.append(built)
         built.start(None)
-        for _frame in range(built.GROWS + 1):
+        for _frame in range(99):                # until it stands
             match.step()
+            if built.m_stands:
+                break
+        self.assertTrue(built.m_stands)
+        match.step()
         self.assertEqual(len(match.m_walls.m_houses), 1)
         x, y, z = two.m_position
         for angle in (0.3, 2.0, 4.0):
@@ -224,7 +229,7 @@ class c_match_tests(unittest.TestCase):
             match.step()
             dark += match.light() == fight.DARK
             seen.append(match.camera())
-        self.assertEqual((dark, match.light()), (fight.STILL - 1, 1.0))
+        self.assertEqual((dark, match.light()), (rules.STILL - 1, 1.0))
         self.assertIsNone(match.m_film)
         self.assertLess(math.dist(seen[30][0], one.m_position), 60)
         self.assertGreater(math.dist(before[0], seen[30][0]), 10)
@@ -420,7 +425,8 @@ class c_match_tests(unittest.TestCase):
         self.assertGreater(spoken, 100)
         self.assertIsNone(match.last_scene())
         self.assertTrue(match.pauses())
-        match.m_rounds.m_phase, match.m_rounds.m_ended = LEAVE, 0
+        match.m_rounds.go(LEAVE)
+        match.m_rounds.m_ended = 0
         match.m_rounds.m_next = True
         match._leaves()
         self.assertIsNotNone(match.m_finale)

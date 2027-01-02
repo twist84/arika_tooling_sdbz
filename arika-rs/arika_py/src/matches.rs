@@ -2,6 +2,7 @@
 //! and what Python has around them.
 use std::cell::Cell;
 
+use arika_rules::bout::{self, Smashes};
 use arika_rules::crowd::{self, Crowd, People, Ring};
 use arika_rules::matches::{self, Scene, Spot};
 use arika_rules::rounds::Winner;
@@ -524,10 +525,150 @@ fn circle(line: [f64; 4], at_once: usize, count: usize) -> Vec<(f64, f64)> {
     places.into_iter().map(Into::into).collect()
 }
 
+/// A blow of a fighter of a `c_fight`, and the stage. What went wrong first is
+/// raised at the end.
+struct Blow<'py> {
+    fight: Bound<'py, PyAny>,
+    one: Bound<'py, PyAny>,
+    hit: Bound<'py, PyAny>,
+    error: Cell<Option<PyErr>>,
+}
+
+impl<'py> Blow<'py> {
+    fn done<T: Default>(&self, what: impl FnOnce() -> PyResult<T>) -> T {
+        let before = self.error.take();
+        if before.is_some() {
+            self.error.set(before);
+            return T::default();
+        }
+        what().unwrap_or_else(|error| {
+            self.error.set(Some(error));
+            T::default()
+        })
+    }
+}
+
+/// The same thing of Python, or not.
+struct Thing<'py>(Bound<'py, PyAny>);
+
+impl PartialEq for Thing<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.eq(&other.0).unwrap_or(false)
+    }
+}
+
+impl<'py> Smashes for Blow<'py> {
+    type Thing = Thing<'py>;
+
+    fn balls(&self) -> Vec<(Point, f64)> {
+        self.done(|| {
+            let balls = self.fight.call_method1("_blow", (&self.one, &self.hit))?;
+            let ball = |ball: PyResult<Bound<'_, PyAny>>| -> PyResult<(Point, f64)> {
+                let ball = ball?;
+                Ok((numbers(&ball.get_item(0)?)?, ball.get_item(1)?.extract()?))
+            };
+            balls.try_iter()?.map(ball).collect()
+        })
+    }
+
+    fn hand(&self) -> Point {
+        self.done(|| {
+            let what = (&self.one, "LHand", (0.0, 0.0, 0.0));
+            numbers(&self.fight.call_method1("_hand", what)?)
+        })
+    }
+
+    fn meets(&self, middle: Point, hand: Point, radius: f64) -> Vec<(Option<Thing<'py>>, Point)> {
+        self.done(|| {
+            let walls = self.fight.getattr("m_walls")?;
+            let found = walls.call_method1("smash", (tuple(middle), tuple(hand), radius))?;
+            let one = |one: PyResult<Bound<'py, PyAny>>| -> PyResult<(Option<Thing<'py>>, Point)> {
+                let one = one?;
+                let control = one.get_item(0)?.getattr("m_control")?;
+                let thing = (!control.is_none()).then_some(Thing(control));
+                Ok((thing, numbers(&one.get_item(1)?)?))
+            };
+            found.try_iter()?.map(one).collect()
+        })
+    }
+
+    fn met(&self) -> Vec<Thing<'py>> {
+        self.done(|| {
+            let met = self.one.getattr("m_smashed")?;
+            met.try_iter()?.map(|one| one.map(Thing)).collect()
+        })
+    }
+
+    fn breaks(&self, thing: Thing<'py>, spot: Point, way: Point) {
+        self.done(|| {
+            let what = (&self.one, &self.hit, thing.0, tuple(spot), tuple(way));
+            self.fight.call_method1("_breaks", what).map(|_| ())
+        });
+    }
+}
+
+/// 0x2AE200: a blow of `one` of a `c_fight` meets things that break.
+#[pyfunction]
+fn smash<'py>(
+    fight: Bound<'py, PyAny>,
+    one: Bound<'py, PyAny>,
+    hit: Bound<'py, PyAny>,
+) -> PyResult<()> {
+    let flags: i64 = hit.getattr("m_flags")?.extract()?;
+    let angle: f64 = one.getattr("m_angle")?.extract()?;
+    let blow = Blow {
+        fight,
+        one,
+        hit,
+        error: Cell::new(None),
+    };
+    bout::smash(&blow, flags, angle);
+    blow.error.take().map_or(Ok(()), Err)
+}
+
+/// 0x2ADCE0, 0x2AE460: where a blow of `one` of a `c_fight` meets `two`:
+/// its body, or its blow if this one parries.
+#[pyfunction]
+fn meets<'py>(
+    fight: &Bound<'py, PyAny>,
+    one: &Bound<'py, PyAny>,
+    two: &Bound<'py, PyAny>,
+    hit: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let blow = fight.call_method1("_blow", (one, hit))?;
+    let other = if bout::parries(hit.getattr("m_flags")?.extract()?) {
+        fight.call_method1("_blow", (two, two.call_method0("swings")?))?
+    } else {
+        fight.call_method1("_body", (two,))?
+    };
+    fight
+        .py()
+        .import("arika.rules")?
+        .getattr("touch")?
+        .call1((blow, other))
+}
+
+/// 0x23AC90: where the two begin, to both sides of the middle of a line.
+#[pyfunction]
+fn places(line: [f64; 4]) -> [(f64, f64); 2] {
+    bout::places(line).map(|[x, z]| (x, z))
+}
+
+/// 0x3E42D0, 0x3F8D00: does Start of either leave the scene? `both`: both
+/// are somebody's; `whose` entrance it is, if it is one.
+#[pyfunction]
+fn skips(both: bool, whose: Option<usize>, starts: [bool; 2]) -> bool {
+    bout::skips(both, whose, starts)
+}
+
 pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PyCrowd>()?;
     module.add_function(wrap_pyfunction!(step_match, module)?)?;
     module.add_function(wrap_pyfunction!(inside, module)?)?;
     module.add_function(wrap_pyfunction!(foes, module)?)?;
-    module.add_function(wrap_pyfunction!(circle, module)?)
+    module.add_function(wrap_pyfunction!(circle, module)?)?;
+    module.add_function(wrap_pyfunction!(places, module)?)?;
+    module.add_function(wrap_pyfunction!(skips, module)?)?;
+    module.add_function(wrap_pyfunction!(smash, module)?)?;
+    module.add_function(wrap_pyfunction!(meets, module)?)
 }
