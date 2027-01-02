@@ -1466,7 +1466,7 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         self.m_script_mode.addItems(['Pseudocode','Disassembly','Side by side'])
         self.m_script_mode.currentIndexChanged.connect(self._script_selected)
         self.m_script_names=W.QCheckBox('Research names')
-        self.m_script_names.setToolTip('Show reference-build command names and explicitly provisional candidate names; numeric IDs remain in disassembly.')
+        self.m_script_names.setToolTip('Show provisional reference-build names without suffixes. Hover over source for evidence; numeric IDs remain in disassembly.')
         self.m_script_names.toggled.connect(self._script_selected)
         script_panel=W.QWidget();sp=W.QVBoxLayout(script_panel);sp.setContentsMargins(8,8,8,8);sp.setSpacing(6)
         btnrow=W.QHBoxLayout();btnrow.addWidget(self.m_script_mode);btnrow.addWidget(self.m_script_names);btnrow.addStretch();sp.addLayout(btnrow)
@@ -2834,14 +2834,21 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
             try:
                 data=Path(name).read_bytes() if Path(name).is_file() else (self.m_virtual_files or {}).get(name,b'')
                 names={}
+                research=[]
+                self.m_script_text.setToolTip('')
                 if self.m_script_names.isChecked():
                     for command in arika_spt.inspect_commands(doc)['commands']:
                         cid=command['command_id']
                         label=command.get('label') or command.get('provisional_label')
                         if label and cid not in range(16):
-                            if not label.endswith('_candidate'):
-                                label += '_candidate'
-                            names[cid]=label
+                            clean=label.removesuffix('_candidate')
+                            if not re.fullmatch(r'[a-z_][a-z0-9_]*',clean):
+                                continue
+                            names[cid]=clean
+                            evidence=command.get('provisional_evidence') or 'Reference-build behavior; selected script build not verified.'
+                            research.append('%s — command_%d\n%s'%(clean,cid,evidence))
+                if research:
+                    self.m_script_text.setToolTip('Reference research names (not verified for this script build):\n\n'+'\n\n'.join(research))
                 pseudo=arika_spt.decompile(data, command_names=names)
                 for n,p in enumerate(pseudo['programs']):
                     if n:
