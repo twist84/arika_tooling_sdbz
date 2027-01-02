@@ -30,10 +30,27 @@ class SourceGutter(W.QWidget):
 class SourceEdit(W.QPlainTextEdit):
     def __init__(self):
         super().__init__()
+        self.research_tooltips = {}
         self.gutter = SourceGutter(self)
         self.blockCountChanged.connect(self.update_gutter_width)
         self.updateRequest.connect(self.update_gutter)
         self.update_gutter_width()
+
+    def viewportEvent(self, event):
+        if event.type() == C.QEvent.Type.ToolTip and self.research_tooltips:
+            cursor = self.cursorForPosition(event.pos())
+            line = cursor.block().text()
+            column = cursor.positionInBlock()
+            for match in re.finditer(r'\b[a-z_][a-z0-9_]*\b(?=\s*\()', line):
+                if match.start() <= column < match.end():
+                    tip = self.research_tooltips.get(match.group())
+                    if tip:
+                        W.QToolTip.showText(event.globalPos(), tip, self.viewport())
+                        return True
+            W.QToolTip.hideText()
+            event.ignore()
+            return True
+        return super().viewportEvent(event)
 
     def gutter_width(self):
         return 10 + self.fontMetrics().horizontalAdvance('9') * len(str(max(1, self.blockCount())))
