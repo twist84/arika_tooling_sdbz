@@ -6,8 +6,8 @@
       "command_id": 0,
       "constructor": 3114592,
       "registration_call": 3120584,
-      "provisional_label": "variable_declaration_candidate",
-      "provisional_evidence": "Existing pseudocode recognizes command followed by variable token; native semantics unverified."
+      "provisional_label": "declare_float_candidate",
+      "provisional_evidence": "453 occurrences in supplied SPT archive; declaration sequences followed by type-0 variable tokens."
     },
     {
       "command_id": 1,
@@ -18,8 +18,8 @@
       "command_id": 2,
       "constructor": 3118960,
       "registration_call": 3120688,
-      "provisional_label": "string_declaration_candidate",
-      "provisional_evidence": "Existing pseudocode recognizes command followed by variable token; string type interpretation provisional."
+      "provisional_label": "declare_string_candidate",
+      "provisional_evidence": "153 occurrences in supplied SPT archive; declaration sequences followed by type-1 variable tokens."
     },
     {
       "command_id": 3,
@@ -29,7 +29,9 @@
     {
       "command_id": 4,
       "constructor": 3097184,
-      "registration_call": 3120792
+      "registration_call": 3120792,
+      "provisional_label": "declare_type2_candidate",
+      "provisional_evidence": "One occurrence in supplied SPT archive, followed by type-2 variable before command 6."
     },
     {
       "command_id": 5,
@@ -67,7 +69,9 @@
     {
       "command_id": 10,
       "constructor": 3109152,
-      "registration_call": 3121104
+      "registration_call": 3121104,
+      "provisional_label": "early_exit_candidate",
+      "provisional_evidence": "188 occurrences; 162 immediately before closing brace. Exact runtime termination behavior unresolved."
     },
     {
       "command_id": 11,
