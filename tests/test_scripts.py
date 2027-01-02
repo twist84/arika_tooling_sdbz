@@ -49,7 +49,7 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(pseudo['source_layout'], 'lifecycle_struct')
         rendered = '\n'.join(pseudo['lines'])
         for expected in ('real m_real_1;', 'string m_string_1;', 'type2 m_type2_1;',
-                         'm_string_1 = "var_0_1";', 'm_real_1 = m_real_1 + real_11;', 'var_8_1;'):
+                         'm_string_1 = "var_0_1";', 'm_real_1 += real_11;', 'var_8_1;'):
             self.assertIn(expected, rendered)
         diagnostic = '\n'.join(arika_scripts.decompile(
             source, diagnostics=True)['programs'][0]['lines'])
@@ -95,6 +95,38 @@ class ScriptTests(unittest.TestCase):
             with self.subTest(preamble=invalid.hex()):
                 self.assertEqual(arika_scripts.decompile(bundle(invalid))['programs'][0]['source_layout'],
                                  'flat')
+
+    def test_decompiled_command_boundaries_and_compound_terminators(self):
+        def token(kind, value):
+            return struct.pack('<BI', kind, value)
+
+        v = token(3, 0)
+        eq, plus, times, semi, left, right = (token(4, ord(c)) for c in '=+*;()')
+        one = token(0, 0x3f800000)
+        call = token(2, 40)
+        bare = token(2, 10)
+        body = (bare + v + eq + one + semi +
+                v + eq + v + plus + one + semi +
+                v + eq + v + plus + call + left + call + right + semi +
+                v + eq + v + plus + call + left + right + times + one + semi)
+        sections = [token(2, cid) + token(4, 58) + (body if cid == 8 else b'')
+                    for cid in range(6, 10)]
+        code = b''.join(sections)
+        offsets = [sum(map(len, sections[:i])) for i in range(4)]
+        program = struct.pack('<7I', 0, 1, len(code), *offsets) + code
+        source = struct.pack('<II', 1, len(program)) + program
+        pseudo = arika_scripts.decompile(source)['programs'][0]
+        self.assertEqual(pseudo['source_layout'], 'lifecycle_struct')
+        lines = pseudo['lines']
+        self.assertIn('        command_10();', lines)
+        self.assertIn('        real_0 = 1.0f;', lines)
+        self.assertIn('        real_0 += 1.0f;', lines)
+        self.assertIn('        real_0 += command_40(command_40());', lines)
+        self.assertIn('        real_0 = real_0 + command_40() * 1.0f;', lines)
+        tokens = arika_scripts.parse(source)['programs'][0]['tokens']
+        self.assertEqual(sorted(o for offsets in pseudo['line_offsets'] for o in offsets),
+                         [t['offset'] for t in tokens])
+        self.assertEqual(arika_scripts.rebuild(arika_scripts.parse(source)), source)
 
     def test_exact_roundtrip_variable_tokens_and_trailer(self):
         source = fixture()

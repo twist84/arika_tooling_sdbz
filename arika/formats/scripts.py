@@ -151,45 +151,36 @@ def decompile(data, command_names=None, *, diagnostics=False):
 
         def flush(before_block=False):
             if pending:
-                # Fold a complete parenthesized call operand, including nested
-                # arguments, but never a trailing binary expression.
-                if (len(pending) >= 7 and pending[0].startswith('var_')
-                        and pending[1] == '=' and pending[0] == pending[2]
-                        and pending[3] in ('+', '-', '*', '/')
-                        and pending[4].isidentifier() and pending[5] == '('):
-                    call_depth = 0
+                # An explicit semicolon is a terminator, not part of the
+                # operand. Keep it and its original bytecode mapping.
+                expression = pending[:-1] if pending[-1] == ';' else pending[:]
+                terminator = pending[len(expression):]
+                if (len(expression) >= 5 and expression[0].startswith('var_')
+                        and expression[1] == '=' and expression[0] == expression[2]
+                        and expression[3] in ('+', '-', '*', '/', '%', '&', '|', '^')):
+                    operand = expression[4:]
                     complete = False
-                    for i in range(5, len(pending)):
-                        if pending[i] == '(':
-                            call_depth += 1
-                        elif pending[i] == ')':
-                            call_depth -= 1
-                            if call_depth == 0:
-                                complete = i == len(pending) - 1
-                                break
+                    if len(operand) == 1:
+                        complete = (
+                            re.fullmatch(r'var_\d+_\d+', operand[0]) is not None or
+                            re.fullmatch(r'-?\d+(?:\.\d+)(?:e[+-]?\d+)?f', operand[0]) is not None or
+                            (expression[3] in ('+', '-', '*', '/') and
+                             operand[0].endswith('()') and operand[0][:-2].isidentifier()))
+                    elif (expression[3] in ('+', '-', '*', '/') and
+                          operand[0].isidentifier() and operand[1] == '('):
+                        call_depth = 0
+                        for i in range(1, len(operand)):
+                            if operand[i] == '(':
+                                call_depth += 1
+                            elif operand[i] == ')':
+                                call_depth -= 1
+                                if call_depth == 0:
+                                    complete = i == len(operand) - 1
+                                    break
+                    # Never fold a trailing binary expression, which might
+                    # change operator precedence.
                     if complete:
-                        pending[:] = [pending[0], pending[3] + '='] + pending[4:]
-                # Explicit call delimiters are separate bytecode tokens.
-                if (len(pending) == 7 and pending[0].startswith('var_')
-                        and pending[1] == '=' and pending[0] == pending[2]
-                        and pending[3] in ('+', '-', '*', '/')
-                        and pending[4].isidentifier()
-                        and pending[5:] == ['(', ')']):
-                    pending[:] = [pending[0], pending[3] + '=', pending[4], '(', ')']
-                # A complete zero-argument call is also a single operand.
-                if (len(pending) == 5 and pending[0].startswith('var_')
-                        and pending[1] == '=' and pending[0] == pending[2]
-                        and pending[3] in ('+', '-', '*', '/')
-                        and pending[4].endswith('()')
-                        and pending[4][:-2].isidentifier()):
-                    pending[:] = [pending[0], pending[3] + '=', pending[4]]
-                # Only fold a single binary operation; longer expressions
-                # may have different precedence and must remain unchanged.
-                if (len(pending) == 5 and pending[0].startswith('var_')
-                        and pending[1] == '=' and pending[0] == pending[2]
-                        and pending[3] in ('+', '-', '*', '/', '%', '&', '|', '^')
-                        and (pending[4].startswith('var_') or pending[4].endswith('f'))):
-                    pending[:] = [pending[0], pending[3] + '=', pending[4]]
+                        pending[:] = [expression[0], expression[3] + '='] + operand + terminator
                 if diagnostics:
                     for annotation in annotations:
                         lines.append(' ' * indent + '// ' + annotation)
@@ -266,6 +257,12 @@ def decompile(data, command_names=None, *, diagnostics=False):
                     })
             elif cid == 15 and active_chains and offset == active_chains[-1]:
                 active_chains.pop()
+        def starts_assignment(position):
+            return (position + 1 < len(tokens) and
+                    tokens[position]['type'] == 3 and
+                    tokens[position + 1]['type'] == 4 and
+                    tokens[position + 1]['payload'] == 61)
+
         for position, token in enumerate(tokens):
             if token['offset'] in entry_labels:
                 flush()
@@ -296,9 +293,8 @@ def decompile(data, command_names=None, *, diagnostics=False):
                 if value == 123:
                     indent += 4
                 continue
-            if kind == 3 and depth == 0 and pending and position + 1 < len(tokens):
-                following = tokens[position + 1]
-                if following['type'] == 4 and following['payload'] == 61 and pending[-1] not in (
+            if depth == 0 and pending and starts_assignment(position):
+                if pending[-1] not in (
                         '=', '+', '-', '*', '/', '<', '>', '<=', '>=',
                         '==', '!=', '&', '|', '!', ':', ','):
                     flush()
@@ -323,6 +319,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
                 following = tokens[position + 1] if position + 1 < len(tokens) else None
                 # Only infer an empty call at a known statement boundary.
                 boundary = following is None or following['type'] == 2 or (
+                    depth == 0 and starts_assignment(position + 1)) or (
                     following['type'] == 4 and following['payload'] in (41, 44, 59, 125, 43, 45, 42, 47, 38, 124, 60, 62, 0x213D, 0x3C3D, 0x3D3D, 0x3E3D))
                 if boundary:
                     extra = token['extra_hex']
