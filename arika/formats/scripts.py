@@ -1256,6 +1256,10 @@ def inspect_commands(document, registry_doc=None):
                                 else 'unknown',
                 'provisional_label': provisional,
                 'provisional_evidence': provisional_evidence,
+                'semantic_hypothesis': ref.get('semantic_hypothesis') or hint.get('semantic_hypothesis'),
+                'semantic_confidence': ref.get('semantic_confidence') or hint.get('semantic_confidence'),
+                'semantic_script_evidence': ref.get('semantic_script_evidence') or hint.get('semantic_script_evidence'),
+                'semantic_scope': ref.get('semantic_scope') or hint.get('semantic_scope'),
                 'provisional_scope': ('reference registry hint; not verified for selected ELF'
                                       if provisional else None),
                 'constructor_candidates': ['0x%08X' % ref['constructor']] if ref else [],
