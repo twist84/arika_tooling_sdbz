@@ -155,6 +155,34 @@ def show_script(parent, path, data):
         edited = json.loads(Path(name).read_text(encoding='utf-8'))
         save(scripts.validate_edited_script(data, edited), '.edited.spt')
     button('Import JSON / export SPT', lambda: guarded(import_json))
+    def import_relocated_json():
+        options = W.QDialog(dialog)
+        options.setWindowTitle('Experimental relocated JSON import')
+        form = W.QVBoxLayout(options)
+        form.addWidget(W.QLabel(
+            'Import literal changes using the original JSON layout and source hash.\n'
+            'CP932 strings may resize; unsupported payloads block relocation.'))
+        forward = W.QCheckBox('Allow experimental command 12-14 forward-reference relocation')
+        form.addWidget(forward)
+        controls = W.QDialogButtonBox(
+            W.QDialogButtonBox.StandardButton.Ok | W.QDialogButtonBox.StandardButton.Cancel)
+        controls.accepted.connect(options.accept)
+        controls.rejected.connect(options.reject)
+        form.addWidget(controls)
+        if not options.exec():
+            return
+        name, _ = W.QFileDialog.getOpenFileName(dialog, 'Import edited JSON', '', 'JSON (*.json)')
+        if not name:
+            return
+        edited = json.loads(Path(name).read_text(encoding='utf-8'))
+        candidate = scripts.validate_relocated_json(
+            data, edited, allow_forward_references=forward.isChecked())
+        answer = W.QMessageBox.question(
+            dialog, 'Validated relocated script',
+            'Size change: %+d bytes. Export to a separate file?' % (len(candidate) - len(data)))
+        if answer == W.QMessageBox.StandardButton.Yes:
+            save(candidate, '.relocated.spt')
+    button('Import relocated JSON...', lambda: guarded(import_relocated_json))
     def edit_literals():
         index = programs.currentIndex()
         rows = scripts.literal_entries(doc, index)
