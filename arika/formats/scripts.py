@@ -115,7 +115,8 @@ def decompile(data, command_names=None):
 
     for prog in doc['programs']:
         lines, pending = [], []
-        indent = 0
+        indent = 4
+        lines.extend(['void program_%d()' % prog['index'], '{'])
 
         def flush():
             if pending:
@@ -132,12 +133,19 @@ def decompile(data, command_names=None):
                 pending.clear()
 
         depth = 0
+        entry_labels = {}
+        for entry, offset in enumerate(prog['entry_points']):
+            entry_labels.setdefault(offset, []).append(entry)
         for token in prog['tokens']:
+            if token['offset'] in entry_labels:
+                flush()
+                lines.append(' ' * indent + '// Entry points: ' +
+                             ', '.join(str(v) for v in entry_labels[token['offset']]))
             kind, value = token['type'], token['payload']
             if kind == 4 and value in (123, 125) and depth == 0:
                 flush()
                 if value == 125:
-                    indent = max(0, indent - 4)
+                    indent = max(4, indent - 4)
                 lines.append(' ' * indent + chr(value))
                 if value == 123:
                     indent += 4
@@ -166,6 +174,10 @@ def decompile(data, command_names=None):
                 elif value == 41:
                     depth = max(0, depth - 1)
         flush()
+        if prog['bytecode_size'] in entry_labels:
+            lines.append(' ' * indent + '// End entry points: ' +
+                         ', '.join(str(v) for v in entry_labels[prog['bytecode_size']]))
+        lines.append('}')
         result['programs'].append({
             'index': prog['index'],
             'size': prog['size'],
