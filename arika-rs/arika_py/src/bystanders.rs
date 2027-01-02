@@ -3,10 +3,10 @@
 //! large they are.
 use std::cell::Cell;
 
-use arika_rules::bystanders::{Announcer, Body, Chance, Popo, Walk};
+use arika_rules::bystanders::{Announcer, Body, Chance, Namekian, Popo, Upa, Upas, Walk};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyTuple};
+use pyo3::types::{PyDict, PyRange, PyTuple};
 
 /// A chooser of Python, like `random`. What went wrong first is raised at the
 /// end.
@@ -37,11 +37,20 @@ impl Chance for Chooser<'_> {
     fn below(&mut self, count: i64) -> i64 {
         self.done(|| self.it.call_method1("randrange", (count,))?.extract())
     }
+
+    fn choose(&mut self, count: usize) -> usize {
+        self.done(|| {
+            let range = PyRange::new(self.it.py(), 0, count as isize)?;
+            self.it.call_method1("choice", (range,))?.extract()
+        })
+    }
 }
 
 enum Kind {
     Popo(Popo),
     Announcer(Announcer),
+    Upa(Upa),
+    Namekian(Namekian),
 }
 
 #[pyclass(module = "arika.rules", name = "c_bystander_rules", subclass)]
@@ -64,8 +73,20 @@ impl PyBystander {
     }
 
     /// Which one it is, and what draws for it.
-    fn rules(&mut self, kind: &str, chooser: Py<PyAny>) -> PyResult<()> {
+    fn rules(&mut self, py: Python<'_>, kind: &str, chooser: Py<PyAny>) -> PyResult<()> {
+        let mut chance = Chooser {
+            it: chooser.bind(py).clone(),
+            error: Cell::new(None),
+        };
         let (kind, body) = match kind {
+            "upa" => {
+                let (it, body) = Upa::new(&mut chance);
+                (Kind::Upa(it), body)
+            }
+            "namekian" => {
+                let (it, body) = Namekian::new();
+                (Kind::Namekian(it), body)
+            }
             "popo" => {
                 let (it, body) = Popo::new();
                 (Kind::Popo(it), body)
@@ -76,6 +97,9 @@ impl PyBystander {
             }
             _ => return Err(PyValueError::new_err(format!("no bystander {kind}"))),
         };
+        if let Some(error) = chance.error.take() {
+            return Err(error);
+        }
         (self.kind, self.body, self.chooser) = (Some(kind), body, Some(chooser));
         Ok(())
     }
@@ -95,6 +119,8 @@ impl PyBystander {
         match &mut self.kind {
             Some(Kind::Popo(it)) => it.step(&mut self.body),
             Some(Kind::Announcer(it)) => it.step(&mut self.body, &places, &mut chance),
+            Some(Kind::Upa(it)) => it.step(&mut self.body, &places, &mut chance),
+            Some(Kind::Namekian(it)) => it.step(&mut self.body, &places, &mut chance),
             None => {}
         }
         chance.error.take().map_or(Ok(()), Err)
@@ -150,11 +176,93 @@ impl PyBystander {
                 Walk::Aside => "aside",
                 Walk::Returns => "returns",
             }),
+            Some(Kind::Upa(it)) => Some(match it.state {
+                Upas::Watches => "watches",
+                Upas::Jumps => "jumps",
+                Upas::Runs => "runs",
+            }),
+            _ => None,
+        }
+    }
+
+    /// Where the Namekian was last.
+    #[getter]
+    fn m_at(&self) -> Option<usize> {
+        match &self.kind {
+            Some(Kind::Namekian(it)) => Some(it.at),
             _ => None,
         }
     }
 }
 
+/// What the tests and the ELF tell of them.
+fn table<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+    let out = PyDict::new(py);
+    let one = |pairs: &[(&str, Py<PyAny>)]| -> PyResult<Bound<'py, PyDict>> {
+        let it = PyDict::new(py);
+        for (key, value) in pairs {
+            it.set_item(key, value)?;
+        }
+        Ok(it)
+    };
+    let any = |value: Bound<'py, PyAny>| value.unbind();
+    out.set_item(
+        "popo",
+        one(&[
+            ("FAR", any(Popo::FAR.into_pyobject(py)?.into_any())),
+            ("HIGH", any(Popo::HIGH.into_pyobject(py)?.into_any())),
+        ])?,
+    )?;
+    out.set_item(
+        "announcer",
+        one(&[
+            ("FAR", any(Announcer::FAR.into_pyobject(py)?.into_any())),
+            ("AWAY", any(Announcer::AWAY.into_pyobject(py)?.into_any())),
+            (
+                "STROLLS",
+                any(Announcer::STROLLS.into_pyobject(py)?.into_any()),
+            ),
+        ])?,
+    )?;
+    out.set_item(
+        "upa",
+        one(&[
+            ("MIDDLE", any(PyTuple::new(py, Upa::MIDDLE)?.into_any())),
+            ("FAR", any(Upa::FAR.into_pyobject(py)?.into_any())),
+        ])?,
+    )?;
+    let choices: Vec<&str> = Namekian::CHOICES
+        .iter()
+        .flat_map(|(motion, count)| std::iter::repeat_n(*motion, *count))
+        .collect();
+    let way: Vec<Bound<'py, PyTuple>> = Namekian::WAY
+        .iter()
+        .map(|one| PyTuple::new(py, one))
+        .collect::<PyResult<_>>()?;
+    out.set_item(
+        "namekian",
+        one(&[
+            ("WAY", any(PyTuple::new(py, way)?.into_any())),
+            (
+                "STANDS",
+                any(Namekian::STANDS.into_pyobject(py)?.into_any()),
+            ),
+            (
+                "LOOKS_ON",
+                any(Namekian::LOOKS_ON.into_pyobject(py)?.into_any()),
+            ),
+            ("WALKS", any(Namekian::WALKS.into_pyobject(py)?.into_any())),
+            (
+                "STARTLED",
+                any(Namekian::STARTLED.into_pyobject(py)?.into_any()),
+            ),
+            ("CHOICES", any(PyTuple::new(py, choices)?.into_any())),
+        ])?,
+    )?;
+    Ok(out)
+}
+
 pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add("BYSTANDERS", table(module.py())?)?;
     module.add_class::<PyBystander>()
 }

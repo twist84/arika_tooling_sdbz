@@ -10,7 +10,7 @@ import random
 import numpy as np
 
 from arika.formats.models import local_matrix
-from arika.rules import c_bystander_rules
+from arika.rules import BYSTANDERS, c_bystander_rules
 
 SECOND = 60.0                           # frames
 TURNS = 0.1                             # of the rest of a turn, in a frame
@@ -223,147 +223,44 @@ class c_announcer(c_bystander_rules, c_looks):
     He walks up and down a little, and steps aside from who comes near.
     """
     FILE = 'stg/sgmk20/sgmk20'
-    STROLLS = 16                # once in so many times, as the rules have it
+    FAR, AWAY, STROLLS = (BYSTANDERS['announcer'][key] for key in (
+        'FAR', 'AWAY', 'STROLLS'))
 
     def __init__(self, chooser=random):
         self.rules('announcer', chooser)
 
 
-class c_namekian(c_bystander):
+class c_namekian(c_bystander_rules, c_looks):
     """0x297C80, 0x297F50: a Namekian of stage 5, who walks between four
     places, and is startled by who comes near.
     """
-    FILE, NEAR, PACE = 'stg/sgmk30/sgmk30', 50.0, 0.5
-    WAY = (                                                 # 0x48DE50
-        (-205.0, 60.82, -228.0), (-30.0, 60.82, -228.0),
-        (-30.0, 60.82, -143.0), (-205.0, 60.82, -143.0))
-    STANDS, LOOKS_ON, WALKS, STARTLED = (
-        'msgmk3000l', 'msgmk3001l', 'msgmk3002l', 'msgmk3003')
-    CHOICES = (STANDS,) * 10 + (LOOKS_ON,) * 5 + (WALKS,)      # 0x48DEA0
+    FILE = 'stg/sgmk30/sgmk30'
+    WAY, STANDS, LOOKS_ON, WALKS, STARTLED, CHOICES = (
+        BYSTANDERS['namekian'][key] for key in (
+            'WAY', 'STANDS', 'LOOKS_ON', 'WALKS', 'STARTLED', 'CHOICES'))
 
     def __init__(self, chooser=random):
-        super().__init__(self.WAY[0], self.STANDS, chooser)
-        self.m_at, self.m_way, self.m_left = 0, 1, 0.0
-        self.m_wanted = self.m_rotation
-
-    def _does(self, motion, seconds=None):
-        if motion != self.m_motion:
-            self._play(motion)
-        self.m_left = self._how_long() if seconds is None else seconds
-        if motion == self.WALKS:
-            self._goes()
-
-    def _goes(self):
-        if self.m_at <= 0:
-            self.m_way = 1
-        elif self.m_at >= len(self.WAY) - 1:
-            self.m_way = -1
-        elif not self.m_chooser.randrange(4):
-            self.m_way = self.m_chooser.choice((-1, 1))
-        here, there = self.WAY[self.m_at], self.WAY[self.m_at + self.m_way]
-        way = there[0] - here[0], there[2] - here[2]
-        self.m_position, self.m_wanted = here, facing(*way)
-        length = math.hypot(*way)
-        self.m_step = [self.PACE * part / length for part in way]
-
-    def step(self, places):
-        super().step(places)
-        self.m_left -= 1 / SECOND
-        if self.m_motion == self.WALKS:
-            x, y, z = self.m_position
-            self.m_position = x + self.m_step[0], y, z + self.m_step[1]
-            goal = self.WAY[self.m_at + self.m_way]
-            if math.dist(self.m_position, goal) < 1.0:
-                self.m_at += self.m_way
-                if self.m_left < 0:
-                    self.m_position = goal
-                    self._does(self.m_chooser.choice(self.CHOICES))
-                else:
-                    self._goes()
-        elif self.m_motion == self.STARTLED:
-            if self.m_left < 0:
-                self._does(self.WALKS)
-        else:
-            self.m_wanted = self._sight(places)
-            if self.m_left < 0:
-                self._does(self.m_chooser.choice(self.CHOICES))
-            elif self._near(places, self.NEAR):
-                self._does(self.STARTLED, 1.33)
-        self._turn(self.m_wanted)
+        self.rules('namekian', chooser)
 
 
 class c_popo(c_bystander_rules, c_looks):
     """0x27BC90, 0x27BED0: Mr. Popo flies around the lookout on a carpet."""
     FILE = 'stg/sgmk13/sgmk13'
+    FAR, HIGH = BYSTANDERS['popo']['FAR'], BYSTANDERS['popo']['HIGH']
 
     def __init__(self, chooser=random):
         self.rules('popo', chooser)
 
 
-class c_upa(c_bystander):
+class c_upa(c_bystander_rules, c_looks):
     """0x27A690, 0x27A990: Upa runs in a circle below the lookout of
     stage 3, and watches from there.
     """
     FILE, AREA, SIZE = 'stg/sgmk10/sgmk10', 1, 0.33
-    MIDDLE, FAR, NEAR = (-55.0, 4.62, -310.0), 25.0, 40.0
-    LASTS, LOOKS_FOR, PACE = (5.0, 5.0), 1.65, 0.02
-    STANDS, RUNS = 'msgmk1000', 'msgmk1001'
-    SIDES = 'msgmk1003', 'msgmk1004'                        # 0x48A470
+    MIDDLE, FAR = BYSTANDERS['upa']['MIDDLE'], BYSTANDERS['upa']['FAR']
 
     def __init__(self, chooser=random):
-        super().__init__(self.MIDDLE, self.STANDS, chooser)
-        self.m_angle, self.m_pace, self.m_rises = 0.0, self.PACE, 0.0
-        self.m_state, self.m_high = 'watches', 0.0
-        self.m_left, self.m_look = self._how_long(), self.LOOKS_FOR
-        self._stays()
-
-    def _stays(self):
-        x, y, z = self.MIDDLE
-        self.m_position = (x + self.FAR * math.sin(self.m_angle),
-                           y + self.m_high,
-                           z + self.FAR * math.cos(self.m_angle))
-
-    def _runs(self, pace, seconds):
-        self.m_state, self.m_pace, self.m_left = 'runs', pace, seconds
-        self._play(self.RUNS)
-
-    def _watches(self, places):
-        self.m_rotation = self._sight(places)
-        self.m_left -= 1 / SECOND
-        self.m_look -= 1 / SECOND
-        if self._near(places, self.NEAR):
-            self.m_state, self.m_rises = 'jumps', 2.0
-            self._play(self.STANDS)
-        elif self.m_left < 0:
-            self._runs(self.PACE, self._how_long())
-        elif self.m_look < 0:
-            self.m_look = self.LOOKS_FOR
-            x, _y, z = ((a + b) / 2 for a, b in zip(*places))
-            x, z = x - self.MIDDLE[0], z - self.MIDDLE[2]
-            here, there = math.sin(self.m_angle), math.cos(self.m_angle)
-            self._play(self.STANDS if x * here + z * there < 0 else (
-                self.SIDES[x * there - z * here <= 0]))
-
-    def step(self, places):
-        super().step(places)
-        if self.m_state == 'watches':
-            self._watches(places)
-        elif self.m_state == 'jumps':
-            self.m_rises -= PULL
-            self.m_high += self.m_rises
-            if self.m_high < 0:
-                self.m_high = 0.0
-                self._runs(-self.PACE, 1.5)
-        else:
-            self.m_angle += self.m_pace
-            way = math.copysign(1.0, self.m_pace)
-            self.m_rotation = facing(way * math.cos(self.m_angle),
-                                     -way * math.sin(self.m_angle))
-            self.m_left -= 1 / SECOND
-            if self.m_left < 0:
-                self.m_state, self.m_look = 'watches', 0.0
-                self.m_left = self._how_long()
-        self._stays()
+        self.rules('upa', chooser)
 
 
 class c_bubbles(c_bystander):

@@ -19,8 +19,10 @@ pub fn facing(x: f64, z: f64) -> [f64; 4] {
 pub trait Chance {
     /// From 0 to below 1.
     fn random(&mut self) -> f64;
-    /// From 0 to below `count`.
+    /// From 0 to below `count`, as `randrange`.
     fn below(&mut self, count: i64) -> i64;
+    /// One of `count`, as `choice`.
+    fn choose(&mut self, count: usize) -> usize;
 }
 
 /// Where one is, which motion it makes, and for how long already.
@@ -96,8 +98,8 @@ pub struct Popo {
 }
 
 impl Popo {
-    const FAR: f64 = 400.0;
-    const HIGH: f64 = 14.0;
+    pub const FAR: f64 = 400.0;
+    pub const HIGH: f64 = 14.0;
     const PACE: f64 = -0.001;
 
     pub fn new() -> (Self, Body) {
@@ -145,9 +147,9 @@ impl Announcer {
     /// To the left, to the right.
     const ASIDE: [&str; 2] = ["msgmk2004", "msgmk2003"];
     /// Once in so many times.
-    const STROLLS: i64 = 16;
-    const FAR: f64 = 13.0;
-    const AWAY: f64 = 17.0;
+    pub const STROLLS: i64 = 16;
+    pub const FAR: f64 = 13.0;
+    pub const AWAY: f64 = 17.0;
     const BACK: f64 = 0.7;
     const LASTS: (f64, f64) = (2.0, 2.0);
 
@@ -245,6 +247,244 @@ impl Announcer {
     }
 }
 
+/// Pulls what jumps down, in a frame.
+const PULL: f64 = 0.25;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Upas {
+    Watches,
+    Jumps,
+    Runs,
+}
+
+/// 0x27A690, 0x27A990: Upa runs in a circle below the lookout of stage 3,
+/// and watches from there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Upa {
+    pub state: Upas,
+    pub angle: f64,
+    pub pace: f64,
+    pub rises: f64,
+    pub high: f64,
+    pub left: f64,
+    pub look: f64,
+}
+
+impl Upa {
+    pub const MIDDLE: [f64; 3] = [-55.0, 4.62, -310.0];
+    pub const FAR: f64 = 25.0;
+    const NEAR: f64 = 40.0;
+    const LASTS: (f64, f64) = (5.0, 5.0);
+    const LOOKS_FOR: f64 = 1.65;
+    const PACE: f64 = 0.02;
+    const STANDS: &str = "msgmk1000";
+    const RUNS: &str = "msgmk1001";
+    /// 0x48A470
+    const SIDES: [&str; 2] = ["msgmk1003", "msgmk1004"];
+
+    pub fn new<C: Chance>(chance: &mut C) -> (Self, Body) {
+        let it = Upa {
+            state: Upas::Watches,
+            angle: 0.0,
+            pace: Self::PACE,
+            rises: 0.0,
+            high: 0.0,
+            left: how_long(Self::LASTS, chance),
+            look: Self::LOOKS_FOR,
+        };
+        let mut body = Body::new(Self::MIDDLE, Self::STANDS);
+        it.stays(&mut body);
+        (it, body)
+    }
+
+    fn stays(&self, body: &mut Body) {
+        let [x, y, z] = Self::MIDDLE;
+        body.position = [
+            x + Self::FAR * self.angle.sin(),
+            y + self.high,
+            z + Self::FAR * self.angle.cos(),
+        ];
+    }
+
+    fn runs(&mut self, body: &mut Body, pace: f64, seconds: f64) {
+        (self.state, self.pace, self.left) = (Upas::Runs, pace, seconds);
+        body.play(Self::RUNS);
+    }
+
+    fn watches<C: Chance>(&mut self, body: &mut Body, places: &[[f64; 3]], chance: &mut C) {
+        body.rotation = body.sight(places);
+        self.left -= 1.0 / SECOND;
+        self.look -= 1.0 / SECOND;
+        if body.near(places, Self::NEAR) {
+            (self.state, self.rises) = (Upas::Jumps, 2.0);
+            body.play(Self::STANDS);
+        } else if self.left < 0.0 {
+            let seconds = how_long(Self::LASTS, chance);
+            self.runs(body, Self::PACE, seconds);
+        } else if self.look < 0.0 {
+            self.look = Self::LOOKS_FOR;
+            let x = (places[0][0] + places[1][0]) / 2.0 - Self::MIDDLE[0];
+            let z = (places[0][2] + places[1][2]) / 2.0 - Self::MIDDLE[2];
+            let (here, there) = self.angle.sin_cos();
+            body.play(if x * here + z * there < 0.0 {
+                Self::STANDS
+            } else {
+                Self::SIDES[(x * there - z * here <= 0.0) as usize]
+            });
+        }
+    }
+
+    pub fn step<C: Chance>(&mut self, body: &mut Body, places: &[[f64; 3]], chance: &mut C) {
+        body.tick();
+        match self.state {
+            Upas::Watches => self.watches(body, places, chance),
+            Upas::Jumps => {
+                self.rises -= PULL;
+                self.high += self.rises;
+                if self.high < 0.0 {
+                    self.high = 0.0;
+                    self.runs(body, -Self::PACE, 1.5);
+                }
+            }
+            Upas::Runs => {
+                self.angle += self.pace;
+                let way = 1f64.copysign(self.pace);
+                body.rotation = facing(way * self.angle.cos(), -way * self.angle.sin());
+                self.left -= 1.0 / SECOND;
+                if self.left < 0.0 {
+                    (self.state, self.look) = (Upas::Watches, 0.0);
+                    self.left = how_long(Self::LASTS, chance);
+                }
+            }
+        }
+        self.stays(body);
+    }
+}
+
+/// 0x297C80, 0x297F50: a Namekian of stage 5, who walks between four places,
+/// and is startled by who comes near.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Namekian {
+    pub at: usize,
+    pub way: i64,
+    pub left: f64,
+    wanted: [f64; 4],
+    step: [f64; 2],
+}
+
+impl Namekian {
+    const NEAR: f64 = 50.0;
+    const PACE: f64 = 0.5;
+    /// 0x48DE50
+    pub const WAY: [[f64; 3]; 4] = [
+        [-205.0, 60.82, -228.0],
+        [-30.0, 60.82, -228.0],
+        [-30.0, 60.82, -143.0],
+        [-205.0, 60.82, -143.0],
+    ];
+    pub const STANDS: &str = "msgmk3000l";
+    pub const LOOKS_ON: &str = "msgmk3001l";
+    pub const WALKS: &str = "msgmk3002l";
+    pub const STARTLED: &str = "msgmk3003";
+    /// 0x48DEA0: how often it does each, of sixteen.
+    pub const CHOICES: [(&str, usize); 3] =
+        [(Self::STANDS, 10), (Self::LOOKS_ON, 5), (Self::WALKS, 1)];
+    const LASTS: (f64, f64) = (2.0, 2.0);
+
+    pub fn new() -> (Self, Body) {
+        let it = Namekian {
+            at: 0,
+            way: 1,
+            left: 0.0,
+            wanted: STILL,
+            step: [0.0; 2],
+        };
+        (it, Body::new(Self::WAY[0], Self::STANDS))
+    }
+
+    fn chosen<C: Chance>(chance: &mut C) -> &'static str {
+        let mut draw = chance.choose(16);
+        for (motion, count) in Self::CHOICES {
+            if draw < count {
+                return motion;
+            }
+            draw -= count;
+        }
+        Self::STANDS
+    }
+
+    fn does<C: Chance>(
+        &mut self,
+        body: &mut Body,
+        motion: &'static str,
+        seconds: Option<f64>,
+        chance: &mut C,
+    ) {
+        if motion != body.motion {
+            body.play(motion);
+        }
+        self.left = seconds.unwrap_or_else(|| how_long(Self::LASTS, chance));
+        if motion == Self::WALKS {
+            self.goes(body, chance);
+        }
+    }
+
+    fn next(&self) -> usize {
+        (self.at as i64 + self.way) as usize
+    }
+
+    fn goes<C: Chance>(&mut self, body: &mut Body, chance: &mut C) {
+        if self.at == 0 {
+            self.way = 1;
+        } else if self.at >= Self::WAY.len() - 1 {
+            self.way = -1;
+        } else if chance.below(4) == 0 {
+            self.way = [-1, 1][chance.choose(2)];
+        }
+        let (here, there) = (Self::WAY[self.at], Self::WAY[self.next()]);
+        let way = [there[0] - here[0], there[2] - here[2]];
+        (body.position, self.wanted) = (here, facing(way[0], way[1]));
+        let long = length(&way);
+        self.step = way.map(|part| Self::PACE * part / long);
+    }
+
+    pub fn step<C: Chance>(&mut self, body: &mut Body, places: &[[f64; 3]], chance: &mut C) {
+        body.tick();
+        self.left -= 1.0 / SECOND;
+        if body.motion == Self::WALKS {
+            let [x, y, z] = body.position;
+            body.position = [x + self.step[0], y, z + self.step[1]];
+            let goal = Self::WAY[self.next()];
+            if length(&std::array::from_fn::<f64, 3, _>(|at| {
+                body.position[at] - goal[at]
+            })) < 1.0
+            {
+                self.at = self.next();
+                if self.left < 0.0 {
+                    body.position = goal;
+                    let motion = Self::chosen(chance);
+                    self.does(body, motion, None, chance);
+                } else {
+                    self.goes(body, chance);
+                }
+            }
+        } else if body.motion == Self::STARTLED {
+            if self.left < 0.0 {
+                self.does(body, Self::WALKS, None, chance);
+            }
+        } else {
+            self.wanted = body.sight(places);
+            if self.left < 0.0 {
+                let motion = Self::chosen(chance);
+                self.does(body, motion, None, chance);
+            } else if body.near(places, Self::NEAR) {
+                self.does(body, Self::STARTLED, Some(1.33), chance);
+            }
+        }
+        body.turn(self.wanted);
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -259,6 +499,34 @@ pub(crate) mod tests {
         fn below(&mut self, count: i64) -> i64 {
             ((count as f64) * self.0) as i64
         }
+        fn choose(&mut self, count: usize) -> usize {
+            ((count as f64) * self.0) as usize
+        }
+    }
+
+    #[test]
+    fn upa_jumps_when_somebody_comes_near() {
+        let (mut upa, mut body) = Upa::new(&mut Same(0.5));
+        let here = body.position;
+        upa.step(&mut body, &[here; 2], &mut Same(0.5));
+        assert_eq!(upa.state, Upas::Jumps);
+        for _ in 0..20 {
+            upa.step(&mut body, &[[300.0, 0.0, 0.0]; 2], &mut Same(0.5));
+        }
+        assert_eq!(
+            (upa.state, body.motion, upa.pace),
+            (Upas::Runs, "msgmk1001", -0.02)
+        );
+    }
+
+    #[test]
+    fn the_namekian_walks_to_the_next_place() {
+        let (mut one, mut body) = Namekian::new();
+        one.does(&mut body, Namekian::WALKS, Some(10.0), &mut Same(0.5));
+        for _ in 0..351 {
+            one.step(&mut body, &[[300.0, 0.0, 0.0]; 2], &mut Same(0.5));
+        }
+        assert_eq!(one.at, 1);
     }
 
     #[test]
