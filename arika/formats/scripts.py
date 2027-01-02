@@ -910,6 +910,7 @@ def command_usage_profile(documents, registry_doc=None):
                 'provisional_label': command['provisional_label'],
                 'script_count': 0, 'occurrence_count': 0,
                 'syntax_counts': Counter(), 'argument_shapes': Counter(),
+                'observed_arities': Counter(), 'operand_positions': {},
                 'extra_lengths': Counter(),
                 'native_evidence': command['native_evidence']})
             row['script_count'] += 1
@@ -920,6 +921,13 @@ def command_usage_profile(documents, registry_doc=None):
                 row['syntax_counts'][syntax['status']] += 1
                 signature = ','.join(arg['shape'] for arg in args)
                 row['argument_shapes'][signature] += 1
+                if syntax['status'] in ('bare', 'parenthesized'):
+                    row['observed_arities'][str(len(args))] += 1
+                    for position, arg in enumerate(args, 1):
+                        operand = row['operand_positions'].setdefault(str(position), {
+                            'shape_counts': Counter(), 'token_kind_sequences': Counter()})
+                        operand['shape_counts'][arg['shape']] += 1
+                        operand['token_kind_sequences'][','.join(map(str, arg['token_kinds']))] += 1
                 row['extra_lengths'][str(len(bytes.fromhex(occurrence['extra_hex'])))] += 1
     return {'scope': 'observed syntax and native evidence; not verified behavior',
             'commands': [profiles[cid] for cid in sorted(profiles)]}
