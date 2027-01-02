@@ -166,7 +166,32 @@ def decompile(data, command_names=None):
     return result
 
 
-def export_source(data, *, symbolic_entries=False, symbolic_branches=False):
+def _readable_source_token(t):
+    kind, value = t['type'], t['payload']
+    if kind == 0:
+        number = struct.unpack('<f', struct.pack('<I', value))[0]
+        if math.isfinite(number):
+            return 'float ' + repr(number)
+    elif kind == 1:
+        raw = bytes.fromhex(t['string_bytes_hex'])
+        try:
+            decoded = raw[:-1].decode('cp932')
+            if chr(0) not in decoded and decoded.encode('cp932') + bytes([0]) == raw:
+                return 'string ' + json.dumps(decoded, ensure_ascii=True)
+        except UnicodeError:
+            pass
+    elif kind == 2 and not t['extra_hex']:
+        return 'command %d' % t['command_id']
+    elif kind == 3:
+        return 'variable %d %d' % (t['variable_index'], t['variable_type'])
+    elif kind == 4:
+        spelling = symbol_spelling(value)
+        if spelling is not None:
+            return 'symbol ' + json.dumps(spelling)
+    return None
+
+
+def export_source(data, *, symbolic_entries=False, symbolic_branches=False, readable=False):
     """Export lossless token assembly; branch labels are experimental."""
     doc = parse(data)
     lines = ['SPT1']
@@ -196,8 +221,10 @@ def export_source(data, *, symbolic_entries=False, symbolic_branches=False):
                 lines.append('branch %d %s' % (t['command_id'], ' '.join(
                     '@' + labels[v] for v in branches[t['offset']])))
             else:
+                instruction = _readable_source_token(t) if readable else None
                 raw = t.get('string_bytes_hex', t.get('extra_hex', ''))
-                lines.append('token %d %08x %s' % (t['type'], t['payload'], raw or '-'))
+                lines.append(instruction or
+                             'token %d %08x %s' % (t['type'], t['payload'], raw or '-'))
         if p['bytecode_size'] in labels:
             lines.append('label ' + labels[p['bytecode_size']])
         lines.append('end')
