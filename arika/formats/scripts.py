@@ -84,9 +84,12 @@ def decompile(data, command_names=None):
         f = struct.unpack('<f', struct.pack('<I', bits & 0xFFFFFFFF))[0]
         if math.isnan(f) or math.isinf(f):
             return '0x%08X' % bits
-        if f == int(f) and abs(f) < 1e6:
-            return str(int(f))
-        return '%.6g' % f
+        # Nine significant digits suffice for float32 round-trip.
+        spelling = format(f, '.9g')
+        mantissa, sep, exponent = spelling.partition('e')
+        if '.' not in mantissa:
+            mantissa += '.0'
+        return mantissa + (sep + exponent if sep else '') + 'f'
 
     def var_str(idx, vtype):
         tname = 'f' if vtype == 0 else 's' if vtype == 1 else 't%d' % vtype
@@ -126,10 +129,10 @@ def decompile(data, command_names=None):
             if kind == 4 and value in (123, 125) and depth == 0:
                 flush()
                 if value == 125:
-                    indent = max(0, indent - 2)
+                    indent = max(0, indent - 4)
                 lines.append(' ' * indent + chr(value))
                 if value == 123:
-                    indent += 2
+                    indent += 4
                 continue
             if kind == 2 and depth == 0:
                 # A command can be an expression operand, not a statement.
