@@ -354,3 +354,33 @@ def main():
 
 
 if __name__=='__main__':sys.exit(main())
+
+
+def inspect_commands(document):
+    """Inventory observed commands; labels are hints, not execution semantics."""
+    registry_path = Path(__file__).with_name('spt_command_names.json')
+    registry_doc = json.loads(registry_path.read_text(encoding='utf-8'))
+    names = registry_doc.get('command_names', {})
+    groups = registry_doc.get('constructor_groups', {})
+    observed = {}
+    for program in document['programs']:
+        for token in program['tokens']:
+            if token['type'] != 2:
+                continue
+            cid = token['command_id']
+            entry = observed.setdefault(cid, {
+                'command_id': cid, 'label': names.get(str(cid)),
+                'label_status': 'verified_reference_behavior' if cid in (68, 69)
+                                else 'provisional' if str(cid) in names else 'unknown',
+                'constructor_candidates': [address for address, ids in groups.items() if cid in ids],
+                'occurrences': [], 'extra_lengths': []})
+            length = len(bytes.fromhex(token['extra_hex']))
+            if length not in entry['extra_lengths']:
+                entry['extra_lengths'].append(length)
+            entry['occurrences'].append({
+                'program': program['index'], 'offset': token['offset'],
+                'extra_hex': token['extra_hex']})
+    return {'source_sha256': document['source_sha256'],
+            'registry_elf_sha256': registry_doc.get('elf_sha256'),
+            'registry_declared_count': registry_doc.get('total_commands'),
+            'commands': [observed[cid] for cid in sorted(observed)]}
