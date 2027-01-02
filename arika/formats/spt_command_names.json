@@ -40,27 +40,29 @@
       "command_id": 6,
       "constructor": 3108448,
       "registration_call": 3120896,
-      "provisional_label": "assignment_target_marker_6",
-      "provisional_evidence": "Existing pseudocode recognizes colon followed by variable token."
+      "provisional_label": "entry_point_0",
+      "provisional_evidence": "All 200 programs in supplied SPT corpus: header entry offset 0 points directly to command 6. Runtime section purpose unresolved."
     },
     {
       "command_id": 7,
       "constructor": 3108624,
       "registration_call": 3120948,
-      "provisional_label": "assignment_target_marker_7",
-      "provisional_evidence": "Existing pseudocode recognizes colon followed by variable token."
+      "provisional_label": "entry_point_1",
+      "provisional_evidence": "All 200 programs in supplied SPT corpus: header entry offset 1 points directly to command 7. Runtime section purpose unresolved."
     },
     {
       "command_id": 8,
       "constructor": 3108800,
       "registration_call": 3121000,
-      "provisional_label": "assignment_target_marker_8",
-      "provisional_evidence": "Existing pseudocode recognizes colon followed by variable token."
+      "provisional_label": "entry_point_2",
+      "provisional_evidence": "All 200 programs in supplied SPT corpus: header entry offset 2 points directly to command 8. Runtime section purpose unresolved."
     },
     {
       "command_id": 9,
       "constructor": 3108976,
-      "registration_call": 3121052
+      "registration_call": 3121052,
+      "provisional_label": "entry_point_3",
+      "provisional_evidence": "All 200 programs in supplied SPT corpus: header entry offset 3 points directly to command 9. Runtime section purpose unresolved."
     },
     {
       "command_id": 10,
@@ -77,28 +79,28 @@
       "constructor": 3112208,
       "registration_call": 3121208,
       "provisional_label": "forward_reference_pair_12",
-      "provisional_evidence": "Observed eight-byte extra; relocation hypothesis requires two forward command boundaries."
+      "provisional_evidence": "617 occurrences; first target command 13 (24), 14 (210), or 15 (383); second target always 15. Both offsets strictly forward in supplied corpus; conditional semantics provisional."
     },
     {
       "command_id": 13,
       "constructor": 3112528,
       "registration_call": 3121260,
       "provisional_label": "forward_reference_pair_13",
-      "provisional_evidence": "Observed eight-byte extra; relocation hypothesis requires two forward command boundaries."
+      "provisional_evidence": "27 occurrences; both targets command 15. Both offsets strictly forward in supplied corpus; conditional semantics provisional."
     },
     {
       "command_id": 14,
       "constructor": 3112704,
       "registration_call": 3121312,
       "provisional_label": "forward_reference_pair_14",
-      "provisional_evidence": "Observed eight-byte extra; relocation hypothesis requires two forward command boundaries."
+      "provisional_evidence": "351 occurrences; first target command 13 (3), 14 (141), or 15 (207); second target always 15. Both offsets strictly forward in supplied corpus; conditional semantics provisional."
     },
     {
       "command_id": 15,
       "constructor": 3113024,
       "registration_call": 3121364,
       "provisional_label": "opaque_control_payload_15",
-      "provisional_evidence": "Observed eight-byte extra; interpretation unresolved."
+      "provisional_evidence": "617 occurrences, matching command 12 count; second target of every command 12-14. Its own eight-byte payload does not resolve to token boundaries."
     },
     {
       "command_id": 16,
