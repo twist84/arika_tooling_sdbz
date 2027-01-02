@@ -1470,6 +1470,10 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         self.m_script_names.toggled.connect(self._script_selected)
         script_panel=W.QWidget();sp=W.QVBoxLayout(script_panel);sp.setContentsMargins(8,8,8,8);sp.setSpacing(6)
         btnrow=W.QHBoxLayout();btnrow.addWidget(self.m_script_mode);btnrow.addWidget(self.m_script_names);btnrow.addStretch();sp.addLayout(btnrow)
+        self.m_script_warnings=W.QToolButton();self.m_script_warnings.setText('Control-flow warnings');self.m_script_warnings.hide()
+        self.m_script_warnings.setPopupMode(W.QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.m_script_warning_menu=W.QMenu(self.m_script_warnings);self.m_script_warnings.setMenu(self.m_script_warning_menu)
+        btnrow.insertWidget(2,self.m_script_warnings)
         panes=W.QSplitter()
         panes.addWidget(self.m_script_text)
         panes.addWidget(self.m_script_disassembly)
@@ -2828,6 +2832,7 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         if not doc:
             return
         self.m_current_script=name
+        self.m_script_warning_menu.clear();self.m_script_warnings.hide()
         mode=self.m_script_mode.currentIndex()
         self.m_script_text.setVisible(mode != 1)
         self.m_script_disassembly.setVisible(mode != 0)
@@ -2861,6 +2866,12 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
                     self.m_script_source_map.extend({(p['index'],o) for o in offsets} for offsets in p['line_offsets'])
                 self.m_script_text.setPlainText('\n\n'.join(
                     '\n'.join(p['lines']) for p in pseudo['programs']))
+                warnings=[(p['index'],w) for p in pseudo['programs'] for w in p.get('control_flow_warnings',[])]
+                for program,w in warnings:
+                    action=self.m_script_warning_menu.addAction('Program %d +%04X: %s'%(program,w['offset'],w['message']))
+                    action.triggered.connect(lambda checked=False,key=(program,w['offset']): self._script_jump_to_offset(key))
+                self.m_script_warnings.setText('Control-flow warnings (%d)'%len(warnings))
+                self.m_script_warnings.setVisible(bool(warnings))
             except Exception as error:
                 self.m_script_text.setPlainText('Decompile error: %s'%error)
         if mode != 0:
@@ -2877,6 +2888,16 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
                         for t in p['instructions']) for p in analysis['programs']))
             except Exception as error:
                 self.m_script_disassembly.setPlainText('Disassembly error: %s'%error)
+
+    def _script_jump_to_offset(self,key):
+        for row,keys in enumerate(self.m_script_source_map):
+            if key in keys:
+                block=self.m_script_text.document().findBlockByNumber(row)
+                if block.isValid():
+                    self.m_script_text.setTextCursor(G.QTextCursor(block))
+                    self.m_script_text.centerCursor()
+                    self.m_script_text.setFocus()
+                break
 
     def _script_sync(self, from_source):
         if self.m_script_syncing or self.m_script_mode.currentIndex()!=2:
