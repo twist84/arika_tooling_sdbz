@@ -41,6 +41,7 @@ each rule is in one place.
 | Which things stand in the training room | `arika/stage/crates.py` | `crates.rs` |
 | Those who watch: Mr. Popo, the announcer, Upa, the Namekian, Chiaotzu, Mr. Satan, Suppaman, Oolong, Bubbles | `arika/fight/bystanders.py`, which tells their files | `bystanders.rs` |
 | The camera and veil of the scenes: glides, curves, where points are measured from | `arika/fight/scenes.py`, which adds the trembling | `scene_camera.rs` |
+| The scripts of the scenes: reading their tokens and statements, and running them | `arika/fight/scene_script.py`, which splits a file into its scripts | `scene_script.rs` |
 | Menus, screens, boot, files, the scene editor | `arika/menu`, `arika/screens`, `arika/boot`, `arika/formats`, `arika/editor` | stay in Python |
 
 How a layer moves:

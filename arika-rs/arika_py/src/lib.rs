@@ -22,6 +22,7 @@ mod rewards;
 mod rounds;
 mod ruin;
 mod scene_camera;
+mod scene_script;
 mod scripts;
 mod shots;
 mod stage_state;
@@ -49,6 +50,7 @@ fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     rating::add(module)?;
     rewards::add(module)?;
     scene_camera::add(module)?;
+    scene_script::add(module)?;
     bystanders::add(module)?;
     stage_state::add(module)?;
     planet::add(module)?;
