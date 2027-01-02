@@ -28,7 +28,7 @@ each rule is in one place.
 | A frame of a match, whose blows meet whom | `arika/fight/fighter.py` | `matches.rs` |
 | The rounds; words and gauges stay in Python | `arika/fight/rounds.py` | `rounds.rs` |
 | The rumble: who fights whom, who enters and who is out | `arika/fight/rumble.py` | `crowd.rs` |
-| Training: how health comes back, what the partner answers | `arika/fight/training.py` | next |
+| Training: how health comes back, what the partner answers | `arika/fight/training.py`, still in use | `training.rs`, not connected yet |
 | Menus, screens, boot, files, the scene editor | `arika/menu`, `arika/screens`, `arika/boot`, `arika/formats`, `arika/editor` | stay in Python |
 
 How a layer moves:

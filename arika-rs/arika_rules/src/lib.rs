@@ -35,4 +35,5 @@ pub mod specials;
 pub mod states;
 pub mod strings;
 pub mod throws;
+pub mod training;
 pub mod walls;
