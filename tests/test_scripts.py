@@ -467,6 +467,39 @@ class ReachableTransferTests(unittest.TestCase):
 
 
 class SourceCompilerTests(unittest.TestCase):
+    def test_guarded_source_literal_edit(self):
+        original = fixture()
+        source = arika_scripts.export_source(original)
+        self.assertEqual(arika_scripts.compile_source_edit(original, source), original)
+        self.assertEqual(arika_scripts.compile_source_edit(
+            original, source.replace('61626300', '78797a00')),
+            original.replace(b'abc\0', b'xyz\0'))
+
+    def test_guarded_source_rejects_opaque_changes(self):
+        original = fixture()
+        source = arika_scripts.export_source(original, symbolic_entries=True)
+        for edited in (
+            source.replace('7879', '7a7a'),
+            source.replace('token 1 00000003 61626300',
+                           'token 1 00000004 6162636400'),
+            source.replace('program 0 5 ', 'program 1 5 '),
+            source.replace('trailer 7461696c', 'trailer -'),
+        ):
+            self.assertNotEqual(edited, source)
+            with self.subTest(edited=edited), self.assertRaises(ValueError):
+                arika_scripts.compile_source_edit(original, edited)
+
+    def test_guarded_source_allows_nonopaque_insertion(self):
+        source = ('SPT1\nprogram 0 0 @start @finish @finish @finish\n'
+                  'label start\ntoken 2 00000006 -\n'
+                  'label finish\nend\ntrailer -\n')
+        original = arika_scripts.compile_source(source)
+        edited = source.replace('label finish', 'token 0 3f800000 -\nlabel finish')
+        result = arika_scripts.compile_source_edit(original, edited)
+        p, = arika_scripts.parse(result)['programs']
+        self.assertEqual(p['entry_points'], [0, 10, 10, 10])
+        self.assertEqual(len(p['tokens']), 2)
+
     def test_symbolic_branch_roundtrip_and_relocation(self):
         code = (struct.pack('<BIII', 2, 0x8000c, 18, 18) +
                 struct.pack('<BI', 0, 0x3f800000) +
