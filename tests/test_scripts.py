@@ -57,6 +57,45 @@ class ScriptTests(unittest.TestCase):
         self.assertNotIn('m_real_1', diagnostic)
         self.assertEqual(arika_scripts.rebuild(arika_scripts.parse(source)), source)
 
+    def test_decompiled_pre_entry_declarations(self):
+        def token(kind, value):
+            return struct.pack('<BI', kind, value)
+
+        declarations = (token(2, 0) + token(3, 1) +
+                        token(2, 2) + token(3, 0x10002) +
+                        token(2, 4) + token(3, 0x20003))
+        setup = token(3, 1) + token(4, 61) + token(0, 0x3f800000)
+        update = token(3, 1) + token(4, 61) + token(3, 1) + token(4, 43) + token(0, 0x3f800000)
+        sections = [token(2, cid) + token(4, 58) + body
+                    for cid, body in zip(range(6, 10), (setup, b'', update, b''))]
+
+        def bundle(preamble):
+            code = preamble + b''.join(sections)
+            offsets = [len(preamble) + sum(map(len, sections[:i])) for i in range(4)]
+            program = struct.pack('<7I', 0, 3, len(code), *offsets) + code
+            return struct.pack('<II', 1, len(program)) + program
+
+        source = bundle(declarations)
+        pseudo = arika_scripts.decompile(source)['programs'][0]
+        self.assertEqual(pseudo['source_layout'], 'lifecycle_struct')
+        lines = pseudo['lines']
+        self.assertEqual(lines[2:5], ['    real m_real_1;', '    string m_string_2;',
+                                      '    type2 m_type2_3;'])
+        self.assertEqual(pseudo['line_offsets'][2:5], [[0, 5], [10, 15], [20, 25]])
+        setup_line = lines.index('        m_real_1 = 1.0f;')
+        self.assertEqual(pseudo['line_offsets'][setup_line], [40, 45, 50])
+        self.assertIn('        m_real_1 += 1.0f;', lines)
+        tokens = arika_scripts.parse(source)['programs'][0]['tokens']
+        self.assertEqual(sorted(o for offsets in pseudo['line_offsets'] for o in offsets),
+                         [t['offset'] for t in tokens])
+        self.assertEqual(arika_scripts.rebuild(arika_scripts.parse(source)), source)
+        for invalid in (declarations + setup, token(2, 0) + token(3, 0x10001),
+                        declarations + token(2, 0) + token(3, 1),
+                        declarations + token(2, 42)):
+            with self.subTest(preamble=invalid.hex()):
+                self.assertEqual(arika_scripts.decompile(bundle(invalid))['programs'][0]['source_layout'],
+                                 'flat')
+
     def test_exact_roundtrip_variable_tokens_and_trailer(self):
         source = fixture()
         self.assertEqual(arika_scripts.rebuild(arika_scripts.parse(source)), source)

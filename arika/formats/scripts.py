@@ -356,7 +356,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
                 declarations[parts[1]] = (line_index, parts[0])
                 continue
             if line.strip().startswith('//'):
-                if line.strip().startswith('// Entry points:') and line.strip() != '// Entry points: 0':
+                if line.strip().startswith('// Entry points:'):
                     declarations.clear()
                 continue
             for name, (decl_index, typename) in list(declarations.items()):
@@ -414,8 +414,17 @@ def decompile(data, command_names=None, *, diagnostics=False):
                             canonical = False
                             break
             canonical = canonical and not nesting
+        # The observed pre-entry region consists of declaration command /
+        # variable pairs, with no executable statements or initializers.
+        # Validate the raw tokens before promoting any of them to fields.
+        preamble = [t for t in tokens if t['offset'] < prog['entry_points'][0]]
+        preamble_valid = len(preamble) % 2 == 0 and all(
+            command['type'] == 2 and command['command_id'] in (0, 2, 4)
+            and not command['extra_hex'] and variable['type'] == 3
+            and variable['variable_type'] == command['command_id'] // 2
+            for command, variable in zip(preamble[::2], preamble[1::2]))
         member_names = set()
-        if canonical and not diagnostics and not control_flow_warnings:
+        if canonical and preamble_valid and not diagnostics and not control_flow_warnings:
             sections = [[], [], [], []]
             fields = []
             declared_names = set()
@@ -431,7 +440,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
                 if declaration:
                     typename, name, initializer = declaration.groups()
                     # Do not imply persistent storage for later or repeated declarations.
-                    if section != 0 or name in declared_names:
+                    if section not in (None, 0) or name in declared_names:
                         safe = False
                         break
                     declared_names.add(name)
