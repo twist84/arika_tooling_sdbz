@@ -2,6 +2,7 @@
 //! that the Python code uses. Nothing is decided here.
 mod action;
 mod actor;
+mod areas;
 mod blasts;
 mod bones;
 mod buttons;
@@ -13,12 +14,15 @@ mod gauges;
 mod matches;
 mod meeting;
 mod mover;
+mod planet;
 mod pose;
 mod rating;
 mod rewards;
 mod rounds;
+mod ruin;
 mod scripts;
 mod shots;
+mod stage_state;
 mod states;
 mod survivor;
 mod training;
@@ -42,6 +46,10 @@ fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     turn::add(module)?;
     rating::add(module)?;
     rewards::add(module)?;
+    stage_state::add(module)?;
+    planet::add(module)?;
+    areas::add(module)?;
+    ruin::add(module)?;
     survivor::add(module)?;
     meeting::add(module)?;
     mover::add(module)?;

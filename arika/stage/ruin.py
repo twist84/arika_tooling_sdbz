@@ -11,20 +11,14 @@ import re
 
 import numpy as np
 
+from arika.rules import (  # noqa: F401
+    ALWAYS, COUNTS, NOW_AND_THEN, RISEN, RISES, c_ruin_rules)
 from arika.stage.planet import shift
 
-STAGE, RUINED = 5, 10
+STAGE = 5
 FIRST, SECOND = re.compile('_[12](UV)?an'), re.compile(
     '_[12](UV)?bn|HitBncy')
 MOVES = re.compile('Figm')              # on the ground at first
-# What breaks counts, by its handler: trees, rocks and houses.
-COUNTS = {**dict.fromkeys(range(1, 4), 1), **dict.fromkeys(range(5, 13), 5),
-          **dict.fromkeys(range(13, 19), 3)}
-# Seconds until a group rises, and for how long: 0x4881D0, 0x4881B0.
-RISES = ((13, 7, (0, 21, 22)), (4, 3, (1, 24, 25, 26)), (2, 5, (2, 29, 30)),
-         (5, 8, (3,)), (8, 5, (5, 15, 17)))
-FRAME = np.float32(1 / 60)              # as exact as the game counts
-ALWAYS, NOW_AND_THEN, RISEN = (3, 0.2), (4, 0.65), (5, 2.15)
 # How the water flows: `_1UV?nsgmk19` with a number, frames that each picture
 # of it stays, and how many there are (0x488210, 0x488280).
 FLOWS = re.compile('_1UV([ab])nsgmk19([0-9]+)$')
@@ -81,65 +75,20 @@ def flow(name, frame):
     return place % 4 / 4, place // 4 / 2
 
 
-class c_ruin:
+class c_ruin(c_ruin_rules):
+    """The rules are in `arika_rules::ruin`; here are the pieces of the file."""
+
     def __init__(self, scene, chooser=random):
         """`scene` is the second of `layouts`."""
-        nodes, self.m_chooser = scene['nodes'], chooser
+        nodes = scene['nodes']
         parents = {child: index for index, node in enumerate(nodes)
                    for child in node['children']}
-        self.m_high, self.m_above = {}, {}
-        for index, node in enumerate(nodes):
-            if MOVES.match(node['name'] or ''):
-                self.m_high[node['name']] = node['translation'][1]
-                self.m_above[node['name']] = scene['parts'].get(
-                    parents.get(index))
-        self.restart()
-
-    def restart(self):
-        self.m_count = self.m_group = self.m_wait = 0
-        self.m_time, self.m_up = np.float32(0), 0.0
-
-    def broke(self, handler):
-        self.m_count += COUNTS.get(handler, 0)
-
-    def ruined(self):
-        return self.m_count >= RUINED
-
-    def step(self, fights):
-        """One frame in the ruins; returns how the earth trembles."""
-        quakes = []
-        if fights and self.m_group < len(RISES):
-            starts, lasts, _numbers = RISES[self.m_group]
-            self.m_time = np.float32(self.m_time + FRAME)
-            if self.m_time >= starts:
-                self.m_up = min(1.0, float(np.float32(
-                    self.m_time - starts) / np.float32(lasts)))
-                if self.m_up == 1:
-                    self.m_group += 1
-                    self.m_time, self.m_up = np.float32(0), 0.0
-                    quakes.append(RISEN)
-        self.m_wait -= 1
-        if self.m_wait < 0:
-            self.m_wait = 120 + self.m_chooser.randrange(60)
-            quakes.append(NOW_AND_THEN)
-        return quakes
-
-    def _low(self, name):
-        """How far below its place a piece still is, without those above."""
-        for group, (_starts, _lasts, numbers) in enumerate(RISES):
-            if int(name[4:]) in numbers and group >= self.m_group:
-                part = self.m_up if group == self.m_group else 0.0
-                return (part - 1) * self.m_high[name]
-        return 0.0
+        self.rules([(node['name'], node['translation'][1], scene[
+            'parts'].get(parents.get(index)))
+            for index, node in enumerate(nodes)
+            if MOVES.match(node['name'] or '')], chooser)
 
     def parts(self):
         """By their names, how those are moved that are not up yet."""
-        out = {}
-        for name in self.m_high:
-            low, above = 0.0, name
-            while above is not None:
-                low += self._low(above)
-                above = self.m_above.get(above)
-            if low:
-                out[name] = np.array(shift(0.0, low, 0.0))
-        return out
+        return {name: np.array(shift(0.0, low, 0.0))
+                for name, low in self.lows()}

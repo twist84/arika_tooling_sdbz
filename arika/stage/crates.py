@@ -5,24 +5,17 @@ of four names tells. Only those that the pause menu asks for are there.
 """
 import re
 
+from arika import rules
+
 NONE, CENTRAL, DOTTED = range(3)
 BOX, PILLAR, STAND = range(3)
 STRONG = 3                              # the strength that nothing breaks
-SHAPES, STRENGTHS = 'abc', 'tmhg'       # as in the names of the nodes
-# The places of each shape when there are several of it: the first, and the
-# one after the last. The first place of all is the middle of the room.
-PLACES = (0, 9), (0, 5), (1, 4)
 CRATE = re.compile('[abc][tmhg]00_In[0-9]+$')
 
 
 def crates(spread, shape, strength):
-    """The nodes that are there."""
-    if spread == NONE:
-        return frozenset()
-    first, end = (0, 1) if spread == CENTRAL else PLACES[shape]
-    return frozenset('%s%s00_In%d' % (
-        SHAPES[shape], STRENGTHS[strength], index + 1)
-        for index in range(first, end))
+    """The nodes that are there; `arika_rules::crates` tells which."""
+    return frozenset(rules.crates(spread, shape, strength))
 
 
 def crate_of(names, parents, index):

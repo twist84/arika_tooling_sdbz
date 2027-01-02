@@ -11,7 +11,8 @@ import math
 from arika.fight.fighter_reactions import OFF_FLOOR
 from arika.fight.fighter_throws import HELD, THROWN
 from arika.fight.native_sound_data import EFFECT
-from arika.rules import wrap
+from arika.rules import (  # noqa: F401
+    may_follow, over_the_edge, sends_away, wrap)
 from arika.fight.last_fight import c_film, c_mesh, c_way, turned_by
 from arika.fight.nimbus import ride
 from arika.fight.scenes import c_scene_camera, c_veil
@@ -19,12 +20,7 @@ from arika.fight.scenes import c_scene_camera, c_veil
 # The letters of their files; stage 5 has two looks (`ruin.py`).
 AREAS = {3: 'ab', 4: 'ab', 5: 'aa'}
 AIR, FALL, JUMP, HIT = 1, 34, 15, 36
-ATTACK, HOMES_HARD = 53, 27
-KNOCKED = 6, 7                          # kinds of hits that throw one far
-LAUNCHED_HIGH = 12
-OPEN = 0x8                              # a floor that one falls through
-STEEP = 45                              # degrees
-FAR_OUT, REACH, OUTSIDE = 300.0, 60.0, 345.0    # of stage 3
+ATTACK, HOMES_HARD = 53, 27             # who strikes; in Rust as well
 UPSIDE = 458                            # the motion of who is thrown
 DIVES, APART = 735, 8.0
 FADES, WAITS = 10, 5
@@ -38,39 +34,6 @@ LINES = {
         (-169.0, 298.8, -139.9, 298.8), (84.9, 128.0, 114.9, 128.0)),
     0: ((-225.6, -67.0, -195.7, -67.0), (118.4, -102.4, 148.6, -102.4),
         (-65.8, 243.0, -35.7, 243.8), (230.6, 84.1, 260.9, 84.7))}
-
-
-def sends_away(stage, area, hit, one, two, floor):
-    """0x252BC0: does the stage let `one` throw `two` out with this hit?
-
-    `floor(fighter)` has the flags of the ground below somebody. The hit counts
-    for the combo already.
-    """
-    if stage not in SCENES or two.m_carried or two.m_slammed or (
-            two.m_combo != 1):                      # only a first hit
-        return False
-    if stage == 3:                              # 0x279850
-        return area == 0 and hit.m_kind in KNOCKED and over_the_edge(
-            two.m_position, one.m_angle - math.radians(hit.m_turn))
-    if area == 0:
-        return hit.m_kind in KNOCKED and hit.m_rise < 1 - STEEP and all(
-            floor(fighter) & OPEN for fighter in (two, one))
-    return hit.m_kind in (*KNOCKED, LAUNCHED_HIGH) and hit.m_rise >= STEEP
-
-
-def over_the_edge(place, angle):
-    x, _y, z = place
-    return math.hypot(x, z) > FAR_OUT and math.hypot(
-        x + REACH * math.sin(angle), z + REACH * math.cos(angle)) > OUTSIDE
-
-
-def may_follow(one, two):
-    """0x2AD780: only after a blow out of a dash, or the heavy homing one."""
-    if one.beaten() or two.beaten() or two.m_skills.m_armour & 3 or (
-            two.revives()):
-        return False
-    return one.m_state == HOMES_HARD or (
-        one.m_state == ATTACK and one.m_dashed)
 
 
 def look_at(fighter, share):

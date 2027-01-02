@@ -34,6 +34,11 @@ each rule is in one place.
 | How well somebody plays the game for one player, by which the computer fights | `arika/fight/game.py` | `rating.rs` |
 | What a match gives to a card: experience, ranks, power, Dragon Balls, bonuses, the wheel of Z Survivor | `arika/fight/rewards.py` | `rewards.rs` |
 | Z Survivor: points and ranks, who meets the last opponent, what the wheel offers and gives | `arika/fight/survivor.py` | `survivor.rs` |
+| Stage 5: what breaks ruins it, and how its ground rises in the ruins | `arika/stage/ruin.py` | `ruin.rs` |
+| Stages 3 and 4: the blow that sends both to the other area, and who may follow | `arika/stage/stage_areas.py`, which keeps the scenes | `areas.rs` |
+| Stage 12: how the planet rolls below the fighters | `arika/stage/planet.py`, which moves its parts | `planet.rs` |
+| What breaks on a stage: hit points, breaking spreads inside, the halves switch, reset | `arika/stage/native_stage_state_runtime.py`, which reads the stage and reports | `stage_state.rs` |
+| Which things stand in the training room | `arika/stage/crates.py` | `crates.rs` |
 | Menus, screens, boot, files, the scene editor | `arika/menu`, `arika/screens`, `arika/boot`, `arika/formats`, `arika/editor` | stay in Python |
 
 How a layer moves:
