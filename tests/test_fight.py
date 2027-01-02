@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import unittest
 
 import numpy as np
+
 from arika import rules
 from arika.fight import fight
 from arika.fight.ball_ring import STONE
