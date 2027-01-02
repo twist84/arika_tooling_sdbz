@@ -1,8 +1,33 @@
 """Inspect SPT programs without treating heuristic pseudocode as source."""
 import json
+import re
 from pathlib import Path
-from PySide6 import QtWidgets as W
+from PySide6 import QtWidgets as W, QtGui as G
 from arika.formats import scripts
+
+
+class SourceHighlighter(G.QSyntaxHighlighter):
+    """Highlight SPT1 directives without interpreting command semantics."""
+    def __init__(self, document, palette):
+        super().__init__(document)
+        self.directive = G.QTextCharFormat()
+        self.directive.setForeground(palette.highlight().color())
+        self.directive.setFontWeight(G.QFont.Weight.Bold)
+        self.operand = G.QTextCharFormat()
+        self.operand.setFontItalic(True)
+        self.raw = G.QTextCharFormat()
+        self.raw.setForeground(palette.placeholderText().color())
+
+    def highlightBlock(self, text):
+        match = re.match(r'\s*(SPT1|program|end|trailer|label|branch|float|string|variable|symbol|command|token)\b', text)
+        if not match:
+            return
+        self.setFormat(match.start(1), len(match.group(1)), self.directive)
+        op = match.group(1)
+        if op == 'token':
+            self.setFormat(match.end(), len(text)-match.end(), self.raw)
+        elif op in ('string', 'symbol', 'label', 'branch', 'program'):
+            self.setFormat(match.end(), len(text)-match.end(), self.operand)
 
 
 def show_script(parent, path, data):
@@ -288,6 +313,7 @@ def show_script(parent, path, data):
         form.addWidget(forward)
         source = W.QPlainTextEdit()
         source.setLineWrapMode(W.QPlainTextEdit.LineWrapMode.NoWrap)
+        highlighter = SourceHighlighter(source.document(), source.palette())
         source.setPlainText(scripts.export_source(data, readable=True, symbolic_entries=True))
         form.addWidget(source)
         status = W.QLabel('Not validated.')
