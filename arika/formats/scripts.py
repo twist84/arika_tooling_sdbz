@@ -151,6 +151,24 @@ def decompile(data, command_names=None, *, diagnostics=False):
 
         def flush(before_block=False):
             if pending:
+                # Fold a complete parenthesized call operand, including nested
+                # arguments, but never a trailing binary expression.
+                if (len(pending) >= 7 and pending[0].startswith('var_')
+                        and pending[1] == '=' and pending[0] == pending[2]
+                        and pending[3] in ('+', '-', '*', '/')
+                        and pending[4].isidentifier() and pending[5] == '('):
+                    call_depth = 0
+                    complete = False
+                    for i in range(5, len(pending)):
+                        if pending[i] == '(':
+                            call_depth += 1
+                        elif pending[i] == ')':
+                            call_depth -= 1
+                            if call_depth == 0:
+                                complete = i == len(pending) - 1
+                                break
+                    if complete:
+                        pending[:] = [pending[0], pending[3] + '='] + pending[4:]
                 # Explicit call delimiters are separate bytecode tokens.
                 if (len(pending) == 7 and pending[0].startswith('var_')
                         and pending[1] == '=' and pending[0] == pending[2]
@@ -187,7 +205,7 @@ def decompile(data, command_names=None, *, diagnostics=False):
                     rendered += part
                     unary = part in ('-', '+', '!', '~') and (
                         previous is None or previous in (
-                            '(', '[', ',', '=', '+', '-', '*', '/', '%',
+                            '(', '[', ',', '=', '+=', '-=', '*=', '/=', '%=', '+', '-', '*', '/', '%',
                             '<', '>', '<=', '>=', '==', '!=', '&', '|', '^'))
                     previous = part
                 if not before_block and not rendered.endswith(';'):
