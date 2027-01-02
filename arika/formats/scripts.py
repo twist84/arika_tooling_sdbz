@@ -482,3 +482,36 @@ def structured_listing(document):
                 depth += 1
         programs.append({'index': p['index'], 'lines': lines})
     return programs
+
+
+def argument_signatures(document):
+    """Count syntactic arguments, preserving nested groups and bare commands."""
+    from collections import Counter
+    counts = {}
+    for p in document['programs']:
+        tokens = p['tokens']
+        for i, t in enumerate(tokens):
+            if t['type'] != 2:
+                continue
+            key = t['command_id']
+            counts.setdefault(key, Counter())
+            def symbol(token, value):
+                return token['type'] == 4 and token['payload'] == value
+            if i+1 == len(tokens) or not symbol(tokens[i+1], 40):
+                counts[key]['bare'] += 1
+                continue
+            depth, commas, content = 0, 0, False
+            for arg in tokens[i+2:]:
+                if symbol(arg, 41) and depth == 0:
+                    counts[key][str(commas+1 if content else 0)] += 1
+                    break
+                if symbol(arg, 40):
+                    depth += 1
+                elif symbol(arg, 41):
+                    depth -= 1
+                elif symbol(arg, 44) and depth == 0:
+                    commas += 1
+                content = True
+            else:
+                counts[key]['unclosed'] += 1
+    return {str(k): dict(v) for k, v in sorted(counts.items())}
