@@ -132,8 +132,17 @@ def decompile(data, command_names=None):
                     indent += 2
                 continue
             if kind == 2 and depth == 0:
-                flush()
-            pending.append(render_token(token))
+                # A command can be an expression operand, not a statement.
+                if not pending or pending[-1] not in (
+                        '=', '+', '-', '*', '/', '<', '>', '<=', '>=',
+                        '==', '!=', '&', '|', '!', ':', ','):
+                    flush()
+            if kind == 2 and depth == 0 and token['command_id'] in (0, 2, 4):
+                # Retain the numeric command identity in the display.
+                pending.append({0: 'float', 2: 'string', 4: 'type2'}[
+                    token['command_id']] + ' /* ' + render_token(token) + ' */')
+            else:
+                pending.append(render_token(token))
             if kind == 4:
                 if value == 40:
                     depth += 1
