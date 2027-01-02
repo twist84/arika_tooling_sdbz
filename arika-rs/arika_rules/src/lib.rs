@@ -37,6 +37,7 @@ pub mod space;
 pub mod specials;
 pub mod states;
 pub mod strings;
+pub mod survivor;
 pub mod throws;
 pub mod training;
 pub mod turn;

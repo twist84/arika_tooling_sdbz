@@ -19,19 +19,18 @@ from arika.screens.native_options_menu import (
     TOP_LEFT, _c_window, sprite)
 from arika.screens.native_ranking import FRAME, _single
 from arika.fight.native_survivor_data import (
-    FIGHTERS, HEALTHS, LAST, PIECES, POWERS, RANKS, STAGE, STEPS,
-    SUPERS, WHEELS)
+    FIGHTERS, LAST, PIECES, STAGE, STEPS)
 from arika.fight.rewards import (
     brought_card, c_record, c_stake, reward_survivor, take_prize)
 from arika.fight.skills import c_skills, preset
+from arika.rules import (
+    survivor_offers, survivor_over, survivor_points, survivor_prizes,
+    survivor_rank, survivor_take)
 
 OPPONENTS = 10
 STRONG = 2, 5, 8                        # 0x4B24C0: one in three
 HEALTH, MOST_SUPER, MOST_POINTS = 250, 240, 499
-FOR_WINNING, FOR_TIME = 15, 50
-A_HIT, A_SUPER, A_SPECIAL = -3, 3, 2    # points for each (0x22D450)
 GUARDED = 44
-BEST = 4                                # the rank that the last one wants
 # The wheel: how long it waits, turns at most, and stands.
 SLIDES, STAMPS, WAITS, TURNS, STANDS = 30, 15, 60, 1800, 120
 NUDGES = 0.0, 1.0, 0.0, -1.0            # 0x4A6730
@@ -105,20 +104,18 @@ class c_survivor:
 
     def rank(self, points=None):
         """0x22D500: from 0 to 4."""
-        points = self.m_points if points is None else points
-        return next(rank for most, rank in RANKS if points < most)
+        return survivor_rank(self.m_points if points is None else points)
 
     def last(self):
         return self.m_place == OPPONENTS - 1
 
     def over(self):
         """0x3EBB30, 0x3E7738: the last one has to be accepted."""
-        return self.m_place >= OPPONENTS or (
-            self.last() and not self.m_accepted)
+        return survivor_over(self.m_place, self.m_accepted)
 
     def offers(self):
         """0x22D2D0: only who was of the best rank meets the last one."""
-        return self.last() and self.rank(self.m_before) >= BEST
+        return survivor_offers(self.m_place, self.m_before)
 
     def stronger(self):
         return self.m_place in STRONG
@@ -160,11 +157,9 @@ class c_survivor:
     def leaves(self, fighter, left, limit):
         """0x22CED0, 0x22D450: after a victory, by the seconds left."""
         self.m_health, self.m_super = fighter.m_health, fighter.m_super
-        points = FOR_WINNING + FOR_TIME - (
-            0 if left is None else int(limit) - int(left))
-        points += A_HIT * self.m_hits + A_SUPER * self.m_supers + (
-            A_SPECIAL * self.m_specials)
-        self.m_points = max(0, min(MOST_POINTS, self.m_points + points))
+        self.m_points = survivor_points(
+            self.m_points, self.m_hits, self.m_supers, self.m_specials, left,
+            limit)
 
     def won(self):
         """`gains` has counted it."""
@@ -191,24 +186,13 @@ class c_survivor:
 
         Before a stronger one they are a rank better.
         """
-        rank = min(BEST, self.rank() + self.stronger())
-        out = []
-        for wheel in WHEELS[rank]:
-            chance = self.m_chooser.randrange(100)
-            out.append(next(prize for most, prize in wheel if chance < most))
-        return out
+        return survivor_prizes(self.rank(), self.stronger(), self.m_chooser)
 
     def take(self, prize):
         """0x22D1B0"""
-        if prize in HEALTHS:
-            self.m_health = min(HEALTH, self.m_health + int(
-                HEALTH * HEALTHS[prize]))
-        elif prize in SUPERS:
-            self.m_super = min(MOST_SUPER, self.m_super + SUPERS[prize])
-        elif prize in POWERS:
-            more, tough = POWERS[prize]
-            self.m_power += more
-            self.m_tough += tough
+        self.m_health, self.m_super, self.m_power, self.m_tough = (
+            survivor_take(prize, self.m_health, self.m_super, self.m_power,
+                          self.m_tough))
         if self.m_card is not None:
             take_prize(self.m_card, prize, self.m_stake, self.m_chooser)
 

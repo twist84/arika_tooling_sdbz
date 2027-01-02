@@ -20,6 +20,7 @@ mod rounds;
 mod scripts;
 mod shots;
 mod states;
+mod survivor;
 mod training;
 mod turn;
 mod walls;
@@ -41,6 +42,7 @@ fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     turn::add(module)?;
     rating::add(module)?;
     rewards::add(module)?;
+    survivor::add(module)?;
     meeting::add(module)?;
     mover::add(module)?;
     pose::add(module)?;

@@ -33,6 +33,7 @@ each rule is in one place.
 | The order of a frame of a match: scenes first, all stands still during a super, then the fighters, the stage and the rounds | `arika/fight/fight.py` | `turn.rs` |
 | How well somebody plays the game for one player, by which the computer fights | `arika/fight/game.py` | `rating.rs` |
 | What a match gives to a card: experience, ranks, power, Dragon Balls, bonuses, the wheel of Z Survivor | `arika/fight/rewards.py` | `rewards.rs` |
+| Z Survivor: points and ranks, who meets the last opponent, what the wheel offers and gives | `arika/fight/survivor.py` | `survivor.rs` |
 | Menus, screens, boot, files, the scene editor | `arika/menu`, `arika/screens`, `arika/boot`, `arika/formats`, `arika/editor` | stay in Python |
 
 How a layer moves:
