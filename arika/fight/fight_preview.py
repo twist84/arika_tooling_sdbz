@@ -354,7 +354,7 @@ class c_fight_bar(W.QWidget):
     def _maker(self):
         """What reads the match that is set up now, in any thread."""
         files, stage, numbers, place, colors, scale = (
-            self.m_files, self.m_stage.currentData(), self.numbers(),
+            dict(self.m_files), self.m_stage.currentData(), self.numbers(),
             self.m_place.currentIndex(), self.m_colors,
             2 if self.m_sharp.isChecked() else 1)
 
@@ -428,13 +428,14 @@ class c_fight_bar(W.QWidget):
         return True
 
     def _reload(self, _index=0):
-        if self.m_loading is not None or self.playing() and (
-                self.m_crowd.currentData() is not None):
-            self.open(colors=self.m_colors, mode=self.m_mode,
-                      skills=self.m_skills, counts_on=True,
-                      cards=self.m_cards, duel=self.m_duel)
-        elif self.playing() and not self._load():
-            self.closed.emit()
+        if self.active():
+            # Stage selection must use the loading screen rather than
+            # synchronously rebuilding a match on the GUI thread.
+            if not self.open(colors=self.m_colors, mode=self.m_mode,
+                             run=self.m_run, skills=self.m_skills,
+                             counts_on=True, cards=self.m_cards,
+                             demo=self.m_demo, duel=self.m_duel):
+                self.closed.emit()
 
     def refresh_stage(self):
         """Refresh changed stage resources without restarting the match."""
