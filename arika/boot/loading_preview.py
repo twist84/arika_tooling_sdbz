@@ -2,7 +2,7 @@
 import threading
 
 from arika.editor.background import c_unswept
-from arika.boot.native_loading import DONE, c_native_loading, textures
+from arika.boot.native_loading import DONE, WHO, c_native_loading, textures
 from arika.screens.options_menu_preview import SCREEN, c_options_menu_view
 from PySide6 import QtCore as C, QtGui as G
 
@@ -28,7 +28,10 @@ class c_loading:
         wanted = textures(stage, who)
         if wanted is None and not fallback:
             return None
-        view = c_options_menu_view(wanted or {})
+        if wanted is None:
+            wanted = {'who': ('dis/d03/%s.pix' % WHO[who], 0)} if (
+                who in WHO) else {}
+        view = c_options_menu_view(wanted)
         view.load_archive_assets(files)
         if view.ready():
             return cls(view, work, next_stage)
