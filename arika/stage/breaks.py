@@ -14,9 +14,6 @@ from arika.stage.native_stage_break_effects import native_break_handler
 from arika.stage.native_stage_state_runtime import c_native_stage_state_runtime
 from arika.stage.stage_walls import world_matrix
 
-NO_STAGE = 0x4000D00            # hits that do nothing to it (0x2AE264)
-NEITHER = 0x1000000             # nor these to anybody (0x2ADBCC)
-MOST_THINGS = 4                 # that one blow meets (0x1D0090)
 ALL_OF_IT = 165000
 # The effects of what breaks: their files (0x48E8C0), and which of them a
 # number means on a stage (its methods +0x4C and +0x50).

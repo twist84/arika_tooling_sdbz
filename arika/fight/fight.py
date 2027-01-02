@@ -13,8 +13,7 @@ import numpy as np
 from arika.fight.ball_ring import c_ball_ring
 from arika.fight.blasts import THROWERS, c_blasts, look
 from arika.fight.bystanders import bystanders
-from arika.stage.breaks import (
-    MOST_THINGS, NEITHER, NO_STAGE, c_stage_things, puff_files)
+from arika.stage.breaks import c_stage_things, puff_files
 from arika.fight.computer import c_computer
 from arika.formats import builds
 from arika.formats.cht import parse_cht
@@ -28,7 +27,8 @@ from arika.fight.fight_screen import (
 from arika.screens.native_card_data import FIGHTERS
 from arika.fight.game import OTHER, RETRY, c_continue, c_run
 from arika.formats.hits import PARRIES, c_hits
-from arika.rules import PUSHES, places, skips, step_match, touch, turn
+from arika.rules import (
+    PUSHES, places, skips, smash, step_match, touch, turn)
 from arika.fight.last_fight import CELL, RING, c_cell_arrives, c_finale
 from arika.formats.models import parse_motions
 from arika.fight.native_fight_data import (
@@ -581,27 +581,15 @@ class c_fight:
                            PUSHES[hit.m_data[6] & 15][0])
 
     def _smash(self, one, hit):
-        """0x2AE200: a blow meets things that break, each once.
+        """0x2AE200: a blow meets things that break, each once."""
+        smash(self, one, hit)
 
-        Each of its balls is swept to the left hand.
-        """
-        if hit.m_flags & (NO_STAGE | NEITHER):
-            return
-        hand = None
-        for middle, radius in self._blow(one, hit):
-            hand = hand or tuple(self._hand(one, 'LHand', (0, 0, 0)))
-            middle = tuple(float(value) for value in middle)
-            for thing, spot in self.m_walls.smash(middle, hand, radius):
-                if len(one.m_smashed) >= MOST_THINGS:
-                    return
-                if thing.m_control in one.m_smashed or (
-                        thing.m_control is None):
-                    continue
-                one.m_smashed.append(thing.m_control)
-                self._hurt(one, hit, thing.m_control, spot, (
-                    math.sin(one.m_angle), 0.0, math.cos(one.m_angle)))
-                one.m_sparks.append((SPARK, hit.m_spark, 0, spot, 1.0, 0.0))
-                one.stop(hit.m_stop)
+    def _breaks(self, one, hit, thing, spot, way):
+        """A blow of one met a thing that breaks, at a spot."""
+        one.m_smashed.append(thing)
+        self._hurt(one, hit, thing, spot, way)
+        one.m_sparks.append((SPARK, hit.m_spark, 0, spot, 1.0, 0.0))
+        one.stop(hit.m_stop)
 
     def back(self):
         """0x407150: both stand still at once, where they are."""

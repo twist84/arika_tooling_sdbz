@@ -2,7 +2,14 @@
 //! begin, whose Start leaves a scene, when it may be paused, and what follows a
 //! match of a game.
 use crate::rounds::{Phase, Rounds, Winner};
-use crate::space::length;
+use crate::space::{length, Point};
+
+/// Hits that do nothing to the stage (0x2AE264), nor these to anybody
+/// (0x2ADBCC).
+const NO_STAGE: i64 = 0x4000D00;
+const NEITHER: i64 = 0x1000000;
+/// Things that one blow meets (0x1D0090).
+pub const MOST_THINGS: usize = 4;
 
 /// How far from the middle of its line each begins.
 pub const START_APART: f64 = 15.0;
@@ -66,10 +73,89 @@ pub fn follows(rounds: &Rounds, is_rated: bool) -> Follows {
     }
 }
 
+/// A blow of a fighter, and the stage around it.
+pub trait Smashes {
+    /// What breaks: which one it is.
+    type Thing: PartialEq;
+
+    /// The balls of the blow.
+    fn balls(&self) -> Vec<(Point, f64)>;
+    /// Where its left hand is.
+    fn hand(&self) -> Point;
+    /// What breaks between the middle of a ball and the hand, and where.
+    fn meets(&self, middle: Point, hand: Point, radius: f64) -> Vec<(Option<Self::Thing>, Point)>;
+    /// What the blow met already.
+    fn met(&self) -> Vec<Self::Thing>;
+    /// It meets this one at a spot, on its way.
+    fn breaks(&self, thing: Self::Thing, spot: Point, way: Point);
+}
+
+/// 0x2AE200: a blow meets things that break, each once, and no more than
+/// `MOST_THINGS`. Each of its balls is swept to the left hand.
+pub fn smash<S: Smashes>(blow: &S, flags: i64, angle: f64) {
+    if flags & (NO_STAGE | NEITHER) != 0 {
+        return;
+    }
+    let (mut met, mut hand) = (blow.met(), None);
+    for (middle, radius) in blow.balls() {
+        let hand = *hand.get_or_insert_with(|| blow.hand());
+        for (thing, spot) in blow.meets(middle, hand, radius) {
+            if met.len() >= MOST_THINGS {
+                return;
+            }
+            let Some(thing) = thing.filter(|thing| !met.contains(thing)) else {
+                continue;
+            };
+            blow.breaks(thing, spot, [angle.sin(), 0.0, angle.cos()]);
+            met = blow.met();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::rounds::Kind;
+
+    /// Two balls, which meet the things of their numbers, some twice.
+    struct Crates(std::cell::RefCell<Vec<i64>>);
+
+    impl Smashes for Crates {
+        type Thing = i64;
+
+        fn balls(&self) -> Vec<(Point, f64)> {
+            vec![([0.0; 3], 1.0), ([1.0; 3], 1.0)]
+        }
+        fn hand(&self) -> Point {
+            [0.0; 3]
+        }
+        fn meets(&self, middle: Point, _: Point, _: f64) -> Vec<(Option<i64>, Point)> {
+            let things = if middle[0] == 0.0 {
+                vec![1, 2, 2]
+            } else {
+                vec![2, 3, 4, 5]
+            };
+            let mut all: Vec<_> = things.into_iter().map(|one| (Some(one), middle)).collect();
+            all.insert(1, (None, middle));
+            all
+        }
+        fn met(&self) -> Vec<i64> {
+            self.0.borrow().clone()
+        }
+        fn breaks(&self, thing: i64, _: Point, _: Point) {
+            self.0.borrow_mut().push(thing);
+        }
+    }
+
+    #[test]
+    fn a_blow_breaks_each_thing_once_and_no_more_than_four() {
+        let crates = Crates(Default::default());
+        smash(&crates, 0, 0.0);
+        assert_eq!(crates.met(), [1, 2, 3, 4]);
+        let crates = Crates(Default::default());
+        smash(&crates, NEITHER, 0.0);
+        assert!(crates.met().is_empty());
+    }
 
     #[test]
     fn both_begin_on_the_line() {
