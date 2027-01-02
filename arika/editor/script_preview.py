@@ -132,7 +132,14 @@ def show_script(parent, path, data):
         editor = W.QDialog(dialog)
         editor.setWindowTitle('Edit literals: program %d' % index)
         form = W.QVBoxLayout(editor)
-        form.addWidget(W.QLabel('Fixed-size edits only. Argument context is syntactic, not a runtime type check.'))
+        form.addWidget(W.QLabel('Fixed-size by default. Argument context is syntactic, not a runtime type check.'))
+        resize_strings = W.QCheckBox('Experimental: allow CP932 string resizing')
+        forward_refs = W.QCheckBox('Experimental: relocate command 12-14 forward references')
+        forward_refs.setEnabled(False)
+        resize_strings.toggled.connect(forward_refs.setEnabled)
+        form.addWidget(resize_strings)
+        form.addWidget(forward_refs)
+        form.addWidget(W.QLabel('Unsupported command payloads and unknown tokens block resizing.'))
         choices = W.QComboBox(editor)
         for row in rows:
             context = row['argument']
@@ -146,6 +153,16 @@ def show_script(parent, path, data):
         status = W.QLabel('No staged edits.')
         form.addWidget(status)
         staged = {}
+        def build(proposal):
+            if not resize_strings.isChecked():
+                return scripts.apply_literal_edits(data, proposal)
+            # Apply fixed-width floats first; original string offsets remain valid.
+            kinds = {(index, row['offset']): row['kind'] for row in rows}
+            floats = {key: val for key, val in proposal.items() if kinds[key] == 'float32'}
+            strings = {key: val for key, val in proposal.items() if kinds[key] == 'CP932'}
+            base = scripts.apply_literal_edits(data, floats)
+            return scripts.apply_relocated_string_edits(
+                base, strings, allow_forward_references=forward_refs.isChecked())
         def refresh(i):
             row = rows[i]
             value.setText(staged.get((index, row['offset']), row['value']))
@@ -159,10 +176,11 @@ def show_script(parent, path, data):
                 proposal.pop(key, None)
             else:
                 proposal[key] = value.text()
-            scripts.apply_literal_edits(data, proposal)
+            candidate = build(proposal)
             staged.clear()
             staged.update(proposal)
-            status.setText('%d staged edits. Only staged changes are exported.' % len(staged))
+            status.setText('%d staged edits | size change %+d bytes. Export revalidates.' %
+                           (len(staged), len(candidate) - len(data)))
         def run(fn):
             try:
                 fn()
@@ -172,12 +190,12 @@ def show_script(parent, path, data):
         form.addLayout(controls)
         for title, fn in (
                 ('Stage value', stage),
-                ('Export staged SPT', lambda: save(scripts.apply_literal_edits(data, staged), '.edited.spt')),
+                ('Export staged SPT', lambda: save(build(staged), '.edited.spt')),
                 ('Close', editor.accept)):
             control = W.QPushButton(title)
             controls.addWidget(control)
             control.clicked.connect(lambda checked=False, fn=fn: run(fn))
-        editor.resize(710, 200)
+        editor.resize(710, 300)
         editor.exec()
     button('Edit literals...', lambda: guarded(edit_literals))
     button('Close', dialog.accept)
