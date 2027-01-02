@@ -4,12 +4,11 @@ Their scripts (`scene_script.py`) move a camera of their own, fade the
 picture and hide fighters. The times are those of the apps 19 and 18 of the
 EU beta (0x3F8D00, 0x3E42D0), and of the one after a match (0x3E5160).
 """
-import math
 import random
 
-import numpy as np
-
 from arika.boot.native_loading import SKIP, c_letters
+from arika.rules import (  # noqa: F401 (c_glide, c_curve for the tests)
+    c_curve, c_glide, c_scene_camera_rules, c_veil)
 from arika.fight.scene_script import c_machine, c_program, scripts
 from arika.fight.speech import c_speech
 from arika.fight.tremble import c_trembles
@@ -48,158 +47,20 @@ def winner_script(number):
     return 'spt/fgt/win%02d.spt' % number
 
 
-class c_veil:
-    """0x2C08A0 with any number of frames; scenes only use black."""
-
-    def __init__(self):
-        self.m_value = self.m_goal = 1.0
-        self.m_step = 0.0
-
-    def start(self, covers, frames):
-        self.m_goal = float(covers)
-        gap = self.m_goal - self.m_value
-        if frames <= 0 or abs(gap) < 1e-5:
-            self.m_value, self.m_step = self.m_goal, 0.0
-        else:
-            self.m_step = gap / int(frames)
-
-    def busy(self):
-        return self.m_step != 0
-
-    def step(self):
-        self.m_value += self.m_step
-        if (self.m_value - self.m_goal) * self.m_step >= -1e-9:
-            self.m_value, self.m_step = self.m_goal, 0.0
-
-
-class c_glide:
-    """A value that goes to another one in equal steps (0x2B0EC0)."""
-
-    def __init__(self, values, waits=False):
-        self.m_values, self.m_steps = list(values), None
-        self.m_goal, self.m_left, self.m_waits = None, 0, waits
-
-    def go(self, goal, frames):
-        frames = int(frames)
-        if frames <= 0:
-            self.m_values, self.m_goal, self.m_steps = list(goal), None, None
-        else:
-            self.m_goal, self.m_left, self.m_steps = list(goal), frames, None
-
-    def step(self):
-        if self.m_goal is not None:
-            self.m_steps = [(goal - value) / self.m_left for goal, value in (
-                zip(self.m_goal, self.m_values))]
-            self.m_goal = None
-            if self.m_waits:            # roll and angle begin a frame later
-                return
-        if self.m_steps is not None:
-            self.m_left -= 1
-            if self.m_left < 0:
-                self.m_steps = None
-            else:
-                self.m_values = [value + step for value, step in zip(
-                    self.m_values, self.m_steps)]
-
-
-class c_curve:
-    """0x30B3D0, 0x30B790: Bezier pieces through points at some times."""
-
-    def __init__(self, points, times):
-        """At least three points; their neighbours make the handles."""
-        if len(points) < 3:
-            raise ValueError('a curve needs three points')
-        self.m_pieces, self.m_times = [], [float(time) for time in times]
-        count = len(points)
-        for index in range(count - 1):
-            one, two = points[index], points[index + 1]
-            if index == 0:
-                first = [(7 * a + 6 * b - c) / 12 for a, b, c in zip(
-                    *points[:3])]
-                second = [2 * a - b for a, b in zip(first, one)]
-            else:
-                first = [2 * a - b for a, b in zip(one, self.m_pieces[-1][2])]
-                second = [(6 * b - a + 7 * c) / 12 for a, b, c in zip(
-                    points[index - 1], one, two)]
-            self.m_pieces.append((one, first, second, two))
-
-    def at(self, time):
-        times = [int(one) for one in self.m_times]
-        if time <= times[0]:
-            return list(self.m_pieces[0][0])
-        if time >= times[-1]:
-            return list(self.m_pieces[-1][3])
-        index = max(place for place in range(len(self.m_pieces))
-                    if times[place] <= time)
-        start, end = times[index:index + 2]
-        t = (time - start) / (end - start)
-        s = 1 - t
-        return [s * s * s * a + 3 * s * s * t * b + 3 * s * t * t * c + (
-            t * t * t * d) for a, b, c, d in zip(*self.m_pieces[index])]
-
-
-class c_scene_camera:
-    """0x2B0E20: eye, target, roll and angle, each on its own way."""
+class c_scene_camera(c_scene_camera_rules):
+    """0x2B0E20: eye, target, roll and angle, each on its own way, as
+    `arika_rules::scene_camera` moves them, and trembling."""
 
     def __init__(self, camera):
-        eye, target, roll, view = camera
-        self.m_eye, self.m_target = c_glide(eye), c_glide(target)
-        self.m_roll = c_glide([math.radians(roll)], True)
-        self.m_view = c_glide([view], True)
-        # Curves by what they move: the curve, its age and a way to the world.
-        self.m_curves, self.m_trembles = {}, c_trembles()
-
-    def go(self, what, goal, frames):
-        """A new goal; one that is reached at once also ends a curve."""
-        if what == 'view':
-            goal = [max(1.0, min(180.0, goal[0]))]
-        glide = self._glide(what)
-        glide.go(goal, frames)
-        if what in ('eye', 'target'):
-            self.m_curves.pop(what, None)
-
-    def _glide(self, what):
-        return {'eye': self.m_eye, 'target': self.m_target,
-                'roll': self.m_roll, 'view': self.m_view}[what]
-
-    def follow(self, what, points, times, place=None):
-        """`what` is eye, target or lens: roll and angle."""
-        self.m_curves[what] = [c_curve(points, times), 0, place]
+        self.rules(camera)
+        self.m_trembles = c_trembles()
 
     def step(self):
-        for what in ('eye', 'target'):
-            if not self._along(what):
-                self._glide(what).step()
-        self.m_roll.step()
-        self.m_view.step()
-        self._along('lens')
+        c_scene_camera_rules.step(self)
         self.m_trembles.step()
-
-    def _along(self, what):
-        if what not in self.m_curves:
-            return False
-        entry = self.m_curves[what]
-        curve, _age, place = entry
-        entry[1] += 1
-        if curve.m_times[-1] <= entry[1]:
-            del self.m_curves[what]
-            return True
-        point = curve.at(entry[1])
-        if what == 'lens':
-            self.m_roll.m_values = [point[0]]
-            self.m_view.m_values = [max(1.0, min(180.0, point[1]))]
-        else:
-            self._glide(what).m_values = place(point) if place else point
-        return True
 
     def camera(self):
         return self.m_trembles.shaken(self.steady())
-
-    def steady(self):
-        """Without the trembling."""
-        return (tuple(self.m_eye.m_values), tuple(self.m_target.m_values),
-                math.degrees(self.m_roll.m_values[0]),
-                self.m_view.m_values[0])
 
 
 class c_scene:
@@ -266,32 +127,23 @@ class c_scene:
                 name[0] in 'ME') else int(name[0]) - 1]
 
     def _place(self, name):
-        """0x2E0BD0: what turns a point beside somebody into the world."""
+        """0x2E0BD0: what turns a point beside somebody into the world, as
+        it is now."""
         if name == 'W':
-            return list
+            return ('W',)
         if name == 'C':                             # in its own axes
-            eye, target = (np.array(glide.m_values, float) for glide in (
-                self.m_camera.m_eye, self.m_camera.m_target))
-            back = (eye - target) / np.linalg.norm(eye - target)
-            right = np.cross((0.0, 1.0, 0.0), back)
-            right /= np.linalg.norm(right)
-            up, roll = np.cross(back, right), self.m_camera.m_roll.m_values[0]
-            c, s = math.cos(roll), math.sin(roll)
-            axes = np.array([c * right + s * up, c * up - s * right, back])
-            return lambda point: list(eye + np.array(point) @ axes)
+            return self.m_camera.axes()
         fighter = self._fighter(name)
-        x, y, z = (fighter.m_position if name.endswith('F')
-                   else self.m_head(fighter))
-        c, s = math.cos(fighter.m_angle), math.sin(fighter.m_angle)
-        return lambda point: [
-            x + point[0] * c + point[2] * s, y + point[1],
-            z + point[2] * c - point[0] * s]
+        return 'F', tuple(fighter.m_position if name.endswith('F')
+                          else self.m_head(fighter)), fighter.m_angle
 
     def _eye(self, who, x, y, z, frames):
-        self.m_camera.go('eye', self._place(who)((x, y, z)), frames)
+        self.m_camera.go('eye', self.m_camera.place(
+            self._place(who), (x, y, z)), frames)
 
     def _target(self, who, x, y, z, frames):
-        self.m_camera.go('target', self._place(who)((x, y, z)), frames)
+        self.m_camera.go('target', self.m_camera.place(
+            self._place(who), (x, y, z)), frames)
 
     def _curve(self, what, who):
         self.m_points[what] = [], who and self._place(who)
@@ -306,7 +158,8 @@ class c_scene:
 
     def _carry(self, who, beside, x, y, z, frames):
         """0x2E1240: fighter 3 flies away after its victory."""
-        fighter, goal = self._fighter(who), self._place(beside)((x, y, z))
+        fighter = self._fighter(who)
+        goal = self.m_camera.place(self._place(beside), (x, y, z))
         count = int(frames)
         self.m_carried.append([fighter, count, [
             (to - at) / (count or 1) for to, at in zip(
