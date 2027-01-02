@@ -119,12 +119,18 @@
     {
       "command_id": 18,
       "constructor": 3098640,
-      "registration_call": 3121520
+      "registration_call": 3121520,
+      "method_table_candidate": 5165664,
+      "handler_candidate": 3098832,
+      "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified."
     },
     {
       "command_id": 19,
       "constructor": 3098848,
-      "registration_call": 3121572
+      "registration_call": 3121572,
+      "method_table_candidate": 5165632,
+      "handler_candidate": 3099040,
+      "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified."
     },
     {
       "command_id": 20,
@@ -144,7 +150,10 @@
     {
       "command_id": 23,
       "constructor": 3115984,
-      "registration_call": 3121780
+      "registration_call": 3121780,
+      "method_table_candidate": 5167680,
+      "handler_candidate": 3116144,
+      "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified."
     },
     {
       "command_id": 24,
@@ -154,12 +163,18 @@
     {
       "command_id": 25,
       "constructor": 3099056,
-      "registration_call": 3121884
+      "registration_call": 3121884,
+      "method_table_candidate": 5166400,
+      "handler_candidate": 3099216,
+      "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified."
     },
     {
       "command_id": 26,
       "constructor": 3099312,
-      "registration_call": 3121936
+      "registration_call": 3121936,
+      "method_table_candidate": 5166368,
+      "handler_candidate": 3099616,
+      "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified."
     },
     {
       "command_id": 27,
