@@ -4,8 +4,8 @@
 use std::cell::Cell;
 
 use arika_rules::bystanders::{
-    Announcer, Body, Chance, Chiaotzu, Flight, Namekian, Oolong, Popo, Satan, Suppaman, Upa, Upas,
-    Walk,
+    Announcer, Body, Bubbles, Chance, Chiaotzu, Flight, Hopping, Matrix, Namekian, Oolong, Popo,
+    Satan, Suppaman, Upa, Upas, Walk,
 };
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -58,6 +58,7 @@ enum Kind {
     Satan(Satan),
     Suppaman(Suppaman),
     Oolong(Oolong),
+    Bubbles(Bubbles),
 }
 
 #[pyclass(module = "arika.rules", name = "c_bystander_rules", subclass)]
@@ -97,6 +98,10 @@ impl PyBystander {
             "oolong" => {
                 let (it, body) = Oolong::new();
                 (Kind::Oolong(it), body)
+            }
+            "bubbles" => {
+                let (it, body) = Bubbles::new();
+                (Kind::Bubbles(it), body)
             }
             "satan" => {
                 let (it, body) = Satan::new();
@@ -174,6 +179,7 @@ impl PyBystander {
             Some(Kind::Chiaotzu(it)) => it.step(&mut self.body, &places, &mut chance),
             Some(Kind::Satan(it)) => it.step(&mut self.body, &places, &mut chance),
             Some(Kind::Suppaman(it)) => it.step(&mut self.body),
+            Some(Kind::Bubbles(it)) => it.step(&mut self.body, &places, &mut chance),
             Some(Kind::Oolong(it)) => it.step(&mut self.body, &places, &mut chance),
             None => {}
         }
@@ -207,10 +213,27 @@ impl PyBystander {
         self.body.shown
     }
 
-    /// What carries it: nothing.
-    #[getter]
-    fn m_within(&self) -> Option<Py<PyAny>> {
-        None
+    /// What carries Bubbles: the planet, in rows; nothing for the others.
+    fn within(&self) -> Option<Matrix> {
+        match &self.kind {
+            Some(Kind::Bubbles(it)) => Some(it.within),
+            _ => None,
+        }
+    }
+
+    /// `ball`: how far the planet of Bubbles is from where the file puts it.
+    fn carry_rows(&mut self, ball: Matrix) {
+        if let Some(Kind::Bubbles(it)) = &mut self.kind {
+            it.carry(ball);
+        }
+    }
+
+    /// Where Bubbles is in the world.
+    fn place_of(&self) -> Option<[f64; 3]> {
+        match &self.kind {
+            Some(Kind::Bubbles(it)) => Some(it.place(&self.body)),
+            _ => None,
+        }
     }
 
     #[getter]
@@ -236,6 +259,12 @@ impl PyBystander {
                 Flight::Poses => "poses",
                 Flight::Starts => "starts",
                 Flight::Flies => "flies",
+            }),
+            Some(Kind::Bubbles(it)) => Some(match it.state {
+                Hopping::Sits => "sits",
+                Hopping::Hops => "hops",
+                Hopping::Leaves => "leaves",
+                Hopping::Runs => "runs",
             }),
             Some(Kind::Upa(it)) => Some(match it.state {
                 Upas::Watches => "watches",

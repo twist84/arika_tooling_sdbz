@@ -915,6 +915,168 @@ impl Oolong {
     }
 }
 
+/// A 4×4 matrix, in rows.
+pub type Matrix = [[f64; 4]; 4];
+
+pub const EYE: Matrix = [
+    [1.0, 0.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0, 0.0],
+    [0.0, 0.0, 1.0, 0.0],
+    [0.0, 0.0, 0.0, 1.0],
+];
+
+/// Multiplied in plain order, to within a little of what numpy gives.
+fn times(a: &Matrix, b: &Matrix) -> Matrix {
+    std::array::from_fn(|row| {
+        std::array::from_fn(|column| (0..4).fold(0.0, |sum, at| sum + a[row][at] * b[at][column]))
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hopping {
+    Sits,
+    Hops,
+    Leaves,
+    Runs,
+}
+
+/// 0x2AB230, 0x2AB4D0: Bubbles, the monkey on the small planet of stage 12.
+/// He hops as soon as the fighters are in the air, and runs around the planet
+/// from who comes near.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bubbles {
+    pub state: Hopping,
+    pub time: f64,
+    pub left: f64,
+    /// How far around the planet he is.
+    pub angle: f64,
+    pub way: i64,
+    pub wary: bool,
+    /// How far the planet is from where the file puts it, and what carries
+    /// him.
+    pub ball: Matrix,
+    pub within: Matrix,
+}
+
+impl Bubbles {
+    /// Of the planet.
+    const DEEP: f64 = 150.0;
+    pub const TOP: f64 = 150.0;
+    const HOPS: &str = "msgmk4100";
+    const LEAVES: &str = "msgmk4101";
+    const RUNS: &str = "msgmk4102";
+    const BEAT: f64 = 1.07;
+    const WAITS: f64 = 0.23;
+    const LIFTS: f64 = 7.0;
+    /// Squares of how far.
+    const AWAY: f64 = 1000.0;
+    const CLOSE: f64 = 512.0;
+    const SLOW: f64 = 0.1 * std::f64::consts::PI / 180.0;
+    const FAST: f64 = 0.3 * std::f64::consts::PI / 180.0;
+
+    pub fn new() -> (Self, Body) {
+        let mut it = Bubbles {
+            state: Hopping::Sits,
+            time: 0.0,
+            left: 0.0,
+            angle: 0.0,
+            way: 1,
+            wary: false,
+            ball: EYE,
+            within: EYE,
+        };
+        it.carry(EYE);
+        (it, Body::new([0.0, Self::TOP, 0.0], Self::HOPS))
+    }
+
+    /// The planet turns him about its middle.
+    pub fn carry(&mut self, ball: Matrix) {
+        self.ball = ball;
+        let (sine, cosine) = self.angle.sin_cos();
+        let mut middle = EYE;
+        middle[1][3] = -Self::DEEP;
+        let mut turn = EYE;
+        (turn[0][0], turn[0][1], turn[1][0], turn[1][1]) = (cosine, -sine, sine, cosine);
+        let mut back = EYE;
+        back[1][3] = Self::DEEP;
+        self.within = times(&times(&times(&ball, &middle), &turn), &back);
+    }
+
+    /// Where he is in the world.
+    pub fn place(&self, body: &Body) -> [f64; 3] {
+        let [x, y, z] = body.position;
+        std::array::from_fn(|row| {
+            let line = self.within[row];
+            line[0] * x + line[1] * y + line[2] * z + line[3]
+        })
+    }
+
+    pub fn step<C: Chance>(&mut self, body: &mut Body, places: &[[f64; 3]], chance: &mut C) {
+        body.tick();
+        let here = self.place(body);
+        let near = places
+            .iter()
+            .map(|one| (0..3).fold(0.0, |sum, at| sum + (one[at] - here[at]).powi(2)))
+            .fold(f64::INFINITY, f64::min);
+        self.left -= 1.0 / SECOND;
+        match self.state {
+            Hopping::Sits => {
+                let high = (places[0][1] + places[1][1]) / 2.0;
+                if (high - Self::TOP).abs() > 0.1 {
+                    (self.state, self.time, self.wary) = (Hopping::Hops, 0.0, false);
+                    body.play(Self::HOPS);
+                }
+            }
+            Hopping::Hops => self.hops(body, near, places, here, chance),
+            Hopping::Leaves | Hopping::Runs => {
+                let leaves = self.state == Hopping::Leaves;
+                self.angle += self.way as f64 * if leaves { Self::SLOW } else { Self::FAST };
+                if leaves && near < Self::CLOSE {
+                    (self.state, self.left) = (Hopping::Runs, 1.0);
+                    body.play(Self::RUNS);
+                } else if near > Self::AWAY && self.left < 0.0 {
+                    self.state = Hopping::Sits;
+                }
+            }
+        }
+        self.carry(self.ball);
+    }
+
+    fn hops<C: Chance>(
+        &mut self,
+        body: &mut Body,
+        near: f64,
+        places: &[[f64; 3]],
+        here: [f64; 3],
+        chance: &mut C,
+    ) {
+        self.time += 1.0 / SECOND;
+        if self.time > Self::BEAT {
+            self.time = 0.0;
+        }
+        let late = (self.time - Self::WAITS) / (Self::BEAT - Self::WAITS);
+        body.position = [
+            0.0,
+            Self::TOP + Self::LIFTS * (std::f64::consts::PI * late.max(0.0)).sin(),
+            0.0,
+        ];
+        // He sees the fighters from where the planet has turned him to.
+        let way: [f64; 3] =
+            std::array::from_fn(|at| (places[0][at] + places[1][at]) / 2.0 - here[at]);
+        let seen =
+            |column: usize| (0..3).fold(0.0, |sum, row| sum + self.within[row][column] * way[row]);
+        body.rotation = facing(seen(0), seen(2));
+        self.wary = self.wary || near < Self::AWAY;
+        if self.wary && self.time < Self::WAITS {
+            (self.state, self.left) = (Hopping::Leaves, 1.0);
+            body.position = [0.0, Self::TOP, 0.0];
+            self.way = [-1, 1][chance.choose(2)];
+            body.rotation = facing(-self.way as f64, 0.0);
+            body.play(Self::LEAVES);
+        }
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -1001,6 +1163,18 @@ pub(crate) mod tests {
         }
         assert_eq!(body.motion, "msgmk3507");
         assert!(body.position[0] > Oolong::PLACE[0]);
+    }
+
+    #[test]
+    fn bubbles_hops_then_runs_around_his_planet() {
+        let (mut one, mut body) = Bubbles::new();
+        let fighters = [[-15.0, 152.0, 0.0], [15.0, 152.0, 0.0]];
+        for _ in 0..600 {
+            one.carry(EYE);
+            one.step(&mut body, &fighters, &mut Same(0.5));
+        }
+        assert_ne!(one.state, Hopping::Sits);
+        assert!(one.angle.abs() > 0.1);
     }
 
     #[test]

@@ -4,75 +4,18 @@ They have models of their own, `stg/sgmk..`, next to those of the stages. Some
 wait until a thing of the stage breaks. What some of them do is in
 `arika_rules::bystanders`. See `research/NATIVE_BYSTANDERS.md`.
 """
-import math
 import random
 
 import numpy as np
 
-from arika.formats.models import local_matrix
 from arika.rules import BYSTANDERS, c_bystander_rules
-
-SECOND = 60.0                           # frames
-TURNS = 0.1                             # of the rest of a turn, in a frame
-FADES, PULL = 0.05, 0.25                # in a frame
-STILL = 0.0, 0.0, 0.0, 1.0
-
-
-def facing(x, z):
-    """The rotation of somebody who looks that way."""
-    half = math.atan2(x, z) / 2
-    return 0.0, math.sin(half), 0.0, math.cos(half)
 
 
 class c_looks:
     """What is drawn of one."""
     FILE, AREA = None, 0                # of the stage, when it has two
     SUFFIX, SIZE = '', 1.0               # another model with the same motions
-
-
-class c_bystander(c_looks):
-    """Where one is, which motion it makes, and for how long already."""
-    LASTS = 2.0, 2.0                    # seconds, and how many more at most
-
-    def __init__(self, place, motion, chooser):
-        self.m_chooser = chooser
-        self.m_position, self.m_rotation = place, STILL
-        self.m_motion, self.m_seconds = motion, 0.0
-        self.m_shown, self.m_within = 1.0, None     # what carries it
-
-    def _how_long(self):
-        """How long it goes on with something."""
-        least, more = self.LASTS
-        return least + more * self.m_chooser.random()
-
-    def broke(self, name):
-        """A thing of the stage broke: the name of its whole half."""
-
-    def _near(self, places, far):
-        x, _y, z = self.m_position
-        return any(math.hypot(one[0] - x, one[2] - z) <= far
-                   for one in places)
-
-    def _turn(self, wanted):
-        """A tenth of what is left of the way to another rotation."""
-        now = self.m_rotation
-        if sum(a * b for a, b in zip(now, wanted)) < 0:     # the short way
-            wanted = tuple(-part for part in wanted)
-        turned = [(1 - TURNS) * a + TURNS * b for a, b in zip(now, wanted)]
-        length = math.sqrt(sum(part * part for part in turned))
-        self.m_rotation = tuple(part / length for part in turned)
-
-    def _play(self, motion):
-        self.m_motion, self.m_seconds = motion, 0.0
-
-    def step(self, places):
-        """`places` are those of the fighters."""
-        self.m_seconds += 1 / SECOND
-
-    def _sight(self, places):
-        """The rotation with which it looks between the fighters."""
-        x, _y, z = ((a + b) / 2 for a, b in zip(*places))
-        return facing(x - self.m_position[0], z - self.m_position[2])
+    m_within = None                     # what carries it
 
 
 class c_satan(c_bystander_rules, c_looks):
@@ -145,82 +88,28 @@ class c_upa(c_bystander_rules, c_looks):
         self.rules('upa', chooser)
 
 
-class c_bubbles(c_bystander):
+class c_bubbles(c_bystander_rules, c_looks):
     """0x2AB230, 0x2AB4D0: the monkey on the small planet of stage 12.
 
     He hops as soon as the fighters are in the air, and runs around the
     planet from who comes near.
     """
-    FILE, DEEP, TOP = 'stg/sgmk41/sgmk41', 150.0, 150.0     # of the planet
-    HOPS, LEAVES, RUNS = 'msgmk4100', 'msgmk4101', 'msgmk4102'
-    BEAT, WAITS, LIFTS = 1.07, 0.23, 7.0
-    AWAY, CLOSE = 1000.0, 512.0                 # squares of how far
-    SLOW, FAST = math.radians(0.1), math.radians(0.3)
+    FILE = 'stg/sgmk41/sgmk41'
 
     def __init__(self, chooser=random):
-        super().__init__((0.0, self.TOP, 0.0), self.HOPS, chooser)
-        self.m_state, self.m_time, self.m_left = 'sits', 0.0, 0.0
-        self.m_angle, self.m_way, self.m_wary = 0.0, 1, False
-        self.m_carried = np.eye(4)
-        self.carry(np.eye(4))
+        self.rules('bubbles', chooser)
 
     def carry(self, ball):
         """`ball` is how far the planet is from where the file puts it."""
-        self.m_carried = ball
-        sine, cosine = math.sin(self.m_angle), math.cos(self.m_angle)
-        turn = np.eye(4)
-        turn[:2, :2] = (cosine, -sine), (sine, cosine)
-        middle = np.array(local_matrix(dict(
-            translation=(0.0, -self.DEEP, 0.0), rotation=STILL,
-            scale=(1, 1, 1))), float)
-        self.m_within = ball @ middle @ turn @ np.linalg.inv(middle)
+        self.carry_rows(np.asarray(ball, float).tolist())
+
+    @property
+    def m_within(self):
+        return np.array(self.within())
 
     def place(self):
         """Where he is in the world."""
-        return (self.m_within @ (*self.m_position, 1.0))[:3]
-
-    def step(self, places):
-        super().step(places)
-        here = self.place()
-        near = min(float(np.sum((np.array(one) - here) ** 2))
-                   for one in places)
-        self.m_left -= 1 / SECOND
-        if self.m_state == 'sits':
-            high = sum(one[1] for one in places) / 2
-            if abs(high - self.TOP) > 0.1:
-                self.m_state, self.m_time = 'hops', 0.0
-                self.m_wary = False
-                self._play(self.HOPS)
-        elif self.m_state == 'hops':
-            self._hops(near, places, here)
-        else:
-            self.m_angle += self.m_way * (
-                self.SLOW if self.m_state == 'leaves' else self.FAST)
-            if self.m_state == 'leaves' and near < self.CLOSE:
-                self.m_state, self.m_left = 'runs', 1.0
-                self._play(self.RUNS)
-            elif near > self.AWAY and self.m_left < 0:
-                self.m_state = 'sits'
-        self.carry(self.m_carried)
-
-    def _hops(self, near, places, here):
-        self.m_time += 1 / SECOND
-        if self.m_time > self.BEAT:
-            self.m_time = 0.0
-        late = (self.m_time - self.WAITS) / (self.BEAT - self.WAITS)
-        self.m_position = 0.0, self.TOP + self.LIFTS * math.sin(
-            math.pi * max(0.0, late)), 0.0
-        # He sees the fighters from where the planet has turned him to.
-        x, _y, z = self.m_within[:3, :3].T @ [
-            (a + b) / 2 - c for a, b, c in zip(*places, here)]
-        self.m_rotation = facing(x, z)
-        self.m_wary = self.m_wary or near < self.AWAY
-        if self.m_wary and self.m_time < self.WAITS:
-            self.m_state, self.m_left = 'leaves', 1.0
-            self.m_position = 0.0, self.TOP, 0.0
-            self.m_way = self.m_chooser.choice((-1, 1))
-            self.m_rotation = facing(-self.m_way, 0.0)
-            self._play(self.LEAVES)
+        return np.array(self.place_of())
 
 
 class c_suppaman(c_bystander_rules, c_looks):
