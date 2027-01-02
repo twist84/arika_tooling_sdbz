@@ -2634,30 +2634,10 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
 
     def _preview_script(self,path,data):
         try:
-            doc=arika_spt.parse(data)
+            from arika.editor.script_preview import show_script
+            show_script(self,path,data)
         except Exception as error:
-            self.fail(error);return
-        self.m_preview_stack.setCurrentIndex(0)
-        self.m_preview.clear()
-        lines=['Entry: %s'%path,'Kind: script','Size: %d bytes'%len(data)]
-        lines.append('Programs: %d'%len(doc['programs']))
-        lines.append('')
-        for p in doc['programs'][:16]:
-            lines.append('Program %d: size=%d vars=%d entry_points=%s tokens=%d'%(
-                p['index'],p['size'],p['variable_count'],p['entry_points'],len(p['tokens'])))
-            for tok in p['tokens'][:6]:
-                if tok['type']==0:desc='float 0x%08X'%tok['payload']
-                elif tok['type']==1:desc='string '+repr(tok.get('text',''))
-                elif tok['type']==2:desc='cmd 0x%04X'%(tok.get('command_id',0))
-                elif tok['type']==3:desc='var idx=%d type=%d'%(tok.get('variable_index',0),tok.get('variable_type',0))
-                elif tok['type']==4:desc='sym %r'%tok.get('symbol',None)
-                else:desc='type %d'%tok['type']
-                lines.append('  [0x%04X] type=%d %s'%(tok['offset'],tok['type'],desc))
-            if len(p['tokens'])>6:lines.append('    ... and %d more tokens'%(len(p['tokens'])-6))
-        if len(doc['programs'])>16:lines.append('... and %d more programs'%(len(doc['programs'])-16))
-        self.m_preview.setPlainText('\n'.join(lines))
-        if hasattr(self,'m_preview_dock') and self.m_preview_dock.isHidden():self.m_preview_dock.show()
-        self.statusBar().showMessage('SPT script: %d programs'%len(doc['programs']),0)
+            self.fail(error)
 
     def _preview_facial(self,path,data):
         try:
