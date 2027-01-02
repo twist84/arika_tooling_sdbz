@@ -48,13 +48,13 @@ class ScriptTests(unittest.TestCase):
         pseudo = arika_scripts.decompile(source)['programs'][0]
         self.assertEqual(pseudo['source_layout'], 'lifecycle_struct')
         rendered = '\n'.join(pseudo['lines'])
-        for expected in ('float m_f_1;', 'string m_str_1;', 'type2 m_type2_1;',
-                         'm_str_1 = "var_0_1";', 'm_f_1 = m_f_1 + f_11;', 'var_8_1;'):
+        for expected in ('real m_real_1;', 'string m_string_1;', 'type2 m_type2_1;',
+                         'm_string_1 = "var_0_1";', 'm_real_1 = m_real_1 + real_11;', 'var_8_1;'):
             self.assertIn(expected, rendered)
         diagnostic = '\n'.join(arika_scripts.decompile(
             source, diagnostics=True)['programs'][0]['lines'])
-        self.assertIn('float f_1;', diagnostic)
-        self.assertNotIn('m_f_1', diagnostic)
+        self.assertIn('real real_1;', diagnostic)
+        self.assertNotIn('m_real_1', diagnostic)
         self.assertEqual(arika_scripts.rebuild(arika_scripts.parse(source)), source)
 
     def test_exact_roundtrip_variable_tokens_and_trailer(self):
