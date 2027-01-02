@@ -142,6 +142,30 @@ def show_script(parent, path, data):
         widget.setFont(G.QFontDatabase.systemFont(G.QFontDatabase.SystemFont.FixedFont))
     highlighters = [DecompiledHighlighter(widget.document(), widget.palette())
                     for widget in (code, compare_code)]
+    # Highlight numeric command IDs in both panes. This is an ID match,
+    # not an assertion that repeated occurrences share a bytecode offset.
+    def highlight_command(origin, target, pattern, target_pattern):
+        match = re.search(pattern, origin.textCursor().block().text())
+        selections = []
+        if match:
+            cid = match.group(1)
+            block = target.document().firstBlock()
+            while block.isValid():
+                if re.search(target_pattern % re.escape(cid), block.text()):
+                    selection = W.QTextEdit.ExtraSelection()
+                    selection.cursor = G.QTextCursor(block)
+                    selection.format.setBackground(target.palette().highlight())
+                    selection.format.setForeground(target.palette().highlightedText())
+                    selection.format.setProperty(G.QTextFormat.Property.FullWidthSelection, True)
+                    selections.append(selection)
+                block = block.next()
+        target.setExtraSelections(selections)
+
+    compare_code.cursorPositionChanged.connect(lambda: highlight_command(
+        compare_code, compare_raw, r'\bcommand_(\d+)\b', r'\bCOMMAND %s\b'))
+    compare_raw.cursorPositionChanged.connect(lambda: highlight_command(
+        compare_raw, compare_code, r'\bCOMMAND (\d+)\b', r'\bcommand_%s\b'))
+    comparison.setToolTip('Matching command IDs are highlighted; repeated occurrences may all match.')
     comparison.addWidget(compare_code)
     comparison.addWidget(compare_raw)
     comparison.setSizes([600, 600])
