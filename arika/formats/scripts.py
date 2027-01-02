@@ -166,6 +166,60 @@ def decompile(data, command_names=None):
     return result
 
 
+def export_source(data):
+    """Export lossless token assembly, independent of heuristic pseudocode."""
+    doc = parse(data)
+    lines = ['SPT1']
+    for p in doc['programs']:
+        lines.append('program ' + ' '.join(str(v) for v in
+                     [p['reserved'], p['variable_count'], *p['entry_points']]))
+        for t in p['tokens']:
+            raw = t.get('string_bytes_hex', t.get('extra_hex', ''))
+            lines.append('token %d %08x %s' % (t['type'], t['payload'], raw or '-'))
+        lines.append('end')
+    lines.append('trailer ' + (doc['trailing_hex'] or '-'))
+    return '\n'.join(lines) + '\n'
+
+
+def compile_source(source):
+    """Compile explicit token assembly; entry and branch offsets are literal."""
+    lines = [line.split() for line in source.splitlines() if line.strip()]
+    require(bool(lines) and lines[0] == ['SPT1'], 'expected SPT1 header')
+    bodies, header, code, trailer = [], None, None, None
+    for fields in lines[1:]:
+        op = fields[0]
+        require(trailer is None, 'content after trailer')
+        if op == 'program':
+            require(header is None and len(fields) == 7, 'invalid program header')
+            header = [int(v, 10) for v in fields[1:]]
+            require(all(0 <= v <= 0xffffffff for v in header), 'header out of range')
+            code = bytearray()
+        elif op == 'token':
+            require(header is not None and len(fields) == 4, 'invalid token line')
+            kind, value = int(fields[1]), int(fields[2], 16)
+            require(0 <= kind < 6 and 0 <= value <= 0xffffffff, 'invalid token value')
+            raw = b'' if fields[3] == '-' else bytes.fromhex(fields[3])
+            expected = value + 1 if kind == 1 else value >> 16 if kind == 2 else 0
+            require(len(raw) == expected, 'token payload length mismatch')
+            require(kind != 1 or raw[-1] == 0, 'unterminated string')
+            code.extend(struct.pack('<BI', kind, value) + raw)
+        elif op == 'end':
+            require(header is not None and len(fields) == 1, 'unexpected end')
+            bodies.append(struct.pack('<7I', *header[:2], len(code), *header[2:]) + code)
+            header = None
+        elif op == 'trailer':
+            require(header is None and len(fields) == 2, 'invalid trailer')
+            trailer = b'' if fields[1] == '-' else bytes.fromhex(fields[1])
+        else:
+            raise ValueError('unknown source directive: ' + op)
+    require(header is None and trailer is not None and 0 < len(bodies) <= 1024,
+            'incomplete SPT source')
+    result = struct.pack('<I', len(bodies)) + b''.join(
+        struct.pack('<I', len(body)) for body in bodies) + b''.join(bodies) + trailer
+    parse(result)
+    return result
+
+
 def rebuild(document):
     require(document.get('format')=='ARIKA_SPT','expected ARIKA_SPT document')
     bodies=[]
