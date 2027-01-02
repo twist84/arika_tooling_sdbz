@@ -57,3 +57,11 @@ Re-read 128 bytes at each consumer address from the five SHA-256-matched ELF inp
 Read 64 words at each of the five downstream targets using SHA-256 matched ELF PT_LOAD mappings. All 58 non-address words match exactly across the five builds; the remaining six word positions contain relocated calls or global address materialization (indices 17,18,19,21,23,28, zero-based).
 
 EU retail 0x30C830: SLTI checks t1 < 3; the normal path computes (count-1)*80 bytes for an allocation call and stores count-1 at destination+4. Input arrays a2, a3, t0 supply three float components at offsets 0/4/8 of the first vector and 0x30/34/38 of the next vector; fourth components are 1.0. Array a1 supplies floats converted with CVT.W.S and MFC1 to integer words at record offsets 0x40 and 0x44. This supports a timed vector sequence candidate, but time units and interpolation algorithm are not established. Raw 256-byte windows and hashes retained locally in spt_sequence_native_words; SQLite quick_check returned ok.
+
+## Cubic sequence evaluator
+
+Independent local ELF PT_LOAD reads verified the previous 256-byte builder windows and extracted 0x3BC bytes of each builder plus 0x1DC bytes of the adjacent evaluator (builder+0x3C0). Evaluator addresses: EU retail 0x30CBF0, EU beta 0x30B790, Japan 0x30D2E0, US 0x30C780, arcade 0x2CE340. All five evaluator windows have SHA-256 b60ae56209a63cab94872ec94926f16fa5dddd40de123edf1cfd64c7b890e0c6.
+
+EU retail disassembly: 0x30CC10–0x30CC50 selects a segment using integer start/end times at +0x40/+0x44. At 0x30CCD4–0x30CD90 it computes t=(time-start)/(end-start), then weights (1-t)^3, 3(1-t)^2*t, 3(1-t)*t^2, t^3 and combines four XYZ vectors at +0x00/+0x10/+0x20/+0x30 using EE COP1 accumulator instructions. Endpoint paths at 0x30CC94 and 0x30CD94 return first/last positions. Record stride 0x50. Builder calculates interior control points using constants 2, 6, 7, 12; full control-point recurrence and time units still require verification. LLVM objdump does not decode all R5900-specific instructions; the cubic interpretation uses raw COP1 function codes as well as decoded instructions. Camera ownership and script operand order remain provisional.
+
+Local table spt_sequence_evaluator_words retains both windows and source hashes for five builds; SQLite quick_check returned ok. No executable bytes are committed here.
