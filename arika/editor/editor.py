@@ -1187,7 +1187,7 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         self.m_virtual=False;self.m_virtual_files={};self.m_modified_files=set();self.m_loaded_models=set()
         self.m_font_font=None;self.m_font_data=None
         self.start_stage_state();self.start_animations()
-        self.setWindowTitle('Arika Editor');self.resize(1400,900);self.m_view=c_viewport();self.m_view.selection_requested.connect(self.select_view);self.m_view.selection_all.connect(self.select_all);self.m_view.delete_requested.connect(self.delete_selected);self.m_view.transform_changed.connect(self.sync_selection);self.m_view.gizmo_mode_requested.connect(self.set_gizmo_mode)
+        self.setWindowTitle('Arika Editor');self.resize(1400,900);self.m_view=c_viewport();self.m_view.selection_requested.connect(self.select_view);self.m_view.selection_all.connect(self.select_all);self.m_view.delete_requested.connect(self.delete_selected);self.m_view.transform_changed.connect(self.sync_selection);self.m_view.transform_changed.connect(self.sync_stage_overrides);self.m_view.gizmo_mode_requested.connect(self.set_gizmo_mode)
         self.m_views=W.QStackedWidget();self.m_views.addWidget(self.m_view);self.m_material_view=c_viewport();self.m_material_view.m_show_gizmo=False;self.m_material_view.m_options.update(grid=False,axes=False);self.m_views.addWidget(self.m_material_view)
         texture_panel=W.QWidget();texture_layout=W.QVBoxLayout(texture_panel);self.m_texture_info=W.QLabel('Choose a texture');texture_layout.addWidget(self.m_texture_info);self.m_texture_view=c_texture_view();texture_layout.addWidget(self.m_texture_view);self.m_views.addWidget(texture_panel)
         menu_panel=W.QWidget();menu_layout=W.QVBoxLayout(menu_panel);menu_layout.setContentsMargins(0,0,0,0);self.m_menu_info=W.QLabel('Game screens — EU beta',menu_panel);self.m_menu_info.hide()
@@ -1269,7 +1269,7 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
             flow_notice.setWordWrap(True)
             menu_layout.insertWidget(0,flow_notice)
         fit_shown_tab(self.m_menu_tabs)
-        self.m_object_view=c_viewport();self.m_object_view.m_isolated=set();self.m_object_view.selection_requested.connect(self.select_view);self.m_object_view.selection_all.connect(self.select_all);self.m_object_view.delete_requested.connect(self.delete_selected);self.m_object_view.transform_changed.connect(self.sync_selection);self.m_object_view.gizmo_mode_requested.connect(self.set_gizmo_mode);self.m_views.addWidget(self.m_object_view)
+        self.m_object_view=c_viewport();self.m_object_view.m_isolated=set();self.m_object_view.selection_requested.connect(self.select_view);self.m_object_view.selection_all.connect(self.select_all);self.m_object_view.delete_requested.connect(self.delete_selected);self.m_object_view.transform_changed.connect(self.sync_selection);self.m_object_view.transform_changed.connect(self.sync_stage_overrides);self.m_object_view.gizmo_mode_requested.connect(self.set_gizmo_mode);self.m_views.addWidget(self.m_object_view)
         self.m_object_view.m_options['highlight']=False         # it would only discolour what one looks at
         self.m_views.addWidget(scrolling(menu_panel))
         audio_panel=W.QWidget();al=W.QVBoxLayout(audio_panel);al.setContentsMargins(8,8,8,8);al.setSpacing(6)
@@ -1730,6 +1730,86 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
     def workspace(self,index):
         self.m_view_mode.setCurrentIndex(index)
         self.m_properties_tabs.setCurrentIndex(1 if index==1 else 0)
+        if index == 4:  # Game workspace
+            self.sync_stage_overrides()
+
+
+    def sync_stage_overrides(self):
+        """Push the latest edited stage bytes into the Game tab loader (overrides).
+
+        Matches the flow: Stage editor -> Stage overrides (latest revision) ->
+        Game stage loader, with original archive data as unmodified fallback.
+        Only the STG that belongs to the open project is overridden; other
+        stages keep the bytes from INFO.DAT / GAME.DAT.
+        """
+        project = getattr(self, 'm_project', None)
+        stage = getattr(project, 'm_stage', None) if project else None
+        files = getattr(self, 'm_virtual_files', None) or {}
+        if stage is None or not files or not getattr(stage, 'm_data', None):
+            return
+        path = getattr(stage, 'm_path', None)
+        data = stage.m_data
+        key = self._stage_archive_key(path, files)
+        if key is None:
+            return
+        if files.get(key) == data:
+            return  # already current
+        files[key] = data
+        self.m_modified_files.add(key)
+        # Keep the fight / menu loader in sync without a full archive reload.
+        menu = getattr(self, 'm_menu_view', None)
+        fight = getattr(menu, 'm_fight', None) if menu is not None else None
+        if fight is not None and getattr(fight, 'm_files', None) is not None:
+            fight.m_files[key] = data
+        # Prefer the edited stage in the Game tab stage combo when possible.
+        try:
+            from arika.stage.native_stage_break_effects import stage_number
+            number = stage_number(path)
+            if number is not None and hasattr(menu, 'm_stage_combo'):
+                combo = menu.m_stage_combo
+                # stage_number returns the two-digit string e.g. '01'
+                num = int(number)
+                idx = combo.findData(num)
+                if idx >= 0 and combo.currentIndex() != idx:
+                    combo.setCurrentIndex(idx)
+        except Exception:
+            pass
+        try:
+            self.statusBar().showMessage(
+                'Stage override active: %s (Game tab uses edited revision)' % key, 4000)
+        except Exception:
+            pass
+
+    def _stage_archive_key(self, path, files):
+        """Map an open stage path to the corresponding key inside the archive."""
+        if path is None:
+            return None
+        name = Path(path).name.lower()
+        # Direct filename match (virtual or extracted)
+        for key in files:
+            if Path(key).name.lower() == name:
+                return key
+        # Construct conventional archive path stg/sNN/sNNa.stg
+        try:
+            from arika.stage.native_stage_break_effects import stage_number
+            number = stage_number(path)
+        except Exception:
+            number = None
+        if number is None:
+            return None
+        candidates = [
+            'stg/s%s/s%sa.stg' % (number, number),
+            'stg/s%s/s%sb.stg' % (number, number),
+            'stg/s%s/s%s.stg' % (number, number),
+        ]
+        for cand in candidates:
+            if cand in files:
+                return cand
+            # case / separator variants
+            for key in files:
+                if key.replace('\\', '/').lower() == cand:
+                    return key
+        return None
 
     def fail(self,error):W.QMessageBox.critical(self,'Editor error',str(error))
     def discard(self):return not self.m_project or not self.m_project.m_changed or W.QMessageBox.question(self,'Unsaved project','Discard unsaved changes?')==W.QMessageBox.StandardButton.Yes
@@ -3430,7 +3510,7 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
         if path:
             if not path.lower().endswith('.stg'):path += '.stg'
             try:
-                self.m_project.m_stage.save_as(path);self.remember_file(path,'stage');self.statusBar().showMessage('Saved native STG transforms only. Object deletions, characters and materials require project/glTF saving.')
+                self.m_project.m_stage.save_as(path);self.remember_file(path,'stage');self.sync_stage_overrides();self.statusBar().showMessage('Saved native STG transforms only. Object deletions, characters and materials require project/glTF saving.')
             except Exception as e:self.fail(e)
     def export(self):
         if getattr(self,'m_virtual',False):
@@ -3443,6 +3523,7 @@ class c_scene_editor(c_stage_state_tools,c_animation_tools,W.QMainWindow):
     def history(self,redo):
         if self.m_project:
             self.m_project.redo() if redo else self.m_project.undo();self.populate()
+            self.sync_stage_overrides()
     def refresh_texture_browser(self):
         self.m_texture_browser.blockSignals(True);self.m_texture_browser.clear()
         for i,texture in enumerate(self.m_project.m_document.get('textures',[])):
