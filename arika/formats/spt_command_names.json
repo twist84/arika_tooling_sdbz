@@ -5,7 +5,9 @@
     {
       "command_id": 0,
       "constructor": 3114592,
-      "registration_call": 3120584
+      "registration_call": 3120584,
+      "provisional_label": "variable_declaration_candidate",
+      "provisional_evidence": "Existing pseudocode recognizes command followed by variable token; native semantics unverified."
     },
     {
       "command_id": 1,
@@ -15,7 +17,9 @@
     {
       "command_id": 2,
       "constructor": 3118960,
-      "registration_call": 3120688
+      "registration_call": 3120688,
+      "provisional_label": "string_declaration_candidate",
+      "provisional_evidence": "Existing pseudocode recognizes command followed by variable token; string type interpretation provisional."
     },
     {
       "command_id": 3,
@@ -35,17 +39,23 @@
     {
       "command_id": 6,
       "constructor": 3108448,
-      "registration_call": 3120896
+      "registration_call": 3120896,
+      "provisional_label": "assignment_target_marker_6",
+      "provisional_evidence": "Existing pseudocode recognizes colon followed by variable token."
     },
     {
       "command_id": 7,
       "constructor": 3108624,
-      "registration_call": 3120948
+      "registration_call": 3120948,
+      "provisional_label": "assignment_target_marker_7",
+      "provisional_evidence": "Existing pseudocode recognizes colon followed by variable token."
     },
     {
       "command_id": 8,
       "constructor": 3108800,
-      "registration_call": 3121000
+      "registration_call": 3121000,
+      "provisional_label": "assignment_target_marker_8",
+      "provisional_evidence": "Existing pseudocode recognizes colon followed by variable token."
     },
     {
       "command_id": 9,
@@ -65,22 +75,30 @@
     {
       "command_id": 12,
       "constructor": 3112208,
-      "registration_call": 3121208
+      "registration_call": 3121208,
+      "provisional_label": "forward_reference_pair_12",
+      "provisional_evidence": "Observed eight-byte extra; relocation hypothesis requires two forward command boundaries."
     },
     {
       "command_id": 13,
       "constructor": 3112528,
-      "registration_call": 3121260
+      "registration_call": 3121260,
+      "provisional_label": "forward_reference_pair_13",
+      "provisional_evidence": "Observed eight-byte extra; relocation hypothesis requires two forward command boundaries."
     },
     {
       "command_id": 14,
       "constructor": 3112704,
-      "registration_call": 3121312
+      "registration_call": 3121312,
+      "provisional_label": "forward_reference_pair_14",
+      "provisional_evidence": "Observed eight-byte extra; relocation hypothesis requires two forward command boundaries."
     },
     {
       "command_id": 15,
       "constructor": 3113024,
-      "registration_call": 3121364
+      "registration_call": 3121364,
+      "provisional_label": "opaque_control_payload_15",
+      "provisional_evidence": "Observed eight-byte extra; interpretation unresolved."
     },
     {
       "command_id": 16,
