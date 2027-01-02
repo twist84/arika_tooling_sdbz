@@ -182,7 +182,7 @@ def export_source(data):
 
 
 def compile_source(source):
-    """Compile explicit token assembly; entry and branch offsets are literal."""
+    """Compile explicit token assembly; entry offsets may use labels; branch offsets are literal."""
     lines = [line.split() for line in source.splitlines() if line.strip()]
     require(bool(lines) and lines[0] == ['SPT1'], 'expected SPT1 header')
     bodies, header, code, trailer = [], None, None, None
@@ -191,9 +191,15 @@ def compile_source(source):
         require(trailer is None, 'content after trailer')
         if op == 'program':
             require(header is None and len(fields) == 7, 'invalid program header')
-            header = [int(v, 10) for v in fields[1:]]
-            require(all(0 <= v <= 0xffffffff for v in header), 'header out of range')
+            header = [int(v, 10) for v in fields[1:3]] + fields[3:]
+            require(all(0 <= v <= 0xffffffff for v in header[:2]), 'header out of range')
             code = bytearray()
+            labels = {}
+        elif op == 'label':
+            require(header is not None and len(fields) == 2, 'invalid label')
+            name = fields[1]
+            require(name.isidentifier() and name not in labels, 'invalid or duplicate label')
+            labels[name] = len(code)
         elif op == 'token':
             require(header is not None and len(fields) == 4, 'invalid token line')
             kind, value = int(fields[1]), int(fields[2], 16)
@@ -205,7 +211,15 @@ def compile_source(source):
             code.extend(struct.pack('<BI', kind, value) + raw)
         elif op == 'end':
             require(header is not None and len(fields) == 1, 'unexpected end')
-            bodies.append(struct.pack('<7I', *header[:2], len(code), *header[2:]) + code)
+            entries = []
+            for value in header[2:]:
+                if value.startswith('@'):
+                    require(value[1:] in labels, 'undefined entry label: ' + value)
+                    entries.append(labels[value[1:]])
+                else:
+                    entries.append(int(value, 10))
+            require(all(0 <= v <= len(code) for v in entries), 'entry out of range')
+            bodies.append(struct.pack('<7I', *header[:2], len(code), *entries) + code)
             header = None
         elif op == 'trailer':
             require(header is None and len(fields) == 2, 'invalid trailer')
