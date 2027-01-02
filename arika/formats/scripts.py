@@ -235,105 +235,111 @@ def export_source(data, *, symbolic_entries=False, symbolic_branches=False, read
 def compile_source(source, *, allow_forward_references=False):
     """Compile explicit token assembly; entry labels and opt-in forward branch labels are supported."""
     lines = []
-    for line in source.splitlines():
+    for line_number, line in enumerate(source.splitlines(), 1):
         if not line.strip():
             continue
-        fields = line.split(None, 1)
-        op = fields[0]
-        if op in ('float', 'string', 'variable', 'symbol', 'command'):
-            require(len(fields) == 2, 'missing instruction operand')
-            operand = fields[1]
-            raw = b''
-            if op == 'float':
-                number = float(operand)
-                require(math.isfinite(number), 'float must be finite')
-                kind, value = 0, struct.unpack('<I', struct.pack('<f', number))[0]
-            elif op == 'string':
-                value_text = json.loads(operand)
-                require(isinstance(value_text, str) and chr(0) not in value_text,
-                        'expected string without NUL')
-                raw = value_text.encode('cp932') + bytes([0])
-                kind, value = 1, len(raw) - 1
-            elif op == 'variable':
-                parts = operand.split()
-                require(len(parts) == 2, 'expected variable index and type')
-                index, vtype = map(int, parts)
-                require(0 <= index <= 65535 and 0 <= vtype <= 65535,
-                        'variable operand out of range')
-                kind, value = 3, index | (vtype << 16)
-            elif op == 'symbol':
-                spelling = json.loads(operand)
-                require(isinstance(spelling, str), 'expected symbol string')
-                known = {symbol_spelling(v): v for v in
-                         list(range(32, 127)) + [0x213d, 0x3c3d, 0x3d3d, 0x3e3d]}
-                require(spelling in known, 'unknown symbol spelling')
-                kind, value = 4, known[spelling]
-            else:
-                value = int(operand)
-                require(0 <= value <= 65535, 'command ID out of range')
-                kind = 2
-            lines.append(['token', str(kind), '%08x' % value, raw.hex() or '-'])
-        else:
-            lines.append(line.split())
-    require(bool(lines) and lines[0] == ['SPT1'], 'expected SPT1 header')
-    bodies, header, code, trailer = [], None, None, None
-    for fields in lines[1:]:
-        op = fields[0]
-        require(trailer is None, 'content after trailer')
-        if op == 'program':
-            require(header is None and len(fields) == 7, 'invalid program header')
-            header = [int(v, 10) for v in fields[1:3]] + fields[3:]
-            require(all(0 <= v <= 0xffffffff for v in header[:2]), 'header out of range')
-            code = bytearray()
-            labels, fixups, commands = {}, [], set()
-        elif op == 'label':
-            require(header is not None and len(fields) == 2, 'invalid label')
-            name = fields[1]
-            require(name.isidentifier() and name not in labels, 'invalid or duplicate label')
-            labels[name] = len(code)
-        elif op == 'branch':
-            require(allow_forward_references, 'symbolic branches require explicit opt-in')
-            require(header is not None and len(fields) == 4, 'invalid branch line')
-            cid = int(fields[1])
-            require(cid in (12, 13, 14), 'unsupported symbolic branch command')
-            require(all(v.startswith('@') for v in fields[2:]), 'expected branch labels')
-            commands.add(len(code))
-            fixups.append((len(code), fields[2:]))
-            code.extend(struct.pack('<BIII', 2, (8 << 16) | cid, 0, 0))
-        elif op == 'token':
-            require(header is not None and len(fields) == 4, 'invalid token line')
-            kind, value = int(fields[1]), int(fields[2], 16)
-            require(0 <= kind < 6 and 0 <= value <= 0xffffffff, 'invalid token value')
-            raw = b'' if fields[3] == '-' else bytes.fromhex(fields[3])
-            expected = value + 1 if kind == 1 else value >> 16 if kind == 2 else 0
-            require(len(raw) == expected, 'token payload length mismatch')
-            require(kind != 1 or raw[-1] == 0, 'unterminated string')
-            if kind == 2:
-                commands.add(len(code))
-            code.extend(struct.pack('<BI', kind, value) + raw)
-        elif op == 'end':
-            require(header is not None and len(fields) == 1, 'unexpected end')
-            for offset, refs in fixups:
-                require(all(v[1:] in labels for v in refs), 'undefined branch label')
-                targets = [labels[v[1:]] for v in refs]
-                require(all(v > offset and v in commands for v in targets),
-                        'branch target must be a forward command boundary')
-                struct.pack_into('<2I', code, offset + 5, *targets)
-            entries = []
-            for value in header[2:]:
-                if value.startswith('@'):
-                    require(value[1:] in labels, 'undefined entry label: ' + value)
-                    entries.append(labels[value[1:]])
+        try:
+            fields = line.split(None, 1)
+            op = fields[0]
+            if op in ('float', 'string', 'variable', 'symbol', 'command'):
+                require(len(fields) == 2, 'missing instruction operand')
+                operand = fields[1]
+                raw = b''
+                if op == 'float':
+                    number = float(operand)
+                    require(math.isfinite(number), 'float must be finite')
+                    kind, value = 0, struct.unpack('<I', struct.pack('<f', number))[0]
+                elif op == 'string':
+                    value_text = json.loads(operand)
+                    require(isinstance(value_text, str) and chr(0) not in value_text,
+                            'expected string without NUL')
+                    raw = value_text.encode('cp932') + bytes([0])
+                    kind, value = 1, len(raw) - 1
+                elif op == 'variable':
+                    parts = operand.split()
+                    require(len(parts) == 2, 'expected variable index and type')
+                    index, vtype = map(int, parts)
+                    require(0 <= index <= 65535 and 0 <= vtype <= 65535,
+                            'variable operand out of range')
+                    kind, value = 3, index | (vtype << 16)
+                elif op == 'symbol':
+                    spelling = json.loads(operand)
+                    require(isinstance(spelling, str), 'expected symbol string')
+                    known = {symbol_spelling(v): v for v in
+                             list(range(32, 127)) + [0x213d, 0x3c3d, 0x3d3d, 0x3e3d]}
+                    require(spelling in known, 'unknown symbol spelling')
+                    kind, value = 4, known[spelling]
                 else:
-                    entries.append(int(value, 10))
-            require(all(0 <= v <= len(code) for v in entries), 'entry out of range')
-            bodies.append(struct.pack('<7I', *header[:2], len(code), *entries) + code)
-            header = None
-        elif op == 'trailer':
-            require(header is None and len(fields) == 2, 'invalid trailer')
-            trailer = b'' if fields[1] == '-' else bytes.fromhex(fields[1])
-        else:
-            raise ValueError('unknown source directive: ' + op)
+                    value = int(operand)
+                    require(0 <= value <= 65535, 'command ID out of range')
+                    kind = 2
+                lines.append((line_number, ['token', str(kind), '%08x' % value, raw.hex() or '-']))
+            else:
+                lines.append((line_number, line.split()))
+        except (ValueError, OverflowError, struct.error) as error:
+            raise ValueError('line %d: %s' % (line_number, error)) from error
+    require(bool(lines) and lines[0][1] == ['SPT1'], 'expected SPT1 header')
+    bodies, header, code, trailer = [], None, None, None
+    for line_number, fields in lines[1:]:
+        try:
+            op = fields[0]
+            require(trailer is None, 'content after trailer')
+            if op == 'program':
+                require(header is None and len(fields) == 7, 'invalid program header')
+                header = [int(v, 10) for v in fields[1:3]] + fields[3:]
+                require(all(0 <= v <= 0xffffffff for v in header[:2]), 'header out of range')
+                code = bytearray()
+                labels, fixups, commands = {}, [], set()
+            elif op == 'label':
+                require(header is not None and len(fields) == 2, 'invalid label')
+                name = fields[1]
+                require(name.isidentifier() and name not in labels, 'invalid or duplicate label')
+                labels[name] = len(code)
+            elif op == 'branch':
+                require(allow_forward_references, 'symbolic branches require explicit opt-in')
+                require(header is not None and len(fields) == 4, 'invalid branch line')
+                cid = int(fields[1])
+                require(cid in (12, 13, 14), 'unsupported symbolic branch command')
+                require(all(v.startswith('@') for v in fields[2:]), 'expected branch labels')
+                commands.add(len(code))
+                fixups.append((len(code), fields[2:]))
+                code.extend(struct.pack('<BIII', 2, (8 << 16) | cid, 0, 0))
+            elif op == 'token':
+                require(header is not None and len(fields) == 4, 'invalid token line')
+                kind, value = int(fields[1]), int(fields[2], 16)
+                require(0 <= kind < 6 and 0 <= value <= 0xffffffff, 'invalid token value')
+                raw = b'' if fields[3] == '-' else bytes.fromhex(fields[3])
+                expected = value + 1 if kind == 1 else value >> 16 if kind == 2 else 0
+                require(len(raw) == expected, 'token payload length mismatch')
+                require(kind != 1 or raw[-1] == 0, 'unterminated string')
+                if kind == 2:
+                    commands.add(len(code))
+                code.extend(struct.pack('<BI', kind, value) + raw)
+            elif op == 'end':
+                require(header is not None and len(fields) == 1, 'unexpected end')
+                for offset, refs in fixups:
+                    require(all(v[1:] in labels for v in refs), 'undefined branch label')
+                    targets = [labels[v[1:]] for v in refs]
+                    require(all(v > offset and v in commands for v in targets),
+                            'branch target must be a forward command boundary')
+                    struct.pack_into('<2I', code, offset + 5, *targets)
+                entries = []
+                for value in header[2:]:
+                    if value.startswith('@'):
+                        require(value[1:] in labels, 'undefined entry label: ' + value)
+                        entries.append(labels[value[1:]])
+                    else:
+                        entries.append(int(value, 10))
+                require(all(0 <= v <= len(code) for v in entries), 'entry out of range')
+                bodies.append(struct.pack('<7I', *header[:2], len(code), *entries) + code)
+                header = None
+            elif op == 'trailer':
+                require(header is None and len(fields) == 2, 'invalid trailer')
+                trailer = b'' if fields[1] == '-' else bytes.fromhex(fields[1])
+            else:
+                raise ValueError('unknown source directive: ' + op)
+        except (ValueError, OverflowError, struct.error) as error:
+            raise ValueError('line %d: %s' % (line_number, error)) from error
     require(header is None and trailer is not None and 0 < len(bodies) <= 1024,
             'incomplete SPT source')
     result = struct.pack('<I', len(bodies)) + b''.join(
