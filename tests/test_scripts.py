@@ -388,6 +388,32 @@ class RelocationTests(unittest.TestCase):
                     self.assertEqual(after['trailing_hex'], b'tail'.hex())
                     self.assertEqual(arika_scripts.rebuild(after), result)
 
+    def test_relocated_json_matches_literal_api(self):
+        source = self.source()
+        edited = arika_scripts.parse(source)
+        token = edited['programs'][0]['tokens'][1]
+        token['string_bytes_hex'] = ('日本語'.encode('cp932') + bytes(1)).hex()
+        expected = arika_scripts.apply_relocated_string_edits(
+            source, {(0, 13): '日本語'}, allow_forward_references=True)
+        self.assertEqual(arika_scripts.validate_relocated_json(
+            source, edited, allow_forward_references=True), expected)
+        with self.assertRaises(ValueError):
+            arika_scripts.validate_relocated_json(source, edited)
+
+    def test_relocated_json_rejects_metadata_and_command_changes(self):
+        source = self.source()
+        for field, value in (('source_sha256', 'wrong'), ('trailing_hex', '00')):
+            edited = arika_scripts.parse(source)
+            edited[field] = value
+            with self.assertRaises(ValueError):
+                arika_scripts.validate_relocated_json(source, edited)
+        for field, value in (('offset', 1), ('extra_hex', '00'), ('payload', 0)):
+            edited = arika_scripts.parse(source)
+            edited['programs'][0]['tokens'][0][field] = value
+            with self.assertRaises(ValueError):
+                arika_scripts.validate_relocated_json(source, edited,
+                                                     allow_forward_references=True)
+
     def test_relocation_rejects_unverified_layouts(self):
         for source in (self.source(15), self.source(targets=(0, 27)),
                        self.source(targets=(23, 27)), self.source(unknown=True)):
