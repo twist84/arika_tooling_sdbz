@@ -1017,6 +1017,8 @@ class c_fight_bar(W.QWidget):
         super().hideEvent(event)
 
     def showEvent(self, event):
+        super().showEvent(event)
+        if self.playing() and self.m_view is not None:
+            self.refresh_stage()
         if self.active():
             self.m_timer.start()
-        super().showEvent(event)
