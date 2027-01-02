@@ -436,26 +436,32 @@ class c_fight_bar(W.QWidget):
         elif self.playing() and not self._load():
             self.closed.emit()
 
-    def restart(self):
-        """Replay the match from the start.
+    def refresh_stage(self):
+        """Refresh changed stage resources without restarting the match."""
+        if not self.playing() or self.m_busy:
+            return False
+        fight, view = self.m_fight, self.m_view
+        if not hasattr(fight, 'refresh_stage'):
+            return False
+        try:
+            if not fight.refresh_stage(self.m_files, view):
+                return False
+            self._draw()
+            self.changed.emit()
+            return True
+        except Exception as error:
+            self._say('Stage refresh failed: %s' % error)
+            return False
 
-        Always re-opens from ``m_files`` so stage overrides pushed by the
-        Scene editor are picked up. A soft ``c_fight.restart()`` only resets
-        rounds and keeps the stage mesh parsed at the previous open.
-        """
-        if not self.playing():
-            return
-        self.m_results = None
-        # Full open re-parses STG/HIT from the current file dict (overrides).
-        self.open(
-            stage=self.m_stage.currentData(),
-            fighters=self.numbers(),
-            colors=self.m_colors,
-            mode=self.m_mode,
-            skills=self.m_skills,
-            counts_on=True,
-            cards=getattr(self, 'm_cards', (None, None)),
-            duel=self.m_duel)
+    def restart(self):
+        if self.playing():
+            self.refresh_stage()
+            self.m_results = None
+            self.m_fight.restart()
+            self.m_view.restart()
+            self.m_held.clear()
+            self._draw()
+            self.changed.emit()
 
     def stop(self):
         """Close at once, without a `closed` signal."""
