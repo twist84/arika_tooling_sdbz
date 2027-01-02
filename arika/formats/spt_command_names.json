@@ -413,6 +413,25 @@
       "native_dispatch_candidate": {
         "target": 3019328,
         "evidence": "Both destinations scan eight pointer entries at 0x494E50 using 0x191398; command 39 passes second reference to 0x2E1F50 and calls 0x2E0BD0 once in initial region; command 40 passes both references to 0x2E1F50 and calls 0x2E0BD0 twice in initial region. Functional semantics unresolved."
+      },
+      "reference_selector_evidence": {
+        "selectors": [
+          "M",
+          "E",
+          "MF",
+          "EF",
+          "1P",
+          "2P",
+          "1PF",
+          "2PF"
+        ],
+        "pointer_tables": {
+          "eu_beta": "0x494E50",
+          "eu_retail": "0x498260",
+          "jp": "0x495BE0",
+          "us": "0x497360"
+        },
+        "scope": "All four PS2 ELF files inspected directly: eight consecutive pointers to identical NUL-terminated strings in identical order. Command association from beta destination evidence only; selector semantics and other-build handler associations unresolved."
       }
     },
     {
@@ -438,6 +457,25 @@
       "native_dispatch_candidate": {
         "target": 3019984,
         "evidence": "Both destinations scan eight pointer entries at 0x494E50 using 0x191398; command 39 passes second reference to 0x2E1F50 and calls 0x2E0BD0 once in initial region; command 40 passes both references to 0x2E1F50 and calls 0x2E0BD0 twice in initial region. Functional semantics unresolved."
+      },
+      "reference_selector_evidence": {
+        "selectors": [
+          "M",
+          "E",
+          "MF",
+          "EF",
+          "1P",
+          "2P",
+          "1PF",
+          "2PF"
+        ],
+        "pointer_tables": {
+          "eu_beta": "0x494E50",
+          "eu_retail": "0x498260",
+          "jp": "0x495BE0",
+          "us": "0x497360"
+        },
+        "scope": "All four PS2 ELF files inspected directly: eight consecutive pointers to identical NUL-terminated strings in identical order. Command association from beta destination evidence only; selector semantics and other-build handler associations unresolved."
       }
     },
     {
