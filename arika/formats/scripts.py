@@ -209,6 +209,35 @@ def decompile(data, command_names=None):
         if prog['bytecode_size'] in entry_labels:
             lines.append(' ' * indent + '// End entry points: ' +
                          ', '.join(str(v) for v in entry_labels[prog['bytecode_size']]))
+        # Merge declarations only with an unconditional first assignment
+        # in the same displayed scope, before any earlier use.
+        declarations = {}
+        removed = set()
+        for line_index, line in enumerate(lines):
+            if not line.startswith('    ') or line.startswith('        '):
+                continue
+            parts = line.strip().rstrip(';').split()
+            if len(parts) == 2 and parts[0] in ('float', 'string', 'type2') and parts[1].startswith('var_'):
+                declarations[parts[1]] = (line_index, parts[0])
+                continue
+            if line.strip().startswith('//'):
+                continue
+            for name, (decl_index, typename) in list(declarations.items()):
+                # Match complete identifiers, not prefixes of other variables.
+                import re
+                if not re.search(r'\b' + re.escape(name) + r'\b', line):
+                    continue
+                if line.startswith('    ' + name + ' = ') and not re.search(
+                        r'\b' + re.escape(name) + r'\b', line.split(' = ', 1)[1]):
+                    lines[line_index] = '    ' + typename + ' ' + line.strip()
+                    removed.add(decl_index)
+                    if decl_index and lines[decl_index - 1].strip() in ('// command_0', '// command_2', '// command_4'):
+                        removed.add(decl_index - 1)
+                del declarations[name]
+            # Do not move declarations across a nested block or entry label.
+            if line.strip() == '{' or ' : ' in line:
+                declarations.clear()
+        lines = [line for n, line in enumerate(lines) if n not in removed]
         lines.append('}')
         result['programs'].append({
             'index': prog['index'],
