@@ -166,7 +166,9 @@
       "method_table_candidate": 5167680,
       "handler_candidate": 3116144,
       "native_candidate_evidence": "Rechecked EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0: constructor table pointer and slot 4; semantics unresolved.",
-      "native_reader_candidate_evidence": "Initial linear JAL sites share targets 0x2E3CA0, 0x2E3800, 0x2E3CA0, 0x2E28B0, then diverge to 0x2E0EB0. Static sequence only; function extent and runtime semantics not established."
+      "native_reader_candidate_evidence": "Initial linear JAL sites share targets 0x2E3CA0, 0x2E3800, 0x2E3CA0, 0x2E28B0, then diverge to 0x2E0EB0. Static sequence only; function extent and runtime semantics not established.",
+      "provisional_label": "boolean_noop_candidate",
+      "provisional_evidence": "EU beta hash-gated byte inspection: handler 0x2F8C70 parses parentheses and byte comparison output, resolves object via 0x2E28B0, then calls 0x2E0EB0, which is jr ra with nop delay slot. Only final callee is a no-op; argument evaluation and object resolution may have effects. Other builds unverified."
     },
     {
       "command_id": 24,
@@ -184,7 +186,9 @@
       "method_table_candidate": 5166400,
       "handler_candidate": 3099216,
       "native_candidate_evidence": "Rechecked EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0: constructor table pointer and slot 4; semantics unresolved.",
-      "native_reader_candidate_evidence": "Initial linear JAL sites share targets 0x2E3CA0, 0x2E3800, 0x2E3CA0, 0x2E28B0, then diverge to 0x2E02B0. Static sequence only; function extent and runtime semantics not established."
+      "native_reader_candidate_evidence": "Initial linear JAL sites share targets 0x2E3CA0, 0x2E3800, 0x2E3CA0, 0x2E28B0, then diverge to 0x2E02B0. Static sequence only; function extent and runtime semantics not established.",
+      "provisional_label": "set_object_flag_bit0_candidate",
+      "provisional_evidence": "EU beta hash-gated byte inspection: handler 0x2F4A50 passes comparison byte and resolved object to 0x2E02B0. Nonzero sets bit 0 of byte at a0+0 and calls 0x2D4B50; zero clears bit 0 and calls 0x2D4BA0 then 0x2B3130. Object identity and flag purpose unresolved; other builds unverified."
     },
     {
       "command_id": 26,
