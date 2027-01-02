@@ -6,6 +6,7 @@ mod areas;
 mod blasts;
 mod bones;
 mod buttons;
+mod bystanders;
 mod camera;
 mod commands;
 mod computer;
@@ -46,6 +47,7 @@ fn rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     turn::add(module)?;
     rating::add(module)?;
     rewards::add(module)?;
+    bystanders::add(module)?;
     stage_state::add(module)?;
     planet::add(module)?;
     areas::add(module)?;
