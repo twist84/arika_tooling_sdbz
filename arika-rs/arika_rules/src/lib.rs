@@ -8,6 +8,7 @@ pub mod beams;
 pub mod blasts;
 pub mod blows;
 pub mod bones;
+pub mod bout;
 pub mod buttons;
 pub mod camera;
 pub mod clock;

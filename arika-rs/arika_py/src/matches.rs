@@ -2,6 +2,7 @@
 //! and what Python has around them.
 use std::cell::Cell;
 
+use arika_rules::bout;
 use arika_rules::crowd::{self, Crowd, People, Ring};
 use arika_rules::matches::{self, Scene, Spot};
 use arika_rules::rounds::Winner;
@@ -524,10 +525,25 @@ fn circle(line: [f64; 4], at_once: usize, count: usize) -> Vec<(f64, f64)> {
     places.into_iter().map(Into::into).collect()
 }
 
+/// 0x23AC90: where the two begin, to both sides of the middle of a line.
+#[pyfunction]
+fn places(line: [f64; 4]) -> [(f64, f64); 2] {
+    bout::places(line).map(|[x, z]| (x, z))
+}
+
+/// 0x3E42D0, 0x3F8D00: does Start of either leave the scene? `both`: both
+/// are somebody's; `whose` entrance it is, if it is one.
+#[pyfunction]
+fn skips(both: bool, whose: Option<usize>, starts: [bool; 2]) -> bool {
+    bout::skips(both, whose, starts)
+}
+
 pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PyCrowd>()?;
     module.add_function(wrap_pyfunction!(step_match, module)?)?;
     module.add_function(wrap_pyfunction!(inside, module)?)?;
     module.add_function(wrap_pyfunction!(foes, module)?)?;
-    module.add_function(wrap_pyfunction!(circle, module)?)
+    module.add_function(wrap_pyfunction!(circle, module)?)?;
+    module.add_function(wrap_pyfunction!(places, module)?)?;
+    module.add_function(wrap_pyfunction!(skips, module)?)
 }

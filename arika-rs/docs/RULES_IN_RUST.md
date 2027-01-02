@@ -29,6 +29,7 @@ each rule is in one place.
 | The rounds; words and gauges stay in Python | `arika/fight/rounds.py` | `rounds.rs` |
 | The rumble: who fights whom, who enters and who is out | `arika/fight/rumble.py` | `crowd.rs` |
 | Training: how health comes back, what the partner answers | `arika/fight/training.py` | `training.rs` |
+| Where the two begin, whose Start leaves a scene, pausing, what follows a match of a game | `arika/fight/fight.py` | `bout.rs` |
 | Menus, screens, boot, files, the scene editor | `arika/menu`, `arika/screens`, `arika/boot`, `arika/formats`, `arika/editor` | stay in Python |
 
 How a layer moves:

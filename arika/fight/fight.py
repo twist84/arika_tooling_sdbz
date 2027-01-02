@@ -28,11 +28,11 @@ from arika.fight.fight_screen import (
 from arika.screens.native_card_data import FIGHTERS
 from arika.fight.game import OTHER, RETRY, c_continue, c_run
 from arika.formats.hits import PARRIES, c_hits
-from arika.rules import PUSHES, step_match, touch, turn
+from arika.rules import PUSHES, places, skips, step_match, touch, turn
 from arika.fight.last_fight import CELL, RING, c_cell_arrives, c_finale
 from arika.formats.models import parse_motions
 from arika.fight.native_fight_data import (
-    CHEERS, HEIGHT, SECOND_CHEERS, SECOND_STARTS, START_APART, STARTS)
+    CHEERS, HEIGHT, SECOND_CHEERS, SECOND_STARTS, STARTS)
 from arika.fight.native_sound_data import SPARK
 from arika.fight.nimbus import ride
 from arika.fight.rewards import brought_card
@@ -660,14 +660,7 @@ class c_fight:
         The ground is searched from 100 like in the game, so as not to land on
         a roof; the hill of stage 12 is higher.
         """
-        x, z = (line[0] + line[2]) / 2, (line[1] + line[3]) / 2
-        dx, dz = line[2] - line[0], line[3] - line[1]
-        length = math.hypot(dx, dz) or 1.0
-        out = []
-        for way in (-START_APART, START_APART):
-            a, b = x + dx / length * way, z + dz / length * way
-            out.append(self._ground(a, b))
-        return out
+        return [self._ground(x, z) for x, z in places(line)]
 
     def _ground(self, x, z):
         stop = next(filter(None, (self.m_walls.floor(
@@ -829,22 +822,20 @@ class c_fight:
 
     def _leaves(self):
         """0x3E75D0: what follows a match of a game, if anything."""
-        if self.m_run is None or self.m_rounds.m_phase != LEAVE:
+        if self.m_run is None:
             return False
-        won = self.m_rounds.m_ended
-        if self.m_rounds.stays():                   # 0x3EA0C0, app 28
-            if self.m_gains is None:
-                if won == 0 and hasattr(self.m_run, 'leaves'):
-                    self.m_run.leaves(
-                        self.m_fighters[0], self.m_rounds.m_left,
-                        self.m_rules[0])
-                self.m_gains = self.m_run.gains(won == 0)
-            return True
-        if won == 1 and not self.m_run.m_rated:     # 0x3E7774
+        what, won = self.m_rounds.follows(self.m_run.m_rated), (
+            self.m_rounds.m_ended)
+        if what == 'results' and self.m_gains is None:
+            if won == 0 and hasattr(self.m_run, 'leaves'):
+                self.m_run.leaves(
+                    self.m_fighters[0], self.m_rounds.m_left, self.m_rules[0])
+            self.m_gains = self.m_run.gains(won == 0)
+        elif what == 'give up':
             self.m_result = GIVE_UP
-        elif won == 1:
+        elif what == 'asks':
             self.m_asks = c_continue()
-        elif won == 0 and self.m_rounds.m_next:
+        elif what == 'won':
             self.m_run.won()
             if self.m_run.over() and self.m_scenes and (
                     self.m_stage == RING and self.m_numbers[1] == CELL):
@@ -855,7 +846,7 @@ class c_fight:
                     self.m_run.m_known)
             else:
                 self.m_result = NEXT
-        return won in (0, 1)
+        return what is not None
 
     def _begin_records(self):
         for record in self.m_records:
@@ -914,21 +905,13 @@ class c_fight:
         """May it be paused? Not in a scene, nor once it is won."""
         busy = (self.m_before, self.m_after, self.m_finale, self.m_leaves,
                 self.m_asks, self.m_result)
-        return all(one is None for one in busy) and (
-            self.m_rounds.m_phase not in (CHEER, LEAVE))
+        return self.m_rounds.pauses(any(one is not None for one in busy))
 
     def _skips(self, new):
-        """0x3E42D0, 0x3F8D00: whose Start leaves the scene that plays.
-
-        Both players leave the look at the stage, and each the own entrance;
-        who plays alone leaves them all.
-        """
+        """0x3E42D0, 0x3F8D00: whose Start leaves the scene that plays."""
         both = self.m_run is None and self.m_computers == (None, None)
-        who = self.m_before.m_who
-        if not both:
-            return any(one & START for one in new)
-        return any(one & START for index, one in enumerate(new)
-                   if who in (None, index))
+        return skips(both, self.m_before.m_who,
+                     [bool(one & START) for one in new])
 
     def skip(self):
         """On to the match itself."""
