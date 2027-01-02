@@ -809,6 +809,8 @@ def inspect_commands(document, registry_doc=None):
                 'command_id': cid, 'label': ref.get('behavior'),
                 'label_status': 'verified_reference_behavior' if ref.get('behavior')
                                 else 'unknown',
+                'provisional_label': ref.get('provisional_label'),
+                'provisional_evidence': ref.get('provisional_evidence'),
                 'constructor_candidates': ['0x%08X' % ref['constructor']] if ref else [],
                 'reference_registration_call': ref.get('registration_call'),
                 'native_evidence': ref.get('native_evidence'),
