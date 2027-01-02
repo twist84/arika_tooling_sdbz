@@ -114,18 +114,28 @@ def decompile(data, command_names=None):
         return 'unknown5(0x%08X)' % value
 
     for prog in doc['programs']:
-        lines, pending = [], []
+        lines, pending, annotations = [], [], []
         indent = 4
         lines.extend(['void program_%d()' % prog['index'], '{'])
 
         def flush(before_block=False):
             if pending:
+                # Only fold a single binary operation; longer expressions
+                # may have different precedence and must remain unchanged.
+                if (len(pending) == 5 and pending[0].startswith('var_')
+                        and pending[1] == '=' and pending[0] == pending[2]
+                        and pending[3] in ('+', '-', '*', '/', '%', '&', '|', '^')
+                        and (pending[4].startswith('var_') or pending[4].endswith('f'))):
+                    pending[:] = [pending[0], pending[3] + '=', pending[4]]
+                for annotation in annotations:
+                    lines.append(' ' * indent + '// ' + annotation)
+                annotations.clear()
                 # Join punctuation without altering quoted literal contents.
                 rendered = ''
                 previous = None
                 for part in pending:
                     if rendered and part not in (')', ']', ',', ';') and previous not in ('(', '[') and not (
-                            part == '(' and previous and previous.isidentifier()):
+                            part == '(' and previous and previous.isidentifier() and previous not in ('if', 'while', 'switch', 'for')):
                         rendered += ' '
                     rendered += part
                     previous = part
@@ -167,14 +177,14 @@ def decompile(data, command_names=None):
                     flush()
             if kind == 2 and depth == 0 and token['command_id'] in (0, 2, 4):
                 # Retain the numeric command identity in the display.
-                pending.append({0: 'float', 2: 'string', 4: 'type2'}[
-                    token['command_id']] + ' /* ' + render_token(token) + ' */')
+                annotations.append(render_token(token))
+                pending.append({0: 'float', 2: 'string', 4: 'type2'}[token['command_id']])
             elif kind == 2 and depth == 0 and token['command_id'] in (12, 13, 14, 15):
                 # Structural hints only: preserve opaque branch payloads.
                 keyword = {12: 'if', 13: 'else', 14: 'else if', 15: 'end_if'}[
                     token['command_id']]
-                pending.append(keyword + ' /* ' + render_token(token).replace(
-                    ' /* extra: ', ' extra: ').replace(' */', '') + ' */')
+                annotations.append(render_token(token).replace(' /* extra: ', ' extra: ').replace(' */', ''))
+                pending.append(keyword)
             elif kind == 2:
                 following = tokens[position + 1] if position + 1 < len(tokens) else None
                 # Only infer an empty call at a known statement boundary.
