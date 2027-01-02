@@ -64,7 +64,7 @@ def parse(data):
                 trailing_hex=data[at:].hex())
 
 
-def decompile(data, command_names=None):
+def decompile(data, command_names=None, *, diagnostics=False):
     """Decompile an SPT bundle into human-readable pseudocode.
 
     Returns a dict with 'programs' (list of dicts with 'index' and 'lines')
@@ -127,8 +127,9 @@ def decompile(data, command_names=None):
                         and pending[3] in ('+', '-', '*', '/', '%', '&', '|', '^')
                         and (pending[4].startswith('var_') or pending[4].endswith('f'))):
                     pending[:] = [pending[0], pending[3] + '=', pending[4]]
-                for annotation in annotations:
-                    lines.append(' ' * indent + '// ' + annotation)
+                if diagnostics:
+                    for annotation in annotations:
+                        lines.append(' ' * indent + '// ' + annotation)
                 annotations.clear()
                 # Join punctuation without altering quoted literal contents.
                 rendered = ''
@@ -155,6 +156,15 @@ def decompile(data, command_names=None):
                 lines.append(' ' * indent + '// Entry points: ' +
                              ', '.join(str(v) for v in entry_labels[token['offset']]))
             kind, value = token['type'], token['payload']
+            if not diagnostics and kind == 2 and depth == 0:
+                cid = token['command_id']
+                if cid == 15 and position and tokens[position - 1]['type'] == 4 and tokens[position - 1]['payload'] == 125:
+                    flush()
+                    continue
+                if cid in (6, 7, 8, 9) and token['offset'] in entry_labels and position + 1 < len(tokens) and tokens[position + 1]['type'] == 4 and tokens[position + 1]['payload'] == 58:
+                    continue
+            if not diagnostics and kind == 4 and value == 58 and position and tokens[position - 1]['type'] == 2 and tokens[position - 1]['command_id'] in (6, 7, 8, 9) and tokens[position - 1]['offset'] in entry_labels:
+                continue
             if kind == 4 and value in (123, 125) and depth == 0:
                 flush(before_block=value == 123)
                 if value == 125:
@@ -221,6 +231,8 @@ def decompile(data, command_names=None):
                 declarations[parts[1]] = (line_index, parts[0])
                 continue
             if line.strip().startswith('//'):
+                if line.strip().startswith('// Entry points:') and line.strip() != '// Entry points: 0':
+                    declarations.clear()
                 continue
             for name, (decl_index, typename) in list(declarations.items()):
                 # Match complete identifiers, not prefixes of other variables.
