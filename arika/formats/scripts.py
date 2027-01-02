@@ -384,3 +384,72 @@ def inspect_commands(document):
             'registry_elf_sha256': registry_doc.get('elf_sha256'),
             'registry_declared_count': registry_doc.get('total_commands'),
             'commands': [observed[cid] for cid in sorted(observed)]}
+
+
+def disassemble(document):
+    """Lossless token listing and structural evidence, not an executable CFG."""
+    result = []
+    for p in document['programs']:
+        lines, pairs, issues, refs = [], [], [], []
+        stack = []
+        entries = p['entry_points']
+        for t in p['tokens']:
+            offset, kind, value = t['offset'], t['type'], t['payload']
+            raw = struct.pack('<BI', kind, value)
+            if kind == 1:
+                raw += bytes.fromhex(t['string_bytes_hex'])
+                refs.append({'offset': offset, 'text': t['text'],
+                             'status': 'literal_only'})
+            elif kind == 2:
+                raw += bytes.fromhex(t['extra_hex'])
+            if kind == 4:
+                if value in (40, 123):
+                    stack.append((value, offset))
+                elif value in (41, 125):
+                    expected = {41: 40, 125: 123}[value]
+                    if stack and stack[-1][0] == expected:
+                        _, opening = stack.pop()
+                        pairs.append({'open': opening, 'close': offset,
+                                      'kind': 'parentheses' if expected == 40 else 'block'})
+                    else:
+                        issues.append({'offset': offset, 'issue': 'unmatched closing symbol'})
+            label = {0: 'FLOAT_BITS', 1: 'STRING', 2: 'COMMAND',
+                     3: 'VARIABLE', 4: 'SYMBOL', 5: 'UNKNOWN_5'}[kind]
+            if kind == 2:
+                label += ' %d' % t['command_id']
+            elif kind == 1:
+                label += ' ' + repr(t['text'])
+            elif kind == 4:
+                label += ' ' + repr(t.get('symbol'))
+            lines.append({'offset': offset, 'file_offset': p['file_offset']+28+offset,
+                          'bytes_hex': raw.hex(), 'label': label,
+                          'entry_indices': [i for i, e in enumerate(entries) if e == offset]})
+        for _, offset in stack:
+            issues.append({'offset': offset, 'issue': 'unmatched opening symbol'})
+        result.append({'program': p['index'], 'instructions': lines,
+                       'delimiter_pairs': pairs, 'diagnostics': issues,
+                       'string_literals': refs, 'entry_points': entries,
+                       'control_flow_status': 'branch semantics unresolved'})
+    return {'source_sha256': document['source_sha256'], 'programs': result}
+
+
+def resource_candidates(analysis, paths):
+    """Exact literal path or basename matches only; never infer numeric IDs."""
+    from pathlib import PurePosixPath
+    def normalize(value):
+        return value.replace(chr(92), '/').casefold()
+    index = {}
+    for path in paths:
+        key = normalize(str(path))
+        for alias in {key, PurePosixPath(key).name}:
+            index.setdefault(alias, []).append(str(path))
+    matches = []
+    for p in analysis['programs']:
+        for literal in p['string_literals']:
+            key = normalize(literal['text'])
+            candidates = sorted(set(index.get(key, [])))
+            if candidates:
+                matches.append({'program': p['program'], 'offset': literal['offset'],
+                                'literal': literal['text'], 'candidates': candidates,
+                                'status': 'literal_match_not_verified_reference'})
+    return matches
