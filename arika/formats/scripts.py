@@ -169,6 +169,8 @@ def decompile(data, command_names=None, *, diagnostics=False):
         for position, token in enumerate(tokens):
             if token['offset'] in entry_labels:
                 flush()
+                if lines and lines[-1] not in ('{', '') and not lines[-1].strip().startswith('// Entry points:'):
+                    lines.append('')
                 line_offsets[len(lines)] = [token['offset']]
                 lines.append(' ' * indent + '// Entry points: ' +
                              ', '.join(str(v) for v in entry_labels[token['offset']]))
@@ -177,8 +179,11 @@ def decompile(data, command_names=None, *, diagnostics=False):
                 cid = token['command_id']
                 if cid == 15 and position and tokens[position - 1]['type'] == 4 and tokens[position - 1]['payload'] == 125:
                     flush()
+                    if lines and lines[-1].strip() == '}':
+                        line_offsets.setdefault(len(lines)-1, []).append(token['offset'])
                     continue
                 if cid in (6, 7, 8, 9) and token['offset'] in entry_labels and position + 1 < len(tokens) and tokens[position + 1]['type'] == 4 and tokens[position + 1]['payload'] == 58:
+                    line_offsets.setdefault(len(lines)-1, []).append(tokens[position + 1]['offset'])
                     continue
             if not diagnostics and kind == 4 and value == 58 and position and tokens[position - 1]['type'] == 2 and tokens[position - 1]['command_id'] in (6, 7, 8, 9) and tokens[position - 1]['offset'] in entry_labels:
                 continue
@@ -270,6 +275,12 @@ def decompile(data, command_names=None, *, diagnostics=False):
             if line.strip() == '{' or ' : ' in line:
                 declarations.clear()
         kept = [n for n in range(len(lines)) if n not in removed]
+        # Separate completed blocks from subsequent statements, but keep else attached.
+        for n in reversed(range(1, len(kept))):
+            previous, current = lines[kept[n-1]].strip(), lines[kept[n]].strip()
+            if previous == '}' and current and current != '}' and not current.startswith('else'):
+                lines.append('')
+                kept.insert(n, len(lines)-1)
         offsets = [line_offsets.get(n, []) for n in kept] + [[]]
         lines = [lines[n] for n in kept]
         lines.append('}')
