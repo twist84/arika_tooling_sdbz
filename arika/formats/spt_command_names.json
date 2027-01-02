@@ -140,13 +140,19 @@
       "command_id": 20,
       "constructor": 3110800,
       "registration_call": 3121624,
-      "script_usage_evidence": "Retail SPT corpus: 19 occurrences; at least 18 follow variable assignment and take a single float literal. Return semantics unresolved."
+      "script_usage_evidence": "Retail SPT corpus: 19 occurrences; at least 18 follow variable assignment and take a single float literal. Return semantics unresolved.",
+      "method_table_candidate": 5167168,
+      "handler_candidate": 3111120,
+      "native_candidate_evidence": "Rechecked EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0: constructor table pointer and slot 4; semantics unresolved."
     },
     {
       "command_id": 21,
       "constructor": 3111136,
       "registration_call": 3121676,
-      "script_usage_evidence": "Retail SPT corpus: both occurrences follow command 6 and colon, with a single string literal in parentheses. Runtime effect unresolved."
+      "script_usage_evidence": "Retail SPT corpus: both occurrences follow command 6 and colon, with a single string literal in parentheses. Runtime effect unresolved.",
+      "method_table_candidate": 5167136,
+      "handler_candidate": 3111296,
+      "native_candidate_evidence": "Rechecked EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0: constructor table pointer and slot 4; semantics unresolved."
     },
     {
       "command_id": 22,
@@ -159,13 +165,17 @@
       "registration_call": 3121780,
       "method_table_candidate": 5167680,
       "handler_candidate": 3116144,
-      "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified."
+      "native_candidate_evidence": "Rechecked EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0: constructor table pointer and slot 4; semantics unresolved.",
+      "native_reader_candidate_evidence": "Initial linear JAL sites share targets 0x2E3CA0, 0x2E3800, 0x2E3CA0, 0x2E28B0, then diverge to 0x2E0EB0. Static sequence only; function extent and runtime semantics not established."
     },
     {
       "command_id": 24,
       "constructor": 3116240,
       "registration_call": 3121832,
-      "script_usage_evidence": "Retail SPT corpus: all 21 occurrences begin conditions after command 12 or 14; first argument is a string variable (20) or string literal (1), followed by comma. Predicate semantics unresolved."
+      "script_usage_evidence": "Retail SPT corpus: all 21 occurrences begin conditions after command 12 or 14; first argument is a string variable (20) or string literal (1), followed by comma. Predicate semantics unresolved.",
+      "method_table_candidate": 5167648,
+      "handler_candidate": 3116576,
+      "native_candidate_evidence": "Rechecked EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0: constructor table pointer and slot 4; semantics unresolved."
     },
     {
       "command_id": 25,
@@ -173,7 +183,8 @@
       "registration_call": 3121884,
       "method_table_candidate": 5166400,
       "handler_candidate": 3099216,
-      "native_candidate_evidence": "Recovered from EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0 using constructor pointer pattern and method slot 4; semantics unverified."
+      "native_candidate_evidence": "Rechecked EU beta ELF SHA256 80499dc1456e57ce939b150520069b413a6c9b18e529bb2cc8e608c48c031bd0: constructor table pointer and slot 4; semantics unresolved.",
+      "native_reader_candidate_evidence": "Initial linear JAL sites share targets 0x2E3CA0, 0x2E3800, 0x2E3CA0, 0x2E28B0, then diverge to 0x2E02B0. Static sequence only; function extent and runtime semantics not established."
     },
     {
       "command_id": 26,
