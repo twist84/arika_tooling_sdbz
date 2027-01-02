@@ -73,6 +73,11 @@ pub fn follows(rounds: &Rounds, is_rated: bool) -> Follows {
     }
 }
 
+/// 0x2ADCE0, 0x2AE460: does a blow meet the other's blow, not its body?
+pub fn parries(flags: i64) -> bool {
+    flags & crate::hits::PARRIES != 0
+}
+
 /// A blow of a fighter, and the stage around it.
 pub trait Smashes {
     /// What breaks: which one it is.
@@ -155,6 +160,11 @@ mod tests {
         let crates = Crates(Default::default());
         smash(&crates, NEITHER, 0.0);
         assert!(crates.met().is_empty());
+    }
+
+    #[test]
+    fn some_blows_meet_blows() {
+        assert!(parries(0x400) && parries(0x800) && !parries(0x1000));
     }
 
     #[test]

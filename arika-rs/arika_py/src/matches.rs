@@ -626,6 +626,28 @@ fn smash<'py>(
     blow.error.take().map_or(Ok(()), Err)
 }
 
+/// 0x2ADCE0, 0x2AE460: where a blow of `one` of a `c_fight` meets `two`:
+/// its body, or its blow if this one parries.
+#[pyfunction]
+fn meets<'py>(
+    fight: &Bound<'py, PyAny>,
+    one: &Bound<'py, PyAny>,
+    two: &Bound<'py, PyAny>,
+    hit: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let blow = fight.call_method1("_blow", (one, hit))?;
+    let other = if bout::parries(hit.getattr("m_flags")?.extract()?) {
+        fight.call_method1("_blow", (two, two.call_method0("swings")?))?
+    } else {
+        fight.call_method1("_body", (two,))?
+    };
+    fight
+        .py()
+        .import("arika.rules")?
+        .getattr("touch")?
+        .call1((blow, other))
+}
+
 /// 0x23AC90: where the two begin, to both sides of the middle of a line.
 #[pyfunction]
 fn places(line: [f64; 4]) -> [(f64, f64); 2] {
@@ -647,5 +669,6 @@ pub fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(circle, module)?)?;
     module.add_function(wrap_pyfunction!(places, module)?)?;
     module.add_function(wrap_pyfunction!(skips, module)?)?;
-    module.add_function(wrap_pyfunction!(smash, module)?)
+    module.add_function(wrap_pyfunction!(smash, module)?)?;
+    module.add_function(wrap_pyfunction!(meets, module)?)
 }

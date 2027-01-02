@@ -19,7 +19,7 @@ const SPECIAL: i64 = 54;
 const FOR_THROWS: i64 = 0xD00;
 pub const GRABBING: i64 = 0x100;
 const HOLDS_NOTHING: i64 = 0x1000000;
-const PARRIES: i64 = 0xC00;
+pub const PARRIES: i64 = 0xC00;
 const NO_BLOW: i64 = 0x9000D80;
 /// Blows of moves, and those of them that a guard weakens less.
 const OF_MOVES: i64 = 0x1E;

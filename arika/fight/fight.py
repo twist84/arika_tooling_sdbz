@@ -26,9 +26,9 @@ from arika.fight.fight_screen import (
     STRONG_NAME, WHITE, c_challenger_words, in_a_row, name_letters)
 from arika.screens.native_card_data import FIGHTERS
 from arika.fight.game import OTHER, RETRY, c_continue, c_run
-from arika.formats.hits import PARRIES, c_hits
+from arika.formats.hits import c_hits
 from arika.rules import (
-    PUSHES, places, skips, smash, step_match, touch, turn)
+    PUSHES, meets, places, skips, smash, step_match, turn)
 from arika.fight.last_fight import CELL, RING, c_cell_arrives, c_finale
 from arika.formats.models import parse_motions
 from arika.fight.native_fight_data import (
@@ -1027,10 +1027,7 @@ class c_fight:
 
     def _meets(self, one, two, hit):
         """0x2ADCE0, 0x2AE460: spheres of a blow on spheres of a body."""
-        if hit.m_flags & PARRIES:
-            return touch(self._blow(one, hit), self._blow(
-                two, two.swings()))
-        return touch(self._blow(one, hit), self._body(two))
+        return meets(self, one, two, hit)
 
     def _skeleton(self, fighter):
         return self.m_skeletons[self.m_fighters.index(fighter)]
