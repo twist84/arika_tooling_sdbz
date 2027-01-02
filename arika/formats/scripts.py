@@ -187,8 +187,8 @@ def export_source(data, *, symbolic_entries=False):
     return '\n'.join(lines) + '\n'
 
 
-def compile_source(source):
-    """Compile explicit token assembly; entry offsets may use labels; branch offsets are literal."""
+def compile_source(source, *, allow_forward_references=False):
+    """Compile explicit token assembly; entry labels and opt-in forward branch labels are supported."""
     lines = [line.split() for line in source.splitlines() if line.strip()]
     require(bool(lines) and lines[0] == ['SPT1'], 'expected SPT1 header')
     bodies, header, code, trailer = [], None, None, None
@@ -200,12 +200,21 @@ def compile_source(source):
             header = [int(v, 10) for v in fields[1:3]] + fields[3:]
             require(all(0 <= v <= 0xffffffff for v in header[:2]), 'header out of range')
             code = bytearray()
-            labels = {}
+            labels, fixups, commands = {}, [], set()
         elif op == 'label':
             require(header is not None and len(fields) == 2, 'invalid label')
             name = fields[1]
             require(name.isidentifier() and name not in labels, 'invalid or duplicate label')
             labels[name] = len(code)
+        elif op == 'branch':
+            require(allow_forward_references, 'symbolic branches require explicit opt-in')
+            require(header is not None and len(fields) == 4, 'invalid branch line')
+            cid = int(fields[1])
+            require(cid in (12, 13, 14), 'unsupported symbolic branch command')
+            require(all(v.startswith('@') for v in fields[2:]), 'expected branch labels')
+            commands.add(len(code))
+            fixups.append((len(code), fields[2:]))
+            code.extend(struct.pack('<BIII', 2, (8 << 16) | cid, 0, 0))
         elif op == 'token':
             require(header is not None and len(fields) == 4, 'invalid token line')
             kind, value = int(fields[1]), int(fields[2], 16)
@@ -214,9 +223,17 @@ def compile_source(source):
             expected = value + 1 if kind == 1 else value >> 16 if kind == 2 else 0
             require(len(raw) == expected, 'token payload length mismatch')
             require(kind != 1 or raw[-1] == 0, 'unterminated string')
+            if kind == 2:
+                commands.add(len(code))
             code.extend(struct.pack('<BI', kind, value) + raw)
         elif op == 'end':
             require(header is not None and len(fields) == 1, 'unexpected end')
+            for offset, refs in fixups:
+                require(all(v[1:] in labels for v in refs), 'undefined branch label')
+                targets = [labels[v[1:]] for v in refs]
+                require(all(v > offset and v in commands for v in targets),
+                        'branch target must be a forward command boundary')
+                struct.pack_into('<2I', code, offset + 5, *targets)
             entries = []
             for value in header[2:]:
                 if value.startswith('@'):
